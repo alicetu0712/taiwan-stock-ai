@@ -70,7 +70,7 @@ V3_COMPARISON_HASH = "1feb7a6b294a063d"
 CAPTURE_WINDOW_HOURS = 2
 
 # Min stocks for FULL MARKET gate (must match full_market_freshness_gate.MIN_COVERED_STOCKS)
-MIN_COVERED_STOCKS = 5000
+MIN_COVERED_STOCKS = 1700
 
 # Statistical thresholds for evidence reporting
 MIN_SIGNALS_FOR_CI = 20

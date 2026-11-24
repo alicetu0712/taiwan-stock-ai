@@ -603,9 +603,10 @@ def run_backfill(
 
 # ── CLI ───────────────────────────────────────────────────────────────────────
 
-_MIN_COVERED_STOCKS = 5_000  # minimum non-0050 stocks to consider a date fully covered
-# Must stay in sync with full_market_freshness_gate.MIN_COVERED_STOCKS (also 5,000).
-# A date with TWSE-only data (~1,976 stocks) stays in missing_dates → backfill retries TPEx.
+_MIN_COVERED_STOCKS = 1_700  # minimum non-0050 stocks to consider a date fully covered
+# Must stay in sync with full_market_freshness_gate.MIN_COVERED_STOCKS (also 1,700).
+# TWSE-only data (~1,394 stocks) stays below threshold → backfill retries TPEx.
+# TWSE+TPEx combined (~1,968 stocks) exceeds threshold → date marked covered.
 
 
 def _default_start() -> date:
