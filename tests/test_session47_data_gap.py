@@ -63,7 +63,7 @@ def maturity_matrix(conn):
 
 
 @pytest.fixture(scope="module")
-def g04(conn):
+def g04():
     return build_g04_overlap_analysis()
 
 
