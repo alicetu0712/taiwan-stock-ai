@@ -28,14 +28,14 @@ logger = logging.getLogger(__name__)
 # Conservative defaults; can be overridden per call
 _TWSE_MIN_STOCKS = 300
 _TPEX_MIN_STOCKS = 50
-_PRICE_MIN = 0.1       # TWSE: stocks trade at minimum NT$0.10
-_TPEX_PRICE_MIN = 0.01 # TPEx: penny stocks can trade as low as NT$0.01
+_PRICE_MIN = 0.1  # TWSE: stocks trade at minimum NT$0.10
+_TPEX_PRICE_MIN = 0.01  # TPEx: penny stocks can trade as low as NT$0.01
 _PRICE_MAX = 20_000.0
 
 
 @dataclass
 class QGIssue:
-    check: str    # QG-1 … QG-7
+    check: str  # QG-1 … QG-7
     stock_id: Optional[str]
     detail: str
     severity: str  # "error" | "warning"
@@ -44,20 +44,28 @@ class QGIssue:
 @dataclass
 class QualityGateResult:
     target_date: date
-    market: str            # "TWSE" | "TPEx" | "combined"
+    market: str  # "TWSE" | "TPEx" | "combined"
     total_rows: int
     pass_rows: int
     fail_rows: int
     issues: List[QGIssue] = field(default_factory=list)
-    passed: bool = True    # False if any error-severity issue found
+    passed: bool = True  # False if any error-severity issue found
 
-    def add_error(self, check: str, detail: str, stock_id: Optional[str] = None) -> None:
-        self.issues.append(QGIssue(check=check, stock_id=stock_id, detail=detail, severity="error"))
+    def add_error(
+        self, check: str, detail: str, stock_id: Optional[str] = None
+    ) -> None:
+        self.issues.append(
+            QGIssue(check=check, stock_id=stock_id, detail=detail, severity="error")
+        )
         self.passed = False
         self.fail_rows += 1
 
-    def add_warning(self, check: str, detail: str, stock_id: Optional[str] = None) -> None:
-        self.issues.append(QGIssue(check=check, stock_id=stock_id, detail=detail, severity="warning"))
+    def add_warning(
+        self, check: str, detail: str, stock_id: Optional[str] = None
+    ) -> None:
+        self.issues.append(
+            QGIssue(check=check, stock_id=stock_id, detail=detail, severity="warning")
+        )
 
     def summary_str(self) -> str:
         status = "PASS" if self.passed else "FAIL"
@@ -97,7 +105,9 @@ def run_quality_gate(
     )
 
     if df.empty:
-        result.add_error("QG-6", f"Empty DataFrame — 0 rows returned (expected >= {min_stocks})")
+        result.add_error(
+            "QG-6", f"Empty DataFrame — 0 rows returned (expected >= {min_stocks})"
+        )
         return result
 
     required_cols = {"stock_id", "date", "open", "high", "low", "close", "volume"}
@@ -109,7 +119,9 @@ def run_quality_gate(
     # QG-4: no intra-batch duplicates
     dup_sids = df["stock_id"].value_counts()
     for sid, cnt in dup_sids[dup_sids > 1].items():
-        result.add_error("QG-4", f"stock_id={sid} appears {cnt} times in batch", stock_id=str(sid))
+        result.add_error(
+            "QG-4", f"stock_id={sid} appears {cnt} times in batch", stock_id=str(sid)
+        )
 
     # QG-5: date consistency
     if "date" in df.columns:
@@ -132,7 +144,9 @@ def run_quality_gate(
     # QG-7: benchmark presence for TWSE
     if require_benchmark and market == "TWSE":
         if "0050" not in df["stock_id"].values:
-            result.add_error("QG-7", "0050 missing from TWSE batch — API response may be incomplete")
+            result.add_error(
+                "QG-7", "0050 missing from TWSE batch — API response may be incomplete"
+            )
 
     # Per-row QG-1, QG-2, QG-3
     fail_count = 0
@@ -154,16 +168,26 @@ def run_quality_gate(
         # QG-1: OHLC consistency (only check if all present)
         if o is not None and h is not None and lo is not None and c is not None:
             if lo <= 0 or h <= 0 or o <= 0 or c <= 0:
-                result.add_error("QG-1", f"Non-positive OHLC: o={o} h={h} l={lo} c={c}", stock_id=sid)
+                result.add_error(
+                    "QG-1", f"Non-positive OHLC: o={o} h={h} l={lo} c={c}", stock_id=sid
+                )
                 row_ok = False
             elif not (lo <= min(o, c) and h >= max(o, c) and lo <= h):
-                result.add_error("QG-1", f"OHLC inconsistency: o={o} h={h} l={lo} c={c}", stock_id=sid)
+                result.add_error(
+                    "QG-1",
+                    f"OHLC inconsistency: o={o} h={h} l={lo} c={c}",
+                    stock_id=sid,
+                )
                 row_ok = False
 
         # QG-2: price bounds (close only, most critical)
         if c is not None:
             if c < price_min or c > _PRICE_MAX:
-                result.add_error("QG-2", f"close={c} out of bounds [{price_min}, {_PRICE_MAX}]", stock_id=sid)
+                result.add_error(
+                    "QG-2",
+                    f"close={c} out of bounds [{price_min}, {_PRICE_MAX}]",
+                    stock_id=sid,
+                )
                 row_ok = False
 
         # QG-3: volume non-negative
@@ -196,9 +220,15 @@ def audit_existing_data(
     ).fetchall()
 
     if not rows:
-        df = pd.DataFrame(columns=["stock_id", "date", "open", "high", "low", "close", "volume"])
+        df = pd.DataFrame(
+            columns=["stock_id", "date", "open", "high", "low", "close", "volume"]
+        )
     else:
-        df = pd.DataFrame(rows, columns=["stock_id", "date", "open", "high", "low", "close", "volume"])
+        df = pd.DataFrame(
+            rows, columns=["stock_id", "date", "open", "high", "low", "close", "volume"]
+        )
 
     mkt_label = market or "combined"
-    return run_quality_gate(df, target_date, mkt_label, require_benchmark=(market == "TWSE"))
+    return run_quality_gate(
+        df, target_date, mkt_label, require_benchmark=(market == "TWSE")
+    )

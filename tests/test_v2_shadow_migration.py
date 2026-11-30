@@ -15,6 +15,7 @@ PostgreSQL-specific constraint DDL (DROP CONSTRAINT) is tested via
 _migrate_constraints() unit tests with mocked dialect; full PostgreSQL
 integration requires a live PostgreSQL instance not available in this suite.
 """
+
 from __future__ import annotations
 
 import sys
@@ -34,28 +35,31 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 # Helpers
 # ---------------------------------------------------------------------------
 
+
 def _make_stale_sqlite_engine():
     """SQLite engine with the OLD schema (no research_version/is_legacy, 2-col constraint)."""
     from sqlalchemy import create_engine, text
 
     engine = create_engine("sqlite:///:memory:", future=True)
     with engine.begin() as conn:
-        conn.execute(text(
-            "CREATE TABLE v2_shadow_signals ("
-            "  id INTEGER PRIMARY KEY AUTOINCREMENT,"
-            "  trade_date DATE NOT NULL,"
-            "  stock_id VARCHAR(10) NOT NULL,"
-            "  v1_decision_label VARCHAR(30),"
-            "  v1_pt_score REAL,"
-            "  entry_label VARCHAR(30),"
-            "  stop_price REAL,"
-            "  target_price REAL,"
-            "  entry_price REAL,"
-            "  rr_ratio REAL,"
-            "  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,"
-            "  UNIQUE (trade_date, stock_id)"
-            ")"
-        ))
+        conn.execute(
+            text(
+                "CREATE TABLE v2_shadow_signals ("
+                "  id INTEGER PRIMARY KEY AUTOINCREMENT,"
+                "  trade_date DATE NOT NULL,"
+                "  stock_id VARCHAR(10) NOT NULL,"
+                "  v1_decision_label VARCHAR(30),"
+                "  v1_pt_score REAL,"
+                "  entry_label VARCHAR(30),"
+                "  stop_price REAL,"
+                "  target_price REAL,"
+                "  entry_price REAL,"
+                "  rr_ratio REAL,"
+                "  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,"
+                "  UNIQUE (trade_date, stock_id)"
+                ")"
+            )
+        )
     return engine
 
 
@@ -65,48 +69,66 @@ def _make_fresh_sqlite_engine():
 
     engine = create_engine("sqlite:///:memory:", future=True)
     with engine.begin() as conn:
-        conn.execute(text(
-            "CREATE TABLE v2_shadow_signals ("
-            "  id INTEGER PRIMARY KEY AUTOINCREMENT,"
-            "  trade_date DATE NOT NULL,"
-            "  stock_id VARCHAR(10) NOT NULL,"
-            "  research_version VARCHAR(30) NOT NULL DEFAULT 'v2_research_v1',"
-            "  is_legacy BOOLEAN NOT NULL DEFAULT 0,"
-            "  v1_decision_label VARCHAR(30),"
-            "  v1_pt_score REAL,"
-            "  v1_setup_type VARCHAR(20),"
-            "  entry_label VARCHAR(30),"
-            "  dist_to_resistance_pct REAL,"
-            "  ma20_gap_pct REAL,"
-            "  rr_ratio REAL,"
-            "  vol_ratio REAL,"
-            "  prior_20d_high REAL,"
-            "  stop_price REAL,"
-            "  target_price REAL,"
-            "  entry_price REAL,"
-            "  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,"
-            "  data_bars INTEGER,"
-            "  reasons_json VARCHAR(500),"
-            "  UNIQUE (trade_date, stock_id, research_version)"
-            ")"
-        ))
+        conn.execute(
+            text(
+                "CREATE TABLE v2_shadow_signals ("
+                "  id INTEGER PRIMARY KEY AUTOINCREMENT,"
+                "  trade_date DATE NOT NULL,"
+                "  stock_id VARCHAR(10) NOT NULL,"
+                "  research_version VARCHAR(30) NOT NULL DEFAULT 'v2_research_v1',"
+                "  is_legacy BOOLEAN NOT NULL DEFAULT 0,"
+                "  v1_decision_label VARCHAR(30),"
+                "  v1_pt_score REAL,"
+                "  v1_setup_type VARCHAR(20),"
+                "  entry_label VARCHAR(30),"
+                "  dist_to_resistance_pct REAL,"
+                "  ma20_gap_pct REAL,"
+                "  rr_ratio REAL,"
+                "  vol_ratio REAL,"
+                "  prior_20d_high REAL,"
+                "  stop_price REAL,"
+                "  target_price REAL,"
+                "  entry_price REAL,"
+                "  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,"
+                "  data_bars INTEGER,"
+                "  reasons_json VARCHAR(500),"
+                "  UNIQUE (trade_date, stock_id, research_version)"
+                ")"
+            )
+        )
     return engine
 
 
-def _insert_signal(conn, trade_date, stock_id, research_version="v2_research_v1",
-                   is_legacy=0, entry_label="ENTRY_READY"):
+def _insert_signal(
+    conn,
+    trade_date,
+    stock_id,
+    research_version="v2_research_v1",
+    is_legacy=0,
+    entry_label="ENTRY_READY",
+):
     from sqlalchemy import text
-    conn.execute(text(
-        "INSERT INTO v2_shadow_signals "
-        "(trade_date, stock_id, research_version, is_legacy, entry_label) "
-        "VALUES (:td, :sid, :rv, :il, :el)"
-    ), {"td": str(trade_date), "sid": stock_id, "rv": research_version,
-        "il": is_legacy, "el": entry_label})
+
+    conn.execute(
+        text(
+            "INSERT INTO v2_shadow_signals "
+            "(trade_date, stock_id, research_version, is_legacy, entry_label) "
+            "VALUES (:td, :sid, :rv, :il, :el)"
+        ),
+        {
+            "td": str(trade_date),
+            "sid": stock_id,
+            "rv": research_version,
+            "il": is_legacy,
+            "el": entry_label,
+        },
+    )
 
 
 # ---------------------------------------------------------------------------
 # VM01–VM05  _migrate_columns()
 # ---------------------------------------------------------------------------
+
 
 class TestMigrateColumns:
     def test_VM01_detects_missing_columns_in_stale_schema(self):
@@ -182,10 +204,12 @@ class TestMigrateColumns:
 # VM06–VM10  _load_v2_signals() error classification
 # ---------------------------------------------------------------------------
 
+
 class TestLoadV2SignalsErrorClassification:
     def _clear_cache(self):
         try:
             from dashboard._pages.entry_timing_research import _load_v2_signals
+
             _load_v2_signals.clear()
         except Exception:
             pass
@@ -201,8 +225,8 @@ class TestLoadV2SignalsErrorClassification:
 
         self._clear_cache()
         mock_session = MagicMock()
-        mock_session.query.return_value.filter.return_value.order_by.return_value.limit.return_value.all.side_effect = (
-            ProgrammingError("column does not exist", None, None)
+        mock_session.query.return_value.filter.return_value.order_by.return_value.limit.return_value.all.side_effect = ProgrammingError(
+            "column does not exist", None, None
         )
 
         with patch("src.database.get_session", return_value=mock_session):
@@ -221,8 +245,8 @@ class TestLoadV2SignalsErrorClassification:
 
         self._clear_cache()
         mock_session = MagicMock()
-        mock_session.query.return_value.filter.return_value.order_by.return_value.limit.return_value.all.side_effect = (
-            OperationalError("no such column: research_version", None, None)
+        mock_session.query.return_value.filter.return_value.order_by.return_value.limit.return_value.all.side_effect = OperationalError(
+            "no such column: research_version", None, None
         )
 
         with patch("src.database.get_session", return_value=mock_session):
@@ -230,7 +254,9 @@ class TestLoadV2SignalsErrorClassification:
 
         assert result == [_V2_SIGNALS_SCHEMA_ERROR]
 
-    def test_VM07b_operational_error_connection_refused_returns_connection_sentinel(self):
+    def test_VM07b_operational_error_connection_refused_returns_connection_sentinel(
+        self,
+    ):
         """OperationalError 'connection refused' → _V2_SIGNALS_CONNECTION_ERROR, NOT schema error."""
         from sqlalchemy.exc import OperationalError
 
@@ -241,8 +267,8 @@ class TestLoadV2SignalsErrorClassification:
 
         self._clear_cache()
         mock_session = MagicMock()
-        mock_session.query.return_value.filter.return_value.order_by.return_value.limit.return_value.all.side_effect = (
-            OperationalError("connection refused", None, None)
+        mock_session.query.return_value.filter.return_value.order_by.return_value.limit.return_value.all.side_effect = OperationalError(
+            "connection refused", None, None
         )
 
         with patch("src.database.get_session", return_value=mock_session):
@@ -256,7 +282,9 @@ class TestLoadV2SignalsErrorClassification:
 
         self._clear_cache()
         mock_session = MagicMock()
-        mock_session.query.return_value.filter.return_value.order_by.return_value.limit.return_value.all.return_value = []
+        mock_session.query.return_value.filter.return_value.order_by.return_value.limit.return_value.all.return_value = (
+            []
+        )
 
         with patch("src.database.get_session", return_value=mock_session):
             result = _load_v2_signals.__wrapped__("v2_research_v2")
@@ -271,7 +299,9 @@ class TestLoadV2SignalsErrorClassification:
         )
 
         self._clear_cache()
-        with patch("src.database.get_session", side_effect=Exception("connection refused")):
+        with patch(
+            "src.database.get_session", side_effect=Exception("connection refused")
+        ):
             result = _load_v2_signals.__wrapped__("v2_research_v2")
 
         assert result == [_V2_SIGNALS_CONNECTION_ERROR]
@@ -298,7 +328,9 @@ class TestLoadV2SignalsErrorClassification:
         mock_row.reasons_json = '["breakout"]'
 
         mock_session = MagicMock()
-        mock_session.query.return_value.filter.return_value.order_by.return_value.limit.return_value.all.return_value = [mock_row]
+        mock_session.query.return_value.filter.return_value.order_by.return_value.limit.return_value.all.return_value = [
+            mock_row
+        ]
 
         with patch("src.database.get_session", return_value=mock_session):
             result = _load_v2_signals.__wrapped__("v2_research_v2")
@@ -309,9 +341,20 @@ class TestLoadV2SignalsErrorClassification:
         assert result[0]["entry_label"] == "ENTRY_READY"
         assert result[0]["is_legacy"] is False
         expected_keys = {
-            "trade_date", "stock_id", "research_version", "is_legacy",
-            "v1_label", "entry_label", "entry_price", "stop_price",
-            "target_price", "rr_ratio", "vol_ratio", "dist_pct", "ma20_gap", "reasons",
+            "trade_date",
+            "stock_id",
+            "research_version",
+            "is_legacy",
+            "v1_label",
+            "entry_label",
+            "entry_price",
+            "stop_price",
+            "target_price",
+            "rr_ratio",
+            "vol_ratio",
+            "dist_pct",
+            "ma20_gap",
+            "reasons",
         }
         assert set(result[0].keys()) == expected_keys
 
@@ -319,6 +362,7 @@ class TestLoadV2SignalsErrorClassification:
 # ---------------------------------------------------------------------------
 # VM11–VM15  _migrate_constraints()
 # ---------------------------------------------------------------------------
+
 
 class TestMigrateConstraints:
     def test_VM11_no_op_on_sqlite(self):
@@ -347,9 +391,17 @@ class TestMigrateConstraints:
         ]
 
         # Patch sa_inspect inside _migrate_constraints to return fresh mock
-        with patch("scripts.migrate_entry_timing_v2.sa_inspect" if hasattr(
-                __import__("scripts.migrate_entry_timing_v2", fromlist=[""]), "sa_inspect"
-            ) else "sqlalchemy.inspect", mock_insp):
+        with patch(
+            (
+                "scripts.migrate_entry_timing_v2.sa_inspect"
+                if hasattr(
+                    __import__("scripts.migrate_entry_timing_v2", fromlist=[""]),
+                    "sa_inspect",
+                )
+                else "sqlalchemy.inspect"
+            ),
+            mock_insp,
+        ):
             # Use a simpler approach: just check the function's decision logic
             # by inspecting _CONSTRAINT_UPGRADES content
             pass
@@ -369,9 +421,9 @@ class TestMigrateConstraints:
 
         _, _, new_name, _ = _CONSTRAINT_UPGRADES[0]
         model_constraints = {c.name for c in V2ShadowSignal.__table__.constraints}
-        assert new_name in model_constraints, (
-            f"Migration target constraint {new_name!r} not found in model constraints {model_constraints}"
-        )
+        assert (
+            new_name in model_constraints
+        ), f"Migration target constraint {new_name!r} not found in model constraints {model_constraints}"
 
     def test_VM14_no_changes_when_already_upgraded(self):
         """If new constraint already exists, _migrate_constraints returns 0."""
@@ -404,6 +456,7 @@ class TestMigrateConstraints:
 # VM16–VM20  EntryTimingResearchService skip-check correctness
 # ---------------------------------------------------------------------------
 
+
 class TestEntryTimingSkipCheck:
     def _make_research_engine(self):
         """SQLite engine with the full current V2 schema (same as _make_fresh_sqlite_engine)."""
@@ -433,14 +486,17 @@ class TestEntryTimingSkipCheck:
 
         # Pre-populate with a v2_research_v2 row (mimics state after recalculation)
         with engine.begin() as conn:
-            conn.execute(text(
-                "INSERT INTO v2_shadow_signals "
-                "(trade_date, stock_id, research_version, is_legacy, entry_label) "
-                "VALUES ('2026-11-04', '2330', 'v2_research_v2', 0, 'ENTRY_READY')"
-            ))
+            conn.execute(
+                text(
+                    "INSERT INTO v2_shadow_signals "
+                    "(trade_date, stock_id, research_version, is_legacy, entry_label) "
+                    "VALUES ('2026-11-04', '2330', 'v2_research_v2', 0, 'ENTRY_READY')"
+                )
+            )
 
         # Simulate the skip-check query with research_version filter
         from src.research.models import V2ShadowSignal
+
         exists_v1 = (
             sess.query(V2ShadowSignal)
             .filter(
@@ -464,13 +520,16 @@ class TestEntryTimingSkipCheck:
         sess = Session()
 
         with engine.begin() as conn:
-            conn.execute(text(
-                "INSERT INTO v2_shadow_signals "
-                "(trade_date, stock_id, research_version, is_legacy, entry_label) "
-                "VALUES ('2026-11-04', '2330', 'v2_research_v1', 0, 'ENTRY_READY')"
-            ))
+            conn.execute(
+                text(
+                    "INSERT INTO v2_shadow_signals "
+                    "(trade_date, stock_id, research_version, is_legacy, entry_label) "
+                    "VALUES ('2026-11-04', '2330', 'v2_research_v1', 0, 'ENTRY_READY')"
+                )
+            )
 
         from src.research.models import V2ShadowSignal
+
         exists_v1 = (
             sess.query(V2ShadowSignal)
             .filter(
@@ -489,23 +548,30 @@ class TestEntryTimingSkipCheck:
 
         engine = self._make_research_engine()
         with engine.begin() as conn:
-            conn.execute(text(
-                "INSERT INTO v2_shadow_signals "
-                "(trade_date, stock_id, research_version, is_legacy, entry_label) "
-                "VALUES ('2026-11-04', '2330', 'v2_research_v1', 0, 'ENTRY_READY')"
-            ))
+            conn.execute(
+                text(
+                    "INSERT INTO v2_shadow_signals "
+                    "(trade_date, stock_id, research_version, is_legacy, entry_label) "
+                    "VALUES ('2026-11-04', '2330', 'v2_research_v1', 0, 'ENTRY_READY')"
+                )
+            )
             # This must succeed — different research_version
-            conn.execute(text(
-                "INSERT INTO v2_shadow_signals "
-                "(trade_date, stock_id, research_version, is_legacy, entry_label) "
-                "VALUES ('2026-11-04', '2330', 'v2_research_v2', 0, 'WAIT_FOR_PULLBACK')"
-            ))
+            conn.execute(
+                text(
+                    "INSERT INTO v2_shadow_signals "
+                    "(trade_date, stock_id, research_version, is_legacy, entry_label) "
+                    "VALUES ('2026-11-04', '2330', 'v2_research_v2', 0, 'WAIT_FOR_PULLBACK')"
+                )
+            )
 
         from sqlalchemy import text as txt
+
         with engine.connect() as conn:
-            count = conn.execute(txt(
-                "SELECT COUNT(*) FROM v2_shadow_signals WHERE stock_id='2330' AND trade_date='2026-11-04'"
-            )).scalar()
+            count = conn.execute(
+                txt(
+                    "SELECT COUNT(*) FROM v2_shadow_signals WHERE stock_id='2330' AND trade_date='2026-11-04'"
+                )
+            ).scalar()
         assert count == 2, "Both v1 and v2 rows must coexist for same stock/date"
 
     def test_VM20_old_2col_constraint_blocks_v1_and_v2_coexistence(self):
@@ -539,6 +605,7 @@ class TestEntryTimingSkipCheck:
 # VM21–VM30  Isolation Scenarios A–H
 # ---------------------------------------------------------------------------
 
+
 class TestIsolationScenarios:
     """
     Scenarios A–H use SQLite in-memory.
@@ -551,6 +618,7 @@ class TestIsolationScenarios:
 
     def _session(self, engine):
         from sqlalchemy.orm import sessionmaker
+
         return sessionmaker(bind=engine)()
 
     # ── Scenario A: Empty Schema ───────────────────────────────────────────
@@ -583,14 +651,18 @@ class TestIsolationScenarios:
 
         # Must be able to insert after migration
         with engine.begin() as conn:
-            conn.execute(text(
-                "INSERT INTO v2_shadow_signals "
-                "(trade_date, stock_id, research_version, is_legacy, entry_label) "
-                "VALUES ('2026-11-04', '2330', 'v2_research_v1', 0, 'ENTRY_READY')"
-            ))
+            conn.execute(
+                text(
+                    "INSERT INTO v2_shadow_signals "
+                    "(trade_date, stock_id, research_version, is_legacy, entry_label) "
+                    "VALUES ('2026-11-04', '2330', 'v2_research_v1', 0, 'ENTRY_READY')"
+                )
+            )
 
         with engine.connect() as conn:
-            count = conn.execute(text("SELECT COUNT(*) FROM v2_shadow_signals")).scalar()
+            count = conn.execute(
+                text("SELECT COUNT(*) FROM v2_shadow_signals")
+            ).scalar()
         assert count == 1
 
     # ── Scenario B: Existing Legacy Data ──────────────────────────────────
@@ -604,22 +676,30 @@ class TestIsolationScenarios:
         engine = _make_stale_sqlite_engine()
         # Insert a row in old schema (no research_version column)
         with engine.begin() as conn:
-            conn.execute(text(
-                "INSERT INTO v2_shadow_signals (trade_date, stock_id, entry_label) "
-                "VALUES ('2026-10-30', '2317', 'WAIT_FOR_PULLBACK')"
-            ))
+            conn.execute(
+                text(
+                    "INSERT INTO v2_shadow_signals (trade_date, stock_id, entry_label) "
+                    "VALUES ('2026-10-30', '2317', 'WAIT_FOR_PULLBACK')"
+                )
+            )
 
         insp = inspect(engine)
         _migrate_columns(engine, insp, dry_run=False)
 
         with engine.connect() as conn:
-            count = conn.execute(text("SELECT COUNT(*) FROM v2_shadow_signals")).scalar()
-            rv = conn.execute(text(
-                "SELECT research_version FROM v2_shadow_signals WHERE stock_id='2317'"
-            )).scalar()
+            count = conn.execute(
+                text("SELECT COUNT(*) FROM v2_shadow_signals")
+            ).scalar()
+            rv = conn.execute(
+                text(
+                    "SELECT research_version FROM v2_shadow_signals WHERE stock_id='2317'"
+                )
+            ).scalar()
 
         assert count == 1, "Existing row must survive migration"
-        assert rv == "v2_research_v1", "DEFAULT fills research_version for existing rows"
+        assert (
+            rv == "v2_research_v1"
+        ), "DEFAULT fills research_version for existing rows"
 
     # ── Scenario C: Partial Migration ─────────────────────────────────────
 
@@ -631,22 +711,26 @@ class TestIsolationScenarios:
 
         engine = create_engine("sqlite:///:memory:", future=True)
         with engine.begin() as conn:
-            conn.execute(text(
-                "CREATE TABLE v2_shadow_signals ("
-                "  id INTEGER PRIMARY KEY AUTOINCREMENT,"
-                "  trade_date DATE NOT NULL,"
-                "  stock_id VARCHAR(10) NOT NULL,"
-                "  is_legacy BOOLEAN NOT NULL DEFAULT 0,"  # already has is_legacy
-                "  entry_label VARCHAR(30),"
-                "  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP"
-                ")"
-            ))
+            conn.execute(
+                text(
+                    "CREATE TABLE v2_shadow_signals ("
+                    "  id INTEGER PRIMARY KEY AUTOINCREMENT,"
+                    "  trade_date DATE NOT NULL,"
+                    "  stock_id VARCHAR(10) NOT NULL,"
+                    "  is_legacy BOOLEAN NOT NULL DEFAULT 0,"  # already has is_legacy
+                    "  entry_label VARCHAR(30),"
+                    "  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP"
+                    ")"
+                )
+            )
 
         insp = inspect(engine)
         changes = _migrate_columns(engine, insp, dry_run=False)
         assert changes == 1  # only research_version added
 
-        fresh_cols = {c["name"] for c in inspect(engine).get_columns("v2_shadow_signals")}
+        fresh_cols = {
+            c["name"] for c in inspect(engine).get_columns("v2_shadow_signals")
+        }
         assert "research_version" in fresh_cols
         assert "is_legacy" in fresh_cols
 
@@ -675,13 +759,15 @@ class TestIsolationScenarios:
                 .first()
             )
             if not exists:
-                sess.add(V2ShadowSignal(
-                    trade_date=date(2026, 11, 4),
-                    stock_id="2330",
-                    research_version="v2_research_v1",
-                    is_legacy=False,
-                    entry_label="ENTRY_READY",
-                ))
+                sess.add(
+                    V2ShadowSignal(
+                        trade_date=date(2026, 11, 4),
+                        stock_id="2330",
+                        research_version="v2_research_v1",
+                        is_legacy=False,
+                        entry_label="ENTRY_READY",
+                    )
+                )
                 sess.commit()
             sess.close()
 
@@ -689,9 +775,9 @@ class TestIsolationScenarios:
         _run_once()  # second run must be a no-op
 
         with engine.connect() as conn:
-            count = conn.execute(text(
-                "SELECT COUNT(*) FROM v2_shadow_signals"
-            )).scalar()
+            count = conn.execute(
+                text("SELECT COUNT(*) FROM v2_shadow_signals")
+            ).scalar()
         assert count == 1, "Repeated initialization must not create duplicate rows"
 
     # ── Scenario E: Repeated Recalculation ────────────────────────────────
@@ -709,11 +795,13 @@ class TestIsolationScenarios:
 
         # Seed v1 row
         with engine.begin() as conn:
-            conn.execute(text(
-                "INSERT INTO v2_shadow_signals "
-                "(trade_date, stock_id, research_version, is_legacy, entry_label) "
-                "VALUES ('2026-11-04', '2330', 'v2_research_v1', 0, 'ENTRY_READY')"
-            ))
+            conn.execute(
+                text(
+                    "INSERT INTO v2_shadow_signals "
+                    "(trade_date, stock_id, research_version, is_legacy, entry_label) "
+                    "VALUES ('2026-11-04', '2330', 'v2_research_v1', 0, 'ENTRY_READY')"
+                )
+            )
 
         def _recalc_once():
             sess = Session()
@@ -727,13 +815,15 @@ class TestIsolationScenarios:
                 .first()
             )
             if not already:
-                sess.add(V2ShadowSignal(
-                    trade_date=date(2026, 11, 4),
-                    stock_id="2330",
-                    research_version="v2_research_v2",
-                    is_legacy=False,
-                    entry_label="WAIT_FOR_PULLBACK",
-                ))
+                sess.add(
+                    V2ShadowSignal(
+                        trade_date=date(2026, 11, 4),
+                        stock_id="2330",
+                        research_version="v2_research_v2",
+                        is_legacy=False,
+                        entry_label="WAIT_FOR_PULLBACK",
+                    )
+                )
                 try:
                     sess.commit()
                 except IntegrityError:
@@ -744,9 +834,11 @@ class TestIsolationScenarios:
         _recalc_once()  # second run must be a no-op
 
         with engine.connect() as conn:
-            count = conn.execute(text(
-                "SELECT COUNT(*) FROM v2_shadow_signals WHERE research_version='v2_research_v2'"
-            )).scalar()
+            count = conn.execute(
+                text(
+                    "SELECT COUNT(*) FROM v2_shadow_signals WHERE research_version='v2_research_v2'"
+                )
+            ).scalar()
         assert count == 1, "Repeated recalculation must not create duplicate v2 rows"
 
     # ── Scenario F: Failure / Rollback ────────────────────────────────────
@@ -766,7 +858,9 @@ class TestIsolationScenarios:
         # Simulate: research_version succeeds, is_legacy fails
         changes = 0
         for col_name, alter_ddl, index_ddl in _REQUIRED_COLUMNS:
-            existing = {c["name"] for c in inspect(engine).get_columns("v2_shadow_signals")}
+            existing = {
+                c["name"] for c in inspect(engine).get_columns("v2_shadow_signals")
+            }
             if col_name in existing:
                 continue
             if col_name == "is_legacy":
@@ -775,9 +869,13 @@ class TestIsolationScenarios:
                 conn.execute(text(alter_ddl))
             changes += 1
 
-        after_cols = {c["name"] for c in inspect(engine).get_columns("v2_shadow_signals")}
+        after_cols = {
+            c["name"] for c in inspect(engine).get_columns("v2_shadow_signals")
+        }
         assert "research_version" in after_cols, "research_version must be added"
-        assert "is_legacy" not in after_cols, "is_legacy must be absent (simulated failure)"
+        assert (
+            "is_legacy" not in after_cols
+        ), "is_legacy must be absent (simulated failure)"
 
     # ── Scenario G: Database Mismatch ─────────────────────────────────────
 
@@ -806,9 +904,15 @@ class TestIsolationScenarios:
         from src.research.models import ResearchBase
 
         prod_tables = set(Base.metadata.tables.keys())
-        assert "v2_shadow_signals" not in prod_tables, "v2_shadow_signals must NOT be in production Base"
-        assert "v2_shadow_outcomes" not in prod_tables, "v2_shadow_outcomes must NOT be in production Base"
-        assert ResearchBase is not Base, "ResearchBase must be separate from production Base"
+        assert (
+            "v2_shadow_signals" not in prod_tables
+        ), "v2_shadow_signals must NOT be in production Base"
+        assert (
+            "v2_shadow_outcomes" not in prod_tables
+        ), "v2_shadow_outcomes must NOT be in production Base"
+        assert (
+            ResearchBase is not Base
+        ), "ResearchBase must be separate from production Base"
 
     def test_VM30_scenario_h_research_service_does_not_import_production_models(self):
         """Scenario H: ShadowRecalculationService writes only to V2ShadowSignal."""
@@ -818,18 +922,23 @@ class TestIsolationScenarios:
 
         source = pyinspect.getsource(ShadowRecalculationService)
         # Must NOT write to ForwardSignal or ActualPosition
-        assert "ForwardSignal" not in source or "query" not in source.split("ForwardSignal")[1][:20], \
-            "ShadowRecalculationService must not write to ForwardSignal"
+        assert (
+            "ForwardSignal" not in source
+            or "query" not in source.split("ForwardSignal")[1][:20]
+        ), "ShadowRecalculationService must not write to ForwardSignal"
         # Must write to V2ShadowSignal only
         assert "V2ShadowSignal" in source
         # Docstring explicitly says SAFETY constraints
-        assert "ForwardSignal" not in source.lower().split("writes")[0].lower() \
+        assert (
+            "ForwardSignal" not in source.lower().split("writes")[0].lower()
             or "never writes" in source.lower()
+        )
 
 
 # ---------------------------------------------------------------------------
 # VM31–VM32  Atomic execution: _pending_columns / _pending_constraints planning
 # ---------------------------------------------------------------------------
+
 
 class TestAtomicExecution:
     """Tests for _pending_columns() and _pending_constraints() planning functions.
@@ -873,7 +982,9 @@ class TestAtomicExecution:
         engine = _make_stale_sqlite_engine()
         insp = inspect(engine)
         pending = _pending_constraints(engine, insp)
-        assert pending == [], "SQLite: constraint DDL not supported, must return empty plan"
+        assert (
+            pending == []
+        ), "SQLite: constraint DDL not supported, must return empty plan"
 
     def test_VM31d_pending_constraints_pg_stale_returns_upgrade(self):
         """Mock PG engine with old 2-col constraint → _pending_constraints() returns DROP+ADD pair."""
@@ -906,12 +1017,16 @@ class TestAtomicExecution:
         mock_insp = MagicMock()
         mock_insp.get_table_names.return_value = ["v2_shadow_signals"]
         mock_insp.get_unique_constraints.return_value = [
-            {"name": "uq_v2ss_date_stock_version",
-             "column_names": ["trade_date", "stock_id", "research_version"]}
+            {
+                "name": "uq_v2ss_date_stock_version",
+                "column_names": ["trade_date", "stock_id", "research_version"],
+            }
         ]
 
         pending = _pending_constraints(mock_engine, mock_insp)
-        assert pending == [], f"Already upgraded → must return empty plan, got: {pending}"
+        assert (
+            pending == []
+        ), f"Already upgraded → must return empty plan, got: {pending}"
 
     def test_VM32_planning_functions_idempotent_after_migration(self):
         """After simulated migration (columns added), both planning functions return []."""
@@ -926,18 +1041,26 @@ class TestAtomicExecution:
 
         # Simulate successful migration: add both columns
         with engine.begin() as conn:
-            conn.execute(text(
-                "ALTER TABLE v2_shadow_signals "
-                "ADD COLUMN research_version VARCHAR(30) NOT NULL DEFAULT 'v2_research_v1'"
-            ))
-            conn.execute(text(
-                "ALTER TABLE v2_shadow_signals ADD COLUMN is_legacy BOOLEAN NOT NULL DEFAULT 0"
-            ))
+            conn.execute(
+                text(
+                    "ALTER TABLE v2_shadow_signals "
+                    "ADD COLUMN research_version VARCHAR(30) NOT NULL DEFAULT 'v2_research_v1'"
+                )
+            )
+            conn.execute(
+                text(
+                    "ALTER TABLE v2_shadow_signals ADD COLUMN is_legacy BOOLEAN NOT NULL DEFAULT 0"
+                )
+            )
 
         insp = inspect(engine)
         col_pending = _pending_columns(insp)
-        assert col_pending == [], f"Post-migration: no column changes expected, got: {col_pending}"
+        assert (
+            col_pending == []
+        ), f"Post-migration: no column changes expected, got: {col_pending}"
 
         # SQLite always returns [] for constraints
         con_pending = _pending_constraints(engine, insp)
-        assert con_pending == [], f"SQLite: no constraint plan expected, got: {con_pending}"
+        assert (
+            con_pending == []
+        ), f"SQLite: no constraint plan expected, got: {con_pending}"

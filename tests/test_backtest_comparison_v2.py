@@ -160,7 +160,7 @@ class TestCompareV1V2Integration:
         """Rows with fwd_return_20d=None must be excluded from all groups."""
         pairs = [
             ("BUY", "ENTRY_READY", 0.05),
-            ("BUY", "ENTRY_READY", None),   # excluded
+            ("BUY", "ENTRY_READY", None),  # excluded
             ("BUY", "WAIT_FOR_PULLBACK", None),  # excluded
         ]
         result = self._run_compare(pairs)

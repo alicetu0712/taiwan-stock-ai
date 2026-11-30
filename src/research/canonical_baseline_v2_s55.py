@@ -86,6 +86,7 @@ from typing import List
 
 # ── Enums ─────────────────────────────────────────────────────────────────────
 
+
 class HistoricalBaselineVerdict(str, Enum):
     HISTORICAL_BASELINE_REPRODUCED = "HISTORICAL_BASELINE_REPRODUCED"
     HISTORICAL_BASELINE_UNRECOVERABLE = "HISTORICAL_BASELINE_UNRECOVERABLE"
@@ -116,10 +117,12 @@ class PayloadSource(str, Enum):
 
 # ── PART B1-B3: Historical Provenance Record ──────────────────────────────────
 
+
 @dataclass
 class ProvenanceSearchRecord:
     """Documents each provenance search attempt for 2c8b2475c8fdc457."""
-    source_type: str         # "git_log", "doc_file", "module_code", "brute_force"
+
+    source_type: str  # "git_log", "doc_file", "module_code", "brute_force"
     source_path: str
     finding: str
     produces_target: bool
@@ -238,19 +241,22 @@ CANONICAL_V2_METHODOLOGY = "cluster_level_one_sample_t_test_v1"
 CANONICAL_V2_CALENDAR_CONTRACT = "TaiwanTradingCalendar_v1"
 CANONICAL_V2_PARAMETER_HASH = "be43e8ca977d9fdd"
 CANONICAL_V2_STRATEGY = "v8.0"
-CANONICAL_V2_SIGNAL_FILTER = "model_version='v8.0' AND trade_signal IN ('buy','strong_buy')"
+CANONICAL_V2_SIGNAL_FILTER = (
+    "model_version='v8.0' AND trade_signal IN ('buy','strong_buy')"
+)
 CANONICAL_V2_STRICT_THRESHOLD = 5  # minimum exit trading days
 
 
 @dataclass
 class ClusterV2:
     """Full cluster membership and evidence for one strict fill date."""
+
     version_id: str
     fill_date: str
     n_signals: int
-    signal_ids: List[int]        # DB forward_signals.id values
-    exit_td_count: int           # number of trading days available as exits
-    delta_vs_a_direct: float     # cluster mean return difference (V3 - A_direct)
+    signal_ids: List[int]  # DB forward_signals.id values
+    exit_td_count: int  # number of trading days available as exits
+    delta_vs_a_direct: float  # cluster mean return difference (V3 - A_direct)
     methodology: str
     parameter_hash: str
     calendar_contract: str
@@ -268,8 +274,9 @@ class CanonicalBaselineV2:
     - Signal IDs captured to detect mutations
     - All metadata included in fingerprint payload
     """
+
     version_id: str
-    created_at: str              # UTC ISO 8601
+    created_at: str  # UTC ISO 8601
     code_commit: str
     strategy: str
     parameter_hash: str
@@ -289,13 +296,13 @@ class CanonicalBaselineV2:
     db_v8_buy_signals: int
     db_daily_prices_max: str
     # Fingerprint
-    fingerprint: str             # SHA256 full 64-char hex over canonical payload
-    fingerprint_algorithm: str   # "SHA256"
+    fingerprint: str  # SHA256 full 64-char hex over canonical payload
+    fingerprint_algorithm: str  # "SHA256"
     fingerprint_payload_keys: List[str]
     # Relationship to historical
     historical_fingerprint: str  # "2c8b2475c8fdc457"
-    historical_verdict: str      # "HISTORICAL_BASELINE_UNRECOVERABLE"
-    supersedes: str              # "none — this is a NEW baseline, not a replacement"
+    historical_verdict: str  # "HISTORICAL_BASELINE_UNRECOVERABLE"
+    supersedes: str  # "none — this is a NEW baseline, not a replacement"
 
 
 def _build_v2_fingerprint_payload(
@@ -324,7 +331,9 @@ def _build_v2_fingerprint_payload(
         "grand_mean_delta_v3_vs_a_direct": round(grand_mean_delta, 4),
         "methodology": methodology,
         "parameter_hash": parameter_hash,
-        "signal_ids_per_cluster": {k: sorted(v) for k, v in signal_ids_per_cluster.items()},
+        "signal_ids_per_cluster": {
+            k: sorted(v) for k, v in signal_ids_per_cluster.items()
+        },
         "strict_fill_dates": sorted(strict_fill_dates),
     }
 
@@ -357,7 +366,7 @@ def build_canonical_baseline_v2(conn: sqlite3.Connection) -> CanonicalBaselineV2
         n_exit = conn.execute(
             "SELECT COUNT(*) FROM daily_prices "
             "WHERE stock_id='2330' AND date > ? AND date <= '2026-11-30'",
-            (fd,)
+            (fd,),
         ).fetchone()[0]
         if n_exit >= CANONICAL_V2_STRICT_THRESHOLD:
             strict_fds.append((fd, n_exit))
@@ -375,22 +384,24 @@ def build_canonical_baseline_v2(conn: sqlite3.Connection) -> CanonicalBaselineV2
             "SELECT id FROM forward_signals "
             "WHERE model_version='v8.0' AND trade_signal IN ('buy','strong_buy') "
             "AND execution_date=? ORDER BY id",
-            (fd,)
+            (fd,),
         ).fetchall()
         ids = [r[0] for r in sig_rows]
         delta = _CLUSTER_DELTAS.get(fd, 0.0)
-        clusters.append(ClusterV2(
-            version_id=CANONICAL_V2_VERSION_ID,
-            fill_date=fd,
-            n_signals=len(ids),
-            signal_ids=ids,
-            exit_td_count=n_exit,
-            delta_vs_a_direct=delta,
-            methodology=CANONICAL_V2_METHODOLOGY,
-            parameter_hash=CANONICAL_V2_PARAMETER_HASH,
-            calendar_contract=CANONICAL_V2_CALENDAR_CONTRACT,
-            evidence_timestamp=now_utc,
-        ))
+        clusters.append(
+            ClusterV2(
+                version_id=CANONICAL_V2_VERSION_ID,
+                fill_date=fd,
+                n_signals=len(ids),
+                signal_ids=ids,
+                exit_td_count=n_exit,
+                delta_vs_a_direct=delta,
+                methodology=CANONICAL_V2_METHODOLOGY,
+                parameter_hash=CANONICAL_V2_PARAMETER_HASH,
+                calendar_contract=CANONICAL_V2_CALENDAR_CONTRACT,
+                evidence_timestamp=now_utc,
+            )
+        )
         signal_ids_per_cluster[fd] = ids
 
     fd_list = [c.fill_date for c in clusters]
@@ -409,7 +420,9 @@ def build_canonical_baseline_v2(conn: sqlite3.Connection) -> CanonicalBaselineV2
         methodology=CANONICAL_V2_METHODOLOGY,
         calendar_contract=CANONICAL_V2_CALENDAR_CONTRACT,
     )
-    fingerprint = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
+    fingerprint = hashlib.sha256(
+        json.dumps(payload, sort_keys=True).encode()
+    ).hexdigest()
 
     return CanonicalBaselineV2(
         version_id=CANONICAL_V2_VERSION_ID,
@@ -439,6 +452,7 @@ def build_canonical_baseline_v2(conn: sqlite3.Connection) -> CanonicalBaselineV2
 
 
 # ── PART B5: Validation ───────────────────────────────────────────────────────
+
 
 def validate_canonical_v2(
     baseline1: CanonicalBaselineV2,
@@ -471,7 +485,9 @@ def validate_canonical_v2(
         "grand_mean_stable": gm_match,
         "version_id_stable": vid_match,
         "not_a_copy_of_historical_16char": not_historical,
-        "all_pass": all([fp_match, fd_match, id_match, gm_match, vid_match, not_historical]),
+        "all_pass": all(
+            [fp_match, fd_match, id_match, gm_match, vid_match, not_historical]
+        ),
     }
 
 
@@ -521,10 +537,12 @@ def validate_calendar_contract(baseline: CanonicalBaselineV2) -> bool:
 
 
 def get_canonical_v2_verdict(baseline: CanonicalBaselineV2) -> CanonicalV2Verdict:
-    if (baseline.n_strict_clusters == 3
-            and len(baseline.fingerprint) == 64
-            and baseline.fingerprint != HISTORICAL_FINGERPRINT
-            and baseline.version_id == CANONICAL_V2_VERSION_ID):
+    if (
+        baseline.n_strict_clusters == 3
+        and len(baseline.fingerprint) == 64
+        and baseline.fingerprint != HISTORICAL_FINGERPRINT
+        and baseline.version_id == CANONICAL_V2_VERSION_ID
+    ):
         return CanonicalV2Verdict.CANONICAL_V2_VERIFIED
     if baseline.n_strict_clusters > 0:
         return CanonicalV2Verdict.CANONICAL_V2_PARTIAL
@@ -532,6 +550,7 @@ def get_canonical_v2_verdict(baseline: CanonicalBaselineV2) -> CanonicalV2Verdic
 
 
 # ── PART B6: Top-level Report ─────────────────────────────────────────────────
+
 
 @dataclass
 class BaselineRecoveryReport:

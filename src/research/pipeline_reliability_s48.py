@@ -35,6 +35,7 @@ Backfill Dry-run candidates (11 dates):
 
 SAFETY: This module is READ-ONLY research. No production writes.
 """
+
 from __future__ import annotations
 
 import sqlite3
@@ -46,9 +47,10 @@ from typing import List, Tuple
 # Enums
 # ---------------------------------------------------------------------------
 
+
 class PipelineTier(str, Enum):
-    TIER_1_PROXY = "TIER_1_PROXY"           # 0050 only
-    TIER_655_FILL = "TIER_655_FILL"         # fill date, ~655 stocks
+    TIER_1_PROXY = "TIER_1_PROXY"  # 0050 only
+    TIER_655_FILL = "TIER_655_FILL"  # fill date, ~655 stocks
     TIER_6957_BACKFILL = "TIER_6957_BACKFILL"  # manual backfill, ~6957
     TIER_PARTIAL_LEGACY = "TIER_PARTIAL_LEGACY"  # pre-Oct-08 partial (~499)
     TIER_ZERO_MISSING = "TIER_ZERO_MISSING"  # 0 rows — completely missing
@@ -81,11 +83,15 @@ class CoverageStatus(str, Enum):
 
 
 class BackfillReadiness(str, Enum):
-    INSERT_ONLY_CANDIDATE = "INSERT_ONLY_CANDIDATE"      # has 0050 only; backfill adds ~655 more
+    INSERT_ONLY_CANDIDATE = (
+        "INSERT_ONLY_CANDIDATE"  # has 0050 only; backfill adds ~655 more
+    )
     CONFLICT_REQUIRES_REVIEW = "CONFLICT_REQUIRES_REVIEW"  # duplicate risk
-    SOURCE_UNAVAILABLE = "SOURCE_UNAVAILABLE"            # TWSE historical API not confirmed available
-    UNIVERSE_UNVERIFIED = "UNIVERSE_UNVERIFIED"          # 0 rows; stock universe unknown
-    NOT_REQUIRED = "NOT_REQUIRED"                        # already complete
+    SOURCE_UNAVAILABLE = (
+        "SOURCE_UNAVAILABLE"  # TWSE historical API not confirmed available
+    )
+    UNIVERSE_UNVERIFIED = "UNIVERSE_UNVERIFIED"  # 0 rows; stock universe unknown
+    NOT_REQUIRED = "NOT_REQUIRED"  # already complete
 
 
 # ---------------------------------------------------------------------------
@@ -93,16 +99,16 @@ class BackfillReadiness(str, Enum):
 # ---------------------------------------------------------------------------
 
 PIPELINE_STAGES = [
-    "S01_CALENDAR_CHECK",       # TradingCalendarService: is today a trading day?
-    "S02_SCHEDULER_VERIFY",     # Cron / scheduler active?
+    "S01_CALENDAR_CHECK",  # TradingCalendarService: is today a trading day?
+    "S02_SCHEDULER_VERIFY",  # Cron / scheduler active?
     "S03_DATA_PROVIDER_FETCH",  # TWSE / TPEx API call
-    "S04_QUALITY_GATE",         # QG-1..QG-7 validation
-    "S05_TRANSFORM",            # Convert raw → internal format
-    "S06_DEDUP_CHECK",          # Check for existing rows (conflict detection)
-    "S07_SQLITE_WRITE",         # INSERT to daily_prices
-    "S08_SIGNAL_TRIGGER",       # Does today have forward signals to execute?
-    "S09_SIGNAL_EXECUTION",     # Record execution_date / execution_price
-    "S10_RESEARCH_CACHE",       # Update research cache / analysis_results
+    "S04_QUALITY_GATE",  # QG-1..QG-7 validation
+    "S05_TRANSFORM",  # Convert raw → internal format
+    "S06_DEDUP_CHECK",  # Check for existing rows (conflict detection)
+    "S07_SQLITE_WRITE",  # INSERT to daily_prices
+    "S08_SIGNAL_TRIGGER",  # Does today have forward signals to execute?
+    "S09_SIGNAL_EXECUTION",  # Record execution_date / execution_price
+    "S10_RESEARCH_CACHE",  # Update research cache / analysis_results
 ]
 
 
@@ -110,17 +116,19 @@ PIPELINE_STAGES = [
 # Data structures
 # ---------------------------------------------------------------------------
 
+
 @dataclass(frozen=True)
 class PipelineStageResult:
     stage: str
     reached: bool
-    result: str         # "PASS" | "FAIL" | "SKIPPED" | "NOT_APPLICABLE"
+    result: str  # "PASS" | "FAIL" | "SKIPPED" | "NOT_APPLICABLE"
     detail: str
 
 
 @dataclass(frozen=True)
 class DailyCoverageRecord:
     """One row in the DailyCoverageMatrix (one trading date)."""
+
     # Dimension 1
     date_str: str
     # Dimension 2
@@ -132,23 +140,23 @@ class DailyCoverageRecord:
     # Dimension 5
     coverage_tier: PipelineTier
     # Dimension 6
-    benchmark_present: bool   # 0050
+    benchmark_present: bool  # 0050
     # Dimension 7
-    tsmc_present: bool        # 2330
+    tsmc_present: bool  # 2330
     # Dimension 8
     fill_date_flag: bool
     # Dimension 9
-    proxy_date_flag: bool     # 1-stock only day
+    proxy_date_flag: bool  # 1-stock only day
     # Dimension 10
     pipeline_root_cause: PipelineRootCause
     # Dimension 11
     coverage_status: CoverageStatus
     # Dimension 12
-    source_type: str          # "FILL_DATE_PIPELINE" | "MANUAL_BACKFILL" | "PROXY_ONLY" | "NONE"
+    source_type: str  # "FILL_DATE_PIPELINE" | "MANUAL_BACKFILL" | "PROXY_ONLY" | "NONE"
     # Dimension 13
-    pipeline_stage_reached: str   # last PIPELINE_STAGE reached
+    pipeline_stage_reached: str  # last PIPELINE_STAGE reached
     # Dimension 14
-    recovery_feasibility: str     # "BLOCKED" | "PARTIAL" | "COMPLETE" | "NOT_NEEDED"
+    recovery_feasibility: str  # "BLOCKED" | "PARTIAL" | "COMPLETE" | "NOT_NEEDED"
     # Dimension 15
     affects_active_cluster: bool  # is a date inside any cluster's 5D window
     # Extra
@@ -182,9 +190,11 @@ class BackfillDryRunRecord:
     estimated_missing_stocks: int
     candidate_insert_count: int
     is_fill_date: bool
-    source_availability: str    # "HISTORICAL_API_AVAILABLE" | "API_UNVERIFIED" | "NOT_APPLICABLE"
+    source_availability: (
+        str  # "HISTORICAL_API_AVAILABLE" | "API_UNVERIFIED" | "NOT_APPLICABLE"
+    )
     readiness: BackfillReadiness
-    conflict_risk: str          # "LOW" | "MEDIUM" | "HIGH"
+    conflict_risk: str  # "LOW" | "MEDIUM" | "HIGH"
     notes: str
 
 
@@ -204,21 +214,47 @@ class BackfillDryRunPlan:
 # ---------------------------------------------------------------------------
 
 # Trading days in Oct 08 – Nov 09 window
-_TRADING_DAYS_OCT8_NOV9: frozenset[str] = frozenset([
-    "2026-10-08", "2026-10-12", "2026-10-13", "2026-10-14",
-    "2026-10-15", "2026-10-16", "2026-10-19", "2026-10-20",
-    "2026-10-21", "2026-10-22", "2026-10-27", "2026-10-28",
-    "2026-10-29", "2026-10-30", "2026-11-02", "2026-11-03",
-    "2026-11-04", "2026-11-05", "2026-11-06", "2026-11-09",
-])
+_TRADING_DAYS_OCT8_NOV9: frozenset[str] = frozenset(
+    [
+        "2026-10-08",
+        "2026-10-12",
+        "2026-10-13",
+        "2026-10-14",
+        "2026-10-15",
+        "2026-10-16",
+        "2026-10-19",
+        "2026-10-20",
+        "2026-10-21",
+        "2026-10-22",
+        "2026-10-27",
+        "2026-10-28",
+        "2026-10-29",
+        "2026-10-30",
+        "2026-11-02",
+        "2026-11-03",
+        "2026-11-04",
+        "2026-11-05",
+        "2026-11-06",
+        "2026-11-09",
+    ]
+)
 
 # Non-trading days (holidays and weekends) in this window
-_NON_TRADING_DAYS: frozenset[str] = frozenset([
-    "2026-10-09", "2026-10-10", "2026-10-11",   # holiday + weekend
-    "2026-10-23", "2026-10-24", "2026-10-25", "2026-10-26",  # holiday cluster
-    "2026-10-31", "2026-11-01",   # weekend
-    "2026-11-07", "2026-11-08",   # weekend
-])
+_NON_TRADING_DAYS: frozenset[str] = frozenset(
+    [
+        "2026-10-09",
+        "2026-10-10",
+        "2026-10-11",  # holiday + weekend
+        "2026-10-23",
+        "2026-10-24",
+        "2026-10-25",
+        "2026-10-26",  # holiday cluster
+        "2026-10-31",
+        "2026-11-01",  # weekend
+        "2026-11-07",
+        "2026-11-08",  # weekend
+    ]
+)
 
 # Root cause mapping for each date
 _ROOT_CAUSE_MAP: dict[str, PipelineRootCause] = {
@@ -269,31 +305,71 @@ _ROOT_CAUSE_CONFIDENCE: dict[str, RootCauseConfidence] = {
 }
 
 # Fill dates (from forward_signals execution_date)
-_FILL_DATES: frozenset[str] = frozenset([
-    "2026-10-13", "2026-10-14", "2026-10-16",
-    "2026-10-21", "2026-10-22", "2026-10-28",
-])
+_FILL_DATES: frozenset[str] = frozenset(
+    [
+        "2026-10-13",
+        "2026-10-14",
+        "2026-10-16",
+        "2026-10-21",
+        "2026-10-22",
+        "2026-10-28",
+    ]
+)
 
 # Active cluster 5D windows (trading days inside any cluster's hold period)
-_ACTIVE_WINDOW_DATES: frozenset[str] = frozenset([
-    # Oct 13 fill window
-    "2026-10-14", "2026-10-15", "2026-10-16", "2026-10-19", "2026-10-20",
-    # Oct 14 fill window
-    "2026-10-15", "2026-10-16", "2026-10-19", "2026-10-20", "2026-10-21",
-    # Oct 16 fill window
-    "2026-10-19", "2026-10-20", "2026-10-21", "2026-10-22", "2026-10-27",
-    # Oct 21 fill window
-    "2026-10-22", "2026-10-27", "2026-10-28", "2026-10-29", "2026-10-30",
-    # Oct 22 fill window
-    "2026-10-27", "2026-10-28", "2026-10-29", "2026-10-30", "2026-11-02",
-    # Oct 28 fill window
-    "2026-10-29", "2026-10-30", "2026-11-02", "2026-11-03", "2026-11-04",
-])
+_ACTIVE_WINDOW_DATES: frozenset[str] = frozenset(
+    [
+        # Oct 13 fill window
+        "2026-10-14",
+        "2026-10-15",
+        "2026-10-16",
+        "2026-10-19",
+        "2026-10-20",
+        # Oct 14 fill window
+        "2026-10-15",
+        "2026-10-16",
+        "2026-10-19",
+        "2026-10-20",
+        "2026-10-21",
+        # Oct 16 fill window
+        "2026-10-19",
+        "2026-10-20",
+        "2026-10-21",
+        "2026-10-22",
+        "2026-10-27",
+        # Oct 21 fill window
+        "2026-10-22",
+        "2026-10-27",
+        "2026-10-28",
+        "2026-10-29",
+        "2026-10-30",
+        # Oct 22 fill window
+        "2026-10-27",
+        "2026-10-28",
+        "2026-10-29",
+        "2026-10-30",
+        "2026-11-02",
+        # Oct 28 fill window
+        "2026-10-29",
+        "2026-10-30",
+        "2026-11-02",
+        "2026-11-03",
+        "2026-11-04",
+    ]
+)
 
 _BACKFILL_CANDIDATES: Tuple[str, ...] = (
-    "2026-10-08", "2026-10-15", "2026-10-19", "2026-10-20",
-    "2026-10-27", "2026-10-29", "2026-10-30",
-    "2026-11-02", "2026-11-03", "2026-11-06", "2026-11-09",
+    "2026-10-08",
+    "2026-10-15",
+    "2026-10-19",
+    "2026-10-20",
+    "2026-10-27",
+    "2026-10-29",
+    "2026-10-30",
+    "2026-11-02",
+    "2026-11-03",
+    "2026-11-06",
+    "2026-11-09",
 )
 
 # Reference fill-date stock count (universe at v8.0 filter stage)
@@ -303,6 +379,7 @@ _REFERENCE_STOCK_COUNT = 655
 # ---------------------------------------------------------------------------
 # Build functions
 # ---------------------------------------------------------------------------
+
 
 def _classify_tier(stock_count: int) -> PipelineTier:
     if stock_count == 0:
@@ -317,8 +394,9 @@ def _classify_tier(stock_count: int) -> PipelineTier:
         return PipelineTier.TIER_PARTIAL_LEGACY
 
 
-def _last_pipeline_stage(date_str: str, tier: PipelineTier,
-                          root_cause: PipelineRootCause) -> str:
+def _last_pipeline_stage(
+    date_str: str, tier: PipelineTier, root_cause: PipelineRootCause
+) -> str:
     """Return the last pipeline stage that executed for this date."""
     if root_cause == PipelineRootCause.NO_GAP:
         return "S10_RESEARCH_CACHE"
@@ -337,8 +415,9 @@ def _last_pipeline_stage(date_str: str, tier: PipelineTier,
     return "S01_CALENDAR_CHECK"
 
 
-def _classify_coverage(stock_count: int, is_trading_day: bool,
-                        tier: PipelineTier) -> CoverageStatus:
+def _classify_coverage(
+    stock_count: int, is_trading_day: bool, tier: PipelineTier
+) -> CoverageStatus:
     if not is_trading_day:
         return CoverageStatus.NOT_TRADING_DAY
     if tier == PipelineTier.TIER_ZERO_MISSING:
@@ -366,14 +445,20 @@ def build_daily_coverage_matrix(
             "SELECT COUNT(DISTINCT stock_id) FROM daily_prices WHERE date=?",
             (date_str,),
         ).fetchone()[0]
-        has_benchmark = conn.execute(
-            "SELECT COUNT(*) FROM daily_prices WHERE date=? AND stock_id='0050'",
-            (date_str,),
-        ).fetchone()[0] > 0
-        has_tsmc = conn.execute(
-            "SELECT COUNT(*) FROM daily_prices WHERE date=? AND stock_id='2330'",
-            (date_str,),
-        ).fetchone()[0] > 0
+        has_benchmark = (
+            conn.execute(
+                "SELECT COUNT(*) FROM daily_prices WHERE date=? AND stock_id='0050'",
+                (date_str,),
+            ).fetchone()[0]
+            > 0
+        )
+        has_tsmc = (
+            conn.execute(
+                "SELECT COUNT(*) FROM daily_prices WHERE date=? AND stock_id='2330'",
+                (date_str,),
+            ).fetchone()[0]
+            > 0
+        )
         is_fill = date_str in _FILL_DATES
         root_cause = _ROOT_CAUSE_MAP.get(date_str, PipelineRootCause.UNKNOWN)
         confidence = _ROOT_CAUSE_CONFIDENCE.get(
@@ -401,35 +486,57 @@ def build_daily_coverage_matrix(
 
         notes = _build_notes(date_str, root_cause, tier, is_fill)
 
-        records.append(DailyCoverageRecord(
-            date_str=date_str,
-            is_trading_day=True,
-            stock_count=stock_count,
-            has_data=stock_count > 0,
-            coverage_tier=tier,
-            benchmark_present=has_benchmark,
-            tsmc_present=has_tsmc,
-            fill_date_flag=is_fill,
-            proxy_date_flag=(tier == PipelineTier.TIER_1_PROXY),
-            pipeline_root_cause=root_cause,
-            coverage_status=coverage,
-            source_type=source_type,
-            pipeline_stage_reached=last_stage,
-            recovery_feasibility=recovery,
-            affects_active_cluster=date_str in _ACTIVE_WINDOW_DATES,
-            root_cause_confidence=confidence,
-            notes=notes,
-        ))
+        records.append(
+            DailyCoverageRecord(
+                date_str=date_str,
+                is_trading_day=True,
+                stock_count=stock_count,
+                has_data=stock_count > 0,
+                coverage_tier=tier,
+                benchmark_present=has_benchmark,
+                tsmc_present=has_tsmc,
+                fill_date_flag=is_fill,
+                proxy_date_flag=(tier == PipelineTier.TIER_1_PROXY),
+                pipeline_root_cause=root_cause,
+                coverage_status=coverage,
+                source_type=source_type,
+                pipeline_stage_reached=last_stage,
+                recovery_feasibility=recovery,
+                affects_active_cluster=date_str in _ACTIVE_WINDOW_DATES,
+                root_cause_confidence=confidence,
+                notes=notes,
+            )
+        )
 
-    complete_days = sum(1 for r in records if r.coverage_status == CoverageStatus.DATA_COMPLETE)
-    benchmark_only = sum(1 for r in records if r.coverage_status == CoverageStatus.BENCHMARK_ONLY)
-    missing_days = sum(1 for r in records if r.coverage_status == CoverageStatus.DATA_MISSING)
+    complete_days = sum(
+        1 for r in records if r.coverage_status == CoverageStatus.DATA_COMPLETE
+    )
+    benchmark_only = sum(
+        1 for r in records if r.coverage_status == CoverageStatus.BENCHMARK_ONLY
+    )
+    missing_days = sum(
+        1 for r in records if r.coverage_status == CoverageStatus.DATA_MISSING
+    )
     tier_1 = sum(1 for r in records if r.coverage_tier == PipelineTier.TIER_1_PROXY)
     tier_655 = sum(1 for r in records if r.coverage_tier == PipelineTier.TIER_655_FILL)
-    tier_6957 = sum(1 for r in records if r.coverage_tier == PipelineTier.TIER_6957_BACKFILL)
-    rc_confirmed = sum(1 for r in records if r.root_cause_confidence == RootCauseConfidence.ROOT_CAUSE_CONFIRMED)
-    rc_partial = sum(1 for r in records if r.root_cause_confidence == RootCauseConfidence.ROOT_CAUSE_PARTIAL)
-    rc_undetermined = sum(1 for r in records if r.root_cause_confidence == RootCauseConfidence.ROOT_CAUSE_UNDETERMINED)
+    tier_6957 = sum(
+        1 for r in records if r.coverage_tier == PipelineTier.TIER_6957_BACKFILL
+    )
+    rc_confirmed = sum(
+        1
+        for r in records
+        if r.root_cause_confidence == RootCauseConfidence.ROOT_CAUSE_CONFIRMED
+    )
+    rc_partial = sum(
+        1
+        for r in records
+        if r.root_cause_confidence == RootCauseConfidence.ROOT_CAUSE_PARTIAL
+    )
+    rc_undetermined = sum(
+        1
+        for r in records
+        if r.root_cause_confidence == RootCauseConfidence.ROOT_CAUSE_UNDETERMINED
+    )
 
     return DailyCoverageMatrix(
         analysis_date=analysis_date,
@@ -447,14 +554,17 @@ def build_daily_coverage_matrix(
     )
 
 
-def _build_notes(date_str: str, root_cause: PipelineRootCause,
-                 tier: PipelineTier, is_fill: bool) -> str:
+def _build_notes(
+    date_str: str, root_cause: PipelineRootCause, tier: PipelineTier, is_fill: bool
+) -> str:
     if root_cause == PipelineRootCause.NO_GAP:
         if is_fill:
             return "Fill date: full v8.0-filtered universe fetched for signal execution"
         return "Manual backfill: full TWSE+TPEx universe recovered"
     if root_cause == PipelineRootCause.PIPELINE_SELECTIVE:
-        return "Non-fill trading day: pipeline wrote 0050 proxy only; no signals executed"
+        return (
+            "Non-fill trading day: pipeline wrote 0050 proxy only; no signals executed"
+        )
     if root_cause == PipelineRootCause.SCHEDULER_NOT_TRIGGERED:
         return "Cron not running; first cron entry 2026-11-09T08:00:17Z"
     if root_cause == PipelineRootCause.QUALITY_GATE_FAIL:
@@ -485,14 +595,20 @@ def build_backfill_dry_run_plan(
             "SELECT COUNT(DISTINCT stock_id) FROM daily_prices WHERE date=?",
             (date_str,),
         ).fetchone()[0]
-        has_0050 = conn.execute(
-            "SELECT COUNT(*) FROM daily_prices WHERE date=? AND stock_id='0050'",
-            (date_str,),
-        ).fetchone()[0] > 0
-        is_fill = conn.execute(
-            "SELECT COUNT(*) FROM forward_signals WHERE execution_date=?",
-            (date_str,),
-        ).fetchone()[0] > 0
+        has_0050 = (
+            conn.execute(
+                "SELECT COUNT(*) FROM daily_prices WHERE date=? AND stock_id='0050'",
+                (date_str,),
+            ).fetchone()[0]
+            > 0
+        )
+        is_fill = (
+            conn.execute(
+                "SELECT COUNT(*) FROM forward_signals WHERE execution_date=?",
+                (date_str,),
+            ).fetchone()[0]
+            > 0
+        )
 
         # 0050 conflict: existing row for 0050 must be compared
         has_0050_conflict = has_0050  # any insert for 0050 would conflict
@@ -518,24 +634,34 @@ def build_backfill_dry_run_plan(
             conflict_risk = "NONE"
             notes = "Already complete"
 
-        records.append(BackfillDryRunRecord(
-            date_str=date_str,
-            existing_rows=existing,
-            unique_existing_stocks=unique_stocks,
-            has_0050_conflict=has_0050_conflict,
-            estimated_missing_stocks=estimated_missing,
-            candidate_insert_count=candidate_insert,
-            is_fill_date=is_fill,
-            source_availability=source,
-            readiness=readiness,
-            conflict_risk=conflict_risk,
-            notes=notes,
-        ))
+        records.append(
+            BackfillDryRunRecord(
+                date_str=date_str,
+                existing_rows=existing,
+                unique_existing_stocks=unique_stocks,
+                has_0050_conflict=has_0050_conflict,
+                estimated_missing_stocks=estimated_missing,
+                candidate_insert_count=candidate_insert,
+                is_fill_date=is_fill,
+                source_availability=source,
+                readiness=readiness,
+                conflict_risk=conflict_risk,
+                notes=notes,
+            )
+        )
 
-    insert_only = sum(1 for r in records if r.readiness == BackfillReadiness.INSERT_ONLY_CANDIDATE)
-    conflict = sum(1 for r in records if r.readiness == BackfillReadiness.CONFLICT_REQUIRES_REVIEW)
-    unavail = sum(1 for r in records if r.readiness == BackfillReadiness.SOURCE_UNAVAILABLE)
-    unverified = sum(1 for r in records if r.readiness == BackfillReadiness.UNIVERSE_UNVERIFIED)
+    insert_only = sum(
+        1 for r in records if r.readiness == BackfillReadiness.INSERT_ONLY_CANDIDATE
+    )
+    conflict = sum(
+        1 for r in records if r.readiness == BackfillReadiness.CONFLICT_REQUIRES_REVIEW
+    )
+    unavail = sum(
+        1 for r in records if r.readiness == BackfillReadiness.SOURCE_UNAVAILABLE
+    )
+    unverified = sum(
+        1 for r in records if r.readiness == BackfillReadiness.UNIVERSE_UNVERIFIED
+    )
 
     return BackfillDryRunPlan(
         analysis_date=analysis_date,
@@ -555,73 +681,102 @@ def get_pipeline_stage_analysis(date_str: str) -> List[PipelineStageResult]:
 
     if root_cause == PipelineRootCause.NO_GAP:
         for stage in PIPELINE_STAGES:
-            results.append(PipelineStageResult(
-                stage=stage, reached=True, result="PASS",
-                detail="Normal execution"
-            ))
+            results.append(
+                PipelineStageResult(
+                    stage=stage, reached=True, result="PASS", detail="Normal execution"
+                )
+            )
     elif root_cause == PipelineRootCause.SCHEDULER_NOT_TRIGGERED:
-        results.append(PipelineStageResult(
-            "S01_CALENDAR_CHECK", True, "PASS", "Calendar: trading day confirmed"
-        ))
+        results.append(
+            PipelineStageResult(
+                "S01_CALENDAR_CHECK", True, "PASS", "Calendar: trading day confirmed"
+            )
+        )
         for stage in PIPELINE_STAGES[1:]:
-            results.append(PipelineStageResult(
-                stage, False, "SKIPPED", "Scheduler not running; not reached"
-            ))
+            results.append(
+                PipelineStageResult(
+                    stage, False, "SKIPPED", "Scheduler not running; not reached"
+                )
+            )
     elif root_cause == PipelineRootCause.PIPELINE_SELECTIVE:
         # Scheduler ran; fetched 0050 proxy; wrote 0050; no signal stages
         for stage in PIPELINE_STAGES[:7]:
-            results.append(PipelineStageResult(stage, True, "PASS",
-                "Reached: proxy-only execution"))
-        results.append(PipelineStageResult(
-            "S08_SIGNAL_TRIGGER", True, "NOT_APPLICABLE",
-            "No signals executing today; full data pull skipped"
-        ))
-        results.append(PipelineStageResult(
-            "S09_SIGNAL_EXECUTION", False, "SKIPPED", "No signals"
-        ))
-        results.append(PipelineStageResult(
-            "S10_RESEARCH_CACHE", False, "SKIPPED", "No signals"
-        ))
+            results.append(
+                PipelineStageResult(
+                    stage, True, "PASS", "Reached: proxy-only execution"
+                )
+            )
+        results.append(
+            PipelineStageResult(
+                "S08_SIGNAL_TRIGGER",
+                True,
+                "NOT_APPLICABLE",
+                "No signals executing today; full data pull skipped",
+            )
+        )
+        results.append(
+            PipelineStageResult("S09_SIGNAL_EXECUTION", False, "SKIPPED", "No signals")
+        )
+        results.append(
+            PipelineStageResult("S10_RESEARCH_CACHE", False, "SKIPPED", "No signals")
+        )
     elif root_cause == PipelineRootCause.QUALITY_GATE_FAIL:
         for stage in PIPELINE_STAGES[:3]:
-            results.append(PipelineStageResult(
-                stage, True, "PASS", "Reached"
-            ))
-        results.append(PipelineStageResult(
-            "S04_QUALITY_GATE", True, "FAIL", "QG rejected data; not written to DB"
-        ))
+            results.append(PipelineStageResult(stage, True, "PASS", "Reached"))
+        results.append(
+            PipelineStageResult(
+                "S04_QUALITY_GATE", True, "FAIL", "QG rejected data; not written to DB"
+            )
+        )
         for stage in PIPELINE_STAGES[4:]:
-            results.append(PipelineStageResult(
-                stage, False, "SKIPPED", "Blocked by QG failure"
-            ))
+            results.append(
+                PipelineStageResult(stage, False, "SKIPPED", "Blocked by QG failure")
+            )
     elif root_cause == PipelineRootCause.PROVIDER_NOT_READY:
-        results.append(PipelineStageResult(
-            "S01_CALENDAR_CHECK", True, "PASS", "Trading day"
-        ))
-        results.append(PipelineStageResult(
-            "S02_SCHEDULER_VERIFY", True, "PASS", "Scheduler running"
-        ))
-        results.append(PipelineStageResult(
-            "S03_DATA_PROVIDER_FETCH", True, "FAIL", "TWSE api_date stale; no fresh data"
-        ))
+        results.append(
+            PipelineStageResult("S01_CALENDAR_CHECK", True, "PASS", "Trading day")
+        )
+        results.append(
+            PipelineStageResult(
+                "S02_SCHEDULER_VERIFY", True, "PASS", "Scheduler running"
+            )
+        )
+        results.append(
+            PipelineStageResult(
+                "S03_DATA_PROVIDER_FETCH",
+                True,
+                "FAIL",
+                "TWSE api_date stale; no fresh data",
+            )
+        )
         for stage in PIPELINE_STAGES[3:]:
-            results.append(PipelineStageResult(
-                stage, False, "SKIPPED", "Blocked by provider failure"
-            ))
+            results.append(
+                PipelineStageResult(
+                    stage, False, "SKIPPED", "Blocked by provider failure"
+                )
+            )
     elif root_cause == PipelineRootCause.MANUAL_BACKFILL:
         for stage in ["S01_CALENDAR_CHECK", "S06_DEDUP_CHECK", "S07_SQLITE_WRITE"]:
-            results.append(PipelineStageResult(
-                stage, True, "PASS", "Manual backfill path"
-            ))
-        for stage in [s for s in PIPELINE_STAGES if s not in
-                      ["S01_CALENDAR_CHECK", "S06_DEDUP_CHECK", "S07_SQLITE_WRITE"]]:
-            results.append(PipelineStageResult(
-                stage, False, "NOT_APPLICABLE", "Manual backfill; normal pipeline not triggered"
-            ))
+            results.append(
+                PipelineStageResult(stage, True, "PASS", "Manual backfill path")
+            )
+        for stage in [
+            s
+            for s in PIPELINE_STAGES
+            if s not in ["S01_CALENDAR_CHECK", "S06_DEDUP_CHECK", "S07_SQLITE_WRITE"]
+        ]:
+            results.append(
+                PipelineStageResult(
+                    stage,
+                    False,
+                    "NOT_APPLICABLE",
+                    "Manual backfill; normal pipeline not triggered",
+                )
+            )
     else:
         for stage in PIPELINE_STAGES:
-            results.append(PipelineStageResult(
-                stage, False, "SKIPPED", "Unknown root cause"
-            ))
+            results.append(
+                PipelineStageResult(stage, False, "SKIPPED", "Unknown root cause")
+            )
 
     return results

@@ -23,6 +23,7 @@ Root cause taxonomy:
 Recovery verdict: RECOVERY_BLOCKED in isolated research environment
   (no local cache for missing dates; production backfill not authorized).
 """
+
 from __future__ import annotations
 
 import sqlite3
@@ -94,22 +95,44 @@ class HistoricalDataGapMatrix:
 
 # Official trading days Oct 8 – Nov 10 per TaiwanTradingCalendar
 # Derived from: TaiwanTradingCalendar().is_trading_day() calls
-_TRADING_DAYS_OCT8_NOV10 = frozenset({
-    "2026-10-08",
-    "2026-10-12", "2026-10-13", "2026-10-14", "2026-10-15",
-    "2026-10-16", "2026-10-19", "2026-10-20", "2026-10-21",
-    "2026-10-22", "2026-10-27", "2026-10-28", "2026-10-29",
-    "2026-10-30",
-    "2026-11-02", "2026-11-03", "2026-11-04", "2026-11-05",
-    "2026-11-06", "2026-11-09", "2026-11-10",
-})
+_TRADING_DAYS_OCT8_NOV10 = frozenset(
+    {
+        "2026-10-08",
+        "2026-10-12",
+        "2026-10-13",
+        "2026-10-14",
+        "2026-10-15",
+        "2026-10-16",
+        "2026-10-19",
+        "2026-10-20",
+        "2026-10-21",
+        "2026-10-22",
+        "2026-10-27",
+        "2026-10-28",
+        "2026-10-29",
+        "2026-10-30",
+        "2026-11-02",
+        "2026-11-03",
+        "2026-11-04",
+        "2026-11-05",
+        "2026-11-06",
+        "2026-11-09",
+        "2026-11-10",
+    }
+)
 
 # Fill dates: dates where the pipeline generated forward signals and ran fully
-_FILL_DATES = frozenset({
-    "2026-10-12",  # v6.0 fill
-    "2026-10-13", "2026-10-14", "2026-10-16",  # strict baseline
-    "2026-10-21", "2026-10-22", "2026-10-28",  # incomplete clusters
-})
+_FILL_DATES = frozenset(
+    {
+        "2026-10-12",  # v6.0 fill
+        "2026-10-13",
+        "2026-10-14",
+        "2026-10-16",  # strict baseline
+        "2026-10-21",
+        "2026-10-22",
+        "2026-10-28",  # incomplete clusters
+    }
+)
 
 # Manually backfilled dates
 _MANUAL_BACKFILL_DATES = frozenset({"2026-11-04", "2026-11-05"})
@@ -253,18 +276,20 @@ def build_data_gap_matrix(
         affected = _AFFECTED_CLUSTERS.get(ds, ())
         note = _RECOVERY_NOTES.get(root.value, "")
 
-        records.append(DateCoverageRecord(
-            date_str=ds,
-            is_trading_day=is_td,
-            stock_count=stock_cnt,
-            has_tsmc=has_tsmc,
-            has_0050=has_0050,
-            coverage_status=status,
-            root_cause=root,
-            recovery_feasibility=recovery,
-            affected_fill_clusters=affected,
-            notes=note,
-        ))
+        records.append(
+            DateCoverageRecord(
+                date_str=ds,
+                is_trading_day=is_td,
+                stock_count=stock_cnt,
+                has_tsmc=has_tsmc,
+                has_0050=has_0050,
+                coverage_status=status,
+                root_cause=root,
+                recovery_feasibility=recovery,
+                affected_fill_clusters=affected,
+                notes=note,
+            )
+        )
         d += timedelta(days=1)
 
     # Overall recovery verdict
@@ -275,7 +300,8 @@ def build_data_gap_matrix(
         if r.is_trading_day and r.coverage_status != DateCoverageStatus.COMPLETE
     )
     overall = (
-        RecoveryFeasibility.RECOVERY_BLOCKED if any_blocked
+        RecoveryFeasibility.RECOVERY_BLOCKED
+        if any_blocked
         else RecoveryFeasibility.NO_RECOVERY_NEEDED
     )
 
@@ -303,7 +329,8 @@ def get_gap_dates_affecting_cluster(
     gap_matrix: HistoricalDataGapMatrix, fill_date: str
 ) -> list[DateCoverageRecord]:
     return [
-        r for r in gap_matrix.records
+        r
+        for r in gap_matrix.records
         if fill_date in r.affected_fill_clusters
         and r.coverage_status != DateCoverageStatus.COMPLETE
     ]

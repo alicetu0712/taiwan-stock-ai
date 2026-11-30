@@ -20,6 +20,7 @@ Guardrail Reassessment (PART H):
   Reassesses G01, G03, G04 given S45 findings.
   G03 and G04 remain FAIL.
 """
+
 from __future__ import annotations
 
 import sqlite3
@@ -29,6 +30,7 @@ from enum import Enum
 # ---------------------------------------------------------------------------
 # Enums
 # ---------------------------------------------------------------------------
+
 
 class MaturityStatus20D(str, Enum):
     NOT_YET_MATURE = "NOT_YET_MATURE"
@@ -67,6 +69,7 @@ class GuardrailVerdictS45(str, Enum):
 # 20D Maturity Verification (PART E)
 # ---------------------------------------------------------------------------
 
+
 @dataclass(frozen=True)
 class ClusterMaturityRecord20D:
     fill_date: str
@@ -95,7 +98,9 @@ class TwentyDayMaturityVerificationReport:
     authorization_note: str
 
 
-def _count_real_tds_after(conn: sqlite3.Connection, fill_date: str, limit: int = 25) -> list[str]:
+def _count_real_tds_after(
+    conn: sqlite3.Connection, fill_date: str, limit: int = 25
+) -> list[str]:
     rows = conn.execute(
         """
         SELECT date FROM (
@@ -147,8 +152,9 @@ def build_20d_maturity_verification(
         benchmark_ok = all(
             conn.execute(
                 "SELECT 1 FROM daily_prices WHERE stock_id='0050' AND date=?", (td,)
-            ).fetchone() is not None
-            for td in tds[:min(n_available, n_required)]
+            ).fetchone()
+            is not None
+            for td in tds[: min(n_available, n_required)]
         )
 
         if n_available >= n_required:
@@ -162,28 +168,33 @@ def build_20d_maturity_verification(
             # Rough estimate: each TD ~1.4 calendar days
             cal_days = int(remaining * 1.5)
             from datetime import date, timedelta
+
             base = date.fromisoformat(pipeline_max)
             eta = (base + timedelta(days=cal_days)).isoformat()
         else:
             status = MaturityStatus20D.DATE_UNVERIFIED
             eta = "UNKNOWN"
 
-        records.append(ClusterMaturityRecord20D(
-            fill_date=fill_date,
-            signal_date=signal_date,
-            n_signals=n_sigs,
-            td_days_available=n_available,
-            td_days_required=n_required,
-            exit_dates_available=tuple(tds[:n_required]),
-            expected_exit_date=expected_exit,
-            price_coverage_complete=price_ok,
-            benchmark_0050_coverage=benchmark_ok,
-            maturity_status=status,
-            eta_20d_complete=eta,
-            authorization_status="NOT_AUTHORIZED — S45 explicitly excludes 20D computation",
-        ))
+        records.append(
+            ClusterMaturityRecord20D(
+                fill_date=fill_date,
+                signal_date=signal_date,
+                n_signals=n_sigs,
+                td_days_available=n_available,
+                td_days_required=n_required,
+                exit_dates_available=tuple(tds[:n_required]),
+                expected_exit_date=expected_exit,
+                price_coverage_complete=price_ok,
+                benchmark_0050_coverage=benchmark_ok,
+                maturity_status=status,
+                eta_20d_complete=eta,
+                authorization_status="NOT_AUTHORIZED — S45 explicitly excludes 20D computation",
+            )
+        )
 
-    n_mature = sum(1 for r in records if r.maturity_status == MaturityStatus20D.MATURE_AND_COMPLETE)
+    n_mature = sum(
+        1 for r in records if r.maturity_status == MaturityStatus20D.MATURE_AND_COMPLETE
+    )
 
     return TwentyDayMaturityVerificationReport(
         session=45,
@@ -203,6 +214,7 @@ def build_20d_maturity_verification(
 # ---------------------------------------------------------------------------
 # Evidence Accumulation Policy (PART F)
 # ---------------------------------------------------------------------------
+
 
 @dataclass(frozen=True)
 class EvidenceChecklistItem:
@@ -235,30 +247,78 @@ class ResearchEvidenceLedger:
 
 
 _POLICY_ITEMS = [
-    EvidenceChecklistItem("P01", "Strategy version verified (model_version=v8.0)", True,
-                          "Exclude from comparison"),
-    EvidenceChecklistItem("P02", "Parameter hash verified (be43e8ca977d9fdd)", True,
-                          "Abort comparison — strategy changed"),
-    EvidenceChecklistItem("P03", "Official trading calendar verified (≥50-stock threshold)", True,
-                          "Flag G01 violation"),
-    EvidenceChecklistItem("P04", "Execution provenance verified (NEXT_OPEN_SIMULATED)", True,
-                          "Exclude — fill type unknown"),
-    EvidenceChecklistItem("P05", "Universe eligibility verified (common stock, not ETF-only)", True,
-                          "Exclude from comparison pool"),
-    EvidenceChecklistItem("P06", "Outcome mature (5D: 5 real TDs; 20D: 20 real TDs)", True,
-                          "Defer — not yet eligible"),
-    EvidenceChecklistItem("P07", "Price complete for all signal stocks on exit date", True,
-                          "Exclude that signal; flag if >10%"),
-    EvidenceChecklistItem("P08", "Benchmark (0050) complete on fill + exit dates", True,
-                          "Flag G07 violation"),
-    EvidenceChecklistItem("P09", "Comparison opportunity matched (A_direct baseline available)", True,
-                          "Cannot compute paired delta"),
-    EvidenceChecklistItem("P10", "No look-ahead bias (signal locked before execution date)", True,
-                          "DISQUALIFY — irrecoverable"),
-    EvidenceChecklistItem("P11", "No survivorship bias misrepresentation", True,
-                          "DISQUALIFY — irrecoverable"),
-    EvidenceChecklistItem("P12", "No duplicate evidence inflation (same stock+date+window)", True,
-                          "Deduplicate before inference"),
+    EvidenceChecklistItem(
+        "P01",
+        "Strategy version verified (model_version=v8.0)",
+        True,
+        "Exclude from comparison",
+    ),
+    EvidenceChecklistItem(
+        "P02",
+        "Parameter hash verified (be43e8ca977d9fdd)",
+        True,
+        "Abort comparison — strategy changed",
+    ),
+    EvidenceChecklistItem(
+        "P03",
+        "Official trading calendar verified (≥50-stock threshold)",
+        True,
+        "Flag G01 violation",
+    ),
+    EvidenceChecklistItem(
+        "P04",
+        "Execution provenance verified (NEXT_OPEN_SIMULATED)",
+        True,
+        "Exclude — fill type unknown",
+    ),
+    EvidenceChecklistItem(
+        "P05",
+        "Universe eligibility verified (common stock, not ETF-only)",
+        True,
+        "Exclude from comparison pool",
+    ),
+    EvidenceChecklistItem(
+        "P06",
+        "Outcome mature (5D: 5 real TDs; 20D: 20 real TDs)",
+        True,
+        "Defer — not yet eligible",
+    ),
+    EvidenceChecklistItem(
+        "P07",
+        "Price complete for all signal stocks on exit date",
+        True,
+        "Exclude that signal; flag if >10%",
+    ),
+    EvidenceChecklistItem(
+        "P08",
+        "Benchmark (0050) complete on fill + exit dates",
+        True,
+        "Flag G07 violation",
+    ),
+    EvidenceChecklistItem(
+        "P09",
+        "Comparison opportunity matched (A_direct baseline available)",
+        True,
+        "Cannot compute paired delta",
+    ),
+    EvidenceChecklistItem(
+        "P10",
+        "No look-ahead bias (signal locked before execution date)",
+        True,
+        "DISQUALIFY — irrecoverable",
+    ),
+    EvidenceChecklistItem(
+        "P11",
+        "No survivorship bias misrepresentation",
+        True,
+        "DISQUALIFY — irrecoverable",
+    ),
+    EvidenceChecklistItem(
+        "P12",
+        "No duplicate evidence inflation (same stock+date+window)",
+        True,
+        "Deduplicate before inference",
+    ),
 ]
 
 
@@ -300,32 +360,46 @@ def build_evidence_ledger(conn: sqlite3.Connection) -> ResearchEvidenceLedger:
         checklist.append(("P11_no_survivorship_bias", ChecklistResult.PASS))
         checklist.append(("P12_no_duplicate_inflation", ChecklistResult.PASS))
 
-        records.append(EvidenceRecord(
-            evidence_id=f"5D-{fill_date}",
-            fill_date=fill_date,
-            signal_date=sig_date,
-            n_signals=n,
-            provenance=ProvenanceClass.GENUINE_PROSPECTIVE,
-            checklist_results=tuple(checklist),
-            eligible=eligible,
-            ineligible_reasons=tuple(reasons),
-        ))
+        records.append(
+            EvidenceRecord(
+                evidence_id=f"5D-{fill_date}",
+                fill_date=fill_date,
+                signal_date=sig_date,
+                n_signals=n,
+                provenance=ProvenanceClass.GENUINE_PROSPECTIVE,
+                checklist_results=tuple(checklist),
+                eligible=eligible,
+                ineligible_reasons=tuple(reasons),
+            )
+        )
 
     return ResearchEvidenceLedger(
         ledger_version="v1.0-s45",
         policy_items=tuple(_POLICY_ITEMS),
         provenance_classes=(
-            ("GENUINE_PROSPECTIVE",
-             "Signal locked before execution; time-stamped before market outcome occurred"),
-            ("RETROSPECTIVE_RECONSTRUCTION",
-             "Signal re-generated using historical prices; must be labelled RETROSPECTIVE"),
-            ("HISTORICAL_BACKTEST",
-             "In-sample backtest; subject to look-ahead bias; never eligible for prospective comparison"),
-            ("UNVERIFIED",
-             "Provenance cannot be established; treat as INELIGIBLE until verified"),
+            (
+                "GENUINE_PROSPECTIVE",
+                "Signal locked before execution; time-stamped before market outcome occurred",
+            ),
+            (
+                "RETROSPECTIVE_RECONSTRUCTION",
+                "Signal re-generated using historical prices; must be labelled RETROSPECTIVE",
+            ),
+            (
+                "HISTORICAL_BACKTEST",
+                "In-sample backtest; subject to look-ahead bias; never eligible for prospective comparison",
+            ),
+            (
+                "UNVERIFIED",
+                "Provenance cannot be established; treat as INELIGIBLE until verified",
+            ),
         ),
         deduplication_keys=(
-            "stock_id", "signal_date", "execution_date", "holding_window_start", "holding_window_end"
+            "stock_id",
+            "signal_date",
+            "execution_date",
+            "holding_window_start",
+            "holding_window_end",
         ),
         records=tuple(records),
         notes=(
@@ -339,6 +413,7 @@ def build_evidence_ledger(conn: sqlite3.Connection) -> ResearchEvidenceLedger:
 # ---------------------------------------------------------------------------
 # Future Evidence Evaluation Workflow — Dry-run (PART G)
 # ---------------------------------------------------------------------------
+
 
 @dataclass(frozen=True)
 class WorkflowStepResult:
@@ -368,7 +443,9 @@ class FutureEvidenceWorkflowReport:
     forbidden_actions: tuple[str, ...]
 
 
-def build_future_evidence_workflow(conn: sqlite3.Connection) -> FutureEvidenceWorkflowReport:
+def build_future_evidence_workflow(
+    conn: sqlite3.Connection,
+) -> FutureEvidenceWorkflowReport:
     # Count known candidate evidence records
     all_v8_buy = conn.execute(
         "SELECT DISTINCT execution_date FROM forward_signals "
@@ -400,60 +477,126 @@ def build_future_evidence_workflow(conn: sqlite3.Connection) -> FutureEvidenceWo
 
     steps = [
         WorkflowStepResult(
-            "W01", "Discover candidate evidence (v8.0 buy/SB fill dates)",
-            len(candidate_fill_dates), 0, 0, 0, (),
+            "W01",
+            "Discover candidate evidence (v8.0 buy/SB fill dates)",
+            len(candidate_fill_dates),
+            0,
+            0,
+            0,
+            (),
         ),
         WorkflowStepResult(
-            "W02", "Verify provenance (all GENUINE_PROSPECTIVE)",
-            len(candidate_fill_dates), len(candidate_fill_dates), 0, 0, (),
+            "W02",
+            "Verify provenance (all GENUINE_PROSPECTIVE)",
+            len(candidate_fill_dates),
+            len(candidate_fill_dates),
+            0,
+            0,
+            (),
         ),
         WorkflowStepResult(
-            "W03", "Verify strategy version (all v8.0, hash be43e8ca977d9fdd)",
-            len(candidate_fill_dates), len(candidate_fill_dates), 0, 0, (),
+            "W03",
+            "Verify strategy version (all v8.0, hash be43e8ca977d9fdd)",
+            len(candidate_fill_dates),
+            len(candidate_fill_dates),
+            0,
+            0,
+            (),
         ),
         WorkflowStepResult(
-            "W04", "Verify trading calendar (0 non-TD signals in v8.0 strict pool)",
-            len(candidate_fill_dates), len(candidate_fill_dates), 0, 0, (),
+            "W04",
+            "Verify trading calendar (0 non-TD signals in v8.0 strict pool)",
+            len(candidate_fill_dates),
+            len(candidate_fill_dates),
+            0,
+            0,
+            (),
         ),
         WorkflowStepResult(
-            "W05", "Verify execution date (all NEXT_OPEN_SIMULATED)",
-            len(candidate_fill_dates), len(candidate_fill_dates), 0, 0, (),
+            "W05",
+            "Verify execution date (all NEXT_OPEN_SIMULATED)",
+            len(candidate_fill_dates),
+            len(candidate_fill_dates),
+            0,
+            0,
+            (),
         ),
         WorkflowStepResult(
-            "W06", "Verify universe (common stocks, not ETF-proxy-only)",
-            len(candidate_fill_dates), len(candidate_fill_dates), 0, 0, (),
+            "W06",
+            "Verify universe (common stocks, not ETF-proxy-only)",
+            len(candidate_fill_dates),
+            len(candidate_fill_dates),
+            0,
+            0,
+            (),
         ),
         WorkflowStepResult(
-            "W07", "Verify 5D outcome maturity (≥5 real TDs after fill)",
-            len(candidate_fill_dates), len(eligible), len(ineligible) + len(deferred), len(deferred),
-            (f"OUTCOME_NOT_MATURE: {len(deferred)+len(ineligible)} fill dates have <5 exit TDs",)
-            if deferred or ineligible else (),
-        ),
-        WorkflowStepResult(
-            "W08", "Verify benchmark (0050 available on all exit dates)",
-            len(eligible), len(eligible), 0, 0, (),
-        ),
-        WorkflowStepResult(
-            "W09", "Check duplicate/overlap (adjacent 5D windows overlap ~80%)",
-            len(eligible), len(eligible), 0, 0,
-            ("G04 FAIL: adjacent windows overlap; use cluster-level aggregation",)
-            if len(eligible) > 1 else (),
-        ),
-        WorkflowStepResult(
-            "W10", "Apply comparison contract v1.0-s44",
-            len(eligible), len(eligible), 0, 0, (),
-        ),
-        WorkflowStepResult(
-            "W11", "Apply statistical guardrails (G01-G10)",
-            len(eligible), len(eligible) if len(eligible) >= 10 else 0,
-            0 if len(eligible) >= 10 else len(eligible), 0,
-            () if len(eligible) >= 10 else (
-                f"G03 FAIL: only {len(eligible)} strict clusters (need ≥10)",
+            "W07",
+            "Verify 5D outcome maturity (≥5 real TDs after fill)",
+            len(candidate_fill_dates),
+            len(eligible),
+            len(ineligible) + len(deferred),
+            len(deferred),
+            (
+                (
+                    f"OUTCOME_NOT_MATURE: {len(deferred)+len(ineligible)} fill dates have <5 exit TDs",
+                )
+                if deferred or ineligible
+                else ()
             ),
         ),
         WorkflowStepResult(
-            "W12", "Generate evidence readiness report",
-            len(eligible), len(eligible), 0, 0, (),
+            "W08",
+            "Verify benchmark (0050 available on all exit dates)",
+            len(eligible),
+            len(eligible),
+            0,
+            0,
+            (),
+        ),
+        WorkflowStepResult(
+            "W09",
+            "Check duplicate/overlap (adjacent 5D windows overlap ~80%)",
+            len(eligible),
+            len(eligible),
+            0,
+            0,
+            (
+                ("G04 FAIL: adjacent windows overlap; use cluster-level aggregation",)
+                if len(eligible) > 1
+                else ()
+            ),
+        ),
+        WorkflowStepResult(
+            "W10",
+            "Apply comparison contract v1.0-s44",
+            len(eligible),
+            len(eligible),
+            0,
+            0,
+            (),
+        ),
+        WorkflowStepResult(
+            "W11",
+            "Apply statistical guardrails (G01-G10)",
+            len(eligible),
+            len(eligible) if len(eligible) >= 10 else 0,
+            0 if len(eligible) >= 10 else len(eligible),
+            0,
+            (
+                ()
+                if len(eligible) >= 10
+                else (f"G03 FAIL: only {len(eligible)} strict clusters (need ≥10)",)
+            ),
+        ),
+        WorkflowStepResult(
+            "W12",
+            "Generate evidence readiness report",
+            len(eligible),
+            len(eligible),
+            0,
+            0,
+            (),
         ),
     ]
 
@@ -461,7 +604,9 @@ def build_future_evidence_workflow(conn: sqlite3.Connection) -> FutureEvidenceWo
     if len(eligible) < 10:
         missing_ev.append(f"G03: need {10 - len(eligible)} more strict fill clusters")
     if deferred:
-        missing_ev.append(f"{len(deferred)} clusters deferred — pipeline needs to advance")
+        missing_ev.append(
+            f"{len(deferred)} clusters deferred — pipeline needs to advance"
+        )
 
     return FutureEvidenceWorkflowReport(
         session=45,
@@ -475,8 +620,11 @@ def build_future_evidence_workflow(conn: sqlite3.Connection) -> FutureEvidenceWo
         unique_fill_dates_eligible=len(eligible),
         missing_evidence=tuple(missing_ev),
         next_eligible_evaluation_date="~2026-11-10 (after pipeline updates for Nov 06/07)",
-        overall_status=DryRunStatus.NO_NEW_ELIGIBLE_EVIDENCE if len(eligible) <= 3
-        else DryRunStatus.NEW_EVIDENCE_FOUND,
+        overall_status=(
+            DryRunStatus.NO_NEW_ELIGIBLE_EVIDENCE
+            if len(eligible) <= 3
+            else DryRunStatus.NEW_EVIDENCE_FOUND
+        ),
         forbidden_actions=(
             "20D Outcome Computation",
             "Production Backfill",
@@ -491,6 +639,7 @@ def build_future_evidence_workflow(conn: sqlite3.Connection) -> FutureEvidenceWo
 # ---------------------------------------------------------------------------
 # Guardrail Reassessment (PART H)
 # ---------------------------------------------------------------------------
+
 
 @dataclass(frozen=True)
 class GuardrailReassessmentRecord:
@@ -514,15 +663,19 @@ class GuardrailReassessmentReport:
     notes: str
 
 
-def build_guardrail_reassessment(conn: sqlite3.Connection) -> GuardrailReassessmentReport:
+def build_guardrail_reassessment(
+    conn: sqlite3.Connection,
+) -> GuardrailReassessmentReport:
     pipeline_max = conn.execute("SELECT MAX(date) FROM daily_prices").fetchone()[0]
 
     # G01: Calendar Integrity
     # S45 finding: Both incomplete clusters are OUTCOME_NOT_MATURE (not calendar errors)
     # G01 status unchanged from S44: CONDITIONAL
     g01 = GuardrailReassessmentRecord(
-        "G01", "5D",
-        GuardrailVerdictS45.CONDITIONAL, GuardrailVerdictS45.CONDITIONAL,
+        "G01",
+        "5D",
+        GuardrailVerdictS45.CONDITIONAL,
+        GuardrailVerdictS45.CONDITIONAL,
         (
             "S45: Incomplete clusters confirmed as OUTCOME_NOT_MATURE, not calendar errors. "
             "v8.0 strict pool has 0 non-TD signals. "
@@ -538,8 +691,10 @@ def build_guardrail_reassessment(conn: sqlite3.Connection) -> GuardrailReassessm
     # Even if both recover → 5 clusters, still below 10.
     g03_eligible = 3  # strict clusters in DB
     g03 = GuardrailReassessmentRecord(
-        "G03", "5D",
-        GuardrailVerdictS45.FAIL, GuardrailVerdictS45.FAIL,
+        "G03",
+        "5D",
+        GuardrailVerdictS45.FAIL,
+        GuardrailVerdictS45.FAIL,
         (
             f"S45: {g03_eligible} strict fill clusters (Oct 13/14/16). "
             f"2 incomplete clusters (Oct 22/28 fill) confirmed OUTCOME_NOT_MATURE. "
@@ -554,8 +709,10 @@ def build_guardrail_reassessment(conn: sqlite3.Connection) -> GuardrailReassessm
     # G04: Holding Period Non-Overlap
     # 5D and 20D must be evaluated separately
     g04_5d = GuardrailReassessmentRecord(
-        "G04", "5D",
-        GuardrailVerdictS45.FAIL, GuardrailVerdictS45.FAIL,
+        "G04",
+        "5D",
+        GuardrailVerdictS45.FAIL,
+        GuardrailVerdictS45.FAIL,
         (
             "5D windows: Oct 13 (exit ~Oct 21), Oct 14 (exit ~Oct 22), Oct 16 (exit ~Oct 28). "
             "Oct 13 and Oct 14 share Oct 14-21 (~80% overlap). "
@@ -566,8 +723,10 @@ def build_guardrail_reassessment(conn: sqlite3.Connection) -> GuardrailReassessm
         GuardrailVerdictS45.FAIL,
     )
     g04_20d = GuardrailReassessmentRecord(
-        "G04", "20D",
-        GuardrailVerdictS45.FAIL, GuardrailVerdictS45.FAIL,
+        "G04",
+        "20D",
+        GuardrailVerdictS45.FAIL,
+        GuardrailVerdictS45.FAIL,
         (
             "20D windows: Oct 13 (20 TDs ~Nov 24), Oct 14 (20 TDs ~Nov 25). "
             "5 TD gap between Oct 13 and Oct 14 fills → 20D windows overlap ~15 TDs (~75%). "
@@ -579,7 +738,9 @@ def build_guardrail_reassessment(conn: sqlite3.Connection) -> GuardrailReassessm
 
     records = (g01, g03, g04_5d, g04_20d)
     n_fail = sum(1 for r in records if r.after_verdict == GuardrailVerdictS45.FAIL)
-    overall = GuardrailVerdictS45.FAIL if n_fail > 0 else GuardrailVerdictS45.CONDITIONAL
+    overall = (
+        GuardrailVerdictS45.FAIL if n_fail > 0 else GuardrailVerdictS45.CONDITIONAL
+    )
 
     return GuardrailReassessmentReport(
         session=45,
@@ -609,6 +770,7 @@ def build_guardrail_reassessment(conn: sqlite3.Connection) -> GuardrailReassessm
 # PART I (S46 extension): Extended evidence workflow
 # ---------------------------------------------------------------------------
 
+
 @dataclass
 class ExtendedWorkflowS46:
     s45_workflow_status: str
@@ -622,8 +784,12 @@ class ExtendedWorkflowS46:
     action_items: tuple
 
 
-def build_extended_evidence_workflow_s46(conn: sqlite3.Connection, today: str = "2026-11-09") -> ExtendedWorkflowS46:
-    local_max = conn.execute("SELECT MAX(date) FROM daily_prices").fetchone()[0] or "unknown"
+def build_extended_evidence_workflow_s46(
+    conn: sqlite3.Connection, today: str = "2026-11-09"
+) -> ExtendedWorkflowS46:
+    local_max = (
+        conn.execute("SELECT MAX(date) FROM daily_prices").fetchone()[0] or "unknown"
+    )
 
     n_strict = conn.execute("""
         SELECT COUNT(*) FROM (

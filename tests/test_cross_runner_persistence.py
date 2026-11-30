@@ -43,13 +43,14 @@ from src.research.storage_adapter import SQLiteResearchStorage, StorageHealthSta
 # ── Test constants ────────────────────────────────────────────────────────────
 
 FREEZE_DATE = date(2026, 11, 5)
-RUN_A_DATE  = date(2026, 11, 6)
-RUN_B_DATE  = date(2026, 11, 7)
-RUN_C_DATE  = date(2026, 11, 6)  # Same as Run A (idempotency test)
-RUN_D_DATE  = date(2026, 11, 6)  # Same as Run A (conflict test)
+RUN_A_DATE = date(2026, 11, 6)
+RUN_B_DATE = date(2026, 11, 7)
+RUN_C_DATE = date(2026, 11, 6)  # Same as Run A (idempotency test)
+RUN_D_DATE = date(2026, 11, 6)  # Same as Run A (conflict test)
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
+
 
 def _make_decision(
     stock_id: str = "2330",
@@ -76,7 +77,9 @@ def _make_decision(
         input_data_hash="aabbccdd",
         decision_hash=compute_decision_hash(hybrid_action, rule_reason, 3, "hybrid_v1"),
         capture_classification="PROSPECTIVE",
-        captured_at=datetime(trade_date.year, trade_date.month, trade_date.day, 8, 0, tzinfo=timezone.utc),
+        captured_at=datetime(
+            trade_date.year, trade_date.month, trade_date.day, 8, 0, tzinfo=timezone.utc
+        ),
         run_id=run_id,
     )
 
@@ -87,8 +90,12 @@ def _make_run_log(
     return HybridForwardRunLog(
         run_id=run_id,
         trade_date=trade_date,
-        started_at=datetime(trade_date.year, trade_date.month, trade_date.day, 8, 0, tzinfo=timezone.utc),
-        finished_at=datetime(trade_date.year, trade_date.month, trade_date.day, 8, 1, tzinfo=timezone.utc),
+        started_at=datetime(
+            trade_date.year, trade_date.month, trade_date.day, 8, 0, tzinfo=timezone.utc
+        ),
+        finished_at=datetime(
+            trade_date.year, trade_date.month, trade_date.day, 8, 1, tzinfo=timezone.utc
+        ),
         input_data_date=trade_date,
         inserted_count=n,
         skipped_count=0,
@@ -100,7 +107,9 @@ def _make_run_log(
     )
 
 
-def _simulate_runner_run(db_path: str, decisions: List[HybridForwardDecision], run_id: str) -> dict:
+def _simulate_runner_run(
+    db_path: str, decisions: List[HybridForwardDecision], run_id: str
+) -> dict:
     """Simulate one runner execution. Returns summary with counts."""
     conn = sqlite3.connect(db_path)
     conn.row_factory = sqlite3.Row
@@ -124,8 +133,12 @@ def _simulate_runner_run(db_path: str, decisions: List[HybridForwardDecision], r
     log = HybridForwardRunLog(
         run_id=run_id,
         trade_date=trade_date,
-        started_at=datetime(trade_date.year, trade_date.month, trade_date.day, 8, 0, tzinfo=timezone.utc),
-        finished_at=datetime(trade_date.year, trade_date.month, trade_date.day, 8, 1, tzinfo=timezone.utc),
+        started_at=datetime(
+            trade_date.year, trade_date.month, trade_date.day, 8, 0, tzinfo=timezone.utc
+        ),
+        finished_at=datetime(
+            trade_date.year, trade_date.month, trade_date.day, 8, 1, tzinfo=timezone.utc
+        ),
         input_data_date=trade_date,
         inserted_count=inserted,
         skipped_count=skipped,
@@ -148,6 +161,7 @@ def _simulate_artifact_copy(src_db: str, dst_db: str) -> None:
 
 
 # ── CR01–CR08: Core cross-runner persistence ─────────────────────────────────
+
 
 class TestCrossRunnerBasicPersistence:
     def test_CR01_run_a_writes_decisions(self, tmp_path):
@@ -173,20 +187,29 @@ class TestCrossRunnerBasicPersistence:
         db_b = str(tmp_path / "run_b.db")  # simulates artifact restore
 
         # Run A writes
-        decisions_a = [_make_decision(stock_id=s, run_id="run-a") for s in ["2330", "2317"]]
+        decisions_a = [
+            _make_decision(stock_id=s, run_id="run-a") for s in ["2330", "2317"]
+        ]
         _simulate_runner_run(db_a, decisions_a, "run-a")
 
         # Artifact copy (upload Run A, download as Run B)
         _simulate_artifact_copy(db_a, db_b)
 
         # Run B: new runner, reads restored file
-        decisions_b = [_make_decision(stock_id="2412", trade_date=RUN_B_DATE, run_id="run-b")]
+        decisions_b = [
+            _make_decision(stock_id="2412", trade_date=RUN_B_DATE, run_id="run-b")
+        ]
         _simulate_runner_run(db_b, decisions_b, "run-b")
 
         # Verify: db_b has all 3 decisions (2 from A + 1 from B)
         conn = sqlite3.connect(db_b)
         n = conn.execute("SELECT COUNT(*) FROM hybrid_forward_decision").fetchone()[0]
-        stocks = {r[0] for r in conn.execute("SELECT stock_id FROM hybrid_forward_decision").fetchall()}
+        stocks = {
+            r[0]
+            for r in conn.execute(
+                "SELECT stock_id FROM hybrid_forward_decision"
+            ).fetchall()
+        }
         conn.close()
 
         assert n == 3
@@ -233,24 +256,33 @@ class TestCrossRunnerBasicPersistence:
         db_path = str(tmp_path / "platform.db")
 
         trade_dates = [
-            date(2026, 11, 6), date(2026, 11, 7), date(2026, 11, 10),
-            date(2026, 11, 11), date(2026, 11, 12),
+            date(2026, 11, 6),
+            date(2026, 11, 7),
+            date(2026, 11, 10),
+            date(2026, 11, 11),
+            date(2026, 11, 12),
         ]
 
         for i, td in enumerate(trade_dates):
             decisions = [
-                _make_decision(stock_id=f"23{30+j:02d}", trade_date=td, run_id=f"run-{i}")
+                _make_decision(
+                    stock_id=f"23{30+j:02d}", trade_date=td, run_id=f"run-{i}"
+                )
                 for j in range(3)  # 3 stocks per day
             ]
             result = _simulate_runner_run(db_path, decisions, f"run-{i}")
             assert result["inserted"] == 3
 
         conn = sqlite3.connect(db_path)
-        total = conn.execute("SELECT COUNT(*) FROM hybrid_forward_decision").fetchone()[0]
-        days = conn.execute("SELECT COUNT(DISTINCT trade_date) FROM hybrid_forward_decision").fetchone()[0]
+        total = conn.execute("SELECT COUNT(*) FROM hybrid_forward_decision").fetchone()[
+            0
+        ]
+        days = conn.execute(
+            "SELECT COUNT(DISTINCT trade_date) FROM hybrid_forward_decision"
+        ).fetchone()[0]
         conn.close()
 
-        assert total == 15   # 5 days × 3 stocks
+        assert total == 15  # 5 days × 3 stocks
         assert days == 5
 
     def test_CR06_artifact_copy_preserves_wal_state(self, tmp_path):
@@ -286,8 +318,13 @@ class TestCrossRunnerBasicPersistence:
         """get_operational_summary returns correct counts after sequential runs."""
         db_path = str(tmp_path / "platform.db")
 
-        for i, td in enumerate([date(2026, 11, 6), date(2026, 11, 7), date(2026, 11, 10)]):
-            decisions = [_make_decision(stock_id=f"23{30+j}", trade_date=td, run_id=f"run-{i}") for j in range(2)]
+        for i, td in enumerate(
+            [date(2026, 11, 6), date(2026, 11, 7), date(2026, 11, 10)]
+        ):
+            decisions = [
+                _make_decision(stock_id=f"23{30+j}", trade_date=td, run_id=f"run-{i}")
+                for j in range(2)
+            ]
             _simulate_runner_run(db_path, decisions, f"run-{i}")
 
         conn = sqlite3.connect(db_path)
@@ -300,6 +337,7 @@ class TestCrossRunnerBasicPersistence:
 
 
 # ── CR09–CR12: Decision hash integrity ────────────────────────────────────────
+
 
 class TestDecisionHashIntegrity:
     def test_CR09_idempotent_re_run_produces_zero_conflicts(self, tmp_path):
@@ -364,6 +402,7 @@ class TestDecisionHashIntegrity:
 
 # ── CR13–CR16: Outcome separation across runs ─────────────────────────────────
 
+
 class TestOutcomeSeparationCrossRun:
     def test_CR13_outcome_insert_does_not_modify_decision(self, tmp_path):
         db_path = str(tmp_path / "platform.db")
@@ -403,7 +442,8 @@ class TestOutcomeSeparationCrossRun:
         # Verify decision row is unchanged
         conn_c = sqlite3.connect(db_path)
         row = conn_c.execute(
-            "SELECT hybrid_action, run_id FROM hybrid_forward_decision WHERE id=?", (did,)
+            "SELECT hybrid_action, run_id FROM hybrid_forward_decision WHERE id=?",
+            (did,),
         ).fetchone()
         conn_c.close()
         assert row[0] == "DIRECT_NEXT_OPEN"
@@ -423,12 +463,20 @@ class TestOutcomeSeparationCrossRun:
         def _fill_outcome(db_path: str, decision_id: int) -> Optional[int]:
             c = sqlite3.connect(db_path)
             o = HybridForwardOutcome(
-                decision_id=decision_id, stock_id="2330", trade_date=RUN_A_DATE,
-                rule_version="hybrid_v1", horizon="20d",
-                maturity_date=date(2026, 12, 11), maturity_trading_days=20,
-                v1_net_return=2.1, v2_net_return=2.1, hybrid_net_return=2.1,
-                hybrid_vs_v1_delta=0.0, hybrid_vs_v2_delta=0.0,
-                data_source_version="2026-12-11", calculation_version="1.0",
+                decision_id=decision_id,
+                stock_id="2330",
+                trade_date=RUN_A_DATE,
+                rule_version="hybrid_v1",
+                horizon="20d",
+                maturity_date=date(2026, 12, 11),
+                maturity_trading_days=20,
+                v1_net_return=2.1,
+                v2_net_return=2.1,
+                hybrid_net_return=2.1,
+                hybrid_vs_v1_delta=0.0,
+                hybrid_vs_v2_delta=0.0,
+                data_source_version="2026-12-11",
+                calculation_version="1.0",
                 outcome_status=OutcomeStatus.MATURED,
                 calculated_at=datetime(2026, 12, 15, tzinfo=timezone.utc),
             )
@@ -459,12 +507,20 @@ class TestOutcomeSeparationCrossRun:
         conn2 = sqlite3.connect(db_path)
         for did in dids:
             o = HybridForwardOutcome(
-                decision_id=did, stock_id="2330", trade_date=RUN_A_DATE,
-                rule_version="hybrid_v1", horizon="20d",
-                maturity_date=date(2026, 12, 11), maturity_trading_days=20,
-                v1_net_return=1.0, v2_net_return=1.0, hybrid_net_return=1.0,
-                hybrid_vs_v1_delta=0.0, hybrid_vs_v2_delta=0.0,
-                data_source_version="2026-12-11", calculation_version="1.0",
+                decision_id=did,
+                stock_id="2330",
+                trade_date=RUN_A_DATE,
+                rule_version="hybrid_v1",
+                horizon="20d",
+                maturity_date=date(2026, 12, 11),
+                maturity_trading_days=20,
+                v1_net_return=1.0,
+                v2_net_return=1.0,
+                hybrid_net_return=1.0,
+                hybrid_vs_v1_delta=0.0,
+                hybrid_vs_v2_delta=0.0,
+                data_source_version="2026-12-11",
+                calculation_version="1.0",
                 outcome_status=OutcomeStatus.MATURED,
                 calculated_at=datetime(2026, 12, 15, tzinfo=timezone.utc),
             )
@@ -473,8 +529,12 @@ class TestOutcomeSeparationCrossRun:
         conn2.close()
 
         conn3 = sqlite3.connect(db_path)
-        n_decisions = conn3.execute("SELECT COUNT(*) FROM hybrid_forward_decision").fetchone()[0]
-        n_outcomes = conn3.execute("SELECT COUNT(*) FROM hybrid_forward_outcome").fetchone()[0]
+        n_decisions = conn3.execute(
+            "SELECT COUNT(*) FROM hybrid_forward_decision"
+        ).fetchone()[0]
+        n_outcomes = conn3.execute(
+            "SELECT COUNT(*) FROM hybrid_forward_outcome"
+        ).fetchone()[0]
         conn3.close()
 
         assert n_decisions == 3
@@ -490,12 +550,20 @@ class TestOutcomeSeparationCrossRun:
         ensure_schema(conn)
         did = insert_decision(conn, d)
         o = HybridForwardOutcome(
-            decision_id=did, stock_id="2330", trade_date=RUN_A_DATE,
-            rule_version="hybrid_v1", horizon="20d",
-            maturity_date=date(2026, 12, 11), maturity_trading_days=20,
-            v1_net_return=1.5, v2_net_return=1.5, hybrid_net_return=1.5,
-            hybrid_vs_v1_delta=0.0, hybrid_vs_v2_delta=0.0,
-            data_source_version="2026-12-11", calculation_version="1.0",
+            decision_id=did,
+            stock_id="2330",
+            trade_date=RUN_A_DATE,
+            rule_version="hybrid_v1",
+            horizon="20d",
+            maturity_date=date(2026, 12, 11),
+            maturity_trading_days=20,
+            v1_net_return=1.5,
+            v2_net_return=1.5,
+            hybrid_net_return=1.5,
+            hybrid_vs_v1_delta=0.0,
+            hybrid_vs_v2_delta=0.0,
+            data_source_version="2026-12-11",
+            calculation_version="1.0",
             outcome_status=OutcomeStatus.MATURED,
             calculated_at=datetime(2026, 12, 15, tzinfo=timezone.utc),
         )
@@ -508,14 +576,12 @@ class TestOutcomeSeparationCrossRun:
 
         # Verify FK linkage in restored DB
         conn_b = sqlite3.connect(db_b)
-        row = conn_b.execute(
-            """
+        row = conn_b.execute("""
             SELECT d.hybrid_action, o.hybrid_net_return
             FROM hybrid_forward_outcome o
             JOIN hybrid_forward_decision d ON d.id = o.decision_id
             WHERE d.stock_id = '2330'
-            """
-        ).fetchone()
+            """).fetchone()
         conn_b.close()
         assert row is not None
         assert row[0] == "DIRECT_NEXT_OPEN"
@@ -524,11 +590,16 @@ class TestOutcomeSeparationCrossRun:
 
 # ── CR17–CR20: Operational summary across runs ────────────────────────────────
 
+
 class TestSummaryAcrossRuns:
     def test_CR17_latest_run_reflects_most_recent(self, tmp_path):
         db_path = str(tmp_path / "platform.db")
-        d1 = _make_decision(stock_id="2330", trade_date=date(2026, 11, 6), run_id="run-mon")
-        d2 = _make_decision(stock_id="2330", trade_date=date(2026, 11, 7), run_id="run-tue")
+        d1 = _make_decision(
+            stock_id="2330", trade_date=date(2026, 11, 6), run_id="run-mon"
+        )
+        d2 = _make_decision(
+            stock_id="2330", trade_date=date(2026, 11, 7), run_id="run-tue"
+        )
         _simulate_runner_run(db_path, [d1], "run-mon")
         _simulate_runner_run(db_path, [d2], "run-tue")
 
@@ -544,7 +615,9 @@ class TestSummaryAcrossRuns:
         ensure_schema(conn)
 
         # Two failures then one success
-        for i, status in enumerate([RunStatus.FAILED, RunStatus.FAILED, RunStatus.SUCCESS]):
+        for i, status in enumerate(
+            [RunStatus.FAILED, RunStatus.FAILED, RunStatus.SUCCESS]
+        ):
             td = date(2026, 11, 6 + i)
             upsert_run_log(conn, _make_run_log(f"run-{i}", td, status))
         conn.commit()
@@ -563,9 +636,12 @@ class TestSummaryAcrossRuns:
         _simulate_runner_run(db_path, [d_conflict], "run-d")
 
         conn = sqlite3.connect(db_path)
-        total_conflicts = conn.execute(
-            "SELECT SUM(conflict_count) FROM hybrid_forward_run_log"
-        ).fetchone()[0] or 0
+        total_conflicts = (
+            conn.execute(
+                "SELECT SUM(conflict_count) FROM hybrid_forward_run_log"
+            ).fetchone()[0]
+            or 0
+        )
         conn.close()
 
         assert total_conflicts == 1

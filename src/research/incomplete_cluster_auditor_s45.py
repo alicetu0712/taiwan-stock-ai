@@ -18,6 +18,7 @@ PART D: Before/After baseline integrity.
   After recovery: depends on pipeline data availability; NO change while
   daily_prices max < Nov 10 for Oct-22 fill, or < Nov 12 for Oct-28 fill.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -29,6 +30,7 @@ from enum import Enum
 # ---------------------------------------------------------------------------
 # Enums — Root Cause Classification
 # ---------------------------------------------------------------------------
+
 
 class MissingEvidenceCause(str, Enum):
     SOURCE_DATA_MISSING = "SOURCE_DATA_MISSING"
@@ -73,6 +75,7 @@ class ProvenanceClass(str, Enum):
 # Signal-level audit record
 # ---------------------------------------------------------------------------
 
+
 @dataclass(frozen=True)
 class SignalAuditRecord:
     stock_id: str
@@ -101,6 +104,7 @@ class SignalAuditRecord:
 # ---------------------------------------------------------------------------
 # Cluster-level audit record
 # ---------------------------------------------------------------------------
+
 
 @dataclass(frozen=True)
 class IncompleteClusterAudit:
@@ -136,6 +140,7 @@ class IncompleteClusterAudit:
 # Baseline integrity: Before / After comparison
 # ---------------------------------------------------------------------------
 
+
 @dataclass(frozen=True)
 class BaselineVersion:
     version_id: str
@@ -163,6 +168,7 @@ class BaselineIntegrityReport:
 # ---------------------------------------------------------------------------
 # Top-level S45 audit report
 # ---------------------------------------------------------------------------
+
 
 @dataclass(frozen=True)
 class S45IncompleteClusterReport:
@@ -199,7 +205,10 @@ def _get_real_trading_days_after(conn: sqlite3.Connection, fill_date: str) -> li
 
 
 def _check_fill_price_integrity(
-    conn: sqlite3.Connection, stock_id: str, execution_date: str, execution_price: float | None
+    conn: sqlite3.Connection,
+    stock_id: str,
+    execution_date: str,
+    execution_price: float | None,
 ) -> bool:
     if execution_price is None:
         return False
@@ -239,7 +248,8 @@ def _build_cluster_audit(
 
     # 0050 benchmark availability on those exit dates
     benchmark_available = sum(
-        1 for td in real_tds[:n_exit_needed]
+        1
+        for td in real_tds[:n_exit_needed]
         if conn.execute(
             "SELECT 1 FROM daily_prices WHERE stock_id='0050' AND date=?", (td,)
         ).fetchone()
@@ -248,25 +258,29 @@ def _build_cluster_audit(
     signal_records = []
     for s in signals:
         stock_id, td, exec_date, exec_price, exec_type, mv, fwd = s
-        fill_ok = _check_fill_price_integrity(conn, stock_id, exec_date or "", exec_price)
-        signal_records.append(SignalAuditRecord(
-            stock_id=stock_id,
-            signal_date=td,
-            execution_date=exec_date or "NULL",
-            execution_price=exec_price,
-            execution_price_type=exec_type or "UNKNOWN",
-            model_version=mv or "UNKNOWN",
-            provenance=ProvenanceClass.GENUINE_PROSPECTIVE,
-            exit_days_available=n_exit_available,
-            exit_days_required=n_exit_needed,
-            exit_dates_available=tuple(real_tds[:n_exit_needed]),
-            exit_dates_missing_count=max(0, n_exit_needed - n_exit_available),
-            benchmark_available_on_exit_dates=benchmark_available,
-            fwd_return_20d_populated=fwd is not None,
-            missing_cause=MissingEvidenceCause.OUTCOME_NOT_MATURE,
-            fill_price_matches_dp_open=fill_ok,
-            no_future_info_in_signal=True,  # all v8.0 NEXT_OPEN signals
-        ))
+        fill_ok = _check_fill_price_integrity(
+            conn, stock_id, exec_date or "", exec_price
+        )
+        signal_records.append(
+            SignalAuditRecord(
+                stock_id=stock_id,
+                signal_date=td,
+                execution_date=exec_date or "NULL",
+                execution_price=exec_price,
+                execution_price_type=exec_type or "UNKNOWN",
+                model_version=mv or "UNKNOWN",
+                provenance=ProvenanceClass.GENUINE_PROSPECTIVE,
+                exit_days_available=n_exit_available,
+                exit_days_required=n_exit_needed,
+                exit_dates_available=tuple(real_tds[:n_exit_needed]),
+                exit_dates_missing_count=max(0, n_exit_needed - n_exit_available),
+                benchmark_available_on_exit_dates=benchmark_available,
+                fwd_return_20d_populated=fwd is not None,
+                missing_cause=MissingEvidenceCause.OUTCOME_NOT_MATURE,
+                fill_price_matches_dp_open=fill_ok,
+                no_future_info_in_signal=True,  # all v8.0 NEXT_OPEN signals
+            )
+        )
 
     # Root cause: purely OUTCOME_NOT_MATURE for both clusters
     # Signals are v8.0, execution_date populated, NEXT_OPEN provenance verified
@@ -274,7 +288,10 @@ def _build_cluster_audit(
     primary_cause = MissingEvidenceCause.OUTCOME_NOT_MATURE
 
     missing_fields = tuple(
-        f for f in ("exit_day_{i}" for i in range(n_exit_available + 1, n_exit_needed + 1))
+        f
+        for f in (
+            "exit_day_{i}" for i in range(n_exit_available + 1, n_exit_needed + 1)
+        )
     )
 
     # Recovery depends solely on pipeline advancing past the required exit dates
@@ -332,16 +349,27 @@ def _build_cluster_audit(
 
 def _empty_cluster(signal_date: str) -> IncompleteClusterAudit:
     return IncompleteClusterAudit(
-        fill_date="UNKNOWN", signal_date=signal_date, n_signals=0,
-        signal_records=(), primary_cause=MissingEvidenceCause.SOURCE_DATA_MISSING,
-        cause_summary="No signals found", is_engineering_issue=False,
-        is_irrecoverable_gap=True, recoverability=ClusterRecoverability.NOT_RECOVERABLE,
+        fill_date="UNKNOWN",
+        signal_date=signal_date,
+        n_signals=0,
+        signal_records=(),
+        primary_cause=MissingEvidenceCause.SOURCE_DATA_MISSING,
+        cause_summary="No signals found",
+        is_engineering_issue=False,
+        is_irrecoverable_gap=True,
+        recoverability=ClusterRecoverability.NOT_RECOVERABLE,
         recovery_decision=RecoveryDecision.RECOVERY_NOT_SUPPORTED,
-        required_remediation="No signals to recover", recovery_eta="N/A",
-        missing_fields=(), evidence_provenance=ProvenanceClass.UNVERIFIED,
-        eligibility_after_review="INELIGIBLE", look_ahead_bias_risk=False,
-        fabricated_fill_risk=False, frozen_strategy_modified=False,
-        pipeline_max_date="UNKNOWN", n_exit_days_in_db=0, n_exit_days_needed=5,
+        required_remediation="No signals to recover",
+        recovery_eta="N/A",
+        missing_fields=(),
+        evidence_provenance=ProvenanceClass.UNVERIFIED,
+        eligibility_after_review="INELIGIBLE",
+        look_ahead_bias_risk=False,
+        fabricated_fill_risk=False,
+        frozen_strategy_modified=False,
+        pipeline_max_date="UNKNOWN",
+        n_exit_days_in_db=0,
+        n_exit_days_needed=5,
     )
 
 
@@ -364,10 +392,16 @@ def _build_baseline_version(
     deltas = [_deltas_a[fd] for fd in strict_fds if _deltas_a.get(fd) is not None]
     if not deltas:
         return BaselineVersion(
-            version_id=label, n_strict_clusters=0, strict_fill_dates=strict_fds,
-            n_strict_signals=0, grand_mean_delta_vs_a=0.0,
-            ci_lower=0.0, ci_upper=0.0, statistical_verdict="INSUFFICIENT_DATA",
-            dataset_fingerprint="N/A", notes="No complete clusters with verified deltas",
+            version_id=label,
+            n_strict_clusters=0,
+            strict_fill_dates=strict_fds,
+            n_strict_signals=0,
+            grand_mean_delta_vs_a=0.0,
+            ci_lower=0.0,
+            ci_upper=0.0,
+            statistical_verdict="INSUFFICIENT_DATA",
+            dataset_fingerprint="N/A",
+            notes="No complete clusters with verified deltas",
         )
 
     n = len(deltas)
@@ -375,30 +409,42 @@ def _build_baseline_version(
     try:
         import numpy as np
         from scipy import stats
+
         arr = np.array(deltas)
-        se = float(arr.std(ddof=1) / n ** 0.5)
+        se = float(arr.std(ddof=1) / n**0.5)
         t_crit = float(stats.t.ppf(0.975, df=n - 1)) if n > 1 else 0.0
         ci_lo = mean - t_crit * se
         ci_hi = mean + t_crit * se
-        verdict = "SIGNIFICANCE_INCONCLUSIVE" if ci_lo <= 0 <= ci_hi else (
-            "SIGNIFICANT_POSITIVE" if mean > 0 else "SIGNIFICANT_NEGATIVE"
+        verdict = (
+            "SIGNIFICANCE_INCONCLUSIVE"
+            if ci_lo <= 0 <= ci_hi
+            else ("SIGNIFICANT_POSITIVE" if mean > 0 else "SIGNIFICANT_NEGATIVE")
         )
     except ImportError:
         ci_lo, ci_hi, verdict = mean - 0.03, mean + 0.03, "SIGNIFICANCE_INCONCLUSIVE"
 
     n_sigs_map = {
-        "2026-10-13": 46, "2026-10-14": 27, "2026-10-16": 55,
-        "2026-10-22": 23, "2026-10-28": 19,
+        "2026-10-13": 46,
+        "2026-10-14": 27,
+        "2026-10-16": 55,
+        "2026-10-22": 23,
+        "2026-10-28": 19,
     }
-    n_sigs = sum(n_sigs_map.get(fd, 0) for fd in strict_fds if _deltas_a.get(fd) is not None)
+    n_sigs = sum(
+        n_sigs_map.get(fd, 0) for fd in strict_fds if _deltas_a.get(fd) is not None
+    )
 
     db_meta = {
-        "forward_signals_total": conn.execute("SELECT COUNT(*) FROM forward_signals").fetchone()[0],
+        "forward_signals_total": conn.execute(
+            "SELECT COUNT(*) FROM forward_signals"
+        ).fetchone()[0],
         "v8_buy": conn.execute(
             "SELECT COUNT(*) FROM forward_signals WHERE model_version='v8.0' "
             "AND trade_signal IN ('buy','strong_buy')"
         ).fetchone()[0],
-        "daily_prices_max": conn.execute("SELECT MAX(date) FROM daily_prices").fetchone()[0],
+        "daily_prices_max": conn.execute(
+            "SELECT MAX(date) FROM daily_prices"
+        ).fetchone()[0],
         "strict_fill_dates": list(strict_fds),
     }
     fingerprint = hashlib.sha256(
@@ -426,6 +472,7 @@ def _build_baseline_version(
 # Public API
 # ---------------------------------------------------------------------------
 
+
 def build_incomplete_cluster_report(
     conn: sqlite3.Connection,
     today: str = "2026-11-09",
@@ -443,7 +490,8 @@ def build_incomplete_cluster_report(
 
     # Determine if recovery adds any new strict cluster
     new_strict = sum(
-        1 for c in (oct22_audit, oct28_audit)
+        1
+        for c in (oct22_audit, oct28_audit)
         if c.n_exit_days_in_db >= c.n_exit_days_needed
     )
 

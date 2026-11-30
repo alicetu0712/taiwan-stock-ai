@@ -8,6 +8,7 @@ Coverage:
   CG16–CG20  Real DB integration checks (actual data/platform.db)
   CG21–CG25  Edge cases and check_all
 """
+
 from __future__ import annotations
 
 import sqlite3
@@ -34,7 +35,9 @@ REAL_DB = Path(__file__).parent.parent / "data" / "platform.db"
 _cal = TaiwanTradingCalendar()
 
 
-def _make_db(dates_for_0050: list[date], extra: dict[str, list[date]] | None = None) -> sqlite3.Connection:
+def _make_db(
+    dates_for_0050: list[date], extra: dict[str, list[date]] | None = None
+) -> sqlite3.Connection:
     """Create in-memory SQLite with daily_prices for given dates."""
     conn = sqlite3.connect(":memory:")
     conn.execute(
@@ -86,6 +89,7 @@ def _last_n_trading_days(end: date, n: int) -> list[date]:
 # CG01–CG05  DateStatus classification via _classify_date
 # ---------------------------------------------------------------------------
 
+
 def test_CG01_expected_td_with_data_is_available():
     gate = OHLCContinuityGate()
     # 2026-11-04 is a trading day
@@ -132,6 +136,7 @@ def test_CG05_calendar_holiday_with_data_is_unknown():
 # ---------------------------------------------------------------------------
 # CG06–CG10  Market gate (check_market) — synthetic data
 # ---------------------------------------------------------------------------
+
 
 def test_CG06_market_gate_pass_all_30_present():
     gate = OHLCContinuityGate()
@@ -215,12 +220,16 @@ def test_CG10_non_trading_day_returns_not_applicable():
 # CG11–CG15  Stock gate (check_stock) — synthetic data
 # ---------------------------------------------------------------------------
 
+
 def test_CG11_stock_gate_pass_all_market_open_days_present():
     gate = OHLCContinuityGate()
     end = date(2026, 9, 1)
     market_days = _last_n_trading_days(end, 20)
     # Stock has data on all 20 market-open days + enough total history
-    extra = {"2330": market_days + _last_n_trading_days(market_days[0] - timedelta(days=1), 50)}
+    extra = {
+        "2330": market_days
+        + _last_n_trading_days(market_days[0] - timedelta(days=1), 50)
+    }
     conn = _make_db(market_days, extra)
     report = gate.check_stock(conn, "2330", end, market_days)
     conn.close()
@@ -267,7 +276,10 @@ def test_CG14_stock_reports_not_applicable_when_market_blocked():
     market_report, stock_reports = gate.check_all(conn, ["2330"], end)
     conn.close()
     # If market is blocked, stock should be NOT_APPLICABLE
-    if market_report.gate_result in (GateResult.BLOCKED_MISSING_OHLC, GateResult.BLOCKED_STALE_DATA):
+    if market_report.gate_result in (
+        GateResult.BLOCKED_MISSING_OHLC,
+        GateResult.BLOCKED_STALE_DATA,
+    ):
         assert stock_reports["2330"].gate_result == GateResult.NOT_APPLICABLE
 
 
@@ -282,13 +294,17 @@ def test_CG15_0050_itself_passes_stock_gate_when_market_passes():
     market_report = gate.check_market(conn, end)
     if market_report.gate_result == GateResult.PASS:
         stock_report = gate.check_stock(conn, "0050", end, days_30[-20:])
-        assert stock_report.gate_result in (GateResult.PASS, GateResult.BLOCKED_INSUFFICIENT_HISTORY)
+        assert stock_report.gate_result in (
+            GateResult.PASS,
+            GateResult.BLOCKED_INSUFFICIENT_HISTORY,
+        )
     conn.close()
 
 
 # ---------------------------------------------------------------------------
 # CG16–CG20  Real DB integration (data/platform.db)
 # ---------------------------------------------------------------------------
+
 
 @pytest.mark.skipif(not REAL_DB.exists(), reason="data/platform.db not found")
 def test_CG16_market_gate_pass_for_20261105():
@@ -355,6 +371,7 @@ def test_CG20_pass_scenario_synthetic_30_days():
 # ---------------------------------------------------------------------------
 # CG21–CG25  Edge cases and check_all
 # ---------------------------------------------------------------------------
+
 
 def test_CG21_check_all_returns_market_and_stock_reports():
     gate = OHLCContinuityGate()

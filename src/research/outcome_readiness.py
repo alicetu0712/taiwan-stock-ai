@@ -4,6 +4,7 @@ PART H: 20D Outcome Readiness Report.
 Checks per-signal maturity for 20-trading-day horizon.
 Does NOT compute or extrapolate future returns.
 """
+
 from __future__ import annotations
 
 import sqlite3
@@ -21,7 +22,7 @@ class OutcomeMaturity(str, Enum):
 class SignalMaturityEntry:
     stock_id: str
     signal_date: str
-    estimated_maturity_date: str    # signal_date + ~20 trading days (approximate)
+    estimated_maturity_date: str  # signal_date + ~20 trading days (approximate)
     n_post_bars_available: int
     status: OutcomeMaturity
 
@@ -41,7 +42,9 @@ class TwentyDayOutcomeReadinessReport:
     note: str
 
 
-def build_20d_outcome_readiness_report(conn: sqlite3.Connection) -> TwentyDayOutcomeReadinessReport:
+def build_20d_outcome_readiness_report(
+    conn: sqlite3.Connection,
+) -> TwentyDayOutcomeReadinessReport:
     """
     Check how many Oct 2026 forward signals have ≥20 trading days of post-signal data.
     Does NOT compute returns. Only checks data availability.
@@ -80,7 +83,9 @@ def build_20d_outcome_readiness_report(conn: sqlite3.Connection) -> TwentyDayOut
         rows = rows_with_bars
 
     # Get latest available date in daily_prices
-    latest_dp = conn.execute("SELECT MAX(date) FROM daily_prices").fetchone()[0] or "2026-11-05"
+    latest_dp = (
+        conn.execute("SELECT MAX(date) FROM daily_prices").fetchone()[0] or "2026-11-05"
+    )
 
     horizon_needed = 20
     matured = not_mature = missing = 0

@@ -8,6 +8,7 @@ Naming: CU-xx (clean universe), VR-xx (version registry),
 EG-xx (eligibility gate), CF-xx (comparison framework),
 RR-xx (readiness report).
 """
+
 from __future__ import annotations
 
 from typing import FrozenSet, List
@@ -39,6 +40,7 @@ from src.research.strategy_version_registry import (
 # Fixtures
 # ---------------------------------------------------------------------------
 
+
 @pytest.fixture
 def twse_ids() -> FrozenSet[str]:
     return frozenset({"2330", "2317", "2454", "1301", "2882"})
@@ -64,12 +66,12 @@ def mixed_signals() -> List[SignalRecord]:
     return [
         SignalRecord("s1", "2330", "2026-10-12", "v8.0", "buy"),
         SignalRecord("s2", "2317", "2026-10-12", "v8.0", "buy"),
-        SignalRecord("s3", "2454", "2026-10-12", "v8.0", "wait"),   # TWSE orphan
-        SignalRecord("s4", "0050", "2026-10-12", "v8.0", "buy"),    # ETF_OFFICIAL
-        SignalRecord("s5", "00646", "2026-10-13", "v8.0", "buy"),   # ETF_PROBABLE
-        SignalRecord("s6", "6271", "2026-10-13", "v8.0", "buy"),    # TPEX (orphan)
-        SignalRecord("s7", "1107", "2026-10-13", "v8.0", "wait"),   # DELISTED_PROBABLE
-        SignalRecord("s8", "12345", "2026-10-13", "v8.0", "buy"),   # UNKNOWN
+        SignalRecord("s3", "2454", "2026-10-12", "v8.0", "wait"),  # TWSE orphan
+        SignalRecord("s4", "0050", "2026-10-12", "v8.0", "buy"),  # ETF_OFFICIAL
+        SignalRecord("s5", "00646", "2026-10-13", "v8.0", "buy"),  # ETF_PROBABLE
+        SignalRecord("s6", "6271", "2026-10-13", "v8.0", "buy"),  # TPEX (orphan)
+        SignalRecord("s7", "1107", "2026-10-13", "v8.0", "wait"),  # DELISTED_PROBABLE
+        SignalRecord("s8", "12345", "2026-10-13", "v8.0", "buy"),  # UNKNOWN
     ]
 
 
@@ -86,6 +88,7 @@ def registry() -> StrategyVersionRegistry:
 # ---------------------------------------------------------------------------
 # CU: CleanResearchUniverseBuilder
 # ---------------------------------------------------------------------------
+
 
 class TestCleanResearchUniverseBuilder:
 
@@ -123,8 +126,10 @@ class TestCleanResearchUniverseBuilder:
     def test_cu06_dataset_b_smaller_than_a(self, builder, mixed_signals):
         """CU-06: Dataset B has fewer signals than Dataset A"""
         datasets = builder.build_all(mixed_signals)
-        assert (datasets[DatasetLabel.B_VERIFIED_COMMON].total_signals <
-                datasets[DatasetLabel.A_ORIGINAL].total_signals)
+        assert (
+            datasets[DatasetLabel.B_VERIFIED_COMMON].total_signals
+            < datasets[DatasetLabel.A_ORIGINAL].total_signals
+        )
 
     def test_cu07_dataset_c_excludes_etf_keeps_unknown(self, builder, mixed_signals):
         """CU-07: Dataset C excludes ETF but retains UNKNOWN"""
@@ -166,10 +171,13 @@ class TestCleanResearchUniverseBuilder:
         etf_ids = frozenset({"0050", "0052", "0056", "00646"})
         full_official = OfficialUniverse(twse_ids=twse_large, tpex_ids=frozenset())
         builder_large = CleanResearchUniverseBuilder(full_official)
-        signals = (
-            [SignalRecord(f"s_{i}", sid, "2026-10-12", "v8.0") for i, sid in enumerate(twse_large)]
-            + [SignalRecord(f"e_{i}", sid, "2026-10-12", "v8.0") for i, sid in enumerate(etf_ids)]
-        )
+        signals = [
+            SignalRecord(f"s_{i}", sid, "2026-10-12", "v8.0")
+            for i, sid in enumerate(twse_large)
+        ] + [
+            SignalRecord(f"e_{i}", sid, "2026-10-12", "v8.0")
+            for i, sid in enumerate(etf_ids)
+        ]
         datasets = builder_large.build_all(signals)
         a = datasets[DatasetLabel.A_ORIGINAL]
         b = datasets[DatasetLabel.B_VERIFIED_COMMON]
@@ -180,6 +188,7 @@ class TestCleanResearchUniverseBuilder:
 # ---------------------------------------------------------------------------
 # VR: StrategyVersionRegistry
 # ---------------------------------------------------------------------------
+
 
 class TestStrategyVersionRegistry:
 
@@ -254,6 +263,7 @@ class TestStrategyVersionRegistry:
 # EG: HistoricalResearchEligibilityGate
 # ---------------------------------------------------------------------------
 
+
 class TestHistoricalResearchEligibilityGate:
 
     @pytest.fixture
@@ -307,6 +317,7 @@ class TestHistoricalResearchEligibilityGate:
 # CF: StrategyComparisonFramework
 # ---------------------------------------------------------------------------
 
+
 class TestStrategyComparisonFramework:
 
     @pytest.fixture
@@ -354,6 +365,7 @@ class TestStrategyComparisonFramework:
 # RR: V1V2V3ComparisonReadinessReport
 # ---------------------------------------------------------------------------
 
+
 class TestComparisonReadinessReport:
 
     @pytest.fixture
@@ -375,7 +387,13 @@ class TestComparisonReadinessReport:
 
     def test_rr04_oos_evidence_blocked(self, report):
         """RR-04: Out-of-sample Evidence → BLOCKED"""
-        dim = next(d for d in report.dimensions if "Out-of-Sample" in d.name or "out-of-sample" in d.name.lower() or "OOS" in d.name)
+        dim = next(
+            d
+            for d in report.dimensions
+            if "Out-of-Sample" in d.name
+            or "out-of-sample" in d.name.lower()
+            or "OOS" in d.name
+        )
         assert dim.status == ReadinessStatus.BLOCKED
 
     def test_rr05_transaction_costs_ready(self, report):
@@ -409,9 +427,9 @@ class TestComparisonReadinessReport:
         _cf = sys.modules.get("tests.conftest")
         assert _cf is not None, "conftest not in sys.modules — guard state unknown"
         _guarded = _cf._guarded_connect
-        assert sqlite3.connect is _guarded, (
-            "GUARD NOT ACTIVE before RR-10 patch: sqlite3.connect is not _guarded_connect"
-        )
+        assert (
+            sqlite3.connect is _guarded
+        ), "GUARD NOT ACTIVE before RR-10 patch: sqlite3.connect is not _guarded_connect"
 
         opened_dbs = []
 
@@ -424,9 +442,9 @@ class TestComparisonReadinessReport:
             report = build_session39_readiness_report()
             assert report is not None
 
-        assert sqlite3.connect is _guarded, (
-            "GUARD NOT RESTORED after RR-10 patch: sqlite3.connect is not _guarded_connect"
-        )
+        assert (
+            sqlite3.connect is _guarded
+        ), "GUARD NOT RESTORED after RR-10 patch: sqlite3.connect is not _guarded_connect"
         assert len(opened_dbs) == 0, f"Unexpectedly opened production DB: {opened_dbs}"
 
     def test_rr10_guard_effective_during_patch(self):
@@ -454,9 +472,9 @@ class TestComparisonReadinessReport:
                 sqlite3.connect(_synthetic_forbidden)
 
         assert sqlite3.connect is _guarded, "Guard not restored after D1 patch exit"
-        assert _synthetic_forbidden in opened_dbs, (
-            f"Spy did not record forbidden attempt: opened_dbs={opened_dbs}"
-        )
+        assert (
+            _synthetic_forbidden in opened_dbs
+        ), f"Spy did not record forbidden attempt: opened_dbs={opened_dbs}"
 
     def test_rr10_exception_safe_restoration(self):
         """D2: sqlite3.connect restores to guard after exception inside patch context."""
@@ -480,6 +498,6 @@ class TestComparisonReadinessReport:
             with patch("sqlite3.connect", new=_spy_connect):
                 raise RuntimeError("synthetic_rr10_exception")
 
-        assert sqlite3.connect is _guarded, (
-            "GUARD NOT RESTORED after exception in RR-10 patch context"
-        )
+        assert (
+            sqlite3.connect is _guarded
+        ), "GUARD NOT RESTORED after exception in RR-10 patch context"

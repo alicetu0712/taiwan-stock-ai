@@ -12,6 +12,7 @@ Defines STRICT vs CONDITIONAL pairing policies.
 Key correction from S43: v6.0 signals must be excluded.
 5D window requires 5 stock-specific exit days after fill_date.
 """
+
 from __future__ import annotations
 
 import sqlite3
@@ -42,8 +43,8 @@ class ComparisonDimension(str, Enum):
 class ContractDimension:
     dimension: ComparisonDimension
     requirement: str
-    s42_status: str    # what S42 did
-    s43_status: str    # corrected status in S43
+    s42_status: str  # what S42 did
+    s43_status: str  # corrected status in S43
     verdict: PairingVerdict
     notes: str
 
@@ -68,32 +69,39 @@ class FillDateComparisonContract:
     n_strict_eligible: int
     n_conditional_eligible: int
     n_not_comparable: int
-    strict_signal_dates: tuple[str, ...]    # signal dates passing strict filter
+    strict_signal_dates: tuple[str, ...]  # signal dates passing strict filter
     conditional_signal_dates: tuple[str, ...]  # additional dates in conditional
     excluded_signal_dates: tuple[str, ...]
     overall_verdict: PairingVerdict
     comparison_note: str
 
 
-def _count_complete_5d(conn: sqlite3.Connection, signal_date: str, fill_date: str) -> int:
-    stocks = [r[0] for r in conn.execute(
-        "SELECT stock_id FROM forward_signals WHERE trade_date=? AND trade_signal IN ('buy','strong_buy') AND model_version='v8.0'",
-        (signal_date,)
-    ).fetchall()]
+def _count_complete_5d(
+    conn: sqlite3.Connection, signal_date: str, fill_date: str
+) -> int:
+    stocks = [
+        r[0]
+        for r in conn.execute(
+            "SELECT stock_id FROM forward_signals WHERE trade_date=? AND trade_signal IN ('buy','strong_buy') AND model_version='v8.0'",
+            (signal_date,),
+        ).fetchall()
+    ]
     if not stocks:
         return 0
     complete = 0
     for s in stocks:
         rows = conn.execute(
             "SELECT date FROM daily_prices WHERE stock_id=? AND date>? ORDER BY date LIMIT 5",
-            (s, fill_date)
+            (s, fill_date),
         ).fetchall()
         if len(rows) >= 5:
             complete += 1
     return complete
 
 
-def build_fill_date_comparison_contract(conn: sqlite3.Connection) -> FillDateComparisonContract:
+def build_fill_date_comparison_contract(
+    conn: sqlite3.Connection,
+) -> FillDateComparisonContract:
     # Contract dimensions
     dims = (
         ContractDimension(
@@ -189,11 +197,11 @@ def build_fill_date_comparison_contract(conn: sqlite3.Connection) -> FillDateCom
     for sd, fd, mv in signal_dates:
         n_total = conn.execute(
             "SELECT COUNT(*) FROM forward_signals WHERE trade_date=? AND trade_signal IN ('buy','strong_buy')",
-            (sd,)
+            (sd,),
         ).fetchone()[0]
         n_with_exec = conn.execute(
             "SELECT COUNT(*) FROM forward_signals WHERE trade_date=? AND trade_signal IN ('buy','strong_buy') AND execution_date IS NOT NULL",
-            (sd,)
+            (sd,),
         ).fetchone()[0]
         n_complete = _count_complete_5d(conn, sd, fd) if mv == "v8.0" else 0
 
@@ -212,20 +220,34 @@ def build_fill_date_comparison_contract(conn: sqlite3.Connection) -> FillDateCom
             reasons = ()
             strict_dates.append(sd)
 
-        cohorts.append(SignalCohort(
-            cohort_id=f"{sd}_{mv}",
-            signal_dates=(sd,),
-            model_version=mv,
-            n_signals=n_total,
-            n_with_execution_date=n_with_exec,
-            n_with_complete_5d_window=n_complete,
-            pairing_verdict=verdict,
-            exclusion_reasons=reasons,
-        ))
+        cohorts.append(
+            SignalCohort(
+                cohort_id=f"{sd}_{mv}",
+                signal_dates=(sd,),
+                model_version=mv,
+                n_signals=n_total,
+                n_with_execution_date=n_with_exec,
+                n_with_complete_5d_window=n_complete,
+                pairing_verdict=verdict,
+                exclusion_reasons=reasons,
+            )
+        )
 
-    n_strict = sum(c.n_signals for c in cohorts if c.pairing_verdict == PairingVerdict.STRICTLY_COMPARABLE)
-    n_cond = sum(c.n_signals for c in cohorts if c.pairing_verdict == PairingVerdict.CONDITIONALLY_COMPARABLE)
-    n_excl = sum(c.n_signals for c in cohorts if c.pairing_verdict == PairingVerdict.NOT_COMPARABLE)
+    n_strict = sum(
+        c.n_signals
+        for c in cohorts
+        if c.pairing_verdict == PairingVerdict.STRICTLY_COMPARABLE
+    )
+    n_cond = sum(
+        c.n_signals
+        for c in cohorts
+        if c.pairing_verdict == PairingVerdict.CONDITIONALLY_COMPARABLE
+    )
+    n_excl = sum(
+        c.n_signals
+        for c in cohorts
+        if c.pairing_verdict == PairingVerdict.NOT_COMPARABLE
+    )
 
     n_strict_dates = len(strict_dates)
     if n_strict_dates >= 3:

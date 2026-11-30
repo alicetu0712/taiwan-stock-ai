@@ -403,8 +403,7 @@ class TestT11ToastSessionState:
         expected_fragment = "本次已實現淨損益"
         # Simulate the toast string built in _render_partial_sell_form
         toast = (
-            f"✅ 賣出 {int(shares)} 股 @ {price:.2f}　"
-            f"本次已實現淨損益 {pnl:+,.0f}"
+            f"✅ 賣出 {int(shares)} 股 @ {price:.2f}　" f"本次已實現淨損益 {pnl:+,.0f}"
         )
         assert expected_fragment in toast
         assert "+3,880" in toast
@@ -415,8 +414,7 @@ class TestT11ToastSessionState:
         shares = 500
         price = 97.0
         toast = (
-            f"✅ 賣出 {int(shares)} 股 @ {price:.2f}　"
-            f"本次已實現淨損益 {pnl:+,.0f}"
+            f"✅ 賣出 {int(shares)} 股 @ {price:.2f}　" f"本次已實現淨損益 {pnl:+,.0f}"
         )
         assert "本次已實現淨損益" in toast
         assert "-1,500" in toast

@@ -5,6 +5,7 @@ Classifies stock_ids using official TWSE/TPEx OpenAPI sources.
 Per Session 38 requirement: classification MUST use official source data as primary;
 code-length heuristics are only applied as fallback with explicit uncertainty labels.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -59,10 +60,21 @@ CONFIDENCE = {
 
 # 4-digit 0-prefix ETFs that appear in our stocks master with verified names.
 # These are name-verified via the stocks.name field.
-MASTER_VERIFIED_ETF_IDS: FrozenSet[str] = frozenset({
-    "0050", "0051", "0052", "0053", "0055", "0056", "0057",
-    "0060", "0061", "0080", "0081",
-})
+MASTER_VERIFIED_ETF_IDS: FrozenSet[str] = frozenset(
+    {
+        "0050",
+        "0051",
+        "0052",
+        "0053",
+        "0055",
+        "0056",
+        "0057",
+        "0060",
+        "0061",
+        "0080",
+        "0081",
+    }
+)
 
 
 @dataclass(frozen=True)
@@ -77,6 +89,7 @@ class ClassifiedSecurity:
 @dataclass
 class OfficialUniverse:
     """Holds the two official common stock universes fetched from TWSE/TPEx APIs."""
+
     twse_ids: FrozenSet[str]
     tpex_ids: FrozenSet[str]
     source_date: str = SOURCE_DATE
@@ -120,48 +133,72 @@ class SecurityClassificationService:
         if stock_id in self._official.twse_ids:
             if in_master:
                 return ClassifiedSecurity(
-                    stock_id, SecurityType.TWSE_COMMON_ACTIVE, "HIGH", True,
-                    "In TWSE official common stock list; in platform master"
+                    stock_id,
+                    SecurityType.TWSE_COMMON_ACTIVE,
+                    "HIGH",
+                    True,
+                    "In TWSE official common stock list; in platform master",
                 )
             return ClassifiedSecurity(
-                stock_id, SecurityType.ORPHAN_TWSE_COMMON, "HIGH", False,
-                "In TWSE official common stock list; NOT in platform master (orphan)"
+                stock_id,
+                SecurityType.ORPHAN_TWSE_COMMON,
+                "HIGH",
+                False,
+                "In TWSE official common stock list; NOT in platform master (orphan)",
             )
 
         if stock_id in self._official.tpex_ids:
             if in_master:
                 return ClassifiedSecurity(
-                    stock_id, SecurityType.TPEX_COMMON_ACTIVE, "HIGH", True,
-                    "In TPEx official common stock list; in platform master"
+                    stock_id,
+                    SecurityType.TPEX_COMMON_ACTIVE,
+                    "HIGH",
+                    True,
+                    "In TPEx official common stock list; in platform master",
                 )
             return ClassifiedSecurity(
-                stock_id, SecurityType.ORPHAN_TPEX_COMMON, "HIGH", False,
-                "In TPEx official common stock list; NOT in platform master (orphan)"
+                stock_id,
+                SecurityType.ORPHAN_TPEX_COMMON,
+                "HIGH",
+                False,
+                "In TPEx official common stock list; NOT in platform master (orphan)",
             )
 
         # Not in any official common stock list — apply heuristics with explicit labels
         if stock_id in MASTER_VERIFIED_ETF_IDS:
             return ClassifiedSecurity(
-                stock_id, SecurityType.ETF_OFFICIAL, "HIGH", in_master,
-                "0-prefix; NOT in TWSE/TPEx common lists; name-verified as ETF in platform master"
+                stock_id,
+                SecurityType.ETF_OFFICIAL,
+                "HIGH",
+                in_master,
+                "0-prefix; NOT in TWSE/TPEx common lists; name-verified as ETF in platform master",
             )
 
         if stock_id.startswith("0"):
             return ClassifiedSecurity(
-                stock_id, SecurityType.ETF_PROBABLE, "MEDIUM", in_master,
-                "0-prefix; NOT in TWSE/TPEx common lists; likely ETF/leveraged ETF (naming convention)"
+                stock_id,
+                SecurityType.ETF_PROBABLE,
+                "MEDIUM",
+                in_master,
+                "0-prefix; NOT in TWSE/TPEx common lists; likely ETF/leveraged ETF (naming convention)",
             )
 
         # 4-digit code, not in any official list, not 0-prefix
         if len(stock_id) == 4 and stock_id.isdigit():
             return ClassifiedSecurity(
-                stock_id, SecurityType.TWSE_COMMON_DELISTED_PROBABLE, "MEDIUM", in_master,
-                "4-digit; NOT in current TWSE/TPEx active lists; probable delisted TWSE common stock"
+                stock_id,
+                SecurityType.TWSE_COMMON_DELISTED_PROBABLE,
+                "MEDIUM",
+                in_master,
+                "4-digit; NOT in current TWSE/TPEx active lists; probable delisted TWSE common stock",
             )
 
         return ClassifiedSecurity(
-            stock_id, SecurityType.UNKNOWN, "LOW", in_master,
-            "Cannot classify by available official sources or heuristics"
+            stock_id,
+            SecurityType.UNKNOWN,
+            "LOW",
+            in_master,
+            "Cannot classify by available official sources or heuristics",
         )
 
     def classify_many(self, stock_ids: Sequence[str]) -> Dict[str, ClassifiedSecurity]:
@@ -171,7 +208,9 @@ class SecurityClassificationService:
     # Audit helpers                                                        #
     # ------------------------------------------------------------------ #
 
-    def audit_master(self, master_ids: Optional[Sequence[str]] = None) -> "MasterAuditResult":
+    def audit_master(
+        self, master_ids: Optional[Sequence[str]] = None
+    ) -> "MasterAuditResult":
         ids = list(master_ids) if master_ids is not None else list(self._master_ids)
         classified = self.classify_many(ids)
         counts: Dict[SecurityType, int] = {}
@@ -200,9 +239,9 @@ class SecurityClassificationService:
         signal_by_type: Dict[SecurityType, int] = {}
         stock_by_type: Dict[SecurityType, int] = {}
         for sid, c in classified.items():
-            signal_by_type[c.security_type] = (
-                signal_by_type.get(c.security_type, 0) + counts.get(sid, 0)
-            )
+            signal_by_type[c.security_type] = signal_by_type.get(
+                c.security_type, 0
+            ) + counts.get(sid, 0)
             stock_by_type[c.security_type] = stock_by_type.get(c.security_type, 0) + 1
 
         total_signals = sum(counts.get(sid, 0) for sid in signal_stock_ids)
@@ -225,15 +264,13 @@ class MasterAuditResult:
         return self.by_type.get(t, 0)
 
     def common_stock_count(self) -> int:
-        return (
-            self.type_count(SecurityType.TWSE_COMMON_ACTIVE)
-            + self.type_count(SecurityType.TPEX_COMMON_ACTIVE)
+        return self.type_count(SecurityType.TWSE_COMMON_ACTIVE) + self.type_count(
+            SecurityType.TPEX_COMMON_ACTIVE
         )
 
     def etf_count(self) -> int:
-        return (
-            self.type_count(SecurityType.ETF_OFFICIAL)
-            + self.type_count(SecurityType.ETF_PROBABLE)
+        return self.type_count(SecurityType.ETF_OFFICIAL) + self.type_count(
+            SecurityType.ETF_PROBABLE
         )
 
 
@@ -246,16 +283,14 @@ class SignalAuditResult:
     classified: Dict[str, ClassifiedSecurity]
 
     def etf_signal_count(self) -> int:
-        return (
-            self.signals_by_type.get(SecurityType.ETF_OFFICIAL, 0)
-            + self.signals_by_type.get(SecurityType.ETF_PROBABLE, 0)
-        )
+        return self.signals_by_type.get(
+            SecurityType.ETF_OFFICIAL, 0
+        ) + self.signals_by_type.get(SecurityType.ETF_PROBABLE, 0)
 
     def common_stock_signal_count(self) -> int:
-        return (
-            self.signals_by_type.get(SecurityType.TWSE_COMMON_ACTIVE, 0)
-            + self.signals_by_type.get(SecurityType.TPEX_COMMON_ACTIVE, 0)
-        )
+        return self.signals_by_type.get(
+            SecurityType.TWSE_COMMON_ACTIVE, 0
+        ) + self.signals_by_type.get(SecurityType.TPEX_COMMON_ACTIVE, 0)
 
     def etf_contamination_pct(self) -> float:
         if self.total_signals == 0:
@@ -264,5 +299,8 @@ class SignalAuditResult:
 
     def etf_stock_ids(self) -> Iterator[str]:
         for sid, c in self.classified.items():
-            if c.security_type in (SecurityType.ETF_OFFICIAL, SecurityType.ETF_PROBABLE):
+            if c.security_type in (
+                SecurityType.ETF_OFFICIAL,
+                SecurityType.ETF_PROBABLE,
+            ):
                 yield sid

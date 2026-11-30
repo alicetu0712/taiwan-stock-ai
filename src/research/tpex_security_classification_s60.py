@@ -23,6 +23,7 @@ from typing import List, Optional
 
 # ── Security Classification Enum ──────────────────────────────────────────────
 
+
 class SecurityType(str, Enum):
     ORDINARY_STOCK = "ORDINARY_STOCK"
     WARRANT = "WARRANT"
@@ -47,6 +48,7 @@ class WarrantPatchVerdict(str, Enum):
 
 # ── Set Reconciliation ─────────────────────────────────────────────────────────
 
+
 @dataclass
 class NullVolumeSet:
     set_id: str
@@ -54,14 +56,14 @@ class NullVolumeSet:
     stock_id_pattern: str
     membership_rule: str
     security_type: SecurityType
-    source_path: str                    # which parser (TWSE / TPEx)
+    source_path: str  # which parser (TWSE / TPEx)
     null_volume_rows: int
     distinct_stocks: int
-    ohlc_null: bool                     # True if OHLC also NULL
+    ohlc_null: bool  # True if OHLC also NULL
     amount_null: bool
     dates_affected: int
     root_cause: str
-    intersection_with_others: int       # should be 0 (disjoint by construction)
+    intersection_with_others: int  # should be 0 (disjoint by construction)
 
 
 def build_null_volume_sets() -> List[NullVolumeSet]:
@@ -87,8 +89,8 @@ def build_null_volume_sets() -> List[NullVolumeSet]:
             security_type=SecurityType.WARRANT,
             source_path="TPEx bulk API — TradingShares field mismatch causes NULL",
             null_volume_rows=107_590,
-            distinct_stocks=12_881,     # 12,873 warrants + 8 ETFs
-            ohlc_null=False,            # OHLC is present, only volume+amount NULL
+            distinct_stocks=12_881,  # 12,873 warrants + 8 ETFs
+            ohlc_null=False,  # OHLC is present, only volume+amount NULL
             amount_null=True,
             dates_affected=25,
             root_cause=(
@@ -108,7 +110,7 @@ def build_null_volume_sets() -> List[NullVolumeSet]:
             null_volume_rows=175,
             distinct_stocks=7,
             ohlc_null=False,
-            amount_null=False,          # amount not investigated — may vary
+            amount_null=False,  # amount not investigated — may vary
             dates_affected=25,
             root_cause=(
                 "DUAL (same as SET-A): (1) _is_excluded bug — len>4 AND isdigit=True passes through; "
@@ -126,7 +128,7 @@ def build_null_volume_sets() -> List[NullVolumeSet]:
             security_type=SecurityType.ORDINARY_STOCK,
             source_path="TPEx bulk API — TradingShares field mismatch",
             null_volume_rows=21_846,
-            distinct_stocks=901,        # from live query
+            distinct_stocks=901,  # from live query
             ohlc_null=False,
             amount_null=True,
             dates_affected=25,
@@ -167,16 +169,16 @@ def build_null_volume_sets() -> List[NullVolumeSet]:
 class SetReconciliation:
     sets: List[NullVolumeSet]
     total_null: int
-    set_a: int                      # 6-digit pure-numeric
-    set_b: int                      # 5-digit pure-numeric
-    set_c: int                      # 4-digit NOT in stocks
-    set_d: int                      # 4-digit IN stocks
+    set_a: int  # 6-digit pure-numeric
+    set_b: int  # 5-digit pure-numeric
+    set_c: int  # 4-digit NOT in stocks
+    set_d: int  # 4-digit IN stocks
     union_total: int
     reconciled: bool
-    intersection_a_b: int           # must be 0
-    intersection_a_c: int           # must be 0
-    intersection_b_c: int           # must be 0
-    intersection_c_d: int           # must be 0
+    intersection_a_b: int  # must be 0
+    intersection_a_c: int  # must be 0
+    intersection_b_c: int  # must be 0
+    intersection_c_d: int  # must be 0
     s59_correction: str
     verdict: SetReconciliationVerdict
 
@@ -184,7 +186,7 @@ class SetReconciliation:
 def build_set_reconciliation() -> SetReconciliation:
     sets = build_null_volume_sets()
     a, b, c, d = 107_590, 175, 21_846, 25
-    union = a + b + c + d           # disjoint → union = sum
+    union = a + b + c + d  # disjoint → union = sum
 
     return SetReconciliation(
         sets=sets,
@@ -214,6 +216,7 @@ def build_set_reconciliation() -> SetReconciliation:
 
 
 # ── 25-Row Investigation ───────────────────────────────────────────────────────
+
 
 @dataclass
 class TwentyFiveRowDetail:
@@ -269,8 +272,14 @@ def build_twenty_five_row_investigation() -> List[TwentyFiveRowDetail]:
     ]
 
     carry_forward_dates = {
-        "2026-06-02", "2026-06-03", "2026-06-04", "2026-06-05",
-        "2026-06-06", "2026-06-09", "2026-06-10", "2026-07-08",
+        "2026-06-02",
+        "2026-06-03",
+        "2026-06-04",
+        "2026-06-05",
+        "2026-06-06",
+        "2026-06-09",
+        "2026-06-10",
+        "2026-07-08",
     }
 
     return [
@@ -280,7 +289,12 @@ def build_twenty_five_row_investigation() -> List[TwentyFiveRowDetail]:
             exchange="TWSE",
             board="Innovation Board (創業板)",
             date=d,
-            open=o, high=h, low=lo, close=c, volume=None, change_pct=chg,
+            open=o,
+            high=h,
+            low=lo,
+            close=c,
+            volume=None,
+            change_pct=chg,
             ohlc_carry_forward=(d in carry_forward_dates),
             root_cause=(
                 "TWSE Innovation Board stock. OHLC present but volume=NULL. "
@@ -300,6 +314,7 @@ def build_twenty_five_row_investigation() -> List[TwentyFiveRowDetail]:
 
 
 # ── Security Classification ────────────────────────────────────────────────────
+
 
 @dataclass
 class SecurityClassificationRule:
@@ -398,6 +413,7 @@ def build_classification_rules() -> List[SecurityClassificationRule]:
 
 # ── Warrant Exclusion Patch Candidate ─────────────────────────────────────────
 
+
 @dataclass
 class WarrantExclusionPatchCandidate:
     patch_id: str
@@ -462,6 +478,7 @@ def build_warrant_exclusion_patch() -> WarrantExclusionPatchCandidate:
 
 # ── QG Simulation (Temporary SQLite) ──────────────────────────────────────────
 
+
 @dataclass
 class QGSimulationResult:
     test_name: str
@@ -496,34 +513,53 @@ def run_qg_exclusion_simulation() -> List[QGSimulationResult]:
         )
     """)
     # Seed: 10 ordinary stocks (4-digit), 3 warrants (6-digit), 2 ETFs (5-digit)
-    ordinary = [("1101", "2026-11-05", 1000.0), ("1102", "2026-11-05", 1500.0),
-                ("2330", "2026-11-05", 25000.0), ("2454", "2026-11-05", 5000.0),
-                ("2317", "2026-11-05", 50000.0), ("1301", "2026-11-05", 20000.0),
-                ("2882", "2026-11-05", 10000.0), ("2412", "2026-11-05", 8000.0),
-                ("6423", "2026-11-05", None),    # TWSE Innovation Board, NULL volume
-                ("1234", "2026-11-05", 500.0)]
-    warrants = [("700022", "2026-11-05", None), ("701593", "2026-11-05", None),
-                ("700688", "2026-11-05", None)]
+    ordinary = [
+        ("1101", "2026-11-05", 1000.0),
+        ("1102", "2026-11-05", 1500.0),
+        ("2330", "2026-11-05", 25000.0),
+        ("2454", "2026-11-05", 5000.0),
+        ("2317", "2026-11-05", 50000.0),
+        ("1301", "2026-11-05", 20000.0),
+        ("2882", "2026-11-05", 10000.0),
+        ("2412", "2026-11-05", 8000.0),
+        ("6423", "2026-11-05", None),  # TWSE Innovation Board, NULL volume
+        ("1234", "2026-11-05", 500.0),
+    ]
+    warrants = [
+        ("700022", "2026-11-05", None),
+        ("701593", "2026-11-05", None),
+        ("700688", "2026-11-05", None),
+    ]
     etfs = [("00858", "2026-11-05", None), ("00877", "2026-11-05", None)]
     etf_6digit = [("006201", "2026-11-05", None)]
 
     all_rows = [(sid, d, v) for sid, d, v in ordinary + warrants + etfs + etf_6digit]
-    conn.executemany("INSERT INTO daily_prices (stock_id, date, volume) VALUES (?,?,?)", all_rows)
+    conn.executemany(
+        "INSERT INTO daily_prices (stock_id, date, volume) VALUES (?,?,?)", all_rows
+    )
     conn.commit()
 
     # Before patch: universe = all stocks (len <= 4 or non-excluded)
     cur = conn.cursor()
-    cur.execute("SELECT COUNT(DISTINCT stock_id) FROM daily_prices WHERE date='2026-11-05'")
+    cur.execute(
+        "SELECT COUNT(DISTINCT stock_id) FROM daily_prices WHERE date='2026-11-05'"
+    )
     total_universe_before = cur.fetchone()[0]
 
-    cur.execute("SELECT COUNT(DISTINCT stock_id) FROM daily_prices WHERE date='2026-11-05' AND volume IS NOT NULL")
+    cur.execute(
+        "SELECT COUNT(DISTINCT stock_id) FROM daily_prices WHERE date='2026-11-05' AND volume IS NOT NULL"
+    )
     with_volume_before = cur.fetchone()[0]
 
     # After patch: universe = only 4-digit stocks (len <= 4)
-    cur.execute("SELECT COUNT(DISTINCT stock_id) FROM daily_prices WHERE date='2026-11-05' AND LENGTH(stock_id) <= 4")
+    cur.execute(
+        "SELECT COUNT(DISTINCT stock_id) FROM daily_prices WHERE date='2026-11-05' AND LENGTH(stock_id) <= 4"
+    )
     total_universe_after = cur.fetchone()[0]
 
-    cur.execute("SELECT COUNT(DISTINCT stock_id) FROM daily_prices WHERE date='2026-11-05' AND LENGTH(stock_id) <= 4 AND volume IS NOT NULL")
+    cur.execute(
+        "SELECT COUNT(DISTINCT stock_id) FROM daily_prices WHERE date='2026-11-05' AND LENGTH(stock_id) <= 4 AND volume IS NOT NULL"
+    )
     with_volume_after = cur.fetchone()[0]
 
     conn.close()
@@ -537,8 +573,12 @@ def run_qg_exclusion_simulation() -> List[QGSimulationResult]:
             retained_ordinary=with_volume_before,
             false_positive_exclusions=0,
             false_negative_inclusions=total_universe_before - 10,
-            coverage_before_pct=round(with_volume_before / total_universe_before * 100, 1),
-            coverage_after_pct=round(with_volume_before / total_universe_before * 100, 1),
+            coverage_before_pct=round(
+                with_volume_before / total_universe_before * 100, 1
+            ),
+            coverage_after_pct=round(
+                with_volume_before / total_universe_before * 100, 1
+            ),
             note=(
                 "Universe includes warrants+ETFs (len>4). "
                 "NULL volume rows from warrants/ETFs inflate denominator. "
@@ -553,7 +593,9 @@ def run_qg_exclusion_simulation() -> List[QGSimulationResult]:
             retained_ordinary=with_volume_after,
             false_positive_exclusions=0,
             false_negative_inclusions=0,
-            coverage_before_pct=round(with_volume_before / total_universe_before * 100, 1),
+            coverage_before_pct=round(
+                with_volume_before / total_universe_before * 100, 1
+            ),
             coverage_after_pct=round(with_volume_after / total_universe_after * 100, 1),
             note=(
                 "Universe restricted to len<=4 (ordinary stocks only). "
@@ -567,12 +609,13 @@ def run_qg_exclusion_simulation() -> List[QGSimulationResult]:
 
 # ── Ordinary Stock NULL Rate ───────────────────────────────────────────────────
 
+
 @dataclass
 class OrdinaryStockNullAnalysis:
     total_ordinary_rows: int
     ordinary_null_volume: int
-    twse_ordinary_null: int            # SET-D: 25 rows from 6423
-    tpex_ordinary_null: int            # SET-C: 21,846 rows
+    twse_ordinary_null: int  # SET-D: 25 rows from 6423
+    tpex_ordinary_null: int  # SET-C: 21,846 rows
     twse_null_rate_pct: float
     tpex_null_rate_pct: float
     combined_ordinary_null_rate_pct: float
@@ -580,12 +623,16 @@ class OrdinaryStockNullAnalysis:
     after_fix_null_description: str
 
 
-def build_ordinary_stock_null_analysis(db_path: str = "data/platform.db") -> OrdinaryStockNullAnalysis:
+def build_ordinary_stock_null_analysis(
+    db_path: str = "data/platform.db",
+) -> OrdinaryStockNullAnalysis:
     conn = sqlite3.connect(db_path)
     cur = conn.cursor()
 
     # Total 4-digit pure-numeric rows in DB
-    cur.execute("SELECT COUNT(*) FROM daily_prices WHERE LENGTH(stock_id)=4 AND stock_id GLOB '[0-9][0-9][0-9][0-9]'")
+    cur.execute(
+        "SELECT COUNT(*) FROM daily_prices WHERE LENGTH(stock_id)=4 AND stock_id GLOB '[0-9][0-9][0-9][0-9]'"
+    )
     total_4digit = cur.fetchone()[0]
 
     # TWSE ordinary NULL (SET-D)
@@ -624,9 +671,17 @@ def build_ordinary_stock_null_analysis(db_path: str = "data/platform.db") -> Ord
         ordinary_null_volume=combined_null,
         twse_ordinary_null=twse_null,
         tpex_ordinary_null=tpex_null,
-        twse_null_rate_pct=round(twse_null / twse_total * 100, 4) if twse_total > 0 else 0.0,
-        tpex_null_rate_pct=round(tpex_null / tpex_total_4digit * 100, 4) if tpex_total_4digit > 0 else 0.0,
-        combined_ordinary_null_rate_pct=round(combined_null / total_4digit * 100, 4) if total_4digit > 0 else 0.0,
+        twse_null_rate_pct=(
+            round(twse_null / twse_total * 100, 4) if twse_total > 0 else 0.0
+        ),
+        tpex_null_rate_pct=(
+            round(tpex_null / tpex_total_4digit * 100, 4)
+            if tpex_total_4digit > 0
+            else 0.0
+        ),
+        combined_ordinary_null_rate_pct=(
+            round(combined_null / total_4digit * 100, 4) if total_4digit > 0 else 0.0
+        ),
         after_parser_fix_null_estimate=twse_null,
         after_fix_null_description=(
             f"After TradingShares parser patch, TPEx ordinary NULL ({tpex_null}) would be repaired "
@@ -640,6 +695,7 @@ def build_ordinary_stock_null_analysis(db_path: str = "data/platform.db") -> Ord
 
 # ── Main Report ────────────────────────────────────────────────────────────────
 
+
 @dataclass
 class SecurityClassificationReport:
     reconciliation: SetReconciliation
@@ -652,7 +708,9 @@ class SecurityClassificationReport:
     warrant_patch_verdict: WarrantPatchVerdict
 
 
-def build_security_classification_report(db_path: str = "data/platform.db") -> SecurityClassificationReport:
+def build_security_classification_report(
+    db_path: str = "data/platform.db",
+) -> SecurityClassificationReport:
     recon = build_set_reconciliation()
     return SecurityClassificationReport(
         reconciliation=recon,

@@ -11,6 +11,7 @@ Verifies the contracts of the new Shared Fixture infrastructure added to conftes
 All tests use synthetic data or in-memory databases only.
 No production DB access. No historical evidence fabricated.
 """
+
 from __future__ import annotations
 
 import os
@@ -38,7 +39,9 @@ class TestSharedFixtureArchitecture:
 
     def test_sf02_guard_identity_validation_rejects_mismatch(self):
         """SF02: _guard_identity_check raises AssertionError for a non-guard callable."""
-        _not_the_guard = lambda *a, **k: None  # noqa: E731  # distinct non-guard callable
+        _not_the_guard = (
+            lambda *a, **k: None
+        )  # noqa: E731  # distinct non-guard callable
         with pytest.raises(AssertionError, match="GUARD FAILURE"):
             _cf._guard_identity_check(_not_the_guard)
         # Global sqlite3.connect must be unchanged (no patch was used)
@@ -50,9 +53,7 @@ class TestSharedFixtureArchitecture:
 
     def test_sf03_in_memory_database_created_through_guard(self, ci_safe_conn):
         """SF03: ci_safe_conn creates in-memory DB through Guard; schema present, zero rows."""
-        rows = ci_safe_conn.execute(
-            "SELECT COUNT(*) FROM daily_prices"
-        ).fetchone()[0]
+        rows = ci_safe_conn.execute("SELECT COUNT(*) FROM daily_prices").fetchone()[0]
         assert rows == 0
         assert sqlite3.connect is _cf._guarded_connect
 
@@ -71,9 +72,9 @@ class TestSharedFixtureArchitecture:
             resolved.startswith(root + os.sep) or resolved == root
             for root in registered_roots
         )
-        assert is_under_root, (
-            f"Path {resolved!r} not under any registered root: {registered_roots}"
-        )
+        assert (
+            is_under_root
+        ), f"Path {resolved!r} not under any registered root: {registered_roots}"
 
         # Guard allows opening this path (no exception)
         with _cf.IsolatedFileDb(db_path) as conn:
@@ -88,9 +89,9 @@ class TestSharedFixtureArchitecture:
         rows = ci_safe_conn.execute("PRAGMA table_info(daily_prices)").fetchall()
         col_names = {row[1] for row in rows}
         required = {"id", "date", "stock_id", "open", "high", "low", "close", "volume"}
-        assert required.issubset(col_names), (
-            f"Schema missing columns: {required - col_names}"
-        )
+        assert required.issubset(
+            col_names
+        ), f"Schema missing columns: {required - col_names}"
 
     # ------------------------------------------------------------------
     # SF06 — Synthetic seed determinism
@@ -126,7 +127,9 @@ class TestSharedFixtureArchitecture:
     # SF07 — Same seed produces identical records
     # ------------------------------------------------------------------
 
-    def test_sf07_same_seed_produces_identical_records(self, ci_conn_with_data, tmp_path):
+    def test_sf07_same_seed_produces_identical_records(
+        self, ci_conn_with_data, tmp_path
+    ):
         """SF07: In-memory and file-backed seeded DBs produce identical logical datasets."""
         rows_mem = set(
             ci_conn_with_data.execute(
@@ -141,9 +144,9 @@ class TestSharedFixtureArchitecture:
                 ).fetchall()
             )
 
-        assert rows_mem == rows_file, (
-            f"Seed profiles diverged. Symmetric diff: {rows_mem.symmetric_difference(rows_file)}"
-        )
+        assert (
+            rows_mem == rows_file
+        ), f"Seed profiles diverged. Symmetric diff: {rows_mem.symmetric_difference(rows_file)}"
         assert len(rows_mem) == 12
 
     # ------------------------------------------------------------------
@@ -189,9 +192,9 @@ class TestSharedFixtureArchitecture:
         count = ci_file_conn_with_data.execute(
             "SELECT COUNT(*) FROM daily_prices WHERE stock_id='SF09'"
         ).fetchone()[0]
-        assert count == 0, (
-            f"Contamination detected: {count} SF09 row(s) visible in a fresh fixture"
-        )
+        assert (
+            count == 0
+        ), f"Contamination detected: {count} SF09 row(s) visible in a fresh fixture"
 
     # ------------------------------------------------------------------
     # SF10 — Transaction rollback
@@ -478,7 +481,9 @@ class TestLifecycleHardeningRegression:
         with pytest.raises(ValueError) as exc_info:
             db.__enter__()
 
-        assert exc_info.value is original_exc, "Original exception identity not preserved"
+        assert (
+            exc_info.value is original_exc
+        ), "Original exception identity not preserved"
 
     # ------------------------------------------------------------------
     # LH07 — Guard identity intact after all LH lifecycle tests

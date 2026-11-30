@@ -21,6 +21,7 @@ Session 46 — Data Freshness Recovery & Prospective Evidence Validation
   SV — Semantic Validation
     SV01–SV03: enum coverage, module imports, fingerprint delta
 """
+
 import math
 import sqlite3
 import sys
@@ -41,52 +42,61 @@ def conn():
 @pytest.fixture(scope="module")
 def freshness_report(conn):
     from research.data_freshness_auditor_s46 import build_data_freshness_root_cause
+
     return build_data_freshness_root_cause(conn)
 
 
 @pytest.fixture(scope="module")
 def maturity_report(conn):
     from research.data_freshness_auditor_s46 import build_cluster_maturity_impact
+
     return build_cluster_maturity_impact(conn)
 
 
 @pytest.fixture(scope="module")
 def provenance_report(conn):
     from research.data_freshness_auditor_s46 import build_provenance_verification
+
     return build_provenance_verification(conn)
 
 
 @pytest.fixture(scope="module")
 def recovery_report(conn):
     from research.prospective_comparison_s46 import build_isolated_recovery_report
+
     return build_isolated_recovery_report(conn)
 
 
 @pytest.fixture(scope="module")
 def comparison_report(conn):
     from research.prospective_comparison_s46 import build_five_day_comparison
+
     return build_five_day_comparison(conn)
 
 
 @pytest.fixture(scope="module")
 def twentyd_report(conn):
     from research.prospective_comparison_s46 import build_20d_data_dependency
+
     return build_20d_data_dependency(conn)
 
 
 @pytest.fixture(scope="module")
 def guardrail_report(conn):
     from research.prospective_comparison_s46 import build_guardrail_remediation
+
     return build_guardrail_remediation(conn)
 
 
 @pytest.fixture(scope="module")
 def workflow_report(conn):
     from research.evidence_policy_s45 import build_extended_evidence_workflow_s46
+
     return build_extended_evidence_workflow_s46(conn)
 
 
 # ── PART B: Data Freshness Root Cause ─────────────────────────────────────────
+
 
 class TestRC01_PipelineIdentification:
     def test_rc01_scheduler_name(self, freshness_report):
@@ -116,46 +126,78 @@ class TestRC03_PerDateDiagnoses:
 
     def test_rc03_nov02_scheduler_not_triggered(self, freshness_report):
         from research.data_freshness_auditor_s46 import RootCauseStage
-        nov02 = next(d for d in freshness_report.per_date_diagnoses if d.trade_date == "2026-11-02")
+
+        nov02 = next(
+            d
+            for d in freshness_report.per_date_diagnoses
+            if d.trade_date == "2026-11-02"
+        )
         assert nov02.root_cause == RootCauseStage.SCHEDULER_NOT_TRIGGERED
 
     def test_rc03_nov04_partial_manual_recovery(self, freshness_report):
         from research.data_freshness_auditor_s46 import RootCauseStage
-        nov04 = next(d for d in freshness_report.per_date_diagnoses if d.trade_date == "2026-11-04")
+
+        nov04 = next(
+            d
+            for d in freshness_report.per_date_diagnoses
+            if d.trade_date == "2026-11-04"
+        )
         assert nov04.root_cause == RootCauseStage.PARTIAL_MANUAL_RECOVERY
 
     def test_rc03_nov06_quality_gate_fail(self, freshness_report):
         from research.data_freshness_auditor_s46 import RootCauseStage
-        nov06 = next(d for d in freshness_report.per_date_diagnoses if d.trade_date == "2026-11-06")
+
+        nov06 = next(
+            d
+            for d in freshness_report.per_date_diagnoses
+            if d.trade_date == "2026-11-06"
+        )
         assert nov06.root_cause == RootCauseStage.QUALITY_GATE_FAIL
 
     def test_rc03_nov07_market_closed(self, freshness_report):
         from research.data_freshness_auditor_s46 import RootCauseStage
-        nov07 = next(d for d in freshness_report.per_date_diagnoses if d.trade_date == "2026-11-07")
+
+        nov07 = next(
+            d
+            for d in freshness_report.per_date_diagnoses
+            if d.trade_date == "2026-11-07"
+        )
         assert nov07.root_cause == RootCauseStage.MARKET_CLOSED
         assert nov07.is_trading_day is False
 
     def test_rc03_nov09_provider_not_ready(self, freshness_report):
         from research.data_freshness_auditor_s46 import RootCauseStage
-        nov09 = next(d for d in freshness_report.per_date_diagnoses if d.trade_date == "2026-11-09")
+
+        nov09 = next(
+            d
+            for d in freshness_report.per_date_diagnoses
+            if d.trade_date == "2026-11-09"
+        )
         assert nov09.root_cause == RootCauseStage.PROVIDER_NOT_READY
 
 
 class TestRC04_RootCauseVerdict:
     def test_rc04_verdict_confirmed(self, freshness_report):
         from research.data_freshness_auditor_s46 import RootCauseVerdict
+
         assert freshness_report.verdict == RootCauseVerdict.ROOT_CAUSE_CONFIRMED
 
     def test_rc04_primary_scheduler(self, freshness_report):
         from research.data_freshness_auditor_s46 import RootCauseStage
-        assert freshness_report.primary_root_cause == RootCauseStage.SCHEDULER_NOT_TRIGGERED
+
+        assert (
+            freshness_report.primary_root_cause
+            == RootCauseStage.SCHEDULER_NOT_TRIGGERED
+        )
 
     def test_rc04_secondary_quality_gate(self, freshness_report):
         from research.data_freshness_auditor_s46 import RootCauseStage
+
         assert freshness_report.secondary_root_cause == RootCauseStage.QUALITY_GATE_FAIL
 
     def test_rc04_tertiary_provider_not_ready(self, freshness_report):
         from research.data_freshness_auditor_s46 import RootCauseStage
+
         assert freshness_report.tertiary_root_cause == RootCauseStage.PROVIDER_NOT_READY
 
 
@@ -179,19 +221,23 @@ class TestRC06_NeonSQLiteDivergence:
 
 # ── PART C: Cluster Maturity Impact ──────────────────────────────────────────
 
+
 class TestCM01_MaturityCategoryAssignment:
     def test_cm01_oct22_fill_mature_incomplete(self, maturity_report):
         from research.data_freshness_auditor_s46 import MaturityCategory
+
         oct22 = next(c for c in maturity_report.clusters if c.fill_date == "2026-10-22")
         assert oct22.maturity_category == MaturityCategory.MATURE_BUT_DATA_INCOMPLETE
 
     def test_cm01_oct28_fill_mature_incomplete(self, maturity_report):
         from research.data_freshness_auditor_s46 import MaturityCategory
+
         oct28 = next(c for c in maturity_report.clusters if c.fill_date == "2026-10-28")
         assert oct28.maturity_category == MaturityCategory.MATURE_BUT_DATA_INCOMPLETE
 
     def test_cm01_strict_fills_mature_complete(self, maturity_report):
         from research.data_freshness_auditor_s46 import MaturityCategory
+
         for fd in ("2026-10-13", "2026-10-14", "2026-10-16"):
             c = next(x for x in maturity_report.clusters if x.fill_date == fd)
             assert c.maturity_category == MaturityCategory.MATURE_AND_COMPLETE, fd
@@ -225,20 +271,32 @@ class TestCM04_LocalSQLiteMaxUnchanged:
 class TestCM05_MaturityCounts:
     def test_cm05_n_mature_incomplete_ge_2(self, maturity_report):
         from research.data_freshness_auditor_s46 import MaturityCategory
-        n = sum(1 for c in maturity_report.clusters if c.maturity_category == MaturityCategory.MATURE_BUT_DATA_INCOMPLETE)
+
+        n = sum(
+            1
+            for c in maturity_report.clusters
+            if c.maturity_category == MaturityCategory.MATURE_BUT_DATA_INCOMPLETE
+        )
         assert n >= 2
 
     def test_cm05_n_mature_complete_eq_3(self, maturity_report):
         from research.data_freshness_auditor_s46 import MaturityCategory
-        n = sum(1 for c in maturity_report.clusters if c.maturity_category == MaturityCategory.MATURE_AND_COMPLETE)
+
+        n = sum(
+            1
+            for c in maturity_report.clusters
+            if c.maturity_category == MaturityCategory.MATURE_AND_COMPLETE
+        )
         assert n >= 3
 
 
 # ── PART D: Isolated Recovery Feasibility ────────────────────────────────────
 
+
 class TestIR01_Oct28ComputableLocal:
     def test_ir01_oct28_isolated_computable(self, recovery_report):
         from research.prospective_comparison_s46 import RecoveryFeasibility
+
         oct28 = next(c for c in recovery_report.clusters if c.fill_date == "2026-10-28")
         assert oct28.feasibility == RecoveryFeasibility.ISOLATED_COMPUTABLE
 
@@ -250,6 +308,7 @@ class TestIR01_Oct28ComputableLocal:
 class TestIR02_Oct22PendingNeon:
     def test_ir02_oct22_pending_neon(self, recovery_report):
         from research.prospective_comparison_s46 import RecoveryFeasibility
+
         oct22 = next(c for c in recovery_report.clusters if c.fill_date == "2026-10-22")
         assert oct22.feasibility == RecoveryFeasibility.ISOLATED_PENDING_NEON
 
@@ -274,6 +333,7 @@ class TestIR04_CalendarExitDates:
 
 # ── PART E: 5D Comparison Re-evaluation ──────────────────────────────────────
 
+
 class TestFV01_FrozenBaselineUnchanged:
     def test_fv01_frozen_grand_mean_eq_081(self, comparison_report):
         assert abs(comparison_report.frozen_grand_mean_delta - 0.81) < 0.01
@@ -297,12 +357,20 @@ class TestFV02_ExpandedSnapshotOct28:
         assert "2026-10-28" in fill_dates
 
     def test_fv02_oct28_delta_positive(self, comparison_report):
-        oct28 = next(c for c in comparison_report.expanded_snapshot if c.fill_date == "2026-10-28")
+        oct28 = next(
+            c
+            for c in comparison_report.expanded_snapshot
+            if c.fill_date == "2026-10-28"
+        )
         assert not math.isnan(oct28.delta)
         assert oct28.delta > 0
 
     def test_fv02_oct28_calendar_exit(self, comparison_report):
-        oct28 = next(c for c in comparison_report.expanded_snapshot if c.fill_date == "2026-10-28")
+        oct28 = next(
+            c
+            for c in comparison_report.expanded_snapshot
+            if c.fill_date == "2026-10-28"
+        )
         assert oct28.exit_method == "calendar_5td"
 
 
@@ -312,11 +380,19 @@ class TestFV03_Oct22PendingStatus:
         assert "2026-10-22" in fill_dates
 
     def test_fv03_oct22_delta_nan(self, comparison_report):
-        oct22 = next(c for c in comparison_report.expanded_snapshot if c.fill_date == "2026-10-22")
+        oct22 = next(
+            c
+            for c in comparison_report.expanded_snapshot
+            if c.fill_date == "2026-10-22"
+        )
         assert math.isnan(oct22.delta)
 
     def test_fv03_oct22_pending_note(self, comparison_report):
-        oct22 = next(c for c in comparison_report.expanded_snapshot if c.fill_date == "2026-10-22")
+        oct22 = next(
+            c
+            for c in comparison_report.expanded_snapshot
+            if c.fill_date == "2026-10-22"
+        )
         assert "PENDING_NEON" in oct22.note
 
 
@@ -331,10 +407,12 @@ class TestFV04_ExpandedGrandMean:
 class TestFV05_GuardrailsInReport:
     def test_fv05_g03_fail(self, comparison_report):
         from research.prospective_comparison_s46 import GuardrailStatus
+
         assert comparison_report.g03_status == GuardrailStatus.FAIL
 
     def test_fv05_g04_fail(self, comparison_report):
         from research.prospective_comparison_s46 import GuardrailStatus
+
         assert comparison_report.g04_status == GuardrailStatus.FAIL
 
 
@@ -343,10 +421,12 @@ class TestFV06_ResearchOnlyLabel:
         for c in comparison_report.expanded_snapshot:
             if c.fill_date in ("2026-10-28", "2026-10-22"):
                 from research.prospective_comparison_s46 import SnapshotType
+
                 assert c.snapshot_type == SnapshotType.EXPANDED_RESEARCH_SNAPSHOT
 
 
 # ── PART F: Provenance Verification ──────────────────────────────────────────
+
 
 class TestPV01_AllGenuineProspective:
     def test_pv01_all_genuine_prospective(self, provenance_report):
@@ -356,9 +436,12 @@ class TestPV01_AllGenuineProspective:
 class TestPV02_LockedBeforeExecution:
     def test_pv02_all_non_null_locked_before_exec(self, provenance_report):
         from research.data_freshness_auditor_s46 import ProvenanceClass
+
         for c in provenance_report.fill_clusters:
             if c.fill_date != "NULL":
-                assert c.locked_before_execution is True, f"Fill {c.fill_date} not locked before exec"
+                assert (
+                    c.locked_before_execution is True
+                ), f"Fill {c.fill_date} not locked before exec"
                 assert c.provenance_class == ProvenanceClass.GENUINE_PROSPECTIVE
 
 
@@ -385,6 +468,7 @@ class TestPV05_IndependenceVerified:
 
 # ── PART G: 20D Data Dependency ───────────────────────────────────────────────
 
+
 class TestTD01_NoneReadyForTwentyD:
     def test_td01_zero_mature_complete(self, twentyd_report):
         assert twentyd_report.n_mature_complete == 0
@@ -405,7 +489,10 @@ class TestTD02_ProxyTDCounts:
 
 class TestTD03_AuthorizationGate:
     def test_td03_authorization_required_in_report(self, twentyd_report):
-        assert "NOT" in twentyd_report.authorization_required and "authorized" in twentyd_report.authorization_required.lower()
+        assert (
+            "NOT" in twentyd_report.authorization_required
+            and "authorized" in twentyd_report.authorization_required.lower()
+        )
 
     def test_td03_no_earliest_eligible_fill(self, twentyd_report):
         assert twentyd_report.earliest_20d_eligible_fill is None
@@ -413,9 +500,11 @@ class TestTD03_AuthorizationGate:
 
 # ── PART H: Guardrail Remediation ────────────────────────────────────────────
 
+
 class TestGR01_G01Conditional:
     def test_gr01_g01_conditional(self, guardrail_report):
         from research.prospective_comparison_s46 import GuardrailStatus
+
         g01 = next(g for g in guardrail_report.guardrails if g.guardrail_id == "G01")
         assert g01.s46_status == GuardrailStatus.CONDITIONAL
 
@@ -427,6 +516,7 @@ class TestGR01_G01Conditional:
 class TestGR02_G03Fail:
     def test_gr02_g03_fail(self, guardrail_report):
         from research.prospective_comparison_s46 import GuardrailStatus
+
         g03 = next(g for g in guardrail_report.guardrails if g.guardrail_id == "G03")
         assert g03.s46_status == GuardrailStatus.FAIL
 
@@ -438,18 +528,29 @@ class TestGR02_G03Fail:
 class TestGR03_G04Fail:
     def test_gr03_g04_5d_fail(self, guardrail_report):
         from research.prospective_comparison_s46 import GuardrailStatus
-        g04_5d = next(g for g in guardrail_report.guardrails if g.guardrail_id == "G04" and g.horizon == "5D")
+
+        g04_5d = next(
+            g
+            for g in guardrail_report.guardrails
+            if g.guardrail_id == "G04" and g.horizon == "5D"
+        )
         assert g04_5d.s46_status == GuardrailStatus.FAIL
 
     def test_gr03_g04_20d_fail(self, guardrail_report):
         from research.prospective_comparison_s46 import GuardrailStatus
-        g04_20d = next(g for g in guardrail_report.guardrails if g.guardrail_id == "G04" and g.horizon == "20D")
+
+        g04_20d = next(
+            g
+            for g in guardrail_report.guardrails
+            if g.guardrail_id == "G04" and g.horizon == "20D"
+        )
         assert g04_20d.s46_status == GuardrailStatus.FAIL
 
 
 class TestGR04_OverallGuardrailStatus:
     def test_gr04_overall_fail(self, guardrail_report):
         from research.prospective_comparison_s46 import GuardrailStatus
+
         assert guardrail_report.overall_status == GuardrailStatus.FAIL
 
     def test_gr04_overall_unchanged(self, guardrail_report):
@@ -458,9 +559,13 @@ class TestGR04_OverallGuardrailStatus:
 
 # ── PART I: Extended Workflow ─────────────────────────────────────────────────
 
+
 class TestEW01_WorkflowStatusBlocked:
     def test_ew01_workflow_status_contains_blocked(self, workflow_report):
-        assert "BLOCKED" in workflow_report.workflow_status or "PARTIAL" in workflow_report.workflow_status
+        assert (
+            "BLOCKED" in workflow_report.workflow_status
+            or "PARTIAL" in workflow_report.workflow_status
+        )
 
     def test_ew01_s45_status_no_new_evidence(self, workflow_report):
         assert "NO_NEW_ELIGIBLE_EVIDENCE" in workflow_report.s45_workflow_status
@@ -485,15 +590,18 @@ class TestEW03_PipelineState:
 
 # ── SV: Semantic Validation ───────────────────────────────────────────────────
 
+
 class TestSV01_ModuleImports:
     def test_sv01_data_freshness_auditor_importable(self):
         import research.data_freshness_auditor_s46 as m
+
         assert hasattr(m, "build_data_freshness_root_cause")
         assert hasattr(m, "build_cluster_maturity_impact")
         assert hasattr(m, "build_provenance_verification")
 
     def test_sv01_prospective_comparison_importable(self):
         import research.prospective_comparison_s46 as m
+
         assert hasattr(m, "build_isolated_recovery_report")
         assert hasattr(m, "build_five_day_comparison")
         assert hasattr(m, "build_20d_data_dependency")
@@ -501,21 +609,27 @@ class TestSV01_ModuleImports:
 
     def test_sv01_evidence_policy_extended(self):
         import research.evidence_policy_s45 as m
+
         assert hasattr(m, "build_extended_evidence_workflow_s46")
 
 
 class TestSV02_EnumCoverage:
     def test_sv02_root_cause_stage_enum_complete(self):
         from research.data_freshness_auditor_s46 import RootCauseStage
+
         required = {
-            "MARKET_CLOSED", "SCHEDULER_NOT_TRIGGERED", "PARTIAL_MANUAL_RECOVERY",
-            "QUALITY_GATE_FAIL", "PROVIDER_NOT_READY",
+            "MARKET_CLOSED",
+            "SCHEDULER_NOT_TRIGGERED",
+            "PARTIAL_MANUAL_RECOVERY",
+            "QUALITY_GATE_FAIL",
+            "PROVIDER_NOT_READY",
         }
         members = {m.value for m in RootCauseStage}
         assert required <= members
 
     def test_sv02_maturity_category_enum_complete(self):
         from research.data_freshness_auditor_s46 import MaturityCategory
+
         assert "MATURE_BUT_DATA_INCOMPLETE" in [m.value for m in MaturityCategory]
         assert "NOT_YET_MATURE" in [m.value for m in MaturityCategory]
         assert "MATURE_AND_COMPLETE" in [m.value for m in MaturityCategory]
@@ -528,4 +642,5 @@ class TestSV03_FingerprintDelta:
 
     def test_sv03_v3_param_hash_unchanged(self, conn):
         from research.v3_prospective_shadow import V3_PARAMETER_HASH
+
         assert V3_PARAMETER_HASH == "be43e8ca977d9fdd"

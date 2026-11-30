@@ -35,7 +35,12 @@ class TradingCalendar:
         self._idx = {d: i for i, d in enumerate(self._dates)}
 
     @classmethod
-    def from_db(cls, conn: sqlite3.Connection, start: Optional[date] = None, end: Optional[date] = None) -> "TradingCalendar":
+    def from_db(
+        cls,
+        conn: sqlite3.Connection,
+        start: Optional[date] = None,
+        end: Optional[date] = None,
+    ) -> "TradingCalendar":
         """Load trading dates from 0050 DailyPrice in SQLite."""
         query = "SELECT DISTINCT date FROM daily_prices WHERE stock_id='0050'"
         params: list = []
@@ -94,8 +99,16 @@ class TradingCalendar:
         Both endpoints must be trading days or the count will be from the
         next trading day at or after start to the next at or after end.
         """
-        s = start if self.is_trading_day(start) else self.next_trading_day(start, include_self=True)
-        e = end if self.is_trading_day(end) else self.next_trading_day(end, include_self=True)
+        s = (
+            start
+            if self.is_trading_day(start)
+            else self.next_trading_day(start, include_self=True)
+        )
+        e = (
+            end
+            if self.is_trading_day(end)
+            else self.next_trading_day(end, include_self=True)
+        )
         if s is None or e is None or e < s:
             return 0
         si = self._idx.get(s, -1)

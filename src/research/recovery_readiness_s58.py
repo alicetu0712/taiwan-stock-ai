@@ -23,13 +23,14 @@ from typing import List, Optional
 
 # ── Enums ──────────────────────────────────────────────────────────────────────
 
+
 class OHLCVTier(str, Enum):
-    FULL_OHLCV_VERIFIED = "FULL_OHLCV_VERIFIED"       # direct probe, all fields confirmed
+    FULL_OHLCV_VERIFIED = "FULL_OHLCV_VERIFIED"  # direct probe, all fields confirmed
     FULL_OHLCV_S50_VERIFIED = "FULL_OHLCV_S50_VERIFIED"  # from S50 _VERIFIED_RECORDS
-    PARTIAL_OHLCV = "PARTIAL_OHLCV"                   # has OHLC but missing volume
-    CLOSE_ONLY = "CLOSE_ONLY"                         # only close available
-    SOURCE_UNVERIFIED = "SOURCE_UNVERIFIED"            # no source confirmed
-    SOURCE_UNAVAILABLE = "SOURCE_UNAVAILABLE"          # API not feasible
+    PARTIAL_OHLCV = "PARTIAL_OHLCV"  # has OHLC but missing volume
+    CLOSE_ONLY = "CLOSE_ONLY"  # only close available
+    SOURCE_UNVERIFIED = "SOURCE_UNVERIFIED"  # no source confirmed
+    SOURCE_UNAVAILABLE = "SOURCE_UNAVAILABLE"  # API not feasible
 
 
 class CorrectionStatus(str, Enum):
@@ -46,6 +47,7 @@ class TwentyDReadiness(str, Enum):
 
 
 # ── Data Correction Ledger ─────────────────────────────────────────────────────
+
 
 @dataclass
 class DataCorrectionEntry:
@@ -205,6 +207,7 @@ def get_correction_status(ledger: List[DataCorrectionEntry]) -> CorrectionStatus
 
 # ── Historical Recovery Manifest ───────────────────────────────────────────────
 
+
 @dataclass
 class RecoveryManifestEntry:
     date: str
@@ -235,134 +238,399 @@ def build_recovery_manifest() -> List[RecoveryManifestEntry]:
 
     # Oct29 — 6 records from S50 (3 full OHLCV, 3 partial)
     oct29_records = [
-        ("2330", "台積電", 2420.0, 2425.0, 2390.0, 2415.0, 18403916, OHLCVTier.FULL_OHLCV_S50_VERIFIED),
-        ("2454", "聯發科", 4205.0, 4225.0, 4000.0, 4045.0, 6867223, OHLCVTier.FULL_OHLCV_VERIFIED),  # S58 P03
-        ("2317", "鴻海", 250.0, 253.5, 247.0, 248.0, 21358260, OHLCVTier.FULL_OHLCV_S50_VERIFIED),
+        (
+            "2330",
+            "台積電",
+            2420.0,
+            2425.0,
+            2390.0,
+            2415.0,
+            18403916,
+            OHLCVTier.FULL_OHLCV_S50_VERIFIED,
+        ),
+        (
+            "2454",
+            "聯發科",
+            4205.0,
+            4225.0,
+            4000.0,
+            4045.0,
+            6867223,
+            OHLCVTier.FULL_OHLCV_VERIFIED,
+        ),  # S58 P03
+        (
+            "2317",
+            "鴻海",
+            250.0,
+            253.5,
+            247.0,
+            248.0,
+            21358260,
+            OHLCVTier.FULL_OHLCV_S50_VERIFIED,
+        ),
         ("2891", "中信金", 74.5, 76.2, 74.1, 75.3, None, OHLCVTier.PARTIAL_OHLCV),
         ("6505", "台塑化", 102.5, 103.0, 98.5, 98.6, None, OHLCVTier.PARTIAL_OHLCV),
-        ("3008", "大立光", 6315.0, 6315.0, 5815.0, 5815.0, None, OHLCVTier.PARTIAL_OHLCV),
-        ("1301", "台塑", 75.3, 76.1, 73.8, 73.9, 19076051, OHLCVTier.FULL_OHLCV_VERIFIED),  # S58 P04
+        (
+            "3008",
+            "大立光",
+            6315.0,
+            6315.0,
+            5815.0,
+            5815.0,
+            None,
+            OHLCVTier.PARTIAL_OHLCV,
+        ),
+        (
+            "1301",
+            "台塑",
+            75.3,
+            76.1,
+            73.8,
+            73.9,
+            19076051,
+            OHLCVTier.FULL_OHLCV_VERIFIED,
+        ),  # S58 P04
     ]
     for rec in oct29_records:
         sid, name, o, h, lo, c, v, tier = rec
         d = {"sid": sid, "d": "2026-10-29", "o": o, "h": h, "l": lo, "c": c, "v": v}
-        ohlc_ok = all(x is not None for x in [o, h, lo, c]) and h >= o >= lo and h >= c >= lo
-        source = "S58_DIRECT_PROBE" if tier == OHLCVTier.FULL_OHLCV_VERIFIED else "S50_VERIFIED_RECORDS"
-        entries.append(RecoveryManifestEntry(
-            date="2026-10-29", stock_id=sid, stock_name=name, exchange="TWSE",
-            open_price=o, high_price=h, low_price=lo, close_price=c, volume=v,
-            source=source, source_session="S58" if source == "S58_DIRECT_PROBE" else "S50",
-            source_hash=_make_hash(d), ohlcv_tier=tier, ohlc_valid=ohlc_ok,
-            existing_in_db=False, proposed_action="INSERT_CANDIDATE",
-            authorization_status="AUTH01_PENDING",
-        ))
+        ohlc_ok = (
+            all(x is not None for x in [o, h, lo, c]) and h >= o >= lo and h >= c >= lo
+        )
+        source = (
+            "S58_DIRECT_PROBE"
+            if tier == OHLCVTier.FULL_OHLCV_VERIFIED
+            else "S50_VERIFIED_RECORDS"
+        )
+        entries.append(
+            RecoveryManifestEntry(
+                date="2026-10-29",
+                stock_id=sid,
+                stock_name=name,
+                exchange="TWSE",
+                open_price=o,
+                high_price=h,
+                low_price=lo,
+                close_price=c,
+                volume=v,
+                source=source,
+                source_session="S58" if source == "S58_DIRECT_PROBE" else "S50",
+                source_hash=_make_hash(d),
+                ohlcv_tier=tier,
+                ohlc_valid=ohlc_ok,
+                existing_in_db=False,
+                proposed_action="INSERT_CANDIDATE",
+                authorization_status="AUTH01_PENDING",
+            )
+        )
 
     # Oct30 — 3 records (S50 for 2330/2454, S58 for 1301)
     oct30_records = [
-        ("2330", "台積電", 2380.0, 2380.0, 2360.0, 2370.0, 36615931, OHLCVTier.FULL_OHLCV_S50_VERIFIED),
-        ("2454", "聯發科", 3820.0, 3990.0, 3805.0, 3915.0, 13044171, OHLCVTier.FULL_OHLCV_VERIFIED),
-        ("1301", "台塑", 72.2, 72.8, 70.3, 72.5, 25195458, OHLCVTier.FULL_OHLCV_VERIFIED),
+        (
+            "2330",
+            "台積電",
+            2380.0,
+            2380.0,
+            2360.0,
+            2370.0,
+            36615931,
+            OHLCVTier.FULL_OHLCV_S50_VERIFIED,
+        ),
+        (
+            "2454",
+            "聯發科",
+            3820.0,
+            3990.0,
+            3805.0,
+            3915.0,
+            13044171,
+            OHLCVTier.FULL_OHLCV_VERIFIED,
+        ),
+        (
+            "1301",
+            "台塑",
+            72.2,
+            72.8,
+            70.3,
+            72.5,
+            25195458,
+            OHLCVTier.FULL_OHLCV_VERIFIED,
+        ),
     ]
     for rec in oct30_records:
         sid, name, o, h, lo, c, v, tier = rec
         d = {"sid": sid, "d": "2026-10-30", "o": o, "h": h, "l": lo, "c": c, "v": v}
         ohlc_ok = h >= o >= lo and h >= c >= lo
-        source = "S58_DIRECT_PROBE" if tier == OHLCVTier.FULL_OHLCV_VERIFIED else "S50_VERIFIED_RECORDS"
-        entries.append(RecoveryManifestEntry(
-            date="2026-10-30", stock_id=sid, stock_name=name, exchange="TWSE",
-            open_price=o, high_price=h, low_price=lo, close_price=c, volume=v,
-            source=source, source_session="S58" if source == "S58_DIRECT_PROBE" else "S50",
-            source_hash=_make_hash(d), ohlcv_tier=tier, ohlc_valid=ohlc_ok,
-            existing_in_db=False, proposed_action="INSERT_CANDIDATE",
-            authorization_status="AUTH01_PENDING",
-        ))
+        source = (
+            "S58_DIRECT_PROBE"
+            if tier == OHLCVTier.FULL_OHLCV_VERIFIED
+            else "S50_VERIFIED_RECORDS"
+        )
+        entries.append(
+            RecoveryManifestEntry(
+                date="2026-10-30",
+                stock_id=sid,
+                stock_name=name,
+                exchange="TWSE",
+                open_price=o,
+                high_price=h,
+                low_price=lo,
+                close_price=c,
+                volume=v,
+                source=source,
+                source_session="S58" if source == "S58_DIRECT_PROBE" else "S50",
+                source_hash=_make_hash(d),
+                ohlcv_tier=tier,
+                ohlc_valid=ohlc_ok,
+                existing_in_db=False,
+                proposed_action="INSERT_CANDIDATE",
+                authorization_status="AUTH01_PENDING",
+            )
+        )
 
     # Nov02 — 3 records
     nov02_records = [
-        ("2330", "台積電", 2310.0, 2345.0, 2310.0, 2330.0, 41165068, OHLCVTier.FULL_OHLCV_S50_VERIFIED),
-        ("2317", "鴻海", 244.5, 252.0, 242.5, 251.0, 49948127, OHLCVTier.FULL_OHLCV_VERIFIED),
-        ("2882", "國泰金", 117.0, 117.5, 114.5, 116.0, 28339355, OHLCVTier.FULL_OHLCV_VERIFIED),
+        (
+            "2330",
+            "台積電",
+            2310.0,
+            2345.0,
+            2310.0,
+            2330.0,
+            41165068,
+            OHLCVTier.FULL_OHLCV_S50_VERIFIED,
+        ),
+        (
+            "2317",
+            "鴻海",
+            244.5,
+            252.0,
+            242.5,
+            251.0,
+            49948127,
+            OHLCVTier.FULL_OHLCV_VERIFIED,
+        ),
+        (
+            "2882",
+            "國泰金",
+            117.0,
+            117.5,
+            114.5,
+            116.0,
+            28339355,
+            OHLCVTier.FULL_OHLCV_VERIFIED,
+        ),
     ]
     for rec in nov02_records:
         sid, name, o, h, lo, c, v, tier = rec
         d = {"sid": sid, "d": "2026-11-02", "o": o, "h": h, "l": lo, "c": c, "v": v}
         ohlc_ok = h >= o >= lo and h >= c >= lo
-        source = "S58_DIRECT_PROBE" if tier == OHLCVTier.FULL_OHLCV_VERIFIED else "S50_VERIFIED_RECORDS"
-        entries.append(RecoveryManifestEntry(
-            date="2026-11-02", stock_id=sid, stock_name=name, exchange="TWSE",
-            open_price=o, high_price=h, low_price=lo, close_price=c, volume=v,
-            source=source, source_session="S58" if source == "S58_DIRECT_PROBE" else "S50",
-            source_hash=_make_hash(d), ohlcv_tier=tier, ohlc_valid=ohlc_ok,
-            existing_in_db=False, proposed_action="INSERT_CANDIDATE",
-            authorization_status="AUTH01_PENDING",
-        ))
+        source = (
+            "S58_DIRECT_PROBE"
+            if tier == OHLCVTier.FULL_OHLCV_VERIFIED
+            else "S50_VERIFIED_RECORDS"
+        )
+        entries.append(
+            RecoveryManifestEntry(
+                date="2026-11-02",
+                stock_id=sid,
+                stock_name=name,
+                exchange="TWSE",
+                open_price=o,
+                high_price=h,
+                low_price=lo,
+                close_price=c,
+                volume=v,
+                source=source,
+                source_session="S58" if source == "S58_DIRECT_PROBE" else "S50",
+                source_hash=_make_hash(d),
+                ohlcv_tier=tier,
+                ohlc_valid=ohlc_ok,
+                existing_in_db=False,
+                proposed_action="INSERT_CANDIDATE",
+                authorization_status="AUTH01_PENDING",
+            )
+        )
 
     # Nov03 — 3 records (close=245.5 CONFIRMED)
     nov03_records = [
-        ("2317", "鴻海", 249.0, 250.0, 243.5, 245.5, 44139321, OHLCVTier.FULL_OHLCV_VERIFIED),
-        ("2882", "國泰金", 116.0, 116.5, 112.0, 113.0, 29704785, OHLCVTier.FULL_OHLCV_VERIFIED),
+        (
+            "2317",
+            "鴻海",
+            249.0,
+            250.0,
+            243.5,
+            245.5,
+            44139321,
+            OHLCVTier.FULL_OHLCV_VERIFIED,
+        ),
+        (
+            "2882",
+            "國泰金",
+            116.0,
+            116.5,
+            112.0,
+            113.0,
+            29704785,
+            OHLCVTier.FULL_OHLCV_VERIFIED,
+        ),
     ]
     for rec in nov03_records:
         sid, name, o, h, lo, c, v, tier = rec
         d = {"sid": sid, "d": "2026-11-03", "o": o, "h": h, "l": lo, "c": c, "v": v}
         ohlc_ok = h >= o >= lo and h >= c >= lo
-        entries.append(RecoveryManifestEntry(
-            date="2026-11-03", stock_id=sid, stock_name=name, exchange="TWSE",
-            open_price=o, high_price=h, low_price=lo, close_price=c, volume=v,
-            source="S58_DIRECT_PROBE", source_session="S58",
-            source_hash=_make_hash(d), ohlcv_tier=tier, ohlc_valid=ohlc_ok,
-            existing_in_db=False, proposed_action="INSERT_CANDIDATE",
-            authorization_status="AUTH01_PENDING",
-        ))
+        entries.append(
+            RecoveryManifestEntry(
+                date="2026-11-03",
+                stock_id=sid,
+                stock_name=name,
+                exchange="TWSE",
+                open_price=o,
+                high_price=h,
+                low_price=lo,
+                close_price=c,
+                volume=v,
+                source="S58_DIRECT_PROBE",
+                source_session="S58",
+                source_hash=_make_hash(d),
+                ohlcv_tier=tier,
+                ohlc_valid=ohlc_ok,
+                existing_in_db=False,
+                proposed_action="INSERT_CANDIDATE",
+                authorization_status="AUTH01_PENDING",
+            )
+        )
 
     # Nov06 — UPGRADED: now FULL OHLCV confirmed
     nov06_records = [
         ("2330", "台積電", None, None, None, 2135.0, None, OHLCVTier.CLOSE_ONLY),
         ("2454", "聯發科", None, None, None, 3390.0, None, OHLCVTier.CLOSE_ONLY),
-        ("2317", "鴻海", 213.0, 227.5, 212.5, 224.5, 89094382, OHLCVTier.FULL_OHLCV_VERIFIED),
-        ("2882", "國泰金", 103.5, 109.0, 101.0, 106.0, 48650356, OHLCVTier.FULL_OHLCV_VERIFIED),
+        (
+            "2317",
+            "鴻海",
+            213.0,
+            227.5,
+            212.5,
+            224.5,
+            89094382,
+            OHLCVTier.FULL_OHLCV_VERIFIED,
+        ),
+        (
+            "2882",
+            "國泰金",
+            103.5,
+            109.0,
+            101.0,
+            106.0,
+            48650356,
+            OHLCVTier.FULL_OHLCV_VERIFIED,
+        ),
     ]
     for rec in nov06_records:
         sid, name, o, h, lo, c, v, tier = rec
         d = {"sid": sid, "d": "2026-11-06", "c": c}
-        ohlc_ok = all(x is not None for x in [o, h, lo, c]) and h >= o >= lo and h >= c >= lo if tier == OHLCVTier.FULL_OHLCV_VERIFIED else None
-        source = "S58_DIRECT_PROBE" if tier == OHLCVTier.FULL_OHLCV_VERIFIED else "S50_VERIFIED_RECORDS"
-        entries.append(RecoveryManifestEntry(
-            date="2026-11-06", stock_id=sid, stock_name=name, exchange="TWSE",
-            open_price=o, high_price=h, low_price=lo, close_price=c, volume=v,
-            source=source, source_session="S58" if source == "S58_DIRECT_PROBE" else "S50",
-            source_hash=_make_hash(d), ohlcv_tier=tier, ohlc_valid=ohlc_ok,
-            existing_in_db=False, proposed_action="INSERT_CANDIDATE",
-            authorization_status="AUTH01_PENDING",
-        ))
+        ohlc_ok = (
+            all(x is not None for x in [o, h, lo, c]) and h >= o >= lo and h >= c >= lo
+            if tier == OHLCVTier.FULL_OHLCV_VERIFIED
+            else None
+        )
+        source = (
+            "S58_DIRECT_PROBE"
+            if tier == OHLCVTier.FULL_OHLCV_VERIFIED
+            else "S50_VERIFIED_RECORDS"
+        )
+        entries.append(
+            RecoveryManifestEntry(
+                date="2026-11-06",
+                stock_id=sid,
+                stock_name=name,
+                exchange="TWSE",
+                open_price=o,
+                high_price=h,
+                low_price=lo,
+                close_price=c,
+                volume=v,
+                source=source,
+                source_session="S58" if source == "S58_DIRECT_PROBE" else "S50",
+                source_hash=_make_hash(d),
+                ohlcv_tier=tier,
+                ohlc_valid=ohlc_ok,
+                existing_in_db=False,
+                proposed_action="INSERT_CANDIDATE",
+                authorization_status="AUTH01_PENDING",
+            )
+        )
 
     # Nov09 — UPGRADED for 2317/2882
     nov09_records = [
         ("2330", "台積電", None, None, None, 2235.0, None, OHLCVTier.CLOSE_ONLY),
         ("2454", "聯發科", None, None, None, 3725.0, None, OHLCVTier.CLOSE_ONLY),
-        ("2317", "鴻海", 226.5, 246.0, 226.5, 239.0, 50352596, OHLCVTier.FULL_OHLCV_VERIFIED),
-        ("2882", "國泰金", 105.5, 113.5, 105.5, 111.0, 31309199, OHLCVTier.FULL_OHLCV_VERIFIED),
+        (
+            "2317",
+            "鴻海",
+            226.5,
+            246.0,
+            226.5,
+            239.0,
+            50352596,
+            OHLCVTier.FULL_OHLCV_VERIFIED,
+        ),
+        (
+            "2882",
+            "國泰金",
+            105.5,
+            113.5,
+            105.5,
+            111.0,
+            31309199,
+            OHLCVTier.FULL_OHLCV_VERIFIED,
+        ),
     ]
     for rec in nov09_records:
         sid, name, o, h, lo, c, v, tier = rec
         d = {"sid": sid, "d": "2026-11-09", "c": c}
-        ohlc_ok = all(x is not None for x in [o, h, lo, c]) and h >= o >= lo and h >= c >= lo if tier == OHLCVTier.FULL_OHLCV_VERIFIED else None
-        source = "S58_DIRECT_PROBE" if tier == OHLCVTier.FULL_OHLCV_VERIFIED else "S50_VERIFIED_RECORDS"
-        entries.append(RecoveryManifestEntry(
-            date="2026-11-09", stock_id=sid, stock_name=name, exchange="TWSE",
-            open_price=o, high_price=h, low_price=lo, close_price=c, volume=v,
-            source=source, source_session="S58" if source == "S58_DIRECT_PROBE" else "S50",
-            source_hash=_make_hash(d), ohlcv_tier=tier, ohlc_valid=ohlc_ok,
-            existing_in_db=False, proposed_action="INSERT_CANDIDATE",
-            authorization_status="AUTH01_PENDING",
-        ))
+        ohlc_ok = (
+            all(x is not None for x in [o, h, lo, c]) and h >= o >= lo and h >= c >= lo
+            if tier == OHLCVTier.FULL_OHLCV_VERIFIED
+            else None
+        )
+        source = (
+            "S58_DIRECT_PROBE"
+            if tier == OHLCVTier.FULL_OHLCV_VERIFIED
+            else "S50_VERIFIED_RECORDS"
+        )
+        entries.append(
+            RecoveryManifestEntry(
+                date="2026-11-09",
+                stock_id=sid,
+                stock_name=name,
+                exchange="TWSE",
+                open_price=o,
+                high_price=h,
+                low_price=lo,
+                close_price=c,
+                volume=v,
+                source=source,
+                source_session="S58" if source == "S58_DIRECT_PROBE" else "S50",
+                source_hash=_make_hash(d),
+                ohlcv_tier=tier,
+                ohlc_valid=ohlc_ok,
+                existing_in_db=False,
+                proposed_action="INSERT_CANDIDATE",
+                authorization_status="AUTH01_PENDING",
+            )
+        )
 
     return entries
 
 
 def compute_manifest_summary(manifest: List[RecoveryManifestEntry]) -> dict:
-    full_verified = [r for r in manifest if r.ohlcv_tier == OHLCVTier.FULL_OHLCV_VERIFIED]
-    full_s50 = [r for r in manifest if r.ohlcv_tier == OHLCVTier.FULL_OHLCV_S50_VERIFIED]
+    full_verified = [
+        r for r in manifest if r.ohlcv_tier == OHLCVTier.FULL_OHLCV_VERIFIED
+    ]
+    full_s50 = [
+        r for r in manifest if r.ohlcv_tier == OHLCVTier.FULL_OHLCV_S50_VERIFIED
+    ]
     partial = [r for r in manifest if r.ohlcv_tier == OHLCVTier.PARTIAL_OHLCV]
     close_only = [r for r in manifest if r.ohlcv_tier == OHLCVTier.CLOSE_ONLY]
 
@@ -389,6 +657,7 @@ def compute_manifest_summary(manifest: List[RecoveryManifestEntry]) -> dict:
 
 # ── Coverage Simulation ────────────────────────────────────────────────────────
 
+
 @dataclass
 class CoverageSimulationResult:
     gap_date: str
@@ -410,7 +679,14 @@ def run_coverage_simulation(
     manifest: List[RecoveryManifestEntry],
 ) -> List[CoverageSimulationResult]:
     universe = 599
-    gap_dates = ["2026-10-29", "2026-10-30", "2026-11-02", "2026-11-03", "2026-11-06", "2026-11-09"]
+    gap_dates = [
+        "2026-10-29",
+        "2026-10-30",
+        "2026-11-02",
+        "2026-11-03",
+        "2026-11-06",
+        "2026-11-09",
+    ]
 
     # Connect to production DB read-only
     db_path = "data/platform.db"
@@ -427,10 +703,20 @@ def run_coverage_simulation(
 
         # Manifest rows for this date
         date_manifest = [r for r in manifest if r.date == d]
-        full_v = sum(1 for r in date_manifest if r.ohlcv_tier == OHLCVTier.FULL_OHLCV_VERIFIED)
-        full_s50 = sum(1 for r in date_manifest if r.ohlcv_tier == OHLCVTier.FULL_OHLCV_S50_VERIFIED)
-        partial = sum(1 for r in date_manifest if r.ohlcv_tier == OHLCVTier.PARTIAL_OHLCV)
-        close_only = sum(1 for r in date_manifest if r.ohlcv_tier == OHLCVTier.CLOSE_ONLY)
+        full_v = sum(
+            1 for r in date_manifest if r.ohlcv_tier == OHLCVTier.FULL_OHLCV_VERIFIED
+        )
+        full_s50 = sum(
+            1
+            for r in date_manifest
+            if r.ohlcv_tier == OHLCVTier.FULL_OHLCV_S50_VERIFIED
+        )
+        partial = sum(
+            1 for r in date_manifest if r.ohlcv_tier == OHLCVTier.PARTIAL_OHLCV
+        )
+        close_only = sum(
+            1 for r in date_manifest if r.ohlcv_tier == OHLCVTier.CLOSE_ONLY
+        )
         insertable = len(date_manifest)
 
         coverage_before = round(existing / universe * 100, 2)
@@ -446,27 +732,30 @@ def run_coverage_simulation(
             else:
                 return "FAIL"
 
-        results.append(CoverageSimulationResult(
-            gap_date=d,
-            existing_rows=existing,
-            manifest_insertable=insertable,
-            full_ohlcv_records=full_v + full_s50,
-            partial_ohlcv_records=partial,
-            close_only_records=close_only,
-            universe_denominator=universe,
-            coverage_before_pct=coverage_before,
-            coverage_after_manifest_only_pct=coverage_after_manifest,
-            full_t2_recovery_estimate_pct=coverage_full_t2,
-            qg_before=qg_text(coverage_before),
-            qg_after_manifest=qg_text(coverage_after_manifest),
-            qg_after_full_t2=qg_text(coverage_full_t2),
-        ))
+        results.append(
+            CoverageSimulationResult(
+                gap_date=d,
+                existing_rows=existing,
+                manifest_insertable=insertable,
+                full_ohlcv_records=full_v + full_s50,
+                partial_ohlcv_records=partial,
+                close_only_records=close_only,
+                universe_denominator=universe,
+                coverage_before_pct=coverage_before,
+                coverage_after_manifest_only_pct=coverage_after_manifest,
+                full_t2_recovery_estimate_pct=coverage_full_t2,
+                qg_before=qg_text(coverage_before),
+                qg_after_manifest=qg_text(coverage_after_manifest),
+                qg_after_full_t2=qg_text(coverage_full_t2),
+            )
+        )
 
     conn.close()
     return results
 
 
 # ── 20D Data Readiness ─────────────────────────────────────────────────────────
+
 
 @dataclass
 class TwentyDCluster:
@@ -493,7 +782,7 @@ def build_twenty_d_clusters() -> List[TwentyDCluster]:
             signal_count_estimate=1091,  # 348+387+356 from DB query
             exit_td=20,
             exit_date_estimate="2026-11-12",
-            exit_prices_in_db=False,     # daily_prices max = 2026-11-05
+            exit_prices_in_db=False,  # daily_prices max = 2026-11-05
             exit_date_max_in_db="2026-11-05",
             entry_prices_available=True,  # execution_price in forward_signals
             benchmark_exit_available=False,
@@ -511,7 +800,7 @@ def build_twenty_d_clusters() -> List[TwentyDCluster]:
         TwentyDCluster(
             cluster_id="Oct22",
             execution_dates=["2026-10-22", "2026-10-23"],
-            signal_count_estimate=200,   # estimate
+            signal_count_estimate=200,  # estimate
             exit_td=20,
             exit_date_estimate="2026-11-19",
             exit_prices_in_db=False,
@@ -528,7 +817,13 @@ def build_twenty_d_clusters() -> List[TwentyDCluster]:
         ),
         TwentyDCluster(
             cluster_id="Oct28-Nov03",
-            execution_dates=["2026-10-28", "2026-10-29", "2026-10-30", "2026-11-02", "2026-11-03"],
+            execution_dates=[
+                "2026-10-28",
+                "2026-10-29",
+                "2026-10-30",
+                "2026-11-02",
+                "2026-11-03",
+            ],
             signal_count_estimate=400,
             exit_td=20,
             exit_date_estimate="2026-11-25 to 2026-12-02",
@@ -545,6 +840,7 @@ def build_twenty_d_clusters() -> List[TwentyDCluster]:
 
 
 # ── Main Reports ───────────────────────────────────────────────────────────────
+
 
 @dataclass
 class RecoveryReadinessReport:

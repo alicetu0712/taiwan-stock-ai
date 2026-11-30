@@ -61,7 +61,7 @@ SHADOW_VERSION = "v3_shadow_v1"
 SHADOW_ENGINE_ID = "v3_prospective_shadow_v1"
 
 # Freeze metadata
-FREEZE_GIT_HEAD = "ad6fbb8"           # git HEAD when V3 was finalized
+FREEZE_GIT_HEAD = "ad6fbb8"  # git HEAD when V3 was finalized
 FREEZE_EFFECTIVE_FROM = "2026-11-06"  # first day prospective decisions can be captured
 V3_SOURCE_FILE = "src/research/v3_entry_strategy.py"
 V3_COMPARISON_HASH = "1feb7a6b294a063d"
@@ -79,8 +79,10 @@ MIN_SIGNALS_FOR_EVIDENCE = 50
 
 # ── Enums ──────────────────────────────────────────────────────────────────────
 
+
 class CaptureType(str, Enum):
     """Classification of a captured decision's prospective status."""
+
     PROSPECTIVE_ELIGIBLE = "PROSPECTIVE_ELIGIBLE"
     RETROSPECTIVE_RECONSTRUCTION = "RETROSPECTIVE_RECONSTRUCTION"
     LATE_CAPTURE = "LATE_CAPTURE"
@@ -91,6 +93,7 @@ class CaptureType(str, Enum):
 
 class OutcomeMaturity(str, Enum):
     """Maturity status of a decision's outcome at a given horizon."""
+
     NOT_MATURE = "NOT_MATURE"
     MATURE = "MATURE"
     INVALID = "INVALID"
@@ -99,6 +102,7 @@ class OutcomeMaturity(str, Enum):
 
 class DuplicateResult(str, Enum):
     """Result of duplicate detection logic."""
+
     NEW_RECORD = "NEW_RECORD"
     DUPLICATE_IDENTICAL = "DUPLICATE_IDENTICAL"
     CAPTURE_CONFLICT = "CAPTURE_CONFLICT"
@@ -106,6 +110,7 @@ class DuplicateResult(str, Enum):
 
 class FreezeStatus(str, Enum):
     """Status of freeze manifest verification."""
+
     VERIFIED = "VERIFIED"
     FREEZE_MISMATCH = "FREEZE_MISMATCH"
     MISSING = "MISSING"
@@ -113,6 +118,7 @@ class FreezeStatus(str, Enum):
 
 class DataGateStatus(str, Enum):
     """Data integrity gate result."""
+
     PASS = "PASS"
     FAIL_NO_0050 = "FAIL_NO_0050"
     FAIL_PARTIAL_MARKET = "FAIL_PARTIAL_MARKET"
@@ -124,12 +130,14 @@ class DataGateStatus(str, Enum):
 
 class EvidenceLevel(str, Enum):
     """Prospective evidence accumulation level."""
+
     NO_PROSPECTIVE_EVIDENCE = "NO_PROSPECTIVE_EVIDENCE"
     PROSPECTIVE_EVIDENCE_ACCUMULATING = "PROSPECTIVE_EVIDENCE_ACCUMULATING"
     PROSPECTIVE_EVIDENCE_SUFFICIENT = "PROSPECTIVE_EVIDENCE_SUFFICIENT"
 
 
 # ── Freeze Manifest ────────────────────────────────────────────────────────────
+
 
 @dataclass
 class V3FreezeManifest:
@@ -138,21 +146,22 @@ class V3FreezeManifest:
     This manifest must be computed at freeze time and stored permanently.
     Any change to V3 parameters requires a new research_version, not a modification.
     """
+
     research_version: str
     strategy_version: str
-    parameter_hash: str           # be43e8ca977d9fdd (from v3_backtest_engine)
-    source_code_hash: str         # SHA-256 of v3_entry_strategy.py content
-    execution_model_hash: str     # SHA-256 of regime params + thresholds
-    cost_model_hash: str          # SHA-256 of fees/slippage definition
-    benchmark_definition: str     # "0050 gross: open[fill_date] → close[exit_date]"
-    signal_eligibility_rules: str # "buy OR strong_buy from forward_signals"
-    market_regime_definition: str # "MA20 slope, volume ratio, _REGIME_PARAMS"
-    feature_schema_version: str   # hash of forward_signals schema
+    parameter_hash: str  # be43e8ca977d9fdd (from v3_backtest_engine)
+    source_code_hash: str  # SHA-256 of v3_entry_strategy.py content
+    execution_model_hash: str  # SHA-256 of regime params + thresholds
+    cost_model_hash: str  # SHA-256 of fees/slippage definition
+    benchmark_definition: str  # "0050 gross: open[fill_date] → close[exit_date]"
+    signal_eligibility_rules: str  # "buy OR strong_buy from forward_signals"
+    market_regime_definition: str  # "MA20 slope, volume ratio, _REGIME_PARAMS"
+    feature_schema_version: str  # hash of forward_signals schema
     freeze_created_at: str
     freeze_effective_from: str
     git_head: str
-    data_source_contract: str     # "platform.db forward_signals + daily_prices"
-    manifest_hash: str            # SHA-256 of all above fields (self-authenticating)
+    data_source_contract: str  # "platform.db forward_signals + daily_prices"
+    manifest_hash: str  # SHA-256 of all above fields (self-authenticating)
 
 
 def compute_execution_model_hash() -> str:
@@ -195,7 +204,9 @@ def compute_freeze_manifest(
 
     # Feature schema: hash of forward_signals column names
     if conn is not None:
-        cols = [r[1] for r in conn.execute("PRAGMA table_info(forward_signals)").fetchall()]
+        cols = [
+            r[1] for r in conn.execute("PRAGMA table_info(forward_signals)").fetchall()
+        ]
         schema_hash = hashlib.sha256(json.dumps(sorted(cols)).encode()).hexdigest()[:12]
     else:
         schema_hash = "schema_unavailable"
@@ -234,13 +245,21 @@ def verify_freeze_manifest(
     mismatches = []
 
     if manifest.parameter_hash != current.parameter_hash:
-        mismatches.append(f"parameter_hash: stored={manifest.parameter_hash} vs current={current.parameter_hash}")
+        mismatches.append(
+            f"parameter_hash: stored={manifest.parameter_hash} vs current={current.parameter_hash}"
+        )
     if manifest.source_code_hash != current.source_code_hash:
-        mismatches.append(f"source_code_hash: stored={manifest.source_code_hash} vs current={current.source_code_hash}")
+        mismatches.append(
+            f"source_code_hash: stored={manifest.source_code_hash} vs current={current.source_code_hash}"
+        )
     if manifest.execution_model_hash != current.execution_model_hash:
-        mismatches.append(f"execution_model_hash: stored={manifest.execution_model_hash} vs current={current.execution_model_hash}")
+        mismatches.append(
+            f"execution_model_hash: stored={manifest.execution_model_hash} vs current={current.execution_model_hash}"
+        )
     if manifest.cost_model_hash != current.cost_model_hash:
-        mismatches.append(f"cost_model_hash: stored={manifest.cost_model_hash} vs current={current.cost_model_hash}")
+        mismatches.append(
+            f"cost_model_hash: stored={manifest.cost_model_hash} vs current={current.cost_model_hash}"
+        )
 
     if mismatches:
         return (FreezeStatus.FREEZE_MISMATCH, " | ".join(mismatches))
@@ -249,6 +268,7 @@ def verify_freeze_manifest(
 
 # ── Prospective Decision Schema ────────────────────────────────────────────────
 
+
 @dataclass
 class V3ProspectiveDecision:
     """
@@ -256,37 +276,40 @@ class V3ProspectiveDecision:
     Fields are set at capture time and never modified.
     Outcomes are stored in a separate V3OutcomeRecord.
     """
+
     # Identity
     research_version: str
-    signal_id: int                 # forward_signals.id
+    signal_id: int  # forward_signals.id
     stock_id: str
     trade_date: str
-    decision_id: str               # SHA-256 of (stock_id, trade_date, research_version, payload_hash)
+    decision_id: (
+        str  # SHA-256 of (stock_id, trade_date, research_version, payload_hash)
+    )
 
     # Timing
-    data_available_at: str               # market close time (Taiwan 13:30)
-    decision_created_at: str             # when V3EntryTimingAnalyzer ran
-    captured_at: str                     # when record was written to DB
-    input_data_as_of: str                # OHLCV data cutoff date (must == trade_date)
+    data_available_at: str  # market close time (Taiwan 13:30)
+    decision_created_at: str  # when V3EntryTimingAnalyzer ran
+    captured_at: str  # when record was written to DB
+    input_data_as_of: str  # OHLCV data cutoff date (must == trade_date)
 
     # Strategy
-    decision: str                        # DIRECT_ENTRY / WAIT_MA20_PULLBACK / ... / NO_ENTRY
+    decision: str  # DIRECT_ENTRY / WAIT_MA20_PULLBACK / ... / NO_ENTRY
 
     # Reproducibility
-    parameter_hash: str                  # V3_PARAMETER_HASH
+    parameter_hash: str  # V3_PARAMETER_HASH
     source_code_hash: str
-    feature_snapshot_hash: str           # SHA-256 of feature inputs
-    source_signal_fingerprint: str       # SHA-256 of forward_signal fields used
-    data_snapshot_hash: str              # SHA-256 of OHLCV state at decision time
-    payload_hash: str                    # SHA-256 of all decision fields (for conflict detection)
+    feature_snapshot_hash: str  # SHA-256 of feature inputs
+    source_signal_fingerprint: str  # SHA-256 of forward_signal fields used
+    data_snapshot_hash: str  # SHA-256 of OHLCV state at decision time
+    payload_hash: str  # SHA-256 of all decision fields (for conflict detection)
 
     # Classification
     capture_type: CaptureType
-    prospective_eligibility: bool        # True iff capture_type == PROSPECTIVE_ELIGIBLE
-    data_completeness: str               # COMPLETE / PARTIAL / MISSING
+    prospective_eligibility: bool  # True iff capture_type == PROSPECTIVE_ELIGIBLE
+    data_completeness: str  # COMPLETE / PARTIAL / MISSING
 
     # Optional fields (defaults must come after all non-default fields)
-    signal_generated_at: Optional[str] = None   # forward_signals.locked_at
+    signal_generated_at: Optional[str] = None  # forward_signals.locked_at
     market_timezone: str = "Asia/Taipei"
     setup_type: Optional[str] = None
     market_regime: Optional[str] = None
@@ -309,15 +332,16 @@ class V3OutcomeRecord:
     Versioned outcome result for one decision × horizon.
     Never written back to V3ProspectiveDecision.
     """
+
     decision_id: str
     stock_id: str
     trade_date: str
     research_version: str
-    outcome_version: str               # e.g. "outcome_v1"
-    horizon_days: int                  # 5, 10, or 20
+    outcome_version: str  # e.g. "outcome_v1"
+    horizon_days: int  # 5, 10, or 20
 
     maturity_status: OutcomeMaturity
-    evaluation_date: Optional[str]     # date when evaluation was done
+    evaluation_date: Optional[str]  # date when evaluation was done
 
     # Trade outcome (None if not filled or not mature)
     filled: Optional[bool]
@@ -335,9 +359,9 @@ class V3OutcomeRecord:
     net_alpha: Optional[float]
 
     # Attribution
-    entry_timing_flag: Optional[str]   # BOTH_FILLED / D_SKIP / D_WAIT_UNFIRED
-    avoided_loss: Optional[bool]       # True if D skipped and baseline A lost
-    missed_gain: Optional[bool]        # True if D skipped and baseline A gained
+    entry_timing_flag: Optional[str]  # BOTH_FILLED / D_SKIP / D_WAIT_UNFIRED
+    avoided_loss: Optional[bool]  # True if D skipped and baseline A lost
+    missed_gain: Optional[bool]  # True if D skipped and baseline A gained
 
     created_at: str
 
@@ -345,6 +369,7 @@ class V3OutcomeRecord:
 @dataclass
 class CaptureResult:
     """Result of one decision capture attempt."""
+
     duplicate_result: DuplicateResult
     decision_id: Optional[str]
     capture_type: CaptureType
@@ -355,15 +380,17 @@ class CaptureResult:
 @dataclass
 class EligibilityResult:
     """Result of prospective eligibility check."""
+
     eligible: bool
     capture_type: CaptureType
     rejection_reason: Optional[str]
-    checks: Dict[str, bool]           # per-check pass/fail
+    checks: Dict[str, bool]  # per-check pass/fail
 
 
 @dataclass
 class DataGateResult:
     """Result of one data integrity gate check."""
+
     gate_name: str
     status: DataGateStatus
     detail: str
@@ -374,6 +401,7 @@ class DataGateResult:
 @dataclass
 class EvidenceReport:
     """Research dashboard — prospective evidence accumulation status."""
+
     report_date: str
     evidence_level: EvidenceLevel
 
@@ -513,27 +541,39 @@ def init_schema(conn: sqlite3.Connection) -> None:
 
 # ── Payload hash ──────────────────────────────────────────────────────────────
 
-def _compute_payload_hash(decision: str, setup_type: Optional[str],
-                           market_regime: Optional[str], ma20_gap: Optional[float],
-                           proposed_limit_price: Optional[float],
-                           skip_reason: Optional[str],
-                           parameter_hash: str) -> str:
+
+def _compute_payload_hash(
+    decision: str,
+    setup_type: Optional[str],
+    market_regime: Optional[str],
+    ma20_gap: Optional[float],
+    proposed_limit_price: Optional[float],
+    skip_reason: Optional[str],
+    parameter_hash: str,
+) -> str:
     payload = {
-        "decision": decision, "setup_type": setup_type,
-        "market_regime": market_regime, "ma20_gap": ma20_gap,
+        "decision": decision,
+        "setup_type": setup_type,
+        "market_regime": market_regime,
+        "ma20_gap": ma20_gap,
         "proposed_limit_price": proposed_limit_price,
-        "skip_reason": skip_reason, "parameter_hash": parameter_hash,
+        "skip_reason": skip_reason,
+        "parameter_hash": parameter_hash,
     }
-    return hashlib.sha256(json.dumps(payload, sort_keys=True, default=str).encode()).hexdigest()[:16]
+    return hashlib.sha256(
+        json.dumps(payload, sort_keys=True, default=str).encode()
+    ).hexdigest()[:16]
 
 
-def _compute_decision_id(stock_id: str, trade_date: str,
-                          research_version: str, payload_hash: str) -> str:
+def _compute_decision_id(
+    stock_id: str, trade_date: str, research_version: str, payload_hash: str
+) -> str:
     raw = f"{stock_id}|{trade_date}|{research_version}|{payload_hash}"
     return hashlib.sha256(raw.encode()).hexdigest()[:16]
 
 
 # ── Data Integrity Gates ───────────────────────────────────────────────────────
+
 
 def check_0050_gate(conn: sqlite3.Connection, trade_date: str) -> DataGateResult:
     """Gate: 0050 must have data for trade_date (benchmark available)."""
@@ -541,46 +581,73 @@ def check_0050_gate(conn: sqlite3.Connection, trade_date: str) -> DataGateResult
         "SELECT date FROM daily_prices WHERE stock_id='0050' AND date=?", (trade_date,)
     ).fetchone()
     if r:
-        return DataGateResult("0050_gate", DataGateStatus.PASS,
-                               f"0050 data present for {trade_date}",
-                               trade_date, 1)
-    return DataGateResult("0050_gate", DataGateStatus.FAIL_NO_0050,
-                           f"0050 missing for {trade_date}. Cannot compute benchmark.",
-                           trade_date, 0)
+        return DataGateResult(
+            "0050_gate",
+            DataGateStatus.PASS,
+            f"0050 data present for {trade_date}",
+            trade_date,
+            1,
+        )
+    return DataGateResult(
+        "0050_gate",
+        DataGateStatus.FAIL_NO_0050,
+        f"0050 missing for {trade_date}. Cannot compute benchmark.",
+        trade_date,
+        0,
+    )
 
 
-def check_market_coverage_gate(conn: sqlite3.Connection, trade_date: str) -> DataGateResult:
+def check_market_coverage_gate(
+    conn: sqlite3.Connection, trade_date: str
+) -> DataGateResult:
     """Gate: at least MIN_COVERED_STOCKS non-benchmark stocks on trade_date."""
     r = conn.execute(
         "SELECT COUNT(DISTINCT stock_id) FROM daily_prices WHERE date=? AND stock_id!='0050'",
-        (trade_date,)
+        (trade_date,),
     ).fetchone()
     n = r[0] if r else 0
     if n >= MIN_COVERED_STOCKS:
-        return DataGateResult("market_coverage_gate", DataGateStatus.PASS,
-                               f"{n:,} non-0050 stocks on {trade_date}",
-                               trade_date, n)
-    return DataGateResult("market_coverage_gate", DataGateStatus.FAIL_PARTIAL_MARKET,
-                           f"Only {n:,} non-0050 stocks on {trade_date} (need {MIN_COVERED_STOCKS:,}). "
-                           "TWSE/TPEx data may be incomplete.",
-                           trade_date, n)
+        return DataGateResult(
+            "market_coverage_gate",
+            DataGateStatus.PASS,
+            f"{n:,} non-0050 stocks on {trade_date}",
+            trade_date,
+            n,
+        )
+    return DataGateResult(
+        "market_coverage_gate",
+        DataGateStatus.FAIL_PARTIAL_MARKET,
+        f"Only {n:,} non-0050 stocks on {trade_date} (need {MIN_COVERED_STOCKS:,}). "
+        "TWSE/TPEx data may be incomplete.",
+        trade_date,
+        n,
+    )
 
 
-def check_stock_ohlc_gate(conn: sqlite3.Connection, stock_id: str,
-                            trade_date: str) -> DataGateResult:
+def check_stock_ohlc_gate(
+    conn: sqlite3.Connection, stock_id: str, trade_date: str
+) -> DataGateResult:
     """Gate: target stock must have OHLCV data as of trade_date."""
     r = conn.execute(
         "SELECT COUNT(*) FROM daily_prices WHERE stock_id=? AND date<=?",
-        (stock_id, trade_date)
+        (stock_id, trade_date),
     ).fetchone()
     n = r[0] if r else 0
     if n >= MIN_BARS_FULL:
-        return DataGateResult("stock_ohlc_gate", DataGateStatus.PASS,
-                               f"{stock_id}: {n} bars ≤ {trade_date}",
-                               trade_date, n)
-    return DataGateResult("stock_ohlc_gate", DataGateStatus.FAIL_MISSING_STOCK,
-                           f"{stock_id}: only {n} bars available (need {MIN_BARS_FULL})",
-                           trade_date, n)
+        return DataGateResult(
+            "stock_ohlc_gate",
+            DataGateStatus.PASS,
+            f"{stock_id}: {n} bars ≤ {trade_date}",
+            trade_date,
+            n,
+        )
+    return DataGateResult(
+        "stock_ohlc_gate",
+        DataGateStatus.FAIL_MISSING_STOCK,
+        f"{stock_id}: only {n} bars available (need {MIN_BARS_FULL})",
+        trade_date,
+        n,
+    )
 
 
 def check_look_ahead_gate(input_data_as_of: str, decision_date: str) -> DataGateResult:
@@ -589,14 +656,22 @@ def check_look_ahead_gate(input_data_as_of: str, decision_date: str) -> DataGate
     Prevents using future OHLCV data in prospective decisions.
     """
     if input_data_as_of <= decision_date:
-        return DataGateResult("look_ahead_gate", DataGateStatus.PASS,
-                               f"data_as_of={input_data_as_of} ≤ trade_date={decision_date}",
-                               input_data_as_of, None)
-    return DataGateResult("look_ahead_gate", DataGateStatus.FAIL_LOOK_AHEAD,
-                           f"LOOK-AHEAD DETECTED: input_data_as_of={input_data_as_of} "
-                           f"is AFTER trade_date={decision_date}. "
-                           "This would constitute data snooping.",
-                           input_data_as_of, None)
+        return DataGateResult(
+            "look_ahead_gate",
+            DataGateStatus.PASS,
+            f"data_as_of={input_data_as_of} ≤ trade_date={decision_date}",
+            input_data_as_of,
+            None,
+        )
+    return DataGateResult(
+        "look_ahead_gate",
+        DataGateStatus.FAIL_LOOK_AHEAD,
+        f"LOOK-AHEAD DETECTED: input_data_as_of={input_data_as_of} "
+        f"is AFTER trade_date={decision_date}. "
+        "This would constitute data snooping.",
+        input_data_as_of,
+        None,
+    )
 
 
 def check_capture_window_gate(trade_date: str, captured_at: str) -> DataGateResult:
@@ -609,9 +684,13 @@ def check_capture_window_gate(trade_date: str, captured_at: str) -> DataGateResu
     try:
         cap_dt = datetime.fromisoformat(captured_at.replace("Z", "+00:00"))
     except (ValueError, AttributeError):
-        return DataGateResult("capture_window_gate", DataGateStatus.FAIL_TIMESTAMP_INCONSISTENCY,
-                               f"Cannot parse captured_at: {captured_at}",
-                               trade_date, None)
+        return DataGateResult(
+            "capture_window_gate",
+            DataGateStatus.FAIL_TIMESTAMP_INCONSISTENCY,
+            f"Cannot parse captured_at: {captured_at}",
+            trade_date,
+            None,
+        )
 
     # Market close for trade_date at 13:30 Taiwan (05:30 UTC)
     # Capture window ends at 15:30 Taiwan (07:30 UTC)
@@ -619,28 +698,47 @@ def check_capture_window_gate(trade_date: str, captured_at: str) -> DataGateResu
     if cap_date > trade_date:
         days_late = (date.fromisoformat(cap_date) - date.fromisoformat(trade_date)).days
         if days_late > 0:
-            return DataGateResult("capture_window_gate", DataGateStatus.FAIL_STALE_DATA,
-                                   f"LATE_CAPTURE: captured on {cap_date} for trade_date {trade_date} "
-                                   f"({days_late} day(s) late)",
-                                   trade_date, None)
-    return DataGateResult("capture_window_gate", DataGateStatus.PASS,
-                           f"Captured on {cap_date} for trade_date {trade_date}",
-                           trade_date, None)
+            return DataGateResult(
+                "capture_window_gate",
+                DataGateStatus.FAIL_STALE_DATA,
+                f"LATE_CAPTURE: captured on {cap_date} for trade_date {trade_date} "
+                f"({days_late} day(s) late)",
+                trade_date,
+                None,
+            )
+    return DataGateResult(
+        "capture_window_gate",
+        DataGateStatus.PASS,
+        f"Captured on {cap_date} for trade_date {trade_date}",
+        trade_date,
+        None,
+    )
 
 
-def check_freeze_date_gate(trade_date: str, freeze_effective_from: str) -> DataGateResult:
+def check_freeze_date_gate(
+    trade_date: str, freeze_effective_from: str
+) -> DataGateResult:
     """Gate: trade_date must be ≥ freeze_effective_from to be PROSPECTIVE."""
     if trade_date >= freeze_effective_from:
-        return DataGateResult("freeze_date_gate", DataGateStatus.PASS,
-                               f"trade_date={trade_date} ≥ freeze_effective_from={freeze_effective_from}",
-                               trade_date, None)
-    return DataGateResult("freeze_date_gate", DataGateStatus.FAIL_STALE_DATA,
-                           f"trade_date={trade_date} < freeze_effective_from={freeze_effective_from}. "
-                           "This is RETROSPECTIVE_RECONSTRUCTION.",
-                           trade_date, None)
+        return DataGateResult(
+            "freeze_date_gate",
+            DataGateStatus.PASS,
+            f"trade_date={trade_date} ≥ freeze_effective_from={freeze_effective_from}",
+            trade_date,
+            None,
+        )
+    return DataGateResult(
+        "freeze_date_gate",
+        DataGateStatus.FAIL_STALE_DATA,
+        f"trade_date={trade_date} < freeze_effective_from={freeze_effective_from}. "
+        "This is RETROSPECTIVE_RECONSTRUCTION.",
+        trade_date,
+        None,
+    )
 
 
 # ── Eligibility Gate ───────────────────────────────────────────────────────────
+
 
 def check_prospective_eligibility(
     stock_id: str,
@@ -663,22 +761,30 @@ def check_prospective_eligibility(
     c1 = check_freeze_date_gate(trade_date, freeze_manifest.freeze_effective_from)
     checks["c1_freeze_date"] = c1.status == DataGateStatus.PASS
     if not checks["c1_freeze_date"]:
-        return EligibilityResult(False, CaptureType.RETROSPECTIVE_RECONSTRUCTION,
-                                  c1.detail, checks)
+        return EligibilityResult(
+            False, CaptureType.RETROSPECTIVE_RECONSTRUCTION, c1.detail, checks
+        )
 
     # C2: Freeze manifest verified (parameter hash matches)
     freeze_status, freeze_reason = verify_freeze_manifest(freeze_manifest)
     checks["c2_freeze_verified"] = freeze_status == FreezeStatus.VERIFIED
     if not checks["c2_freeze_verified"]:
-        return EligibilityResult(False, CaptureType.FREEZE_MISMATCH,
-                                  f"FREEZE_MISMATCH: {freeze_reason}", checks)
+        return EligibilityResult(
+            False,
+            CaptureType.FREEZE_MISMATCH,
+            f"FREEZE_MISMATCH: {freeze_reason}",
+            checks,
+        )
 
     # C3: Stored parameter_hash matches manifest
     checks["c3_parameter_hash"] = parameter_hash == freeze_manifest.parameter_hash
     if not checks["c3_parameter_hash"]:
-        return EligibilityResult(False, CaptureType.FREEZE_MISMATCH,
-                                  f"Parameter hash mismatch: {parameter_hash} vs {freeze_manifest.parameter_hash}",
-                                  checks)
+        return EligibilityResult(
+            False,
+            CaptureType.FREEZE_MISMATCH,
+            f"Parameter hash mismatch: {parameter_hash} vs {freeze_manifest.parameter_hash}",
+            checks,
+        )
 
     # C4: Capture window (not late capture)
     c4 = check_capture_window_gate(trade_date, captured_at)
@@ -696,13 +802,17 @@ def check_prospective_eligibility(
     c6 = check_0050_gate(conn, trade_date)
     checks["c6_0050_present"] = c6.status == DataGateStatus.PASS
     if not checks["c6_0050_present"]:
-        return EligibilityResult(False, CaptureType.INCOMPLETE_MARKET_DATA, c6.detail, checks)
+        return EligibilityResult(
+            False, CaptureType.INCOMPLETE_MARKET_DATA, c6.detail, checks
+        )
 
     # C7: Full market coverage (TWSE+TPEx)
     c7 = check_market_coverage_gate(conn, trade_date)
     checks["c7_market_coverage"] = c7.status == DataGateStatus.PASS
     if not checks["c7_market_coverage"]:
-        return EligibilityResult(False, CaptureType.INCOMPLETE_MARKET_DATA, c7.detail, checks)
+        return EligibilityResult(
+            False, CaptureType.INCOMPLETE_MARKET_DATA, c7.detail, checks
+        )
 
     # C8: Stock OHLC sufficient
     c8 = check_stock_ohlc_gate(conn, stock_id, trade_date)
@@ -713,9 +823,12 @@ def check_prospective_eligibility(
     # C9: input_data_as_of <= trade_date (enforced by C5; redundant but explicit)
     checks["c9_data_as_of_valid"] = input_data_as_of <= trade_date
     if not checks["c9_data_as_of_valid"]:
-        return EligibilityResult(False, CaptureType.MISSING_INPUT,
-                                  f"input_data_as_of {input_data_as_of} > trade_date {trade_date}",
-                                  checks)
+        return EligibilityResult(
+            False,
+            CaptureType.MISSING_INPUT,
+            f"input_data_as_of {input_data_as_of} > trade_date {trade_date}",
+            checks,
+        )
 
     # C10: market_regime determined from real-time data (enforced by C5+C8; check: not empty)
     # (This is structural — if OHLC passes, regime can be computed)
@@ -725,6 +838,7 @@ def check_prospective_eligibility(
 
 
 # ── Append-only Repository ─────────────────────────────────────────────────────
+
 
 class V3ProspectiveShadowRepository:
     """
@@ -754,7 +868,7 @@ class V3ProspectiveShadowRepository:
         existing = self._conn.execute(
             "SELECT decision_id, payload_hash FROM v3_prospective_decisions "
             "WHERE trade_date=? AND stock_id=? AND research_version=?",
-            (decision.trade_date, decision.stock_id, decision.research_version)
+            (decision.trade_date, decision.stock_id, decision.research_version),
         ).fetchone()
 
         if existing is not None:
@@ -782,7 +896,8 @@ class V3ProspectiveShadowRepository:
                 )
 
         # New record — INSERT
-        self._conn.execute("""
+        self._conn.execute(
+            """
             INSERT INTO v3_prospective_decisions (
                 decision_id, research_version, signal_id, stock_id, trade_date,
                 signal_generated_at, data_available_at, decision_created_at,
@@ -794,21 +909,44 @@ class V3ProspectiveShadowRepository:
                 source_signal_fingerprint, data_snapshot_hash, payload_hash,
                 capture_type, prospective_eligibility, data_completeness, rejection_reason
             ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-        """, (
-            decision.decision_id, decision.research_version, decision.signal_id,
-            decision.stock_id, decision.trade_date, decision.signal_generated_at,
-            decision.data_available_at, decision.decision_created_at,
-            decision.captured_at, decision.input_data_as_of, decision.market_timezone,
-            decision.decision, decision.setup_type, decision.market_regime,
-            decision.ma20, decision.ma60, decision.ma20_slope, decision.ma60_slope,
-            decision.ma20_gap, decision.ma60_gap, decision.volume_ratio,
-            decision.proposed_limit_price, decision.confidence, decision.skip_reason,
-            decision.parameter_hash, decision.source_code_hash,
-            decision.feature_snapshot_hash, decision.source_signal_fingerprint,
-            decision.data_snapshot_hash, decision.payload_hash,
-            decision.capture_type.value, int(decision.prospective_eligibility),
-            decision.data_completeness, decision.rejection_reason,
-        ))
+        """,
+            (
+                decision.decision_id,
+                decision.research_version,
+                decision.signal_id,
+                decision.stock_id,
+                decision.trade_date,
+                decision.signal_generated_at,
+                decision.data_available_at,
+                decision.decision_created_at,
+                decision.captured_at,
+                decision.input_data_as_of,
+                decision.market_timezone,
+                decision.decision,
+                decision.setup_type,
+                decision.market_regime,
+                decision.ma20,
+                decision.ma60,
+                decision.ma20_slope,
+                decision.ma60_slope,
+                decision.ma20_gap,
+                decision.ma60_gap,
+                decision.volume_ratio,
+                decision.proposed_limit_price,
+                decision.confidence,
+                decision.skip_reason,
+                decision.parameter_hash,
+                decision.source_code_hash,
+                decision.feature_snapshot_hash,
+                decision.source_signal_fingerprint,
+                decision.data_snapshot_hash,
+                decision.payload_hash,
+                decision.capture_type.value,
+                int(decision.prospective_eligibility),
+                decision.data_completeness,
+                decision.rejection_reason,
+            ),
+        )
         self._conn.commit()
         return CaptureResult(
             duplicate_result=DuplicateResult.NEW_RECORD,
@@ -825,12 +963,13 @@ class V3ProspectiveShadowRepository:
         """
         existing = self._conn.execute(
             "SELECT id FROM v3_prospective_outcomes WHERE decision_id=? AND horizon_days=? AND outcome_version=?",
-            (outcome.decision_id, outcome.horizon_days, outcome.outcome_version)
+            (outcome.decision_id, outcome.horizon_days, outcome.outcome_version),
         ).fetchone()
         if existing:
             return 0
 
-        self._conn.execute("""
+        self._conn.execute(
+            """
             INSERT INTO v3_prospective_outcomes (
                 decision_id, stock_id, trade_date, research_version, outcome_version,
                 horizon_days, maturity_status, evaluation_date,
@@ -838,19 +977,33 @@ class V3ProspectiveShadowRepository:
                 gross_return, net_return, benchmark_return, gross_alpha, net_alpha,
                 entry_timing_flag, avoided_loss, missed_gain, created_at
             ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-        """, (
-            outcome.decision_id, outcome.stock_id, outcome.trade_date,
-            outcome.research_version, outcome.outcome_version,
-            outcome.horizon_days, outcome.maturity_status.value, outcome.evaluation_date,
-            int(outcome.filled) if outcome.filled is not None else None,
-            outcome.fill_date, outcome.fill_price, outcome.exit_date, outcome.exit_price,
-            outcome.exit_reason, outcome.gross_return, outcome.net_return,
-            outcome.benchmark_return, outcome.gross_alpha, outcome.net_alpha,
-            outcome.entry_timing_flag,
-            int(outcome.avoided_loss) if outcome.avoided_loss is not None else None,
-            int(outcome.missed_gain) if outcome.missed_gain is not None else None,
-            outcome.created_at,
-        ))
+        """,
+            (
+                outcome.decision_id,
+                outcome.stock_id,
+                outcome.trade_date,
+                outcome.research_version,
+                outcome.outcome_version,
+                outcome.horizon_days,
+                outcome.maturity_status.value,
+                outcome.evaluation_date,
+                int(outcome.filled) if outcome.filled is not None else None,
+                outcome.fill_date,
+                outcome.fill_price,
+                outcome.exit_date,
+                outcome.exit_price,
+                outcome.exit_reason,
+                outcome.gross_return,
+                outcome.net_return,
+                outcome.benchmark_return,
+                outcome.gross_alpha,
+                outcome.net_alpha,
+                outcome.entry_timing_flag,
+                int(outcome.avoided_loss) if outcome.avoided_loss is not None else None,
+                int(outcome.missed_gain) if outcome.missed_gain is not None else None,
+                outcome.created_at,
+            ),
+        )
         self._conn.commit()
         return 1
 
@@ -871,12 +1024,16 @@ class V3ProspectiveShadowRepository:
 
     def get_production_table_names(self) -> List[str]:
         """Return names of all tables in this connection (safety check)."""
-        return [r[0] for r in self._conn.execute(
-            "SELECT name FROM sqlite_master WHERE type='table'"
-        ).fetchall()]
+        return [
+            r[0]
+            for r in self._conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            ).fetchall()
+        ]
 
 
 # ── Outcome Maturity Evaluator ─────────────────────────────────────────────────
+
 
 def check_outcome_maturity(
     trade_date: str,
@@ -891,7 +1048,7 @@ def check_outcome_maturity(
     """
     rows = conn.execute(
         "SELECT date FROM daily_prices WHERE stock_id=? AND date>? ORDER BY date",
-        (stock_id, trade_date)
+        (stock_id, trade_date),
     ).fetchall()
 
     if not rows:
@@ -927,16 +1084,26 @@ def evaluate_outcome_maturity(
         horizon_days=horizon_days,
         maturity_status=maturity,
         evaluation_date=datetime.now(UTC).strftime("%Y-%m-%d"),
-        filled=None, fill_date=None, fill_price=None,
-        exit_date=exit_date, exit_price=None, exit_reason=None,
-        gross_return=None, net_return=None, benchmark_return=None,
-        gross_alpha=None, net_alpha=None,
-        entry_timing_flag=None, avoided_loss=None, missed_gain=None,
+        filled=None,
+        fill_date=None,
+        fill_price=None,
+        exit_date=exit_date,
+        exit_price=None,
+        exit_reason=None,
+        gross_return=None,
+        net_return=None,
+        benchmark_return=None,
+        gross_alpha=None,
+        net_alpha=None,
+        entry_timing_flag=None,
+        avoided_loss=None,
+        missed_gain=None,
         created_at=datetime.now(UTC).isoformat(),
     )
 
 
 # ── Evidence Report ────────────────────────────────────────────────────────────
+
 
 def build_evidence_report(
     research_conn: sqlite3.Connection,
@@ -985,7 +1152,7 @@ def build_evidence_report(
         r = research_conn.execute(
             "SELECT COUNT(*) FROM v3_prospective_outcomes "
             "WHERE horizon_days=? AND maturity_status='MATURE' AND outcome_version=?",
-            (h, V3ProspectiveShadowRepository.OUTCOME_VERSION)
+            (h, V3ProspectiveShadowRepository.OUTCOME_VERSION),
         ).fetchone()
         return r[0] if r else 0
 
@@ -1046,9 +1213,13 @@ def build_evidence_report(
         level = EvidenceLevel.PROSPECTIVE_EVIDENCE_SUFFICIENT
 
     if conflict_count > 0:
-        warnings.append(f"CAPTURE_CONFLICT: {conflict_count} conflicting records detected. Manual review required.")
+        warnings.append(
+            f"CAPTURE_CONFLICT: {conflict_count} conflicting records detected. Manual review required."
+        )
     if freeze_mismatch_count > 0:
-        warnings.append(f"FREEZE_MISMATCH: {freeze_mismatch_count} records with parameter drift.")
+        warnings.append(
+            f"FREEZE_MISMATCH: {freeze_mismatch_count} records with parameter drift."
+        )
 
     stat_note = (
         f"Effective independent date-blocks: {unique_dates}. "
@@ -1089,6 +1260,7 @@ def build_evidence_report(
 
 # ── Synthetic Dry Run ──────────────────────────────────────────────────────────
 
+
 def _make_synthetic_decision(
     stock_id: str,
     trade_date: str,
@@ -1101,10 +1273,16 @@ def _make_synthetic_decision(
     """Build a synthetic V3ProspectiveDecision for dry-run testing."""
     now_iso = captured_at or datetime.now(UTC).isoformat()
     input_as_of = trade_date  # no look-ahead
-    ph = _compute_payload_hash(decision, None, "bull", 2.0, None, skip_reason, V3_PARAMETER_HASH)
+    ph = _compute_payload_hash(
+        decision, None, "bull", 2.0, None, skip_reason, V3_PARAMETER_HASH
+    )
     did = _compute_decision_id(stock_id, trade_date, V3_RESEARCH_VERSION, ph)
-    fs_fp = hashlib.sha256(f"{signal_id}|{stock_id}|{trade_date}".encode()).hexdigest()[:12]
-    feat_fp = hashlib.sha256(f"{stock_id}|{trade_date}|ma20=50.0".encode()).hexdigest()[:12]
+    fs_fp = hashlib.sha256(f"{signal_id}|{stock_id}|{trade_date}".encode()).hexdigest()[
+        :12
+    ]
+    feat_fp = hashlib.sha256(f"{stock_id}|{trade_date}|ma20=50.0".encode()).hexdigest()[
+        :12
+    ]
     data_fp = hashlib.sha256(f"{stock_id}|{trade_date}|n=80".encode()).hexdigest()[:12]
 
     return V3ProspectiveDecision(
@@ -1121,9 +1299,16 @@ def _make_synthetic_decision(
         decision=decision,
         setup_type="near_breakout" if decision == "DIRECT_ENTRY" else None,
         market_regime="bull",
-        ma20=50.0, ma60=48.0, ma20_slope=0.5, ma60_slope=0.3,
-        ma20_gap=2.0, ma60_gap=4.0, volume_ratio=1.2,
-        proposed_limit_price=51.0, confidence=72.0, skip_reason=skip_reason,
+        ma20=50.0,
+        ma60=48.0,
+        ma20_slope=0.5,
+        ma60_slope=0.3,
+        ma20_gap=2.0,
+        ma60_gap=4.0,
+        volume_ratio=1.2,
+        proposed_limit_price=51.0,
+        confidence=72.0,
+        skip_reason=skip_reason,
         parameter_hash=V3_PARAMETER_HASH,
         source_code_hash=compute_source_code_hash(),
         feature_snapshot_hash=feat_fp,
@@ -1162,52 +1347,77 @@ def run_synthetic_dry_run(conn: sqlite3.Connection) -> Dict:
 
     # S4: Late capture (captured tomorrow)
     tomorrow = "2026-11-08"
-    d4 = _make_synthetic_decision("2330", "2026-11-07", 1002, "DIRECT_ENTRY",
-                                   captured_at=f"{tomorrow}T14:00:00+08:00",
-                                   capture_type=CaptureType.LATE_CAPTURE)
+    d4 = _make_synthetic_decision(
+        "2330",
+        "2026-11-07",
+        1002,
+        "DIRECT_ENTRY",
+        captured_at=f"{tomorrow}T14:00:00+08:00",
+        capture_type=CaptureType.LATE_CAPTURE,
+    )
     r4 = repo.capture(d4)
     results["S4_late_capture"] = r4.duplicate_result.value
 
     # S5: Retrospective reconstruction (pre-freeze date)
-    d5 = _make_synthetic_decision("2454", "2026-10-09", 500, "DIRECT_ENTRY",
-                                   capture_type=CaptureType.RETROSPECTIVE_RECONSTRUCTION)
+    d5 = _make_synthetic_decision(
+        "2454",
+        "2026-10-09",
+        500,
+        "DIRECT_ENTRY",
+        capture_type=CaptureType.RETROSPECTIVE_RECONSTRUCTION,
+    )
     r5 = repo.capture(d5)
     results["S5_retrospective"] = r5.duplicate_result.value
 
     # S6: Missing 0050 (incomplete market data)
-    d6 = _make_synthetic_decision("2317", "2026-11-07", 1003,
-                                   capture_type=CaptureType.INCOMPLETE_MARKET_DATA)
+    d6 = _make_synthetic_decision(
+        "2317", "2026-11-07", 1003, capture_type=CaptureType.INCOMPLETE_MARKET_DATA
+    )
     d6.prospective_eligibility = False
     d6.rejection_reason = "FAIL_NO_0050: 0050 missing for 2026-11-07"
     r6 = repo.capture(d6)
     results["S6_missing_0050"] = r6.duplicate_result.value
 
     # S7: Freeze mismatch
-    d7 = _make_synthetic_decision("2881", "2026-11-07", 1004,
-                                   capture_type=CaptureType.FREEZE_MISMATCH)
+    d7 = _make_synthetic_decision(
+        "2881", "2026-11-07", 1004, capture_type=CaptureType.FREEZE_MISMATCH
+    )
     d7.prospective_eligibility = False
     d7.rejection_reason = "FREEZE_MISMATCH: parameter_hash differs"
     r7 = repo.capture(d7)
     results["S7_freeze_mismatch"] = r7.duplicate_result.value
 
     # S8: Normal capture of a SKIP decision
-    d8 = _make_synthetic_decision("1216", "2026-11-07", 1005,
-                                   "AVOID_CHASING", skip_reason="price_too_extended")
+    d8 = _make_synthetic_decision(
+        "1216", "2026-11-07", 1005, "AVOID_CHASING", skip_reason="price_too_extended"
+    )
     r8 = repo.capture(d8)
     results["S8_skip_decision"] = r8.duplicate_result.value
 
     # S9: Outcome not mature (5D)
     outcome_not_mature = V3OutcomeRecord(
-        decision_id=d1.decision_id, stock_id=d1.stock_id,
-        trade_date=d1.trade_date, research_version=V3_RESEARCH_VERSION,
-        outcome_version="outcome_v1", horizon_days=5,
+        decision_id=d1.decision_id,
+        stock_id=d1.stock_id,
+        trade_date=d1.trade_date,
+        research_version=V3_RESEARCH_VERSION,
+        outcome_version="outcome_v1",
+        horizon_days=5,
         maturity_status=OutcomeMaturity.NOT_MATURE,
         evaluation_date="2026-11-10",
-        filled=None, fill_date=None, fill_price=None,
-        exit_date=None, exit_price=None, exit_reason=None,
-        gross_return=None, net_return=None, benchmark_return=None,
-        gross_alpha=None, net_alpha=None,
-        entry_timing_flag=None, avoided_loss=None, missed_gain=None,
+        filled=None,
+        fill_date=None,
+        fill_price=None,
+        exit_date=None,
+        exit_price=None,
+        exit_reason=None,
+        gross_return=None,
+        net_return=None,
+        benchmark_return=None,
+        gross_alpha=None,
+        net_alpha=None,
+        entry_timing_flag=None,
+        avoided_loss=None,
+        missed_gain=None,
         created_at=datetime.now(UTC).isoformat(),
     )
     inserted = repo.capture_outcome(outcome_not_mature)
@@ -1215,18 +1425,28 @@ def run_synthetic_dry_run(conn: sqlite3.Connection) -> Dict:
 
     # S10: Outcome mature (20D)
     outcome_mature = V3OutcomeRecord(
-        decision_id=d1.decision_id, stock_id=d1.stock_id,
-        trade_date=d1.trade_date, research_version=V3_RESEARCH_VERSION,
-        outcome_version="outcome_v1", horizon_days=20,
+        decision_id=d1.decision_id,
+        stock_id=d1.stock_id,
+        trade_date=d1.trade_date,
+        research_version=V3_RESEARCH_VERSION,
+        outcome_version="outcome_v1",
+        horizon_days=20,
         maturity_status=OutcomeMaturity.MATURE,
         evaluation_date="2026-12-10",
-        filled=True, fill_date="2026-11-10", fill_price=52.0,
-        exit_date="2026-12-10", exit_price=55.0, exit_reason="HORIZON",
-        gross_return=round(55.0/52.0 - 1, 6),
-        net_return=round(55.0/52.0 - 1 - 0.00585, 6),
-        benchmark_return=-0.02, gross_alpha=round(55.0/52.0 - 1 - (-0.02), 6),
-        net_alpha=round(55.0/52.0 - 1 - 0.00585 - (-0.02), 6),
-        entry_timing_flag="BOTH_FILLED", avoided_loss=None, missed_gain=None,
+        filled=True,
+        fill_date="2026-11-10",
+        fill_price=52.0,
+        exit_date="2026-12-10",
+        exit_price=55.0,
+        exit_reason="HORIZON",
+        gross_return=round(55.0 / 52.0 - 1, 6),
+        net_return=round(55.0 / 52.0 - 1 - 0.00585, 6),
+        benchmark_return=-0.02,
+        gross_alpha=round(55.0 / 52.0 - 1 - (-0.02), 6),
+        net_alpha=round(55.0 / 52.0 - 1 - 0.00585 - (-0.02), 6),
+        entry_timing_flag="BOTH_FILLED",
+        avoided_loss=None,
+        missed_gain=None,
         created_at=datetime.now(UTC).isoformat(),
     )
     inserted2 = repo.capture_outcome(outcome_mature)
@@ -1234,9 +1454,16 @@ def run_synthetic_dry_run(conn: sqlite3.Connection) -> Dict:
 
     # S11: Check no production writes
     tables = repo.get_production_table_names()
-    production_tables = {"forward_signals", "hybrid_forward_decision", "positions", "user_trades"}
+    production_tables = {
+        "forward_signals",
+        "hybrid_forward_decision",
+        "positions",
+        "user_trades",
+    }
     prod_writes = [t for t in tables if t in production_tables]
-    results["S11_no_production_writes"] = "PASS" if not prod_writes else f"FAIL: {prod_writes}"
+    results["S11_no_production_writes"] = (
+        "PASS" if not prod_writes else f"FAIL: {prod_writes}"
+    )
 
     # S12: Evidence report with no eligible
     # Build a fresh conn for no-evidence test

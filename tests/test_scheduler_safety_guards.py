@@ -20,9 +20,7 @@ from __future__ import annotations
 
 import json
 import os
-import tempfile
-from datetime import date, datetime, time, timezone
-from pathlib import Path
+from datetime import date, datetime, timezone
 from unittest.mock import patch
 
 import pytest
@@ -30,12 +28,10 @@ import pytz
 
 from scripts.scheduler_safety_guards import (
     BackfillEntryGuard,
-    GuardCheckResult,
     GuardStatus,
     RunState,
     RunStatus,
     SameDayStateGuard,
-    WindowCheckResult,
     _pid_is_alive,
     assert_no_neon_write,
     check_execution_window,
@@ -48,6 +44,7 @@ TAIPEI_TZ = pytz.timezone("Asia/Taipei")
 # ---------------------------------------------------------------------------
 # Fixtures
 # ---------------------------------------------------------------------------
+
 
 @pytest.fixture()
 def tmp_state(tmp_path):
@@ -72,6 +69,7 @@ def _write_state(tmp_state, payload: dict):
 # ---------------------------------------------------------------------------
 # T-01 ~ T-08: Execution Validity Window
 # ---------------------------------------------------------------------------
+
 
 class TestExecutionValidityWindow:
 
@@ -114,7 +112,7 @@ class TestExecutionValidityWindow:
 
     def test_T06_naive_datetime_fail_closed(self):
         """T-06: Naive datetime (no tzinfo) → FAIL_CLOSED_NAIVE_TIME."""
-        now = datetime(2026, 11, 12, 16, 30, 0)   # No timezone
+        now = datetime(2026, 11, 12, 16, 30, 0)  # No timezone
         assert now.tzinfo is None
         result = check_execution_window(now_taipei=now)
         assert result.allowed is False
@@ -152,6 +150,7 @@ class TestExecutionValidityWindow:
 # T-09 ~ T-18: Same-day State Guard
 # ---------------------------------------------------------------------------
 
+
 class TestSameDayStateGuard:
 
     # --- file absent / empty ---
@@ -164,11 +163,14 @@ class TestSameDayStateGuard:
 
     def test_T10_prior_day_success_allowed(self, guard, tmp_state):
         """T-10: Prior day SUCCESS → today is different → ALLOWED."""
-        _write_state(tmp_state, {
-            "scheduled_date": "2026-11-11",
-            "status": "SUCCESS",
-            "run_id": "cron-20261111-abc12345",
-        })
+        _write_state(
+            tmp_state,
+            {
+                "scheduled_date": "2026-11-11",
+                "status": "SUCCESS",
+                "run_id": "cron-20261111-abc12345",
+            },
+        )
         result = guard.check(date(2026, 11, 12))
         assert result.allowed is True
         assert result.guard_status == GuardStatus.ALLOWED
@@ -177,68 +179,86 @@ class TestSameDayStateGuard:
 
     def test_T11_same_day_success_blocked(self, guard, tmp_state):
         """T-11: Same day SUCCESS → ALREADY_RAN_TODAY (blocked)."""
-        _write_state(tmp_state, {
-            "scheduled_date": "2026-11-12",
-            "status": "SUCCESS",
-            "run_id": "cron-20261112-abc12345",
-        })
+        _write_state(
+            tmp_state,
+            {
+                "scheduled_date": "2026-11-12",
+                "status": "SUCCESS",
+                "run_id": "cron-20261112-abc12345",
+            },
+        )
         result = guard.check(date(2026, 11, 12))
         assert result.allowed is False
         assert result.guard_status == GuardStatus.ALREADY_RAN_TODAY
 
     def test_T12_same_day_running_alive_blocked(self, guard, tmp_state):
         """T-12: Same day RUNNING + PID alive → CONCURRENT_RUN (blocked)."""
-        my_pid = os.getpid()   # guaranteed alive
-        _write_state(tmp_state, {
-            "scheduled_date": "2026-11-12",
-            "status": "RUNNING",
-            "pid": my_pid,
-            "run_id": "cron-20261112-alive",
-        })
+        my_pid = os.getpid()  # guaranteed alive
+        _write_state(
+            tmp_state,
+            {
+                "scheduled_date": "2026-11-12",
+                "status": "RUNNING",
+                "pid": my_pid,
+                "run_id": "cron-20261112-alive",
+            },
+        )
         result = guard.check(date(2026, 11, 12))
         assert result.allowed is False
         assert result.guard_status == GuardStatus.CONCURRENT_RUN
 
     def test_T13_same_day_running_dead_pid_blocked(self, guard, tmp_state):
         """T-13: Same day RUNNING + dead PID → WRITE_OUTCOME_UNKNOWN (blocked)."""
-        _write_state(tmp_state, {
-            "scheduled_date": "2026-11-12",
-            "status": "RUNNING",
-            "pid": 999999999,  # effectively impossible PID
-            "run_id": "cron-20261112-crashed",
-        })
+        _write_state(
+            tmp_state,
+            {
+                "scheduled_date": "2026-11-12",
+                "status": "RUNNING",
+                "pid": 999999999,  # effectively impossible PID
+                "run_id": "cron-20261112-crashed",
+            },
+        )
         result = guard.check(date(2026, 11, 12))
         assert result.allowed is False
         assert result.guard_status == GuardStatus.WRITE_OUTCOME_UNKNOWN
 
     def test_T14_same_day_qg_blocked_allowed(self, guard, tmp_state):
         """T-14: Same day QG_BLOCKED → retry permitted → ALLOWED."""
-        _write_state(tmp_state, {
-            "scheduled_date": "2026-11-12",
-            "status": "QG_BLOCKED",
-            "run_id": "cron-20261112-qg",
-        })
+        _write_state(
+            tmp_state,
+            {
+                "scheduled_date": "2026-11-12",
+                "status": "QG_BLOCKED",
+                "run_id": "cron-20261112-qg",
+            },
+        )
         result = guard.check(date(2026, 11, 12))
         assert result.allowed is True
         assert result.guard_status == GuardStatus.ALLOWED
 
     def test_T15_same_day_provider_failed_allowed(self, guard, tmp_state):
         """T-15: Same day PROVIDER_FAILED → retry permitted → ALLOWED."""
-        _write_state(tmp_state, {
-            "scheduled_date": "2026-11-12",
-            "status": "PROVIDER_FAILED",
-            "run_id": "cron-20261112-pf",
-        })
+        _write_state(
+            tmp_state,
+            {
+                "scheduled_date": "2026-11-12",
+                "status": "PROVIDER_FAILED",
+                "run_id": "cron-20261112-pf",
+            },
+        )
         result = guard.check(date(2026, 11, 12))
         assert result.allowed is True
 
     def test_T16_same_day_failed_allowed(self, guard, tmp_state):
         """T-16: Same day FAILED → retry permitted → ALLOWED."""
-        _write_state(tmp_state, {
-            "scheduled_date": "2026-11-12",
-            "status": "FAILED",
-            "run_id": "cron-20261112-fail",
-        })
+        _write_state(
+            tmp_state,
+            {
+                "scheduled_date": "2026-11-12",
+                "status": "FAILED",
+                "run_id": "cron-20261112-fail",
+            },
+        )
         result = guard.check(date(2026, 11, 12))
         assert result.allowed is True
 
@@ -272,47 +292,59 @@ class TestSameDayStateGuard:
 
     def test_T19_write_committed_today_blocked(self, guard, tmp_state):
         """T-19 (S71J): Same day WRITE_COMMITTED → WRITE_COMMITTED_TODAY (blocked)."""
-        _write_state(tmp_state, {
-            "scheduled_date": "2026-11-12",
-            "status": "WRITE_COMMITTED",
-            "run_id": "cron-20261112-wc",
-            "write_committed": True,
-        })
+        _write_state(
+            tmp_state,
+            {
+                "scheduled_date": "2026-11-12",
+                "status": "WRITE_COMMITTED",
+                "run_id": "cron-20261112-wc",
+                "write_committed": True,
+            },
+        )
         result = guard.check(date(2026, 11, 12))
         assert result.allowed is False
         assert result.guard_status == GuardStatus.WRITE_COMMITTED_TODAY
 
     def test_write_committed_flag_alone_blocks(self, guard, tmp_state):
         """write_committed=True with any status blocks (data already written)."""
-        _write_state(tmp_state, {
-            "scheduled_date": "2026-11-12",
-            "status": "POST_WRITE_CHECK_FAILED",  # failed but write happened
-            "run_id": "cron-20261112-pwcf",
-            "write_committed": True,
-        })
+        _write_state(
+            tmp_state,
+            {
+                "scheduled_date": "2026-11-12",
+                "status": "POST_WRITE_CHECK_FAILED",  # failed but write happened
+                "run_id": "cron-20261112-pwcf",
+                "write_committed": True,
+            },
+        )
         result = guard.check(date(2026, 11, 12))
         assert result.allowed is False
         assert result.guard_status == GuardStatus.WRITE_COMMITTED_TODAY
 
     def test_post_write_check_failed_no_write_flag_allowed(self, guard, tmp_state):
         """POST_WRITE_CHECK_FAILED without write_committed=True → allows retry."""
-        _write_state(tmp_state, {
-            "scheduled_date": "2026-11-12",
-            "status": "POST_WRITE_CHECK_FAILED",
-            "run_id": "cron-20261112-pwcf",
-            "write_committed": False,
-        })
+        _write_state(
+            tmp_state,
+            {
+                "scheduled_date": "2026-11-12",
+                "status": "POST_WRITE_CHECK_FAILED",
+                "run_id": "cron-20261112-pwcf",
+                "write_committed": False,
+            },
+        )
         result = guard.check(date(2026, 11, 12))
         # No write confirmed → retry is safe
         assert result.allowed is True
 
     def test_state_guard_uses_today_field_as_fallback(self, guard, tmp_state):
         """Guard reads 'today' field as fallback for 'scheduled_date' (legacy compat)."""
-        _write_state(tmp_state, {
-            "today": "2026-11-12",        # legacy key
-            "status": "SUCCESS",
-            "run_id": "cron-20261112-legacy",
-        })
+        _write_state(
+            tmp_state,
+            {
+                "today": "2026-11-12",  # legacy key
+                "status": "SUCCESS",
+                "run_id": "cron-20261112-legacy",
+            },
+        )
         result = guard.check(date(2026, 11, 12))
         assert result.allowed is False
         assert result.guard_status == GuardStatus.ALREADY_RAN_TODAY
@@ -329,12 +361,15 @@ class TestSameDayStateGuard:
 
     def test_transition_updates_status(self, guard, tmp_state):
         """T-24: transition() updates status field atomically."""
-        _write_state(tmp_state, {
-            "scheduled_date": "2026-11-12",
-            "status": "RUNNING",
-            "run_id": "cron-20261112-trans",
-            "pid": os.getpid(),
-        })
+        _write_state(
+            tmp_state,
+            {
+                "scheduled_date": "2026-11-12",
+                "status": "RUNNING",
+                "run_id": "cron-20261112-trans",
+                "pid": os.getpid(),
+            },
+        )
         ok = guard.transition("cron-20261112-trans", RunStatus.SUCCESS)
         assert ok is True
         payload = json.loads(tmp_state.read_text())
@@ -342,12 +377,15 @@ class TestSameDayStateGuard:
 
     def test_running_zero_pid_treated_as_dead(self, guard, tmp_state):
         """RUNNING with pid=0 → PID effectively dead → WRITE_OUTCOME_UNKNOWN."""
-        _write_state(tmp_state, {
-            "scheduled_date": "2026-11-12",
-            "status": "RUNNING",
-            "pid": 0,
-            "run_id": "cron-20261112-pid0",
-        })
+        _write_state(
+            tmp_state,
+            {
+                "scheduled_date": "2026-11-12",
+                "status": "RUNNING",
+                "pid": 0,
+                "run_id": "cron-20261112-pid0",
+            },
+        )
         result = guard.check(date(2026, 11, 12))
         assert result.allowed is False
         assert result.guard_status == GuardStatus.WRITE_OUTCOME_UNKNOWN
@@ -363,6 +401,7 @@ class TestSameDayStateGuard:
 # ---------------------------------------------------------------------------
 # T-20 ~ T-21: BackfillEntryGuard
 # ---------------------------------------------------------------------------
+
 
 class TestBackfillEntryGuard:
 
@@ -392,6 +431,7 @@ class TestBackfillEntryGuard:
 # ---------------------------------------------------------------------------
 # T-22 ~ T-23: Neon write blocker
 # ---------------------------------------------------------------------------
+
 
 class TestNeonWriteBlocker:
 
@@ -425,6 +465,7 @@ class TestNeonWriteBlocker:
 # T-25: RC-2 hash sentinel
 # ---------------------------------------------------------------------------
 
+
 class TestRC2HashSentinel:
 
     def test_T25_hash_mismatch_detected(self, tmp_path):
@@ -433,13 +474,11 @@ class TestRC2HashSentinel:
         f.write_text("# tampered content")
         matches, actual = verify_rc2_hash(f)
         assert matches is False
-        assert len(actual) == 64   # SHA-256 hex digest length
+        assert len(actual) == 64  # SHA-256 hex digest length
 
     def test_hash_match_on_exact_content(self, tmp_path):
         """verify_rc2_hash returns True when content matches expected SHA-256."""
         import hashlib
-
-        from scripts.scheduler_safety_guards import RC2_EXPECTED_SHA256
 
         # Build a file whose content produces the expected hash
         # (conceptual test — the real file would match)
@@ -449,8 +488,10 @@ class TestRC2HashSentinel:
         expected_for_synthetic = hashlib.sha256(b"synthetic content").hexdigest()
 
         # Temporarily patch the constant to match our synthetic file
-        with patch("scripts.scheduler_safety_guards.RC2_EXPECTED_SHA256",
-                   expected_for_synthetic):
+        with patch(
+            "scripts.scheduler_safety_guards.RC2_EXPECTED_SHA256",
+            expected_for_synthetic,
+        ):
             matches, actual = verify_rc2_hash(f)
         assert matches is True
         assert actual == expected_for_synthetic
@@ -465,6 +506,7 @@ class TestRC2HashSentinel:
 # ---------------------------------------------------------------------------
 # _pid_is_alive utility
 # ---------------------------------------------------------------------------
+
 
 class TestPidIsAlive:
 
@@ -485,22 +527,24 @@ class TestPidIsAlive:
 # make_run_id utility
 # ---------------------------------------------------------------------------
 
+
 class TestMakeRunId:
 
     def test_format(self):
         run_id = make_run_id(date(2026, 11, 12))
         assert run_id.startswith("cron-2026-11-12-")
         parts = run_id.split("-")
-        assert len(parts) == 5   # cron, 2026, 11, 12, <hex8>
+        assert len(parts) == 5  # cron, 2026, 11, 12, <hex8>
 
     def test_unique(self):
         ids = {make_run_id(date(2026, 11, 12)) for _ in range(50)}
-        assert len(ids) == 50   # all unique
+        assert len(ids) == 50  # all unique
 
 
 # ---------------------------------------------------------------------------
 # Integration: window + guard chained (simulates wrapper guard chain)
 # ---------------------------------------------------------------------------
+
 
 class TestGuardChain:
 
@@ -526,11 +570,14 @@ class TestGuardChain:
 
     def test_allowed_window_then_blocked_state(self, guard, tmp_state):
         """Window allows but state blocks → pipeline is stopped."""
-        _write_state(tmp_state, {
-            "scheduled_date": "2026-11-12",
-            "status": "SUCCESS",
-            "run_id": "cron-20261112-prior",
-        })
+        _write_state(
+            tmp_state,
+            {
+                "scheduled_date": "2026-11-12",
+                "status": "SUCCESS",
+                "run_id": "cron-20261112-prior",
+            },
+        )
         now = _taipei(2026, 11, 12, 17, 0, 0)
         window = check_execution_window(now_taipei=now)
         assert window.allowed is True
@@ -568,7 +615,7 @@ class TestGuardChain:
         f = tmp_path / "backfill_daily_prices.py"
         f.write_text("# modified by attacker")
         matches, _ = verify_rc2_hash(f)
-        assert matches is False   # drift detected
+        assert matches is False  # drift detected
 
     def test_direct_backfill_bypass_check(self):
         """
@@ -600,5 +647,7 @@ class TestGuardChain:
         )
         guard.write_state(state)
         tmp_file = tmp_state.with_suffix(".tmp")
-        assert not tmp_file.exists(), "Temp file must be cleaned up after atomic replace"
+        assert (
+            not tmp_file.exists()
+        ), "Temp file must be cleaned up after atomic replace"
         assert tmp_state.exists()

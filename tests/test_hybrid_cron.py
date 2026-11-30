@@ -71,6 +71,7 @@ def _stale_report(trade_date: date = date(2026, 11, 5)) -> FreshnessReport:
 # Helpers
 # ---------------------------------------------------------------------------
 
+
 def _make_sqlite_db(path: str) -> None:
     """Create a minimal SQLite DB large enough to pass MIN_BACKUP_SIZE_BYTES."""
     conn = sqlite3.connect(path)
@@ -79,7 +80,9 @@ def _make_sqlite_db(path: str) -> None:
         "(stock_id TEXT, date TEXT, open REAL, high REAL, low REAL, close REAL, volume REAL)"
     )
     # Insert enough rows so DB size > 100 KB
-    rows = [(f"{i:04d}", "2026-11-04", 10.0, 11.0, 9.5, 10.5, 1000.0) for i in range(2000)]
+    rows = [
+        (f"{i:04d}", "2026-11-04", 10.0, 11.0, 9.5, 10.5, 1000.0) for i in range(2000)
+    ]
     conn.executemany("INSERT INTO daily_prices VALUES (?,?,?,?,?,?,?)", rows)
     conn.execute(
         "INSERT INTO daily_prices VALUES ('0050', '2026-11-04', 190.0, 192.0, 189.0, 191.0, 5000.0)"
@@ -91,6 +94,7 @@ def _make_sqlite_db(path: str) -> None:
 # ---------------------------------------------------------------------------
 # HC01–HC05  FileLock
 # ---------------------------------------------------------------------------
+
 
 def test_HC01_lock_acquire_release(tmp_path):
     lock = FileLock(tmp_path / "test.lock")
@@ -132,9 +136,11 @@ def test_HC05_lock_creates_parent_dirs(tmp_path):
 # HC06–HC09  _is_data_ready()
 # ---------------------------------------------------------------------------
 
+
 def _taipei_at(h: int, m: int):
     """Fake timezone-aware taipei datetime at given hour:minute."""
     import pytz
+
     tz = pytz.timezone("Asia/Taipei")
     return tz.localize(datetime(2026, 11, 5, h, m, 0))
 
@@ -158,6 +164,7 @@ def test_HC09_data_not_ready_at_noon():
 # ---------------------------------------------------------------------------
 # HC10–HC12  create_backup() / _rotate_backups()
 # ---------------------------------------------------------------------------
+
 
 def test_HC10_create_backup_success(tmp_path):
     db_file = tmp_path / "platform.db"
@@ -204,6 +211,7 @@ def test_HC12_rotate_keeps_last_n(tmp_path):
 # ---------------------------------------------------------------------------
 # HC13–HC16  run_cron_pipeline() short-circuit paths (no subprocess)
 # ---------------------------------------------------------------------------
+
 
 @patch("scripts.hybrid_shadow_cron._run_backfill")
 @patch("scripts.hybrid_shadow_cron._run_shadow")
@@ -276,6 +284,7 @@ def test_HC16_backfill_failure_stops_pipeline(_shadow, _bf, tmp_path):
 # HC17–HC20  run_cron_pipeline() full success path
 # ---------------------------------------------------------------------------
 
+
 @patch("scripts.hybrid_shadow_cron._run_backfill")
 @patch("scripts.hybrid_shadow_cron._run_shadow")
 @patch("scripts.hybrid_shadow_cron.create_backup")
@@ -289,8 +298,14 @@ def test_HC17_full_success_pipeline(_backup, _shadow, _bf, tmp_path):
         patch("scripts.hybrid_shadow_cron.STATE_FILE", tmp_path / "state.json"),
         patch("scripts.hybrid_shadow_cron.CALENDAR") as mock_cal,
         patch("scripts.hybrid_shadow_cron._is_data_ready", return_value=True),
-        patch("scripts.hybrid_shadow_cron._get_db_last_date", return_value=date(2026, 11, 5)),
-        patch("scripts.hybrid_shadow_cron.check_market_freshness", return_value=_fresh_report()),
+        patch(
+            "scripts.hybrid_shadow_cron._get_db_last_date",
+            return_value=date(2026, 11, 5),
+        ),
+        patch(
+            "scripts.hybrid_shadow_cron.check_market_freshness",
+            return_value=_fresh_report(),
+        ),
     ):
         mock_cal.is_trading_day.return_value = True
         result = run_cron_pipeline(execute=True)
@@ -313,8 +328,14 @@ def test_HC18_shadow_failure_recorded(_backup, _shadow, _bf, tmp_path):
         patch("scripts.hybrid_shadow_cron.STATE_FILE", tmp_path / "state.json"),
         patch("scripts.hybrid_shadow_cron.CALENDAR") as mock_cal,
         patch("scripts.hybrid_shadow_cron._is_data_ready", return_value=True),
-        patch("scripts.hybrid_shadow_cron._get_db_last_date", return_value=date(2026, 11, 5)),
-        patch("scripts.hybrid_shadow_cron.check_market_freshness", return_value=_fresh_report()),
+        patch(
+            "scripts.hybrid_shadow_cron._get_db_last_date",
+            return_value=date(2026, 11, 5),
+        ),
+        patch(
+            "scripts.hybrid_shadow_cron.check_market_freshness",
+            return_value=_fresh_report(),
+        ),
         patch("scripts.hybrid_shadow_cron._alert"),
     ):
         mock_cal.is_trading_day.return_value = True
@@ -335,8 +356,14 @@ def test_HC19_skip_backup_flag(_backup, _shadow, _bf, tmp_path):
         patch("scripts.hybrid_shadow_cron.STATE_FILE", tmp_path / "state.json"),
         patch("scripts.hybrid_shadow_cron.CALENDAR") as mock_cal,
         patch("scripts.hybrid_shadow_cron._is_data_ready", return_value=True),
-        patch("scripts.hybrid_shadow_cron._get_db_last_date", return_value=date(2026, 11, 5)),
-        patch("scripts.hybrid_shadow_cron.check_market_freshness", return_value=_fresh_report()),
+        patch(
+            "scripts.hybrid_shadow_cron._get_db_last_date",
+            return_value=date(2026, 11, 5),
+        ),
+        patch(
+            "scripts.hybrid_shadow_cron.check_market_freshness",
+            return_value=_fresh_report(),
+        ),
     ):
         mock_cal.is_trading_day.return_value = True
         result = run_cron_pipeline(execute=True, skip_backup=True)
@@ -368,6 +395,7 @@ def test_HC20_concurrent_lock_blocked(_shadow, _bf, tmp_path):
 # ---------------------------------------------------------------------------
 # HC21–HC23  State persistence
 # ---------------------------------------------------------------------------
+
 
 def test_HC21_state_save_and_load(tmp_path):
     state_file = tmp_path / "state.json"
@@ -403,6 +431,7 @@ def test_HC23_state_written_on_non_trading_day(tmp_path):
 # HC24–HC25  Smoke tests
 # ---------------------------------------------------------------------------
 
+
 def test_HC24_list_backups_empty(tmp_path):
     with patch("scripts.hybrid_shadow_cron.BACKUP_DIR", tmp_path / "backups"):
         baks = list_backups()
@@ -412,7 +441,10 @@ def test_HC24_list_backups_empty(tmp_path):
 def test_HC25_list_backups_returns_files(tmp_path):
     backup_dir = tmp_path / "backups"
     backup_dir.mkdir()
-    for name in ["platform_20261105_T160000Z.db.bak", "platform_20261106_T160000Z.db.bak"]:
+    for name in [
+        "platform_20261105_T160000Z.db.bak",
+        "platform_20261106_T160000Z.db.bak",
+    ]:
         (backup_dir / name).write_bytes(b"x" * 500)
 
     with patch("scripts.hybrid_shadow_cron.BACKUP_DIR", backup_dir):
@@ -426,6 +458,7 @@ def test_HC25_list_backups_returns_files(tmp_path):
 # ---------------------------------------------------------------------------
 # HC26–HC27  Fail-closed stale data (Step 4b abort)
 # ---------------------------------------------------------------------------
+
 
 @patch("scripts.hybrid_shadow_cron._run_backfill")
 @patch("scripts.hybrid_shadow_cron._run_shadow")
@@ -441,7 +474,10 @@ def test_HC26_stale_data_aborts_before_shadow(_backup, _shadow, _bf, tmp_path):
         patch("scripts.hybrid_shadow_cron.STATE_FILE", tmp_path / "state.json"),
         patch("scripts.hybrid_shadow_cron.CALENDAR") as mock_cal,
         patch("scripts.hybrid_shadow_cron._is_data_ready", return_value=True),
-        patch("scripts.hybrid_shadow_cron.check_market_freshness", return_value=_stale_report(today)),
+        patch(
+            "scripts.hybrid_shadow_cron.check_market_freshness",
+            return_value=_stale_report(today),
+        ),
         patch("scripts.hybrid_shadow_cron._alert"),
     ):
         mock_cal.is_trading_day.return_value = True
@@ -468,33 +504,47 @@ def test_HC27_fresh_data_proceeds_to_shadow(_backup, _shadow, _bf, tmp_path):
         patch("scripts.hybrid_shadow_cron.STATE_FILE", tmp_path / "state.json"),
         patch("scripts.hybrid_shadow_cron.CALENDAR") as mock_cal,
         patch("scripts.hybrid_shadow_cron._is_data_ready", return_value=True),
-        patch("scripts.hybrid_shadow_cron.check_market_freshness", return_value=_fresh_report(today)),
+        patch(
+            "scripts.hybrid_shadow_cron.check_market_freshness",
+            return_value=_fresh_report(today),
+        ),
         patch("scripts.hybrid_shadow_cron._alert"),
     ):
         mock_cal.is_trading_day.return_value = True
         result = run_cron_pipeline(execute=True)
 
     _shadow.assert_called_once()
-    assert result["steps"].get("data_freshness") == FreshnessStatus.FULL_MARKET_FRESH.value
+    assert (
+        result["steps"].get("data_freshness") == FreshnessStatus.FULL_MARKET_FRESH.value
+    )
 
 
 # ---------------------------------------------------------------------------
 # HC28–HC30  Calendar fix + recovery regression (live DB integration)
 # ---------------------------------------------------------------------------
 
+
 def test_HC28_calendar_09_28_is_holiday():
     """2026-09-28 must be a holiday after calendar fix (TWSE confirmed closed)."""
     from src.core.trading_calendar import TaiwanTradingCalendar
+
     cal = TaiwanTradingCalendar()
-    assert not cal.is_trading_day(date(2026, 9, 28)), "09-28 should be holiday (TWSE confirmed closed)"
+    assert not cal.is_trading_day(
+        date(2026, 9, 28)
+    ), "09-28 should be holiday (TWSE confirmed closed)"
 
 
 def test_HC29_calendar_1023_1026_are_holidays():
     """2026-10-23 and 2026-10-26 must be holidays (typhoon closure confirmed by TWSE FMTQIK)."""
     from src.core.trading_calendar import TaiwanTradingCalendar
+
     cal = TaiwanTradingCalendar()
-    assert not cal.is_trading_day(date(2026, 10, 23)), "10-23 should be holiday (typhoon)"
-    assert not cal.is_trading_day(date(2026, 10, 26)), "10-26 should be holiday (typhoon bridge)"
+    assert not cal.is_trading_day(
+        date(2026, 10, 23)
+    ), "10-23 should be holiday (typhoon)"
+    assert not cal.is_trading_day(
+        date(2026, 10, 26)
+    ), "10-26 should be holiday (typhoon bridge)"
 
 
 import pytest
@@ -509,6 +559,7 @@ def test_HC30_ohlc_gate_pass_after_recovery():
     import sqlite3 as _sqlite3
 
     from src.research.ohlc_continuity_gate import GateResult, OHLCContinuityGate
+
     db = Path(__file__).parent.parent / "data" / "platform.db"
     conn = _sqlite3.connect(str(db))
     gate = OHLCContinuityGate()
@@ -523,6 +574,7 @@ def test_HC30_ohlc_gate_pass_after_recovery():
 # ---------------------------------------------------------------------------
 # HC31–HC33  Exit code + trigger source state persistence
 # ---------------------------------------------------------------------------
+
 
 @patch("scripts.hybrid_shadow_cron._run_backfill")
 @patch("scripts.hybrid_shadow_cron._run_shadow")
@@ -539,7 +591,10 @@ def test_HC31_exit_code_persisted_in_state(_backup, _shadow, _bf, tmp_path):
         patch("scripts.hybrid_shadow_cron.STATE_FILE", state_file),
         patch("scripts.hybrid_shadow_cron.CALENDAR") as mock_cal,
         patch("scripts.hybrid_shadow_cron._is_data_ready", return_value=True),
-        patch("scripts.hybrid_shadow_cron.check_market_freshness", return_value=_fresh_report()),
+        patch(
+            "scripts.hybrid_shadow_cron.check_market_freshness",
+            return_value=_fresh_report(),
+        ),
         patch("scripts.hybrid_shadow_cron._alert"),
         patch("scripts.hybrid_shadow_cron.sys") as mock_sys,
     ):
@@ -549,6 +604,7 @@ def test_HC31_exit_code_persisted_in_state(_backup, _shadow, _bf, tmp_path):
         mock_cal.is_trading_day.return_value = True
 
         import scripts.hybrid_shadow_cron as cron_mod
+
         result = cron_mod.run_cron_pipeline(execute=True)
         # Simulate what _cli does after run_cron_pipeline
         result["exit_code"] = 0
@@ -556,6 +612,7 @@ def test_HC31_exit_code_persisted_in_state(_backup, _shadow, _bf, tmp_path):
         cron_mod._save_state(result)
 
     import json
+
     saved = json.loads(state_file.read_text())
     assert "exit_code" in saved, "exit_code must be persisted in state file"
     assert saved["exit_code"] == 0
@@ -565,6 +622,7 @@ def test_HC31_exit_code_persisted_in_state(_backup, _shadow, _bf, tmp_path):
 def test_HC32_blocked_partial_exit_code_zero(tmp_path):
     """BLOCKED_PARTIAL_MARKET must map to exit_code=0 (expected condition, not failure)."""
     from scripts.hybrid_shadow_cron import run_cron_pipeline
+
     state_file = tmp_path / "state.json"
 
     _bm_only = FreshnessReport(
@@ -581,9 +639,13 @@ def test_HC32_blocked_partial_exit_code_zero(tmp_path):
         patch("scripts.hybrid_shadow_cron.STATE_FILE", state_file),
         patch("scripts.hybrid_shadow_cron.CALENDAR") as mock_cal,
         patch("scripts.hybrid_shadow_cron._is_data_ready", return_value=True),
-        patch("scripts.hybrid_shadow_cron._run_backfill",
-              return_value={"exit_code": 0, "stdout": "", "stderr": ""}),
-        patch("scripts.hybrid_shadow_cron.check_market_freshness", return_value=_bm_only),
+        patch(
+            "scripts.hybrid_shadow_cron._run_backfill",
+            return_value={"exit_code": 0, "stdout": "", "stderr": ""},
+        ),
+        patch(
+            "scripts.hybrid_shadow_cron.check_market_freshness", return_value=_bm_only
+        ),
         patch("scripts.hybrid_shadow_cron._time"),
         patch("scripts.hybrid_shadow_cron._alert"),
     ):
@@ -592,10 +654,17 @@ def test_HC32_blocked_partial_exit_code_zero(tmp_path):
 
     assert result["status"] == "BLOCKED_PARTIAL_MARKET"
     clean_statuses = {
-        "SUCCESS", "DRY_RUN_OK", "SKIPPED_NON_TRADING_DAY", "DATA_NOT_READY",
-        "BLOCKED_STALE_DATA", "BLOCKED_LOCK", "BLOCKED_PARTIAL_MARKET",
+        "SUCCESS",
+        "DRY_RUN_OK",
+        "SKIPPED_NON_TRADING_DAY",
+        "DATA_NOT_READY",
+        "BLOCKED_STALE_DATA",
+        "BLOCKED_LOCK",
+        "BLOCKED_PARTIAL_MARKET",
     }
-    assert result["status"] in clean_statuses, "BLOCKED_PARTIAL_MARKET must yield exit_code=0"
+    assert (
+        result["status"] in clean_statuses
+    ), "BLOCKED_PARTIAL_MARKET must yield exit_code=0"
 
 
 def test_HC33_trigger_source_manual_vs_cron():
@@ -613,6 +682,7 @@ def test_HC33_trigger_source_manual_vs_cron():
 # ---------------------------------------------------------------------------
 # HC34–HC38  Retry policy (Step 4b)
 # ---------------------------------------------------------------------------
+
 
 def _partial_report(trade_date: date = date(2026, 11, 5)) -> FreshnessReport:
     return FreshnessReport(
@@ -641,11 +711,13 @@ def _base_pipeline_patches(tmp_path):
     return (
         patch("scripts.hybrid_shadow_cron.LOCK_FILE", tmp_path / "lock"),
         patch("scripts.hybrid_shadow_cron.STATE_FILE", tmp_path / "state.json"),
-        patch("scripts.hybrid_shadow_cron.CALENDAR") ,
+        patch("scripts.hybrid_shadow_cron.CALENDAR"),
         patch("scripts.hybrid_shadow_cron._is_data_ready", return_value=True),
-        patch("scripts.hybrid_shadow_cron._run_backfill",
-              return_value={"exit_code": 0, "stdout": "", "stderr": ""}),
-        patch("scripts.hybrid_shadow_cron._time") ,
+        patch(
+            "scripts.hybrid_shadow_cron._run_backfill",
+            return_value={"exit_code": 0, "stdout": "", "stderr": ""},
+        ),
+        patch("scripts.hybrid_shadow_cron._time"),
         patch("scripts.hybrid_shadow_cron._alert"),
     )
 
@@ -656,17 +728,29 @@ def test_HC34_retry_once_then_pass(tmp_path):
     patches = _base_pipeline_patches(tmp_path)
 
     with (
-        patches[0], patches[1],
+        patches[0],
+        patches[1],
         patches[2] as mock_cal,
-        patches[3], patches[4],
+        patches[3],
+        patches[4],
         patches[5] as mock_time,
         patches[6],
-        patch("scripts.hybrid_shadow_cron.check_market_freshness",
-              side_effect=side_effects),
-        patch("scripts.hybrid_shadow_cron.create_backup", return_value=tmp_path / "bak.db.bak"),
-        patch("scripts.hybrid_shadow_cron._run_shadow",
-              return_value={"exit_code": 0, "stdout": "", "stderr": ""}),
-        patch("scripts.hybrid_shadow_cron._get_db_last_date", return_value=date(2026, 11, 5)),
+        patch(
+            "scripts.hybrid_shadow_cron.check_market_freshness",
+            side_effect=side_effects,
+        ),
+        patch(
+            "scripts.hybrid_shadow_cron.create_backup",
+            return_value=tmp_path / "bak.db.bak",
+        ),
+        patch(
+            "scripts.hybrid_shadow_cron._run_shadow",
+            return_value={"exit_code": 0, "stdout": "", "stderr": ""},
+        ),
+        patch(
+            "scripts.hybrid_shadow_cron._get_db_last_date",
+            return_value=date(2026, 11, 5),
+        ),
     ):
         mock_cal.is_trading_day.return_value = True
         result = run_cron_pipeline(execute=True)
@@ -679,17 +763,22 @@ def test_HC34_retry_once_then_pass(tmp_path):
 def test_HC35_retry_max_exhausted_blocked_partial(tmp_path):
     """BENCHMARK_ONLY_UPDATED on all RETRY_MAX+1 attempts → BLOCKED_PARTIAL_MARKET."""
     from scripts.hybrid_shadow_cron import RETRY_MAX
+
     side_effects = [_partial_report()] * (RETRY_MAX + 1)
     patches = _base_pipeline_patches(tmp_path)
 
     with (
-        patches[0], patches[1],
+        patches[0],
+        patches[1],
         patches[2] as mock_cal,
-        patches[3], patches[4],
+        patches[3],
+        patches[4],
         patches[5],
         patches[6],
-        patch("scripts.hybrid_shadow_cron.check_market_freshness",
-              side_effect=side_effects),
+        patch(
+            "scripts.hybrid_shadow_cron.check_market_freshness",
+            side_effect=side_effects,
+        ),
     ):
         mock_cal.is_trading_day.return_value = True
         result = run_cron_pipeline(execute=True)
@@ -703,13 +792,17 @@ def test_HC36_stale_does_not_retry(tmp_path):
     patches = _base_pipeline_patches(tmp_path)
 
     with (
-        patches[0], patches[1],
+        patches[0],
+        patches[1],
         patches[2] as mock_cal,
-        patches[3], patches[4],
+        patches[3],
+        patches[4],
         patches[5] as mock_time,
         patches[6],
-        patch("scripts.hybrid_shadow_cron.check_market_freshness",
-              return_value=_stale_report()),
+        patch(
+            "scripts.hybrid_shadow_cron.check_market_freshness",
+            return_value=_stale_report(),
+        ),
     ):
         mock_cal.is_trading_day.return_value = True
         result = run_cron_pipeline(execute=True)
@@ -728,16 +821,28 @@ def test_HC37_retry_state_saved_during_wait(tmp_path):
         patch("scripts.hybrid_shadow_cron.STATE_FILE", state_file),
         patch("scripts.hybrid_shadow_cron.CALENDAR") as mock_cal,
         patch("scripts.hybrid_shadow_cron._is_data_ready", return_value=True),
-        patch("scripts.hybrid_shadow_cron._run_backfill",
-              return_value={"exit_code": 0, "stdout": "", "stderr": ""}),
+        patch(
+            "scripts.hybrid_shadow_cron._run_backfill",
+            return_value={"exit_code": 0, "stdout": "", "stderr": ""},
+        ),
         patch("scripts.hybrid_shadow_cron._time"),
         patch("scripts.hybrid_shadow_cron._alert"),
-        patch("scripts.hybrid_shadow_cron.check_market_freshness",
-              side_effect=side_effects),
-        patch("scripts.hybrid_shadow_cron.create_backup", return_value=tmp_path / "bak.db.bak"),
-        patch("scripts.hybrid_shadow_cron._run_shadow",
-              return_value={"exit_code": 0, "stdout": "", "stderr": ""}),
-        patch("scripts.hybrid_shadow_cron._get_db_last_date", return_value=date(2026, 11, 5)),
+        patch(
+            "scripts.hybrid_shadow_cron.check_market_freshness",
+            side_effect=side_effects,
+        ),
+        patch(
+            "scripts.hybrid_shadow_cron.create_backup",
+            return_value=tmp_path / "bak.db.bak",
+        ),
+        patch(
+            "scripts.hybrid_shadow_cron._run_shadow",
+            return_value={"exit_code": 0, "stdout": "", "stderr": ""},
+        ),
+        patch(
+            "scripts.hybrid_shadow_cron._get_db_last_date",
+            return_value=date(2026, 11, 5),
+        ),
     ):
         mock_cal.is_trading_day.return_value = True
         result = run_cron_pipeline(execute=True)
@@ -751,17 +856,22 @@ def test_HC37_retry_state_saved_during_wait(tmp_path):
 def test_HC38_provider_not_ready_retries_then_blocks_stale(tmp_path):
     """PROVIDER_NOT_READY is retryable; when exhausted it maps to BLOCKED_STALE_DATA."""
     from scripts.hybrid_shadow_cron import RETRY_MAX
+
     side_effects = [_provider_not_ready_report()] * (RETRY_MAX + 1)
     patches = _base_pipeline_patches(tmp_path)
 
     with (
-        patches[0], patches[1],
+        patches[0],
+        patches[1],
         patches[2] as mock_cal,
-        patches[3], patches[4],
+        patches[3],
+        patches[4],
         patches[5],
         patches[6],
-        patch("scripts.hybrid_shadow_cron.check_market_freshness",
-              side_effect=side_effects),
+        patch(
+            "scripts.hybrid_shadow_cron.check_market_freshness",
+            side_effect=side_effects,
+        ),
     ):
         mock_cal.is_trading_day.return_value = True
         result = run_cron_pipeline(execute=True)
@@ -885,6 +995,7 @@ def test_AL10_resolved_alert_can_be_reopened(tmp_path):
 # CN01–CN02  Concurrency / Lock integrity
 # ---------------------------------------------------------------------------
 
+
 def test_CN01_lock_released_even_on_pipeline_exception(tmp_path):
     """FileLock must be released via finally block even when the pipeline raises."""
     lock_path = tmp_path / "lock"
@@ -894,8 +1005,10 @@ def test_CN01_lock_released_even_on_pipeline_exception(tmp_path):
         patch("scripts.hybrid_shadow_cron.STATE_FILE", tmp_path / "state.json"),
         patch("scripts.hybrid_shadow_cron.CALENDAR") as mock_cal,
         patch("scripts.hybrid_shadow_cron._is_data_ready", return_value=True),
-        patch("scripts.hybrid_shadow_cron._run_backfill",
-              side_effect=RuntimeError("unexpected crash")),
+        patch(
+            "scripts.hybrid_shadow_cron._run_backfill",
+            side_effect=RuntimeError("unexpected crash"),
+        ),
         patch("scripts.hybrid_shadow_cron._alert"),
     ):
         mock_cal.is_trading_day.return_value = True
@@ -906,6 +1019,7 @@ def test_CN01_lock_released_even_on_pipeline_exception(tmp_path):
 
     # After exception, lock must be acquirable by a new instance
     from scripts.hybrid_shadow_cron import FileLock
+
     new_lock = FileLock(lock_path)
     acquired = new_lock.acquire()
     assert acquired, "Lock was not released after pipeline exception"
@@ -915,13 +1029,16 @@ def test_CN01_lock_released_even_on_pipeline_exception(tmp_path):
 def test_CN02_second_instance_blocked_during_active_lock(tmp_path):
     """A second FileLock on the same path must fail while first lock is held."""
     from scripts.hybrid_shadow_cron import FileLock
+
     lock_path = tmp_path / "lock"
 
     lock1 = FileLock(lock_path)
     assert lock1.acquire() is True
 
     lock2 = FileLock(lock_path)
-    assert lock2.acquire() is False, "Second lock acquire must return False while first is held"
+    assert (
+        lock2.acquire() is False
+    ), "Second lock acquire must return False while first is held"
 
     lock1.release()
     # After first release, second should succeed

@@ -21,14 +21,15 @@ from typing import List
 
 # ── Enums ──────────────────────────────────────────────────────────────────────
 
+
 class SourceType(str, Enum):
-    TWSE_BULK_HIST = "TWSE_BULK_HIST"           # STOCK_DAY_ALL?date=YYYYMMDD
-    TWSE_BULK_LATEST = "TWSE_BULK_LATEST"       # OpenAPI v1 latest
-    TWSE_SINGLE_STOCK = "TWSE_SINGLE_STOCK"     # per-stock historical API
-    TPEX_BULK_HIST = "TPEX_BULK_HIST"           # tpex_mainboard_daily_close_quotes?d=
-    TPEX_BULK_LATEST = "TPEX_BULK_LATEST"       # TPEx latest (same endpoint)
-    TPEX_SINGLE_STOCK = "TPEX_SINGLE_STOCK"     # per-stock (not tested)
-    RESEARCH_SNAPSHOT = "RESEARCH_SNAPSHOT"      # S50 manual verification
+    TWSE_BULK_HIST = "TWSE_BULK_HIST"  # STOCK_DAY_ALL?date=YYYYMMDD
+    TWSE_BULK_LATEST = "TWSE_BULK_LATEST"  # OpenAPI v1 latest
+    TWSE_SINGLE_STOCK = "TWSE_SINGLE_STOCK"  # per-stock historical API
+    TPEX_BULK_HIST = "TPEX_BULK_HIST"  # tpex_mainboard_daily_close_quotes?d=
+    TPEX_BULK_LATEST = "TPEX_BULK_LATEST"  # TPEx latest (same endpoint)
+    TPEX_SINGLE_STOCK = "TPEX_SINGLE_STOCK"  # per-stock (not tested)
+    RESEARCH_SNAPSHOT = "RESEARCH_SNAPSHOT"  # S50 manual verification
 
 
 class OHLCVAvailability(str, Enum):
@@ -71,6 +72,7 @@ class TPExSourceVerdict(str, Enum):
 
 
 # ── Source Contract ────────────────────────────────────────────────────────────
+
 
 @dataclass
 class SourceContract:
@@ -266,6 +268,7 @@ def build_source_contracts() -> List[SourceContract]:
 
 # ── Nov04/05 Anomaly Analysis ──────────────────────────────────────────────────
 
+
 @dataclass
 class Nov04AnomalyReport:
     total_rows: int
@@ -273,10 +276,10 @@ class Nov04AnomalyReport:
     etf_00x: int
     warrants_7xx: int
     warrants_02x: int
-    twse_source_rows: int        # ~1241 estimated
-    tpex_source_rows: int        # ~5737 estimated
-    volume_null_rows: int        # mostly TPEx (5715 null amount)
-    ordinary_volume_null: int    # 881 ordinary stocks with null/zero volume
+    twse_source_rows: int  # ~1241 estimated
+    tpex_source_rows: int  # ~5737 estimated
+    volume_null_rows: int  # mostly TPEx (5715 null amount)
+    ordinary_volume_null: int  # 881 ordinary stocks with null/zero volume
     duplicate_stock_ids: int
     ohlc_invalid_rows: int
     root_cause: str
@@ -289,12 +292,12 @@ def build_nov04_anomaly_report() -> Nov04AnomalyReport:
         etf_00x=159,
         warrants_7xx=4816,
         warrants_02x=13,
-        twse_source_rows=1241,     # TWSE latest returned 1241 on Nov04
-        tpex_source_rows=5737,     # TPEx latest returned 5737
-        volume_null_rows=5715,     # null amount = 5715 (TPEx all null volume)
+        twse_source_rows=1241,  # TWSE latest returned 1241 on Nov04
+        tpex_source_rows=5737,  # TPEx latest returned 5737
+        volume_null_rows=5715,  # null amount = 5715 (TPEx all null volume)
         ordinary_volume_null=881,  # 881 ordinary 4-digit stocks with null/zero volume
         duplicate_stock_ids=0,
-        ohlc_invalid_rows=0,       # high<low: 0, close>high: 0, close<low: 0
+        ohlc_invalid_rows=0,  # high<low: 0, close>high: 0, close<low: 0
         root_cause=(
             "WARRANTS_CONTAMINATION: 4829 'other' rows are warrants "
             "(4816 with 7xx prefix, 13 with 02x prefix). "
@@ -308,6 +311,7 @@ def build_nov04_anomaly_report() -> Nov04AnomalyReport:
 
 
 # ── TPEx Date Mismatch Root Cause ─────────────────────────────────────────────
+
 
 @dataclass
 class TPExDateMismatchAnalysis:
@@ -350,6 +354,7 @@ def analyze_tpex_date_mismatch() -> TPExDateMismatchAnalysis:
 
 
 # ── TWSE Single-stock vs Bulk Comparison ──────────────────────────────────────
+
 
 @dataclass
 class SingleVsBulkAnalysis:
@@ -418,6 +423,7 @@ def build_twse_coverage_analysis() -> List[SingleVsBulkAnalysis]:
 
 # ── Coverage Denominator Analysis ─────────────────────────────────────────────
 
+
 @dataclass
 class UniverseReference:
     date: str
@@ -435,7 +441,7 @@ def build_universe_references() -> List[UniverseReference]:
         UniverseReference(
             date="2026-11-04 (reference)",
             twse_ordinary_estimate=1241,  # from TWSE latest bulk
-            tpex_ordinary_estimate=800,   # TPEx ordinary estimated (5737 total includes warrants/ETFs)
+            tpex_ordinary_estimate=800,  # TPEx ordinary estimated (5737 total includes warrants/ETFs)
             etf_count=159,
             warrant_count=4829,
             total_securities=6957,
@@ -454,6 +460,7 @@ def build_universe_references() -> List[UniverseReference]:
 
 # ── Verdict ────────────────────────────────────────────────────────────────────
 
+
 def get_twse_source_verdict() -> TWSeSourceVerdict:
     return TWSeSourceVerdict.TWSE_SOURCE_PARTIAL
 
@@ -463,6 +470,7 @@ def get_tpex_source_verdict() -> TPExSourceVerdict:
 
 
 # ── Main Report ────────────────────────────────────────────────────────────────
+
 
 @dataclass
 class OHLCVSourceReport:

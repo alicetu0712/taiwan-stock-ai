@@ -11,7 +11,6 @@ BF20       run_backfill full flow with mocked API
 
 from __future__ import annotations
 
-import os
 import sqlite3
 from datetime import date
 from typing import List

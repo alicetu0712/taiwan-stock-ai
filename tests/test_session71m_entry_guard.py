@@ -17,12 +17,9 @@ import json
 import os
 import subprocess
 import sys
-import tempfile
 from datetime import date
 from pathlib import Path
 from unittest.mock import patch
-
-import pytest
 
 SCRIPTS_DIR = Path(__file__).parent.parent / "scripts"
 sys.path.insert(0, str(SCRIPTS_DIR.parent))
@@ -33,11 +30,20 @@ from scripts.scheduler_safety_guards import BackfillEntryGuard
 # Helpers
 # ---------------------------------------------------------------------------
 
+
 def _env_clean(**extra):
     """Return clean env dict without any guard env vars, plus extras."""
-    env = {k: v for k, v in os.environ.items()
-           if k not in ("CALLED_FROM_WRAPPER", "BACKFILL_ALLOW_DIRECT",
-                        "BACKFILL_MAINTENANCE_REASON", "BACKFILL_LOCK_PATH")}
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if k
+        not in (
+            "CALLED_FROM_WRAPPER",
+            "BACKFILL_ALLOW_DIRECT",
+            "BACKFILL_MAINTENANCE_REASON",
+            "BACKFILL_LOCK_PATH",
+        )
+    }
     env.update(extra)
     return env
 
@@ -61,17 +67,31 @@ def _run_guarded(tmp_path, *extra_args, env_extra=None, lock_held=False):
         with open(lock_file, "a") as fh:
             fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
             result = subprocess.run(
-                [sys.executable, str(SCRIPTS_DIR / "backfill_daily_prices_guarded.py"),
-                 "--db", ":memory:", *extra_args],
-                capture_output=True, text=True, env=env,
+                [
+                    sys.executable,
+                    str(SCRIPTS_DIR / "backfill_daily_prices_guarded.py"),
+                    "--db",
+                    ":memory:",
+                    *extra_args,
+                ],
+                capture_output=True,
+                text=True,
+                env=env,
                 cwd=str(SCRIPTS_DIR.parent),
             )
             fcntl.flock(fh, fcntl.LOCK_UN)
     else:
         result = subprocess.run(
-            [sys.executable, str(SCRIPTS_DIR / "backfill_daily_prices_guarded.py"),
-             "--db", ":memory:", *extra_args],
-            capture_output=True, text=True, env=env,
+            [
+                sys.executable,
+                str(SCRIPTS_DIR / "backfill_daily_prices_guarded.py"),
+                "--db",
+                ":memory:",
+                *extra_args,
+            ],
+            capture_output=True,
+            text=True,
+            env=env,
             cwd=str(SCRIPTS_DIR.parent),
         )
     return result
@@ -81,14 +101,15 @@ def _run_guarded(tmp_path, *extra_args, env_extra=None, lock_held=False):
 # M-01 ~ M-07: Entry Authorization
 # ===========================================================================
 
+
 class TestEntryAuthorization:
 
     def test_M01_direct_original_execute_blocked(self, tmp_path):
         """M-01: Direct --execute without wrapper lock → exit code 2 (fail closed)."""
         result = _run_guarded(tmp_path, "--execute", lock_held=False)
-        assert result.returncode == 2, (
-            f"Expected exit 2, got {result.returncode}. stderr: {result.stderr[:300]}"
-        )
+        assert (
+            result.returncode == 2
+        ), f"Expected exit 2, got {result.returncode}. stderr: {result.stderr[:300]}"
         assert "BACKFILL_GUARD" in result.stderr
         assert "BLOCKED" in result.stderr
 
@@ -96,12 +117,15 @@ class TestEntryAuthorization:
         """M-01b: Dry-run (no --execute) without lock → allowed (no write risk)."""
         result = _run_guarded(
             tmp_path,
-            "--start", "2026-12-01", "--end", "2026-11-30",  # start > end → clean exit 0
+            "--start",
+            "2026-12-01",
+            "--end",
+            "2026-11-30",  # start > end → clean exit 0
             lock_held=False,
         )
-        assert result.returncode != 2, (
-            f"Dry-run must not be blocked. returncode={result.returncode}"
-        )
+        assert (
+            result.returncode != 2
+        ), f"Dry-run must not be blocked. returncode={result.returncode}"
 
     def test_M02_integrated_wrapper_authorized(self, tmp_path):
         """M-02: When lock is held (simulating wrapper), guarded backfill is authorized."""
@@ -122,23 +146,34 @@ class TestEntryAuthorization:
             non_benchmark_count: int = 5500
             benchmark_date: date = None
             min_required: int = 5000
+
             def __post_init__(self):
                 if self.benchmark_date is None:
                     self.benchmark_date = date(2026, 11, 12)
-            def human_readable(self): return self.detail
 
-        bf = lambda ex: {"exit_code": 0, "stdout": "ok", "stderr": ""}
-        sh = lambda: {"exit_code": 0, "stdout": "ok", "stderr": ""}
-        fr = lambda conn, d, is_trading_day: _FR(status=FreshnessStatus.FULL_MARKET_FRESH)
+            def human_readable(self):
+                return self.detail
+
+        def bf(ex):
+            return {"exit_code": 0, "stdout": "ok", "stderr": ""}
+
+        def sh():
+            return {"exit_code": 0, "stdout": "ok", "stderr": ""}
+
+        def fr(conn, d, is_trading_day):
+            return _FR(status=FreshnessStatus.FULL_MARKET_FRESH)
 
         state = tmp_path / ".cron_state.json"
         lock = tmp_path / ".cron.lock"
         now = TAIPEI_TZ.localize(datetime(2026, 11, 12, 17, 0, 0))
 
-        with patch("scripts.hybrid_shadow_cron_integrated.CALENDAR.is_trading_day",
-                   return_value=True):
+        with patch(
+            "scripts.hybrid_shadow_cron_integrated.CALENDAR.is_trading_day",
+            return_value=True,
+        ):
             result = run_cron_pipeline(
-                execute=True, skip_backup=True,
+                execute=True,
+                skip_backup=True,
                 _now_taipei_override=now,
                 _state_file_override=state,
                 _lock_file_override=lock,
@@ -147,9 +182,9 @@ class TestEntryAuthorization:
                 _shadow_runner=sh,
                 _freshness_checker=fr,
             )
-        assert result.get("write_committed") is True, (
-            f"Expected write_committed=True when wrapper runs: {result}"
-        )
+        assert (
+            result.get("write_committed") is True
+        ), f"Expected write_committed=True when wrapper runs: {result}"
 
     def test_M03_protected_adapter_authorized_via_env(self, tmp_path):
         """M-03: Protected adapter (backfill_daily_prices_protected.py) with env → authorized."""
@@ -161,9 +196,17 @@ class TestEntryAuthorization:
             BACKFILL_LOCK_PATH=str(lock_file),
         )
         result = subprocess.run(
-            [sys.executable, str(SCRIPTS_DIR / "backfill_daily_prices_protected.py"),
-             "--start", "2026-12-01", "--end", "2026-11-30"],  # start > end → dry exit
-            capture_output=True, text=True, env=env,
+            [
+                sys.executable,
+                str(SCRIPTS_DIR / "backfill_daily_prices_protected.py"),
+                "--start",
+                "2026-12-01",
+                "--end",
+                "2026-11-30",
+            ],  # start > end → dry exit
+            capture_output=True,
+            text=True,
+            env=env,
             cwd=str(SCRIPTS_DIR.parent),
         )
         assert result.returncode != 2, (
@@ -175,13 +218,14 @@ class TestEntryAuthorization:
         """M-04: CALLED_FROM_WRAPPER=1 alone WITHOUT lock held → rejected by guarded entry."""
         # lock_held=False → check_original_entry sees lock NOT held → UNAUTHORIZED
         result = _run_guarded(
-            tmp_path, "--execute",
+            tmp_path,
+            "--execute",
             env_extra={"CALLED_FROM_WRAPPER": "1"},
             lock_held=False,
         )
-        assert result.returncode == 2, (
-            f"Env var alone without lock must be rejected. returncode={result.returncode}"
-        )
+        assert (
+            result.returncode == 2
+        ), f"Env var alone without lock must be rejected. returncode={result.returncode}"
         assert "BACKFILL_GUARD" in result.stderr
         assert "BLOCKED" in result.stderr
 
@@ -195,31 +239,37 @@ class TestEntryAuthorization:
             )
         assert not authorized, f"Expected unauthorized, got: {msg}"
         assert "UNAUTHORIZED" in msg
-        assert "env_var" in msg.lower() or "CALLED_FROM_WRAPPER" in msg or "not held" in msg
+        assert (
+            "env_var" in msg.lower()
+            or "CALLED_FROM_WRAPPER" in msg
+            or "not held" in msg
+        )
 
     def test_M05_no_env_no_lock_rejected(self, tmp_path):
         """M-05: No env var, no lock, no fake parent → rejected (direct invocation scenario)."""
         result = _run_guarded(tmp_path, "--execute", env_extra={}, lock_held=False)
-        assert result.returncode == 2, (
-            f"No auth at all must be rejected. returncode={result.returncode}"
-        )
+        assert (
+            result.returncode == 2
+        ), f"No auth at all must be rejected. returncode={result.returncode}"
 
     def test_M06_maintenance_single_key_rejected(self, tmp_path):
         """M-06: BACKFILL_ALLOW_DIRECT=1 alone (no MAINTENANCE_REASON) → rejected."""
         result = _run_guarded(
-            tmp_path, "--execute",
+            tmp_path,
+            "--execute",
             env_extra={"BACKFILL_ALLOW_DIRECT": "1"},
             lock_held=False,
         )
-        assert result.returncode == 2, (
-            f"Single maintenance key must be rejected. returncode={result.returncode}"
-        )
+        assert (
+            result.returncode == 2
+        ), f"Single maintenance key must be rejected. returncode={result.returncode}"
         assert "BACKFILL_GUARD" in result.stderr
 
     def test_M07_maintenance_two_key_authorized(self, tmp_path):
         """M-07: BACKFILL_ALLOW_DIRECT=1 + BACKFILL_MAINTENANCE_REASON → authorized."""
         result = _run_guarded(
-            tmp_path, "--execute",
+            tmp_path,
+            "--execute",
             env_extra={
                 "BACKFILL_ALLOW_DIRECT": "1",
                 "BACKFILL_MAINTENANCE_REASON": "test maintenance run M-07",
@@ -236,8 +286,10 @@ class TestEntryAuthorization:
         """M-07b: check_original_entry() with two-key maintenance → authorized."""
         lock_file = tmp_path / "test.cron.lock"
         lock_file.touch()
-        env = {"BACKFILL_ALLOW_DIRECT": "1",
-               "BACKFILL_MAINTENANCE_REASON": "M-07b test"}
+        env = {
+            "BACKFILL_ALLOW_DIRECT": "1",
+            "BACKFILL_MAINTENANCE_REASON": "M-07b test",
+        }
         with patch.dict(os.environ, env, clear=False):
             authorized, msg = BackfillEntryGuard.check_original_entry(
                 is_execute=True, lock_path=lock_file
@@ -251,6 +303,7 @@ class TestEntryAuthorization:
 # M-08 ~ M-10: Write Path & Concurrency
 # ===========================================================================
 
+
 class TestWritePathAndConcurrency:
 
     def test_M08_direct_module_run_backfill_blocked(self, tmp_path):
@@ -262,18 +315,27 @@ class TestWritePathAndConcurrency:
         lock_file = tmp_path / "test.cron.lock"
         lock_file.touch()
         # No lock held, no env vars → unauthorized
-        env = {k: v for k, v in os.environ.items()
-               if k not in ("CALLED_FROM_WRAPPER", "BACKFILL_ALLOW_DIRECT",
-                            "BACKFILL_MAINTENANCE_REASON")}
+        env = {
+            k: v
+            for k, v in os.environ.items()
+            if k
+            not in (
+                "CALLED_FROM_WRAPPER",
+                "BACKFILL_ALLOW_DIRECT",
+                "BACKFILL_MAINTENANCE_REASON",
+            )
+        }
         with patch.dict(os.environ, env, clear=True):
             result = run_backfill(
-                start=date(2026, 11, 12), end=date(2026, 11, 12),
-                execute=True, db_path=":memory:",
+                start=date(2026, 11, 12),
+                end=date(2026, 11, 12),
+                execute=True,
+                db_path=":memory:",
                 _lock_path=str(lock_file),
             )
-        assert result.get("guard_blocked") is True, (
-            f"run_backfill without auth must return guard_blocked=True. result: {result}"
-        )
+        assert (
+            result.get("guard_blocked") is True
+        ), f"run_backfill without auth must return guard_blocked=True. result: {result}"
         assert result["total_inserted"] == 0
 
     def test_M08b_run_backfill_authorized_with_lock(self, tmp_path):
@@ -298,22 +360,31 @@ class TestWritePathAndConcurrency:
         with open(lock_file, "a") as fh:
             fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
             import pandas as _pd
+
             _empty_df = _pd.DataFrame()
-            with patch.dict(os.environ, {"CALLED_FROM_WRAPPER": "1"}, clear=False), \
-                 patch("scripts.backfill_daily_prices_guarded.fetch_twse_historical",
-                       return_value=(_empty_df, None)), \
-                 patch("scripts.backfill_daily_prices_guarded.fetch_tpex_historical",
-                       return_value=(_empty_df, None)):
+            with (
+                patch.dict(os.environ, {"CALLED_FROM_WRAPPER": "1"}, clear=False),
+                patch(
+                    "scripts.backfill_daily_prices_guarded.fetch_twse_historical",
+                    return_value=(_empty_df, None),
+                ),
+                patch(
+                    "scripts.backfill_daily_prices_guarded.fetch_tpex_historical",
+                    return_value=(_empty_df, None),
+                ),
+            ):
                 result = run_backfill(
-                    start=date(2026, 11, 12), end=date(2026, 11, 12),
-                    execute=True, db_path=db_path,
+                    start=date(2026, 11, 12),
+                    end=date(2026, 11, 12),
+                    execute=True,
+                    db_path=db_path,
                     _lock_path=str(lock_file),
                 )
             fcntl.flock(fh, fcntl.LOCK_UN)
 
-        assert result.get("guard_blocked") is not True, (
-            f"run_backfill with lock+env should not be guard-blocked. result: {result}"
-        )
+        assert (
+            result.get("guard_blocked") is not True
+        ), f"run_backfill with lock+env should not be guard-blocked. result: {result}"
 
     def test_M09_concurrent_wrapper_single_writer(self, tmp_path):
         """M-09: Lock prevents second wrapper from starting (single writer)."""
@@ -335,10 +406,13 @@ class TestWritePathAndConcurrency:
             non_benchmark_count: int = 5500
             benchmark_date: date = None
             min_required: int = 5000
+
             def __post_init__(self):
                 if self.benchmark_date is None:
                     self.benchmark_date = date(2026, 11, 12)
-            def human_readable(self): return self.detail
+
+            def human_readable(self):
+                return self.detail
 
         lock_file = tmp_path / ".cron.lock"
         lock_file.touch()
@@ -348,23 +422,34 @@ class TestWritePathAndConcurrency:
         with open(lock_file, "a") as fh:
             fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
             # Second pipeline attempt → should be blocked by lock
-            with patch("scripts.hybrid_shadow_cron_integrated.CALENDAR.is_trading_day", return_value=True):
+            with patch(
+                "scripts.hybrid_shadow_cron_integrated.CALENDAR.is_trading_day",
+                return_value=True,
+            ):
                 result = run_cron_pipeline(
-                    execute=True, skip_backup=True,
-                    _now_taipei_override=TAIPEI_TZ.localize(datetime(2026, 11, 12, 17, 0, 0)),
+                    execute=True,
+                    skip_backup=True,
+                    _now_taipei_override=TAIPEI_TZ.localize(
+                        datetime(2026, 11, 12, 17, 0, 0)
+                    ),
                     _state_file_override=state_file,
                     _lock_file_override=lock_file,
                     _db_path_override=":memory:",
-                    _backfill_runner=lambda ex: {"exit_code": 0, "stdout": "", "stderr": ""},
+                    _backfill_runner=lambda ex: {
+                        "exit_code": 0,
+                        "stdout": "",
+                        "stderr": "",
+                    },
                     _shadow_runner=lambda: {"exit_code": 0, "stdout": "", "stderr": ""},
                     _freshness_checker=lambda conn, d, is_trading_day: _FR(
-                        status=FreshnessStatus.FULL_MARKET_FRESH),
+                        status=FreshnessStatus.FULL_MARKET_FRESH
+                    ),
                 )
             fcntl.flock(fh, fcntl.LOCK_UN)
 
-        assert "BLOCKED_LOCK" in result.get("status", ""), (
-            f"Second pipeline should be blocked by lock. status: {result.get('status')}"
-        )
+        assert "BLOCKED_LOCK" in result.get(
+            "status", ""
+        ), f"Second pipeline should be blocked by lock. status: {result.get('status')}"
 
     def test_M10_wrapper_plus_direct_no_concurrent_write(self, tmp_path):
         """M-10: Wrapper holds lock → direct guarded execute blocked by guard (lock not acquirable)."""
@@ -382,9 +467,16 @@ class TestWritePathAndConcurrency:
             # Now run guarded backfill as subprocess — it will find lock IS held → AUTHORIZED
             # (This is the POSITIVE case: lock held by wrapper → guarded backfill authorized)
             result = subprocess.run(
-                [sys.executable, str(SCRIPTS_DIR / "backfill_daily_prices_guarded.py"),
-                 "--execute", "--db", ":memory:"],
-                capture_output=True, text=True, env=env,
+                [
+                    sys.executable,
+                    str(SCRIPTS_DIR / "backfill_daily_prices_guarded.py"),
+                    "--execute",
+                    "--db",
+                    ":memory:",
+                ],
+                capture_output=True,
+                text=True,
+                env=env,
                 cwd=str(SCRIPTS_DIR.parent),
             )
             fcntl.flock(fh, fcntl.LOCK_UN)
@@ -401,12 +493,14 @@ class TestWritePathAndConcurrency:
 # M-11 ~ M-15: Lock & State Safety
 # ===========================================================================
 
+
 class TestLockAndStateSafety:
 
     def test_M11_parent_child_no_deadlock(self):
         """M-11: backfill_daily_prices_guarded.py uses LOCK_NB → BlockingIOError not deadlock."""
         # Structural check: guard uses LOCK_NB in _check_lock_state
         import inspect
+
         src = inspect.getsource(BackfillEntryGuard._check_lock_state)
         assert "LOCK_NB" in src, "_check_lock_state must use LOCK_NB to avoid deadlock"
         assert "LOCK_UN" in src, "_check_lock_state must release lock if acquired"
@@ -430,7 +524,6 @@ class TestLockAndStateSafety:
 
     def test_M13_unknown_commit_no_auto_retry(self, tmp_path):
         """M-13: State=RUNNING + dead PID → WRITE_OUTCOME_UNKNOWN → no auto-retry."""
-        import json
 
         from scripts.scheduler_safety_guards import (
             GuardStatus,
@@ -439,11 +532,18 @@ class TestLockAndStateSafety:
         )
 
         state_file = tmp_path / ".cron_state.json"
-        state_file.write_text(json.dumps({
-            "run_id": "test-run", "scheduled_date": "2026-11-12",
-            "status": RunStatus.RUNNING.value, "pid": 999999999,
-            "schema_version": "1", "write_committed": False,
-        }))
+        state_file.write_text(
+            json.dumps(
+                {
+                    "run_id": "test-run",
+                    "scheduled_date": "2026-11-12",
+                    "status": RunStatus.RUNNING.value,
+                    "pid": 999999999,
+                    "schema_version": "1",
+                    "write_committed": False,
+                }
+            )
+        )
         guard = SameDayStateGuard(state_file)
         result = guard.check(date(2026, 11, 12))
         assert result.guard_status == GuardStatus.WRITE_OUTCOME_UNKNOWN
@@ -451,7 +551,6 @@ class TestLockAndStateSafety:
 
     def test_M14_post_write_failure_no_duplicate_write(self, tmp_path):
         """M-14: write_committed=True in state → second run guard-blocked (no duplicate write)."""
-        import json
 
         from scripts.scheduler_safety_guards import (
             GuardStatus,
@@ -460,15 +559,23 @@ class TestLockAndStateSafety:
         )
 
         state_file = tmp_path / ".cron_state.json"
-        state_file.write_text(json.dumps({
-            "run_id": "test-run", "scheduled_date": "2026-11-12",
-            "status": RunStatus.SUCCESS.value, "pid": 12345,
-            "schema_version": "1", "write_committed": True,
-        }))
+        state_file.write_text(
+            json.dumps(
+                {
+                    "run_id": "test-run",
+                    "scheduled_date": "2026-11-12",
+                    "status": RunStatus.SUCCESS.value,
+                    "pid": 12345,
+                    "schema_version": "1",
+                    "write_committed": True,
+                }
+            )
+        )
         guard = SameDayStateGuard(state_file)
         result = guard.check(date(2026, 11, 12))
         assert result.guard_status in (
-            GuardStatus.ALREADY_RAN_TODAY, GuardStatus.WRITE_COMMITTED_TODAY
+            GuardStatus.ALREADY_RAN_TODAY,
+            GuardStatus.WRITE_COMMITTED_TODAY,
         )
         assert not result.allowed
 
@@ -489,18 +596,22 @@ class TestLockAndStateSafety:
 # M-16 ~ M-24: Preservation & Isolation
 # ===========================================================================
 
+
 class TestPreservationAndIsolation:
 
     def test_M16_dryrun_preserved(self, tmp_path):
         """M-16: Dry-run always passes all guard layers."""
         result = _run_guarded(
             tmp_path,
-            "--start", "2026-12-01", "--end", "2026-11-30",  # start > end → clean exit
+            "--start",
+            "2026-12-01",
+            "--end",
+            "2026-11-30",  # start > end → clean exit
             lock_held=False,
         )
-        assert result.returncode != 2, (
-            f"Dry-run must not be blocked by guard. returncode={result.returncode}"
-        )
+        assert (
+            result.returncode != 2
+        ), f"Dry-run must not be blocked by guard. returncode={result.returncode}"
 
     def test_M16b_check_original_entry_dryrun(self, tmp_path):
         """M-16b: check_original_entry(is_execute=False) → always authorized."""
@@ -518,8 +629,14 @@ class TestPreservationAndIsolation:
         """M-17: --help works without any authorization."""
         env = _env_clean()
         result = subprocess.run(
-            [sys.executable, str(SCRIPTS_DIR / "backfill_daily_prices_guarded.py"), "--help"],
-            capture_output=True, text=True, env=env,
+            [
+                sys.executable,
+                str(SCRIPTS_DIR / "backfill_daily_prices_guarded.py"),
+                "--help",
+            ],
+            capture_output=True,
+            text=True,
+            env=env,
             cwd=str(SCRIPTS_DIR.parent),
         )
         assert result.returncode == 0, f"--help should exit 0, got {result.returncode}"
@@ -531,13 +648,18 @@ class TestPreservationAndIsolation:
         original_src = open(SCRIPTS_DIR / "backfill_daily_prices.py").read()
 
         # Exact RC-2 filter code must match
-        rc2_original = "    sid = str(stock_id).strip()\n    if len(sid) > 4:\n        return True"
+        rc2_original = (
+            "    sid = str(stock_id).strip()\n    if len(sid) > 4:\n        return True"
+        )
         assert rc2_original in original_src, "RC-2 filter not found in original"
-        assert rc2_original in guarded_src, "RC-2 filter not identical in guarded version"
+        assert (
+            rc2_original in guarded_src
+        ), "RC-2 filter not identical in guarded version"
 
     def test_M18b_rc2_hash_verification(self):
         """M-18b: Original backfill RC-2 hash matches expected value."""
-        from scripts.scheduler_safety_guards import RC2_EXPECTED_SHA256, verify_rc2_hash
+        from scripts.scheduler_safety_guards import verify_rc2_hash
+
         ok, actual = verify_rc2_hash(SCRIPTS_DIR / "backfill_daily_prices.py")
         assert ok, f"Original backfill RC-2 hash mismatch. actual={actual[:16]}"
 
@@ -545,9 +667,13 @@ class TestPreservationAndIsolation:
         """M-19: QG-1~QG-7 logic is unmodified in guarded version (structural check)."""
         guarded_src = open(SCRIPTS_DIR / "backfill_daily_prices_guarded.py").read()
         # QG is in run_quality_gate import — verify import and call are present
-        assert "run_quality_gate" in guarded_src, "run_quality_gate import missing in guarded"
+        assert (
+            "run_quality_gate" in guarded_src
+        ), "run_quality_gate import missing in guarded"
         assert "qg_ok" in guarded_src, "QG logic variable missing in guarded"
-        assert "quality gate FAILED" in guarded_src, "QG failure path missing in guarded"
+        assert (
+            "quality gate FAILED" in guarded_src
+        ), "QG failure path missing in guarded"
         # Guard must come BEFORE the QG (guard blocks before any API calls)
         guard_pos = guarded_src.find("check_original_entry")
         qg_pos = guarded_src.find("run_quality_gate")
@@ -558,15 +684,25 @@ class TestPreservationAndIsolation:
         import inspect
 
         import scripts.scheduler_safety_guards as ssg
+
         src = inspect.getsource(ssg)
-        for url_kw in ("twse.com.tw", "tpex.org.tw", "requests.get", "requests.post", "httpx"):
-            assert url_kw not in src, f"Guard module must not contain HTTP call: '{url_kw}'"
+        for url_kw in (
+            "twse.com.tw",
+            "tpex.org.tw",
+            "requests.get",
+            "requests.post",
+            "httpx",
+        ):
+            assert (
+                url_kw not in src
+            ), f"Guard module must not contain HTTP call: '{url_kw}'"
 
     def test_M21_no_production_sqlite_in_guard_module(self):
         """M-21: scheduler_safety_guards.py has no sqlite3.connect calls."""
         import inspect
 
         import scripts.scheduler_safety_guards as ssg
+
         src = inspect.getsource(ssg)
         assert "sqlite3.connect" not in src, "Guard module must not connect to SQLite"
 
@@ -575,27 +711,37 @@ class TestPreservationAndIsolation:
         import inspect
 
         import scripts.scheduler_safety_guards as ssg
+
         src = inspect.getsource(ssg)
         for neon_kw in ("psycopg2", "asyncpg", "postgres://", "INSERT INTO"):
-            assert neon_kw not in src, f"Guard module must not write to Neon: '{neon_kw}'"
+            assert (
+                neon_kw not in src
+            ), f"Guard module must not write to Neon: '{neon_kw}'"
         # assert_no_neon_write exists as a safety function (not a write)
-        assert "assert_no_neon_write" in src, "assert_no_neon_write safety function must exist"
+        assert (
+            "assert_no_neon_write" in src
+        ), "assert_no_neon_write safety function must exist"
 
     def test_M23_no_cron_modification(self):
         """M-23: Original cron script hash is unchanged."""
         import hashlib
+
         expected = "46209171e00eb46429d0e36d02c106b87cf3684b13803ccdf53369042ba060d4"
-        actual = hashlib.sha256((SCRIPTS_DIR / "hybrid_shadow_cron.py").read_bytes()).hexdigest()
-        assert actual == expected, (
-            f"hybrid_shadow_cron.py hash changed! expected {expected[:16]}, got {actual[:16]}"
-        )
+        actual = hashlib.sha256(
+            (SCRIPTS_DIR / "hybrid_shadow_cron.py").read_bytes()
+        ).hexdigest()
+        assert (
+            actual == expected
+        ), f"hybrid_shadow_cron.py hash changed! expected {expected[:16]}, got {actual[:16]}"
 
     def test_M24_no_launchd_deployment(self):
         """M-24: No LaunchAgent plist file installed in ~/Library/LaunchAgents."""
         launch_agents_dir = Path.home() / "Library" / "LaunchAgents"
-        plist_files = list(launch_agents_dir.glob("*antigravity*.plist")) + \
-                      list(launch_agents_dir.glob("*hybrid_cron*.plist")) + \
-                      list(launch_agents_dir.glob("*backfill*.plist"))
-        assert plist_files == [], (
-            f"Found LaunchAgent plist(s) that should not be installed: {plist_files}"
+        plist_files = (
+            list(launch_agents_dir.glob("*antigravity*.plist"))
+            + list(launch_agents_dir.glob("*hybrid_cron*.plist"))
+            + list(launch_agents_dir.glob("*backfill*.plist"))
         )
+        assert (
+            plist_files == []
+        ), f"Found LaunchAgent plist(s) that should not be installed: {plist_files}"

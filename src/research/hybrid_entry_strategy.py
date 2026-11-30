@@ -51,23 +51,27 @@ MA20_FALLING_THRESHOLD = -0.3
 
 # ── Enums ─────────────────────────────────────────────────────────────────────
 
+
 class HybridAction(str, Enum):
     """The entry action Hybrid strategy assigns to a signal."""
+
     DIRECT_NEXT_OPEN = "DIRECT_NEXT_OPEN"
-    WAIT_PULLBACK    = "WAIT_PULLBACK"
-    WAIT_BREAKOUT    = "WAIT_BREAKOUT"
-    SKIP             = "SKIP"
+    WAIT_PULLBACK = "WAIT_PULLBACK"
+    WAIT_BREAKOUT = "WAIT_BREAKOUT"
+    SKIP = "SKIP"
 
 
 class RulePriority(int, Enum):
     """Priority levels in the Hybrid decision tree (lower = higher priority)."""
-    P1_BEAR_PULLBACK  = 1   # Bear regime + WAIT_FOR_PULLBACK
-    P2_FLAT_PULLBACK  = 2   # Flat MA20 + WAIT_FOR_PULLBACK
-    P3_BULL_RISING    = 3   # Bull regime + MA20 Rising
-    P4_DEFAULT        = 4   # All other cases
+
+    P1_BEAR_PULLBACK = 1  # Bear regime + WAIT_FOR_PULLBACK
+    P2_FLAT_PULLBACK = 2  # Flat MA20 + WAIT_FOR_PULLBACK
+    P3_BULL_RISING = 3  # Bull regime + MA20 Rising
+    P4_DEFAULT = 4  # All other cases
 
 
 # ── Data classes ──────────────────────────────────────────────────────────────
+
 
 @dataclass
 class HybridStrategyConfig:
@@ -77,6 +81,7 @@ class HybridStrategyConfig:
     Thresholds must NOT be changed after freeze_commit is set.
     To change rules, create a new version with a new freeze_commit.
     """
+
     version_id: str = RULE_VERSION
     frozen_at: str = RULE_FROZEN_AT
     frozen_commit: str = RULE_FROZEN_COMMIT
@@ -98,19 +103,22 @@ class HybridDecision:
     All input features must come from data available on or before
     feature_cutoff_date (= signal_date).  No future data is used.
     """
+
     stock_id: str
     signal_date: date
 
     # ── Input features (all known at signal_date) ─────────────────────────────
-    v2_entry_label: str         # from EntryTimingAnalyzer (ENTRY_READY, WAIT_FOR_PULLBACK, ...)
-    market_regime: str          # bull / neutral / bear / unknown (from 0050 MA20)
-    ma20_trend: str             # rising / flat / falling (from stock's own MA20 slope)
-    ma20_slope_pct: float       # raw slope % for audit
+    v2_entry_label: (
+        str  # from EntryTimingAnalyzer (ENTRY_READY, WAIT_FOR_PULLBACK, ...)
+    )
+    market_regime: str  # bull / neutral / bear / unknown (from 0050 MA20)
+    ma20_trend: str  # rising / flat / falling (from stock's own MA20 slope)
+    ma20_slope_pct: float  # raw slope % for audit
 
     # ── Decision ──────────────────────────────────────────────────────────────
     hybrid_action: HybridAction
     rule_reason: str
-    rule_priority: int          # RulePriority value
+    rule_priority: int  # RulePriority value
 
     # ── Traceability ──────────────────────────────────────────────────────────
     rule_version: str = RULE_VERSION
@@ -129,6 +137,7 @@ class HybridForwardShadow:
     outcome_* fields are filled in AFTER the hold period matures.
     Idempotency key: (stock_id, signal_date, rule_version).
     """
+
     stock_id: str
     signal_date: date
     rule_version: str
@@ -152,6 +161,7 @@ class HybridForwardShadow:
 
 
 # ── Core decision engine ──────────────────────────────────────────────────────
+
 
 class HybridDecisionService:
     """
@@ -260,6 +270,7 @@ class HybridDecisionService:
 
 
 # ── Simulation adapter ────────────────────────────────────────────────────────
+
 
 def hybrid_action_to_simulation_params(
     hybrid_action: HybridAction,

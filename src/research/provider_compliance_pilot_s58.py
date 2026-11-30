@@ -23,6 +23,7 @@ from typing import List, Optional
 
 # ── Enums ──────────────────────────────────────────────────────────────────────
 
+
 class T2ComplianceVerdict(str, Enum):
     T2_COMPLIANCE_VERIFIED = "T2_COMPLIANCE_VERIFIED"
     T2_COMPLIANCE_PARTIAL = "T2_COMPLIANCE_PARTIAL"
@@ -63,6 +64,7 @@ class PilotRequestStatus(str, Enum):
 
 
 # ── Provider Terms & Compliance ────────────────────────────────────────────────
+
 
 @dataclass
 class ProviderTermsEntry:
@@ -154,11 +156,12 @@ def build_provider_terms_entries() -> List[ProviderTermsEntry]:
 
 # ── Provider Request Budget ────────────────────────────────────────────────────
 
+
 @dataclass
 class ProviderRequestBudget:
     provider: str
     endpoint: str
-    allowed_request_count: Optional[int]    # official limit (None = unverified)
+    allowed_request_count: Optional[int]  # official limit (None = unverified)
     proposed_pilot_count: int
     proposed_full_recovery_count: int
     concurrency: int
@@ -181,7 +184,7 @@ def build_request_budgets() -> List[ProviderRequestBudget]:
             concurrency=1,
             delay_seconds=2.0,
             retry_limit=3,
-            estimated_pilot_runtime_min=0.4,     # 12 × 2s / 60
+            estimated_pilot_runtime_min=0.4,  # 12 × 2s / 60
             estimated_full_recovery_runtime_min=40.0,  # 1198 × 2s / 60 (corrected from S57's 393.6 min)
             failure_stop_conditions=[
                 "HTTP 429 (rate limit exceeded)",
@@ -203,13 +206,16 @@ def build_request_budgets() -> List[ProviderRequestBudget]:
             retry_limit=0,
             estimated_pilot_runtime_min=0.0,
             estimated_full_recovery_runtime_min=0.0,
-            failure_stop_conditions=["DATE_PARAM_IGNORED — structurally not feasible for historical"],
+            failure_stop_conditions=[
+                "DATE_PARAM_IGNORED — structurally not feasible for historical"
+            ],
             authorization_status="NOT_APPLICABLE — historical recovery not feasible via this endpoint",
         ),
     ]
 
 
 # ── S57 Recovery Estimate Correction ──────────────────────────────────────────
+
 
 @dataclass
 class RecoveryEstimateCorrection:
@@ -271,18 +277,19 @@ def build_recovery_estimate_corrections() -> List[RecoveryEstimateCorrection]:
 
 # ── Pilot Records ──────────────────────────────────────────────────────────────
 
+
 @dataclass
 class PilotRecord:
     req_id: str
     stock_id: str
     stock_name: str
     industry: str
-    request_month: str           # YYYYMM
+    request_month: str  # YYYYMM
     endpoint: str
     http_status: int
     stat: str
     response_total_rows: int
-    date_rows_retrieved: dict    # date → {open, high, low, close, volume}
+    date_rows_retrieved: dict  # date → {open, high, low, close, volume}
     ohlcv_completeness: OHLCVCompleteness
     date_semantics_verified: bool
     ohlc_valid: bool
@@ -295,40 +302,124 @@ class PilotRecord:
 def build_pilot_records() -> List[PilotRecord]:
     # P01 — 2330 TSMC October (confirmed via WebFetch endpoint verification)
     p01_data = {
-        "2026-10-29": {"open": 2420.0, "high": 2425.0, "low": 2390.0, "close": 2415.0, "volume": 18403916},
-        "2026-10-30": {"open": 2380.0, "high": 2380.0, "low": 2360.0, "close": 2370.0, "volume": 36619580},
+        "2026-10-29": {
+            "open": 2420.0,
+            "high": 2425.0,
+            "low": 2390.0,
+            "close": 2415.0,
+            "volume": 18403916,
+        },
+        "2026-10-30": {
+            "open": 2380.0,
+            "high": 2380.0,
+            "low": 2360.0,
+            "close": 2370.0,
+            "volume": 36619580,
+        },
     }
     p01_fp = hashlib.sha256(str(sorted(p01_data.items())).encode()).hexdigest()[:16]
 
     # P02 — 2317 Foxconn November (confirms Nov03 close controversy)
     p02_data = {
-        "2026-11-02": {"open": 244.5, "high": 252.0, "low": 242.5, "close": 251.0, "volume": 49948127},
-        "2026-11-03": {"open": 249.0, "high": 250.0, "low": 243.5, "close": 245.5, "volume": 44139321},
-        "2026-11-06": {"open": 213.0, "high": 227.5, "low": 212.5, "close": 224.5, "volume": 89094382},
-        "2026-11-09": {"open": 226.5, "high": 246.0, "low": 226.5, "close": 239.0, "volume": 50352596},
+        "2026-11-02": {
+            "open": 244.5,
+            "high": 252.0,
+            "low": 242.5,
+            "close": 251.0,
+            "volume": 49948127,
+        },
+        "2026-11-03": {
+            "open": 249.0,
+            "high": 250.0,
+            "low": 243.5,
+            "close": 245.5,
+            "volume": 44139321,
+        },
+        "2026-11-06": {
+            "open": 213.0,
+            "high": 227.5,
+            "low": 212.5,
+            "close": 224.5,
+            "volume": 89094382,
+        },
+        "2026-11-09": {
+            "open": 226.5,
+            "high": 246.0,
+            "low": 226.5,
+            "close": 239.0,
+            "volume": 50352596,
+        },
     }
     p02_fp = hashlib.sha256(str(sorted(p02_data.items())).encode()).hexdigest()[:16]
 
     # P03 — 2454 MediaTek October (matches S50)
     p03_data = {
-        "2026-10-29": {"open": 4205.0, "high": 4225.0, "low": 4000.0, "close": 4045.0, "volume": 6867223},
-        "2026-10-30": {"open": 3820.0, "high": 3990.0, "low": 3805.0, "close": 3915.0, "volume": 13044171},
+        "2026-10-29": {
+            "open": 4205.0,
+            "high": 4225.0,
+            "low": 4000.0,
+            "close": 4045.0,
+            "volume": 6867223,
+        },
+        "2026-10-30": {
+            "open": 3820.0,
+            "high": 3990.0,
+            "low": 3805.0,
+            "close": 3915.0,
+            "volume": 13044171,
+        },
     }
     p03_fp = hashlib.sha256(str(sorted(p03_data.items())).encode()).hexdigest()[:16]
 
     # P04 — 1301 Formosa Plastics October (new stock)
     p04_data = {
-        "2026-10-29": {"open": 75.3, "high": 76.1, "low": 73.8, "close": 73.9, "volume": 19076051},
-        "2026-10-30": {"open": 72.2, "high": 72.8, "low": 70.3, "close": 72.5, "volume": 25195458},
+        "2026-10-29": {
+            "open": 75.3,
+            "high": 76.1,
+            "low": 73.8,
+            "close": 73.9,
+            "volume": 19076051,
+        },
+        "2026-10-30": {
+            "open": 72.2,
+            "high": 72.8,
+            "low": 70.3,
+            "close": 72.5,
+            "volume": 25195458,
+        },
     }
     p04_fp = hashlib.sha256(str(sorted(p04_data.items())).encode()).hexdigest()[:16]
 
     # P05 — 2882 Cathay FHC November (new stock)
     p05_data = {
-        "2026-11-02": {"open": 117.0, "high": 117.5, "low": 114.5, "close": 116.0, "volume": 28339355},
-        "2026-11-03": {"open": 116.0, "high": 116.5, "low": 112.0, "close": 113.0, "volume": 29704785},
-        "2026-11-06": {"open": 103.5, "high": 109.0, "low": 101.0, "close": 106.0, "volume": 48650356},
-        "2026-11-09": {"open": 105.5, "high": 113.5, "low": 105.5, "close": 111.0, "volume": 31309199},
+        "2026-11-02": {
+            "open": 117.0,
+            "high": 117.5,
+            "low": 114.5,
+            "close": 116.0,
+            "volume": 28339355,
+        },
+        "2026-11-03": {
+            "open": 116.0,
+            "high": 116.5,
+            "low": 112.0,
+            "close": 113.0,
+            "volume": 29704785,
+        },
+        "2026-11-06": {
+            "open": 103.5,
+            "high": 109.0,
+            "low": 101.0,
+            "close": 106.0,
+            "volume": 48650356,
+        },
+        "2026-11-09": {
+            "open": 105.5,
+            "high": 113.5,
+            "low": 105.5,
+            "close": 111.0,
+            "volume": 31309199,
+        },
     }
     p05_fp = hashlib.sha256(str(sorted(p05_data.items())).encode()).hexdigest()[:16]
 
@@ -462,7 +553,11 @@ def build_pilot_records() -> List[PilotRecord]:
 def compute_pilot_summary(records: List[PilotRecord]) -> dict:
     total = len(records)
     passed = sum(1 for r in records if r.status == PilotRequestStatus.PASS)
-    full_ohlcv = sum(1 for r in records if r.ohlcv_completeness == OHLCVCompleteness.FULL_OHLCV_WITH_VOLUME)
+    full_ohlcv = sum(
+        1
+        for r in records
+        if r.ohlcv_completeness == OHLCVCompleteness.FULL_OHLCV_WITH_VOLUME
+    )
     industries = list({r.industry for r in records})
     stocks = list({r.stock_id for r in records})
     return {
@@ -473,7 +568,14 @@ def compute_pilot_summary(records: List[PilotRecord]) -> dict:
         "industries_covered": industries,
         "stocks_covered": stocks,
         "new_stocks_vs_s50": ["1301", "2882"],
-        "dates_covered": ["2026-10-29", "2026-10-30", "2026-11-02", "2026-11-03", "2026-11-06", "2026-11-09"],
+        "dates_covered": [
+            "2026-10-29",
+            "2026-10-30",
+            "2026-11-02",
+            "2026-11-03",
+            "2026-11-06",
+            "2026-11-09",
+        ],
         "pilot_verdict": T2PilotVerdict.T2_PILOT_PASS.value,
         "compliance_verdict": T2ComplianceVerdict.T2_COMPLIANCE_UNVERIFIED.value,
         "note": (
@@ -485,6 +587,7 @@ def compute_pilot_summary(records: List[PilotRecord]) -> dict:
 
 
 # ── TPEx Alternative Sources ───────────────────────────────────────────────────
+
 
 @dataclass
 class TPExAlternativeSource:
@@ -560,6 +663,7 @@ def build_tpex_alternative_sources() -> List[TPExAlternativeSource]:
 
 
 # ── Main Reports ───────────────────────────────────────────────────────────────
+
 
 @dataclass
 class T2ComplianceReport:

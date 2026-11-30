@@ -63,7 +63,7 @@ ENGINE_ID = "v3_walk_forward_v1"
 MIN_WF_WINDOWS = 3
 MIN_SIGNALS_PER_WINDOW = 20
 MIN_TRAIN_SIGNAL_DATES = 3
-MIN_TEMPORAL_SEPARATION_DAYS = 20   # min gap between train end and test start
+MIN_TEMPORAL_SEPARATION_DAYS = 20  # min gap between train end and test start
 
 # Statistical thresholds
 MIN_PAIRS_FOR_STATS = 20
@@ -74,15 +74,32 @@ CI_LEVEL = 0.95
 
 # Cost sensitivity scenarios
 COST_SCENARIOS = {
-    "base":           {"fees_pct": 0.585, "slippage_pct": 0.0,  "label": "Base (0.585% fees)"},
-    "higher_slip":    {"fees_pct": 0.585, "slippage_pct": 0.1,  "label": "Higher slippage (+0.10%)"},
-    "higher_cost":    {"fees_pct": 0.800, "slippage_pct": 0.0,  "label": "Higher fees (0.80%)"},
-    "conservative":   {"fees_pct": 1.000, "slippage_pct": 0.2,  "label": "Conservative (1.00% + 0.20% slip)"},
-    "low_fill_50pct": {"fees_pct": 0.585, "slippage_pct": 0.0,  "label": "Low fill probability (50% of WAIT)"},
+    "base": {"fees_pct": 0.585, "slippage_pct": 0.0, "label": "Base (0.585% fees)"},
+    "higher_slip": {
+        "fees_pct": 0.585,
+        "slippage_pct": 0.1,
+        "label": "Higher slippage (+0.10%)",
+    },
+    "higher_cost": {
+        "fees_pct": 0.800,
+        "slippage_pct": 0.0,
+        "label": "Higher fees (0.80%)",
+    },
+    "conservative": {
+        "fees_pct": 1.000,
+        "slippage_pct": 0.2,
+        "label": "Conservative (1.00% + 0.20% slip)",
+    },
+    "low_fill_50pct": {
+        "fees_pct": 0.585,
+        "slippage_pct": 0.0,
+        "label": "Low fill probability (50% of WAIT)",
+    },
 }
 
 
 # ── Enums ──────────────────────────────────────────────────────────────────────
+
 
 class LeakageStatus(str, Enum):
     IN_SAMPLE = "IN_SAMPLE"
@@ -130,16 +147,18 @@ class NextStageVerdict(str, Enum):
 
 # ── Data classes ───────────────────────────────────────────────────────────────
 
+
 @dataclass
 class ResearchExposureAudit:
     """Documents how signals relate to V3 design process."""
+
     total_signals: int
     signal_date_range: Tuple[str, str]
     unique_signal_dates: int
     unique_stocks: int
-    v3_design_date: str          # 2026-11-06 (from git log)
+    v3_design_date: str  # 2026-11-06 (from git log)
     signal_creation_range: Tuple[str, str]  # locked_at
-    ohlcv_start_date: str        # 2024-07-01
+    ohlcv_start_date: str  # 2024-07-01
     classification: LeakageStatus
     classification_reason: str
     has_true_holdout: bool
@@ -150,6 +169,7 @@ class ResearchExposureAudit:
 @dataclass
 class WalkForwardWindow:
     """Metadata for one walk-forward window (may be populated or infeasible)."""
+
     window_id: str
     train_start: Optional[str]
     train_end: Optional[str]
@@ -173,6 +193,7 @@ class WalkForwardWindow:
 @dataclass
 class WalkForwardResult:
     """Full walk-forward evaluation result. If INSUFFICIENT_DATA, most fields empty."""
+
     engine_id: str
     wf_version: str
     parameter_hash: str
@@ -187,48 +208,53 @@ class WalkForwardResult:
 @dataclass
 class AttributionCase:
     """One category in the attribution breakdown."""
-    case_id: str            # E1 / E2a / E2b
+
+    case_id: str  # E1 / E2a / E2b
     description: str
     n_signals: int
-    mean_delta_net_return: float    # mean(D.net_return - A.net_return)
+    mean_delta_net_return: float  # mean(D.net_return - A.net_return)
     std_delta: float
     contribution_to_overall: float  # mean_delta × (n / N_total)
-    pct_d_better: float             # fraction where D > A
+    pct_d_better: float  # fraction where D > A
     selection_bias_warning: str
 
 
 @dataclass
 class AttributionReconciliation:
     """Verifies attribution components sum to overall performance difference."""
+
     n_total: int
     overall_delta_net_return: float
     e1_contribution: float
     e2a_contribution: float
     e2b_contribution: float
     total_attributed: float
-    residual: float                 # should be ~0
-    reconciliation_check: bool      # True if |residual| < 1e-8
+    residual: float  # should be ~0
+    reconciliation_check: bool  # True if |residual| < 1e-8
     note: str
 
 
 @dataclass
 class EdgeAttributionResult:
     """Full edge attribution: E1 (timing), E2 (avoidance), E3 (exposure)."""
+
     experiment_id: str
     horizon_days: int
     n_total: int
 
     # E1: Entry Timing Effect
     e1_case: AttributionCase
-    e1_summary: str             # interpretation
+    e1_summary: str  # interpretation
 
     # E2: Market Avoidance Effect
-    e2a_case: AttributionCase   # D skip, A fill
-    e2b_case: AttributionCase   # D wait-unfired, A fill
+    e2a_case: AttributionCase  # D skip, A fill
+    e2b_case: AttributionCase  # D wait-unfired, A fill
     e2_avoided_loss_count: int  # signals where D skipped and A lost money
-    e2_missed_gain_count: int   # signals where D skipped and A made money
-    e2_avg_avoided_loss: float  # mean A.net_return for avoided cases (should be negative)
-    e2_avg_missed_gain: float   # mean A.net_return for missed cases (should be positive)
+    e2_missed_gain_count: int  # signals where D skipped and A made money
+    e2_avg_avoided_loss: (
+        float  # mean A.net_return for avoided cases (should be negative)
+    )
+    e2_avg_missed_gain: float  # mean A.net_return for missed cases (should be positive)
     e2_summary: str
 
     # E3: Exposure Reduction Effect
@@ -238,8 +264,8 @@ class EdgeAttributionResult:
     a_mean_net_return: float
     d_filled_only_net: float
     a_filled_only_net: float
-    exposure_matched_a_return: float   # E[A | 68.6% random fill, SA-7]
-    residual_after_exposure: float     # D.net - exposure_matched_A.net
+    exposure_matched_a_return: float  # E[A | 68.6% random fill, SA-7]
+    residual_after_exposure: float  # D.net - exposure_matched_A.net
     e3_summary: str
 
     # Attribution breakdown label
@@ -253,24 +279,26 @@ class EdgeAttributionResult:
 @dataclass
 class DateBlockBootstrapResult:
     """Bootstrap CI using date-groups as the sampling unit (correct for correlated data)."""
-    method: str                 # "date_block_bootstrap"
-    n_date_blocks: int          # 10 (the independent units)
+
+    method: str  # "date_block_bootstrap"
+    n_date_blocks: int  # 10 (the independent units)
     n_signals_total: int
     n_bootstrap: int
     seed: int
-    statistic: str              # "mean_delta_net_return"
+    statistic: str  # "mean_delta_net_return"
     observed_mean: float
     ci_lower: float
     ci_upper: float
     ci_level: float
-    p_value_sign: float         # sign test on date-level means
+    p_value_sign: float  # sign test on date-level means
     effective_n_warning: str
 
 
 @dataclass
 class StockClusterBootstrapResult:
     """Bootstrap CI clustering by stock (each stock = one unit)."""
-    method: str                 # "stock_cluster_bootstrap"
+
+    method: str  # "stock_cluster_bootstrap"
     n_stock_clusters: int
     n_signals_total: int
     n_bootstrap: int
@@ -283,6 +311,7 @@ class StockClusterBootstrapResult:
 @dataclass
 class CostScenarioResult:
     """One cost sensitivity scenario."""
+
     scenario_id: str
     label: str
     fees_pct: float
@@ -300,6 +329,7 @@ class CostScenarioResult:
 @dataclass
 class RegimeAnalysis:
     """Performance by market regime."""
+
     regime: str
     n_signals: int
     unique_dates: int
@@ -318,12 +348,13 @@ class RegimeAnalysis:
 @dataclass
 class RobustnessReport:
     """Full robustness evaluation: block bootstrap + cost sensitivity + regime."""
+
     date_block_bootstrap: DateBlockBootstrapResult
     stock_cluster_bootstrap: StockClusterBootstrapResult
     cost_scenarios: List[CostScenarioResult]
     regime_analysis: List[RegimeAnalysis]
-    stock_concentration: float      # max fraction from one stock
-    date_concentration: float       # max fraction from one date
+    stock_concentration: float  # max fraction from one stock
+    date_concentration: float  # max fraction from one date
     concentration_warning: str
     overall_stat_power: StatPowerStatus
     stat_power_reason: str
@@ -332,6 +363,7 @@ class RobustnessReport:
 @dataclass
 class WalkForwardReport:
     """Master output: walk-forward + attribution + robustness + verdicts."""
+
     engine_id: str
     run_at: str
     in_sample_warning: str
@@ -367,6 +399,7 @@ class WalkForwardReport:
 
 # ── Helper: data snapshot hash ─────────────────────────────────────────────────
 
+
 def _snapshot_hash(conn: sqlite3.Connection) -> str:
     """Hash of forward_signals + recent daily_prices for audit trail."""
     r1 = conn.execute(
@@ -378,6 +411,7 @@ def _snapshot_hash(conn: sqlite3.Connection) -> str:
 
 
 # ── Research Exposure Audit ────────────────────────────────────────────────────
+
 
 def build_exposure_audit(conn: sqlite3.Connection) -> ResearchExposureAudit:
     """
@@ -430,6 +464,7 @@ def build_exposure_audit(conn: sqlite3.Connection) -> ResearchExposureAudit:
 
 # ── Walk-forward Protocol Validator ───────────────────────────────────────────
 
+
 def build_walk_forward_protocol(conn: sqlite3.Connection) -> WalkForwardResult:
     """
     Determine if walk-forward validation is feasible with available data.
@@ -468,6 +503,7 @@ def build_walk_forward_protocol(conn: sqlite3.Connection) -> WalkForwardResult:
     # Check 2: Temporal separation
     if n_dates >= 2:
         from datetime import date as _date
+
         first = _date.fromisoformat(dates[0])
         last = _date.fromisoformat(dates[-1])
         total_span_days = (last - first).days
@@ -501,9 +537,12 @@ def build_walk_forward_protocol(conn: sqlite3.Connection) -> WalkForwardResult:
         test_sigs = sum(counts[d] for d in test_dates)
         hypothetical = WalkForwardWindow(
             window_id="W0_hypothetical",
-            train_start=train_dates[0], train_end=train_dates[-1],
-            validation_start=None, validation_end=None,
-            test_start=test_dates[0], test_end=test_dates[-1],
+            train_start=train_dates[0],
+            train_end=train_dates[-1],
+            validation_start=None,
+            validation_end=None,
+            test_start=test_dates[0],
+            test_end=test_dates[-1],
             signal_count=train_sigs + test_sigs,
             unique_stocks=0,
             unique_dates=n_dates,
@@ -540,16 +579,26 @@ def build_walk_forward_protocol(conn: sqlite3.Connection) -> WalkForwardResult:
 
 # ── Attribution helpers ────────────────────────────────────────────────────────
 
-def _case_stats(deltas: List[float], n_total: int, case_id: str, desc: str, bias_note: str) -> AttributionCase:
+
+def _case_stats(
+    deltas: List[float], n_total: int, case_id: str, desc: str, bias_note: str
+) -> AttributionCase:
     n = len(deltas)
     if n == 0:
-        return AttributionCase(case_id=case_id, description=desc, n_signals=0,
-                               mean_delta_net_return=0.0, std_delta=0.0,
-                               contribution_to_overall=0.0, pct_d_better=0.0,
-                               selection_bias_warning=bias_note)
+        return AttributionCase(
+            case_id=case_id,
+            description=desc,
+            n_signals=0,
+            mean_delta_net_return=0.0,
+            std_delta=0.0,
+            contribution_to_overall=0.0,
+            pct_d_better=0.0,
+            selection_bias_warning=bias_note,
+        )
     arr = np.array(deltas)
     return AttributionCase(
-        case_id=case_id, description=desc,
+        case_id=case_id,
+        description=desc,
         n_signals=n,
         mean_delta_net_return=round(float(np.mean(arr)), 6),
         std_delta=round(float(np.std(arr, ddof=1)), 6) if n > 1 else 0.0,
@@ -560,6 +609,7 @@ def _case_stats(deltas: List[float], n_total: int, case_id: str, desc: str, bias
 
 
 # ── Edge Attribution Engine ────────────────────────────────────────────────────
+
 
 def compute_edge_attribution(
     comp_result: ComparisonResult,
@@ -580,10 +630,10 @@ def compute_edge_attribution(
     N = len(keys)
 
     # Categorize each (signal, date) pair
-    e1_deltas: List[float] = []        # both filled: D.net - A.net
-    e2a_deltas: List[float] = []       # D skip, A fill: 0 - A.net
-    e2a_a_net: List[float] = []        # A's net for skip signals (to analyze avoided/missed)
-    e2b_deltas: List[float] = []       # D wait unfired, A fill: 0 - A.net
+    e1_deltas: List[float] = []  # both filled: D.net - A.net
+    e2a_deltas: List[float] = []  # D skip, A fill: 0 - A.net
+    e2a_a_net: List[float] = []  # A's net for skip signals (to analyze avoided/missed)
+    e2b_deltas: List[float] = []  # D wait unfired, A fill: 0 - A.net
     e2b_a_net: List[float] = []
     all_deltas: List[float] = []
 
@@ -609,23 +659,43 @@ def compute_edge_attribution(
                 e2b_a_net.append(ar.net_return)
 
     # Build cases
-    e1 = _case_stats(e1_deltas, N, "E1",
-                     "Both filled: D and A both entered the trade",
-                     "SELECTION BIAS: This subset excludes SKIP/WAIT signals. "
-                     "Better performance here may reflect V3 filtering harder signals out.")
-    e2a = _case_stats(e2a_deltas, N, "E2a",
-                      "D skipped (AVOID_CHASING/NO_ENTRY), A filled direct",
-                      "No selection bias in D — these are systematic SKIP decisions.")
-    e2b = _case_stats(e2b_deltas, N, "E2b",
-                      "D waited (trigger unfired), A filled direct",
-                      "Some selection: signals where pullback/breakout didn't happen "
-                      "are more likely declining stocks.")
+    e1 = _case_stats(
+        e1_deltas,
+        N,
+        "E1",
+        "Both filled: D and A both entered the trade",
+        "SELECTION BIAS: This subset excludes SKIP/WAIT signals. "
+        "Better performance here may reflect V3 filtering harder signals out.",
+    )
+    e2a = _case_stats(
+        e2a_deltas,
+        N,
+        "E2a",
+        "D skipped (AVOID_CHASING/NO_ENTRY), A filled direct",
+        "No selection bias in D — these are systematic SKIP decisions.",
+    )
+    e2b = _case_stats(
+        e2b_deltas,
+        N,
+        "E2b",
+        "D waited (trigger unfired), A filled direct",
+        "Some selection: signals where pullback/breakout didn't happen "
+        "are more likely declining stocks.",
+    )
 
     # E2 avoided/missed counts
     e2_avoided_loss = sum(1 for x in e2a_a_net if x < 0)
     e2_missed_gain = sum(1 for x in e2a_a_net if x > 0)
-    e2_avg_avoided = round(float(np.mean([x for x in e2a_a_net if x < 0])), 6) if e2_avoided_loss else 0.0
-    e2_avg_missed = round(float(np.mean([x for x in e2a_a_net if x > 0])), 6) if e2_missed_gain else 0.0
+    e2_avg_avoided = (
+        round(float(np.mean([x for x in e2a_a_net if x < 0])), 6)
+        if e2_avoided_loss
+        else 0.0
+    )
+    e2_avg_missed = (
+        round(float(np.mean([x for x in e2a_a_net if x > 0])), 6)
+        if e2_missed_gain
+        else 0.0
+    )
 
     # Reconciliation
     e1_c = e1.contribution_to_overall
@@ -645,7 +715,7 @@ def compute_edge_attribution(
         residual=round(residual, 8),
         reconciliation_check=abs(residual) < 1e-6,
         note="Net_return attribution is algebraically exact (residual ≈ 0). "
-             "Net_alpha attribution differs due to benchmark exposure differences.",
+        "Net_alpha attribution differs due to benchmark exposure differences.",
     )
 
     # E3: Exposure Reduction
@@ -711,11 +781,14 @@ def compute_edge_attribution(
         ),
         attribution_label=attr_label,
         reconciliation=reconciliation,
-        overall_delta_net_alpha=round(float(np.mean(alpha_deltas)) if alpha_deltas else 0.0, 6),
+        overall_delta_net_alpha=round(
+            float(np.mean(alpha_deltas)) if alpha_deltas else 0.0, 6
+        ),
     )
 
 
 # ── Date-Block Bootstrap ───────────────────────────────────────────────────────
+
 
 def date_block_bootstrap(
     rows_d: List[ComparisonRow],
@@ -750,14 +823,19 @@ def date_block_bootstrap(
             seed=BOOTSTRAP_SEED,
             statistic="mean_delta_net_return",
             observed_mean=round(observed, 6),
-            ci_lower=float("nan"), ci_upper=float("nan"),
-            ci_level=CI_LEVEL, p_value_sign=1.0,
+            ci_lower=float("nan"),
+            ci_upper=float("nan"),
+            ci_level=CI_LEVEL,
+            p_value_sign=1.0,
             effective_n_warning=f"Only {n_blocks} date-blocks — insufficient for bootstrap CI.",
         )
 
     rng = np.random.default_rng(seed=BOOTSTRAP_SEED)
     arr = np.array(date_means)
-    boot = [float(np.mean(rng.choice(arr, size=n_blocks, replace=True))) for _ in range(N_BOOTSTRAP)]
+    boot = [
+        float(np.mean(rng.choice(arr, size=n_blocks, replace=True)))
+        for _ in range(N_BOOTSTRAP)
+    ]
     alpha = (1 - CI_LEVEL) / 2
     ci_lo = float(np.percentile(boot, alpha * 100))
     ci_hi = float(np.percentile(boot, (1 - alpha) * 100))
@@ -765,10 +843,15 @@ def date_block_bootstrap(
     # Sign test on date-level means
     pos = sum(1 for x in date_means if x > 0)
     n_nonzero = sum(1 for x in date_means if x != 0)
-    p_sign = 2 * min(
-        sum(comb(n_nonzero, i) for i in range(pos, n_nonzero + 1)) / 2 ** n_nonzero,
-        sum(comb(n_nonzero, i) for i in range(0, pos + 1)) / 2 ** n_nonzero,
-    ) if n_nonzero > 0 else 1.0
+    p_sign = (
+        2
+        * min(
+            sum(comb(n_nonzero, i) for i in range(pos, n_nonzero + 1)) / 2**n_nonzero,
+            sum(comb(n_nonzero, i) for i in range(0, pos + 1)) / 2**n_nonzero,
+        )
+        if n_nonzero > 0
+        else 1.0
+    )
 
     return DateBlockBootstrapResult(
         method="date_block_bootstrap",
@@ -814,17 +897,25 @@ def stock_cluster_bootstrap(
     observed = float(np.mean(stock_means))
     rng = np.random.default_rng(seed=BOOTSTRAP_SEED + 1)
     arr = np.array(stock_means)
-    boot = [float(np.mean(rng.choice(arr, size=n_clusters, replace=True))) for _ in range(N_BOOTSTRAP)]
+    boot = [
+        float(np.mean(rng.choice(arr, size=n_clusters, replace=True)))
+        for _ in range(N_BOOTSTRAP)
+    ]
     alpha = (1 - CI_LEVEL) / 2
     ci_lo = float(np.percentile(boot, alpha * 100))
     ci_hi = float(np.percentile(boot, (1 - alpha) * 100))
 
     pos = sum(1 for x in stock_means if x > 0)
     n_nonzero = sum(1 for x in stock_means if x != 0)
-    p_sign = 2 * min(
-        sum(comb(n_nonzero, i) for i in range(pos, n_nonzero + 1)) / 2 ** n_nonzero,
-        sum(comb(n_nonzero, i) for i in range(0, pos + 1)) / 2 ** n_nonzero,
-    ) if n_nonzero > 0 else 1.0
+    p_sign = (
+        2
+        * min(
+            sum(comb(n_nonzero, i) for i in range(pos, n_nonzero + 1)) / 2**n_nonzero,
+            sum(comb(n_nonzero, i) for i in range(0, pos + 1)) / 2**n_nonzero,
+        )
+        if n_nonzero > 0
+        else 1.0
+    )
 
     return StockClusterBootstrapResult(
         method="stock_cluster_bootstrap",
@@ -840,6 +931,7 @@ def stock_cluster_bootstrap(
 
 # ── Cost Sensitivity ───────────────────────────────────────────────────────────
 
+
 def compute_cost_sensitivity(
     comp_result: ComparisonResult,
 ) -> List[CostScenarioResult]:
@@ -853,14 +945,16 @@ def compute_cost_sensitivity(
     results = []
 
     for sid, params in COST_SCENARIOS.items():
-        extra_fees = params["fees_pct"] - FEES_PCT   # additional fees vs base
+        extra_fees = params["fees_pct"] - FEES_PCT  # additional fees vs base
         slip = params["slippage_pct"]
 
         d_nets, a_nets, deltas = [], [], []
         for key in keys:
             dr, ar = d_map[key], a_map[key]
             # Adjust gross_return for slippage (reduce by slip on fills)
-            d_net_adj = dr.net_return - (extra_fees / 100 + slip / 100) if dr.filled else 0.0
+            d_net_adj = (
+                dr.net_return - (extra_fees / 100 + slip / 100) if dr.filled else 0.0
+            )
             a_net_adj = ar.net_return - (extra_fees / 100 + slip / 100)
             d_nets.append(d_net_adj)
             a_nets.append(a_net_adj)
@@ -868,7 +962,11 @@ def compute_cost_sensitivity(
 
             # For low_fill_50pct: half of WAIT signals don't fill
             if sid == "low_fill_50pct":
-                is_wait = dr.sim_entry_label not in {"DIRECT_ENTRY", "SKIP", "ENTRY_READY"}
+                is_wait = dr.sim_entry_label not in {
+                    "DIRECT_ENTRY",
+                    "SKIP",
+                    "ENTRY_READY",
+                }
                 # Revert to 0 for half of wait signals (deterministic: index-based)
                 if is_wait and keys.index(key) % 2 == 0:
                     d_nets[-1] = 0.0
@@ -881,27 +979,40 @@ def compute_cost_sensitivity(
         # Simple percentile CI on signal-level (not block — noted as limitation)
         arr = np.array(deltas)
         rng = np.random.default_rng(seed=BOOTSTRAP_SEED + 2)
-        boot = [float(np.mean(rng.choice(arr, size=N, replace=True))) for _ in range(N_BOOTSTRAP)]
+        boot = [
+            float(np.mean(rng.choice(arr, size=N, replace=True)))
+            for _ in range(N_BOOTSTRAP)
+        ]
         ci_lo = float(np.percentile(boot, 2.5))
         ci_hi = float(np.percentile(boot, 97.5))
 
         d_fill_rate = sum(1 for dr in d_map.values() if dr.filled) / N
         verdict = (
-            "COST_SENSITIVE_EDGE" if mean_delta < 0
+            "COST_SENSITIVE_EDGE"
+            if mean_delta < 0
             else ("ROBUST" if ci_lo > 0 else "MARGINAL")
         )
-        results.append(CostScenarioResult(
-            scenario_id=sid, label=params["label"],
-            fees_pct=params["fees_pct"], slippage_pct=params["slippage_pct"],
-            n_signals=N, d_mean_net_return=round(mean_d, 6),
-            a_mean_net_return=round(mean_a, 6), mean_delta=round(mean_delta, 6),
-            ci_lower=round(ci_lo, 6), ci_upper=round(ci_hi, 6),
-            d_fill_rate=round(d_fill_rate, 4), verdict=verdict,
-        ))
+        results.append(
+            CostScenarioResult(
+                scenario_id=sid,
+                label=params["label"],
+                fees_pct=params["fees_pct"],
+                slippage_pct=params["slippage_pct"],
+                n_signals=N,
+                d_mean_net_return=round(mean_d, 6),
+                a_mean_net_return=round(mean_a, 6),
+                mean_delta=round(mean_delta, 6),
+                ci_lower=round(ci_lo, 6),
+                ci_upper=round(ci_hi, 6),
+                d_fill_rate=round(d_fill_rate, 4),
+                verdict=verdict,
+            )
+        )
     return results
 
 
 # ── Regime Analysis ────────────────────────────────────────────────────────────
+
 
 def compute_regime_analysis(comp_result: ComparisonResult) -> List[RegimeAnalysis]:
     """Analyze V3 vs Baseline A by market_regime."""
@@ -912,6 +1023,7 @@ def compute_regime_analysis(comp_result: ComparisonResult) -> List[RegimeAnalysi
 
     # Group by regime
     from collections import defaultdict
+
     regime_keys: Dict[str, List] = defaultdict(list)
     for key, dr in d_map.items():
         regime = dr.market_regime or "unknown"
@@ -933,7 +1045,10 @@ def compute_regime_analysis(comp_result: ComparisonResult) -> List[RegimeAnalysi
         if n >= MIN_PAIRS_FOR_STATS:
             rng = np.random.default_rng(seed=BOOTSTRAP_SEED + 3)
             arr = np.array(deltas)
-            boot = [float(np.mean(rng.choice(arr, size=n, replace=True))) for _ in range(N_BOOTSTRAP)]
+            boot = [
+                float(np.mean(rng.choice(arr, size=n, replace=True)))
+                for _ in range(N_BOOTSTRAP)
+            ]
             ci_lo = round(float(np.percentile(boot, 2.5)), 6)
             ci_hi = round(float(np.percentile(boot, 97.5)), 6)
             power = StatPowerStatus.MARGINAL if n < 50 else StatPowerStatus.ADEQUATE
@@ -941,22 +1056,29 @@ def compute_regime_analysis(comp_result: ComparisonResult) -> List[RegimeAnalysi
             ci_lo, ci_hi = None, None
             power = StatPowerStatus.INSUFFICIENT_STATISTICAL_POWER
 
-        results.append(RegimeAnalysis(
-            regime=regime, n_signals=n, unique_dates=len(dates), unique_stocks=len(stocks),
-            d_fill_rate=round(d_fills / n, 4),
-            d_skip_rate=round(d_skips / n, 4),
-            d_mean_net_return=round(float(np.mean(d_nets)), 6),
-            a_mean_net_return=round(float(np.mean(a_nets)), 6),
-            mean_delta=round(float(np.mean(deltas)), 6),
-            ci_lower=ci_lo, ci_upper=ci_hi,
-            stat_power=power,
-            note=f"Regime '{regime}' has {len(dates)} unique dates. " +
-                 ("All signals in one market phase." if len(dates) <= 5 else ""),
-        ))
+        results.append(
+            RegimeAnalysis(
+                regime=regime,
+                n_signals=n,
+                unique_dates=len(dates),
+                unique_stocks=len(stocks),
+                d_fill_rate=round(d_fills / n, 4),
+                d_skip_rate=round(d_skips / n, 4),
+                d_mean_net_return=round(float(np.mean(d_nets)), 6),
+                a_mean_net_return=round(float(np.mean(a_nets)), 6),
+                mean_delta=round(float(np.mean(deltas)), 6),
+                ci_lower=ci_lo,
+                ci_upper=ci_hi,
+                stat_power=power,
+                note=f"Regime '{regime}' has {len(dates)} unique dates. "
+                + ("All signals in one market phase." if len(dates) <= 5 else ""),
+            )
+        )
     return results
 
 
 # ── Robustness Report ──────────────────────────────────────────────────────────
+
 
 def build_robustness_report(comp_result: ComparisonResult) -> RobustnessReport:
     """Full robustness evaluation."""
@@ -971,6 +1093,7 @@ def build_robustness_report(comp_result: ComparisonResult) -> RobustnessReport:
 
     # Concentration
     from collections import Counter
+
     date_counts = Counter(r.signal_date for r in rows_d)
     stock_counts = Counter(r.stock_id for r in rows_d)
     max_date_pct = max(date_counts.values()) / N
@@ -978,12 +1101,16 @@ def build_robustness_report(comp_result: ComparisonResult) -> RobustnessReport:
 
     conc_warn = ""
     if max_date_pct > 0.30:
-        conc_warn += (f"DATE CONCENTRATION: {max(date_counts, key=date_counts.get)} "
-                      f"accounts for {max_date_pct:.0%} of signals. "
-                      f"One bad date could dominate results. ")
+        conc_warn += (
+            f"DATE CONCENTRATION: {max(date_counts, key=date_counts.get)} "
+            f"accounts for {max_date_pct:.0%} of signals. "
+            f"One bad date could dominate results. "
+        )
     if max_stock_pct > 0.05:
-        conc_warn += (f"STOCK CONCENTRATION: {max(stock_counts, key=stock_counts.get)} "
-                      f"appears in {max_stock_pct:.0%} of signals.")
+        conc_warn += (
+            f"STOCK CONCENTRATION: {max(stock_counts, key=stock_counts.get)} "
+            f"appears in {max_stock_pct:.0%} of signals."
+        )
 
     # Overall power: limited by date blocks (n=10)
     overall_power = StatPowerStatus.INSUFFICIENT_STATISTICAL_POWER
@@ -1008,6 +1135,7 @@ def build_robustness_report(comp_result: ComparisonResult) -> RobustnessReport:
 
 
 # ── Final Verdict Builder ──────────────────────────────────────────────────────
+
 
 def _build_final_questions(
     exposure: ResearchExposureAudit,
@@ -1040,6 +1168,7 @@ def _build_final_questions(
 
 
 # ── Master Run Function ────────────────────────────────────────────────────────
+
 
 class V3WalkForwardEngine:
     """

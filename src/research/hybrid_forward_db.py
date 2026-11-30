@@ -39,37 +39,40 @@ MAX_PROSPECTIVE_CAPTURE_DAYS = 1
 
 # ── Capture classification ────────────────────────────────────────────────────
 
+
 class CaptureClassification:
-    PROSPECTIVE                 = "PROSPECTIVE"
-    LATE_CAPTURE                = "LATE_CAPTURE"
+    PROSPECTIVE = "PROSPECTIVE"
+    LATE_CAPTURE = "LATE_CAPTURE"
     RETROSPECTIVE_RECONSTRUCTION = "RETROSPECTIVE_RECONSTRUCTION"
-    INVALID_DATA                = "INVALID_DATA"
+    INVALID_DATA = "INVALID_DATA"
 
 
 class OutcomeStatus:
-    MATURED  = "MATURED"
-    PENDING  = "PENDING"
+    MATURED = "MATURED"
+    PENDING = "PENDING"
     CONFLICT = "CONFLICT"
-    INVALID  = "INVALID"
+    INVALID = "INVALID"
 
 
 class RunStatus:
-    SUCCESS                  = "SUCCESS"
-    PARTIAL                  = "PARTIAL"
-    SKIPPED_NON_TRADING_DAY  = "SKIPPED_NON_TRADING_DAY"
-    BLOCKED_STALE_DATA       = "BLOCKED_STALE_DATA"
-    BLOCKED_MISSING_SIGNALS  = "BLOCKED_MISSING_SIGNALS"
-    BLOCKED_MISSING_OHLC     = "BLOCKED_MISSING_OHLC"
-    BLOCKED_PARTIAL_MARKET   = "BLOCKED_PARTIAL_MARKET"
-    FAILED                   = "FAILED"
-    CONFLICT                 = "CONFLICT"
+    SUCCESS = "SUCCESS"
+    PARTIAL = "PARTIAL"
+    SKIPPED_NON_TRADING_DAY = "SKIPPED_NON_TRADING_DAY"
+    BLOCKED_STALE_DATA = "BLOCKED_STALE_DATA"
+    BLOCKED_MISSING_SIGNALS = "BLOCKED_MISSING_SIGNALS"
+    BLOCKED_MISSING_OHLC = "BLOCKED_MISSING_OHLC"
+    BLOCKED_PARTIAL_MARKET = "BLOCKED_PARTIAL_MARKET"
+    FAILED = "FAILED"
+    CONFLICT = "CONFLICT"
 
 
 # ── Dataclasses ───────────────────────────────────────────────────────────────
 
+
 @dataclass
 class HybridForwardDecision:
     """Immutable record of one Hybrid forward shadow decision."""
+
     stock_id: str
     trade_date: date
     rule_version: str
@@ -83,9 +86,9 @@ class HybridForwardDecision:
     ma20_trend: str
     ma20_gap_pct: Optional[float]
     feature_cutoff_date: date
-    input_data_as_of: date              # most recent DailyPrice date available at capture
-    input_data_hash: Optional[str]      # sha256 of input features
-    decision_hash: str                  # sha256 of decision outputs
+    input_data_as_of: date  # most recent DailyPrice date available at capture
+    input_data_hash: Optional[str]  # sha256 of input features
+    decision_hash: str  # sha256 of decision outputs
     capture_classification: str
     captured_at: datetime
     run_id: str
@@ -94,11 +97,12 @@ class HybridForwardDecision:
 @dataclass
 class HybridForwardOutcome:
     """Outcome for one decision × horizon (immutable after insert)."""
+
     decision_id: int
     stock_id: str
     trade_date: date
     rule_version: str
-    horizon: str                        # '5d', '10d', '20d'
+    horizon: str  # '5d', '10d', '20d'
     maturity_date: date
     maturity_trading_days: int
     v1_net_return: Optional[float]
@@ -106,7 +110,7 @@ class HybridForwardOutcome:
     hybrid_net_return: Optional[float]
     hybrid_vs_v1_delta: Optional[float]
     hybrid_vs_v2_delta: Optional[float]
-    data_source_version: str            # DailyPrice last date used
+    data_source_version: str  # DailyPrice last date used
     calculation_version: str
     outcome_status: str
     calculated_at: datetime
@@ -115,6 +119,7 @@ class HybridForwardOutcome:
 @dataclass
 class HybridForwardRunLog:
     """One record per daily shadow run."""
+
     run_id: str
     trade_date: date
     started_at: datetime
@@ -219,6 +224,7 @@ def ensure_schema(conn: sqlite3.Connection) -> None:
 
 # ── Hashing ───────────────────────────────────────────────────────────────────
 
+
 def compute_input_data_hash(
     stock_id: str,
     trade_date: date,
@@ -229,16 +235,21 @@ def compute_input_data_hash(
     v2_entry_label: str,
     input_data_as_of: date,
 ) -> str:
-    payload = json.dumps({
-        "stock_id": stock_id,
-        "trade_date": str(trade_date),
-        "market_regime": market_regime,
-        "ma20_slope_pct": round(ma20_slope_pct, 4),
-        "ma20_trend": ma20_trend,
-        "ma20_gap_pct": round(ma20_gap_pct, 4) if ma20_gap_pct is not None else None,
-        "v2_entry_label": v2_entry_label,
-        "input_data_as_of": str(input_data_as_of),
-    }, sort_keys=True)
+    payload = json.dumps(
+        {
+            "stock_id": stock_id,
+            "trade_date": str(trade_date),
+            "market_regime": market_regime,
+            "ma20_slope_pct": round(ma20_slope_pct, 4),
+            "ma20_trend": ma20_trend,
+            "ma20_gap_pct": (
+                round(ma20_gap_pct, 4) if ma20_gap_pct is not None else None
+            ),
+            "v2_entry_label": v2_entry_label,
+            "input_data_as_of": str(input_data_as_of),
+        },
+        sort_keys=True,
+    )
     return hashlib.sha256(payload.encode()).hexdigest()[:16]
 
 
@@ -248,16 +259,20 @@ def compute_decision_hash(
     rule_priority: int,
     rule_version: str,
 ) -> str:
-    payload = json.dumps({
-        "hybrid_action": hybrid_action,
-        "rule_reason": rule_reason,
-        "rule_priority": rule_priority,
-        "rule_version": rule_version,
-    }, sort_keys=True)
+    payload = json.dumps(
+        {
+            "hybrid_action": hybrid_action,
+            "rule_reason": rule_reason,
+            "rule_priority": rule_priority,
+            "rule_version": rule_version,
+        },
+        sort_keys=True,
+    )
     return hashlib.sha256(payload.encode()).hexdigest()[:16]
 
 
 # ── Capture classification ────────────────────────────────────────────────────
+
 
 def classify_capture(
     trade_date: date,
@@ -288,6 +303,7 @@ def classify_capture(
 
 
 # ── Data access layer ─────────────────────────────────────────────────────────
+
 
 def insert_decision(
     conn: sqlite3.Connection,
@@ -490,11 +506,19 @@ def get_operational_summary(conn: sqlite3.Connection) -> dict:
         "FROM hybrid_forward_run_log ORDER BY started_at DESC LIMIT 1"
     ).fetchone()
     if latest_run:
-        result["latest_run"] = dict(zip(
-            ["trade_date", "status", "started_at", "inserted_count", "conflict_count",
-             "input_data_date"],
-            latest_run,
-        ))
+        result["latest_run"] = dict(
+            zip(
+                [
+                    "trade_date",
+                    "status",
+                    "started_at",
+                    "inserted_count",
+                    "conflict_count",
+                    "input_data_date",
+                ],
+                latest_run,
+            )
+        )
     else:
         result["latest_run"] = None
 
@@ -599,6 +623,7 @@ def get_matured_performance(
 
 
 # ── Error types ───────────────────────────────────────────────────────────────
+
 
 class ConflictError(Exception):
     """Raised when a decision or outcome insert conflicts with an existing record."""

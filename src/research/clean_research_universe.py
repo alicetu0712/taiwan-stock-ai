@@ -10,6 +10,7 @@ Dataset C — Sensitivity: common stocks + UNKNOWN (excludes only confirmed ETFs
 
 No writes to any production table.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -27,16 +28,20 @@ from src.research.security_classification import (
 BUILDER_VERSION = "v1.0"
 SOURCE_SESSION = "session39"
 
-_COMMON_TYPES: FrozenSet[SecurityType] = frozenset({
-    SecurityType.TWSE_COMMON_ACTIVE,
-    SecurityType.TPEX_COMMON_ACTIVE,
-    SecurityType.ORPHAN_TWSE_COMMON,
-    SecurityType.ORPHAN_TPEX_COMMON,
-})
-_ETF_TYPES: FrozenSet[SecurityType] = frozenset({
-    SecurityType.ETF_OFFICIAL,
-    SecurityType.ETF_PROBABLE,
-})
+_COMMON_TYPES: FrozenSet[SecurityType] = frozenset(
+    {
+        SecurityType.TWSE_COMMON_ACTIVE,
+        SecurityType.TPEX_COMMON_ACTIVE,
+        SecurityType.ORPHAN_TWSE_COMMON,
+        SecurityType.ORPHAN_TPEX_COMMON,
+    }
+)
+_ETF_TYPES: FrozenSet[SecurityType] = frozenset(
+    {
+        SecurityType.ETF_OFFICIAL,
+        SecurityType.ETF_PROBABLE,
+    }
+)
 
 
 class DatasetLabel(str, Enum):
@@ -48,6 +53,7 @@ class DatasetLabel(str, Enum):
 @dataclass
 class SignalRecord:
     """Minimal representation of one signal for dataset building."""
+
     signal_id: str
     stock_id: str
     trade_date: str
@@ -59,6 +65,7 @@ class SignalRecord:
 @dataclass
 class DatasetDescriptor:
     """Fully described signal dataset with provenance metadata."""
+
     label: DatasetLabel
     version: str
     source_session: str
@@ -93,7 +100,8 @@ class DatasetDescriptor:
     def etf_exclusion_pct(self) -> float:
         total_in_original = (
             self.total_signals + self.etf_signal_count
-            if self.label != DatasetLabel.A_ORIGINAL else self.total_signals
+            if self.label != DatasetLabel.A_ORIGINAL
+            else self.total_signals
         )
         if total_in_original == 0:
             return 0.0
@@ -147,15 +155,20 @@ class CleanResearchUniverseBuilder:
         source_date: str = "unknown",
         model_version_filter: Optional[str] = None,
     ) -> Dict[DatasetLabel, DatasetDescriptor]:
-        working = [s for s in signals if model_version_filter is None
-                   or s.model_version == model_version_filter]
+        working = [
+            s
+            for s in signals
+            if model_version_filter is None or s.model_version == model_version_filter
+        ]
 
         a = self._build_dataset_a(working, source_date)
         b = self._build_dataset_b(working, source_date)
         c = self._build_dataset_c(working, source_date)
-        return {DatasetLabel.A_ORIGINAL: a,
-                DatasetLabel.B_VERIFIED_COMMON: b,
-                DatasetLabel.C_SENSITIVITY: c}
+        return {
+            DatasetLabel.A_ORIGINAL: a,
+            DatasetLabel.B_VERIFIED_COMMON: b,
+            DatasetLabel.C_SENSITIVITY: c,
+        }
 
     # ------------------------------------------------------------------ #
     # Dataset builders                                                     #
@@ -195,11 +208,14 @@ class CleanResearchUniverseBuilder:
         filtered = [s for s in signals if self._is_common_stock(s.stock_id)]
         classified = self._classify_signals(filtered)
         etf_removed = sum(1 for s in signals if self._is_etf(s.stock_id))
-        unknown_removed = sum(1 for s in signals
-                              if self._classify(s.stock_id) == SecurityType.UNKNOWN)
-        delisted_removed = sum(1 for s in signals
-                               if self._classify(s.stock_id)
-                               == SecurityType.TWSE_COMMON_DELISTED_PROBABLE)
+        unknown_removed = sum(
+            1 for s in signals if self._classify(s.stock_id) == SecurityType.UNKNOWN
+        )
+        delisted_removed = sum(
+            1
+            for s in signals
+            if self._classify(s.stock_id) == SecurityType.TWSE_COMMON_DELISTED_PROBABLE
+        )
         return DatasetDescriptor(
             label=DatasetLabel.B_VERIFIED_COMMON,
             version=BUILDER_VERSION,
@@ -237,9 +253,12 @@ class CleanResearchUniverseBuilder:
         UNKNOWN securities are explicitly NOT treated as common stocks — they are
         included only to measure the sensitivity of results to this boundary.
         """
-        filtered = [s for s in signals if not self._is_etf(s.stock_id)
-                    and self._classify(s.stock_id)
-                    != SecurityType.TWSE_COMMON_DELISTED_PROBABLE]
+        filtered = [
+            s
+            for s in signals
+            if not self._is_etf(s.stock_id)
+            and self._classify(s.stock_id) != SecurityType.TWSE_COMMON_DELISTED_PROBABLE
+        ]
         classified = self._classify_signals(filtered)
         etf_removed = sum(1 for s in signals if self._is_etf(s.stock_id))
         return DatasetDescriptor(
@@ -286,13 +305,20 @@ class CleanResearchUniverseBuilder:
 
     def _classify_signals(self, signals: Sequence[SignalRecord]) -> Dict[str, int]:
         counts: Dict[str, int] = {
-            "twse": 0, "tpex": 0, "etf": 0, "unknown": 0, "delisted": 0
+            "twse": 0,
+            "tpex": 0,
+            "etf": 0,
+            "unknown": 0,
+            "delisted": 0,
         }
         for s in signals:
             t = self._classify(s.stock_id)
             if t in (SecurityType.TWSE_COMMON_ACTIVE, SecurityType.ORPHAN_TWSE_COMMON):
                 counts["twse"] += 1
-            elif t in (SecurityType.TPEX_COMMON_ACTIVE, SecurityType.ORPHAN_TPEX_COMMON):
+            elif t in (
+                SecurityType.TPEX_COMMON_ACTIVE,
+                SecurityType.ORPHAN_TPEX_COMMON,
+            ):
                 counts["tpex"] += 1
             elif t in _ETF_TYPES:
                 counts["etf"] += 1

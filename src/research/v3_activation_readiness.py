@@ -74,6 +74,7 @@ _CRON_LOG = Path("logs/hybrid_cron.log")
 
 # ── Enums ──────────────────────────────────────────────────────────────────────
 
+
 class RequirementStatus(str, Enum):
     PASS = "PASS"
     FAIL = "FAIL"
@@ -104,6 +105,7 @@ class MarketGateVerdict(str, Enum):
 
 
 # ── Read-only Production Adapter ───────────────────────────────────────────────
+
 
 class ReadonlyProductionAdapter:
     """
@@ -149,6 +151,7 @@ class ReadonlyProductionAdapter:
 
 # ── Market Data Gate Report ────────────────────────────────────────────────────
 
+
 @dataclass
 class MarketDataGateReport:
     """
@@ -159,18 +162,19 @@ class MarketDataGateReport:
       - TWSE proxy: non_0050_count >= TWSE_PROXY_MIN (1500)
       - TPEx proxy: non_0050_count >= TPEX_PROXY_MIN (5000, same as full market gate)
     """
+
     trade_date: str
-    benchmark_status: str           # PASS / FAIL / NO_DATA
+    benchmark_status: str  # PASS / FAIL / NO_DATA
     benchmark_latest_date: Optional[str]
-    twse_status: str                # PASS(proxy) / FAIL / NO_DATA
-    tpex_status: str                # PASS(proxy) / FAIL / NO_DATA
-    stock_ohlc_status: str          # PASS / PARTIAL / INSUFFICIENT_DATA
-    timestamp_status: str           # PROVENANCE_INFERRED / PROVENANCE_UNAVAILABLE
+    twse_status: str  # PASS(proxy) / FAIL / NO_DATA
+    tpex_status: str  # PASS(proxy) / FAIL / NO_DATA
+    stock_ohlc_status: str  # PASS / PARTIAL / INSUFFICIENT_DATA
+    timestamp_status: str  # PROVENANCE_INFERRED / PROVENANCE_UNAVAILABLE
     non_0050_count: int
-    twse_proxy_count: int           # registered TWSE stocks (JOIN stocks table)
-    tpex_proxy_count: int           # unregistered stocks (proxy for TPEx)
-    missing_symbols: List[str]      # stocks in forward_signals but missing OHLCV
-    source_provenance: str          # description of data lineage
+    twse_proxy_count: int  # registered TWSE stocks (JOIN stocks table)
+    tpex_proxy_count: int  # unregistered stocks (proxy for TPEx)
+    missing_symbols: List[str]  # stocks in forward_signals but missing OHLCV
+    source_provenance: str  # description of data lineage
     gate_verdict: MarketGateVerdict
     detail: str
 
@@ -191,15 +195,14 @@ def build_market_data_gate_report(
     )
     bm_latest = bm_row[0] if bm_row else None
     bm_on_date = prod_adapter.fetchone(
-        "SELECT date FROM daily_prices WHERE stock_id='0050' AND date=?",
-        (trade_date,)
+        "SELECT date FROM daily_prices WHERE stock_id='0050' AND date=?", (trade_date,)
     )
     benchmark_status = "PASS" if bm_on_date else "FAIL"
 
     # Non-0050 count on trade_date
     non_0050_row = prod_adapter.fetchone(
         "SELECT COUNT(DISTINCT stock_id) FROM daily_prices WHERE date=? AND stock_id!='0050'",
-        (trade_date,)
+        (trade_date,),
     )
     non_0050_count = non_0050_row[0] if non_0050_row else 0
 
@@ -208,7 +211,7 @@ def build_market_data_gate_report(
         "SELECT COUNT(*) FROM daily_prices dp JOIN stocks s "
         "ON dp.stock_id=s.stock_id WHERE dp.date=? AND dp.stock_id!='0050' "
         "AND s.market='TWSE'",
-        (trade_date,)
+        (trade_date,),
     )
     twse_proxy_count = twse_row[0] if twse_row else 0
 
@@ -238,13 +241,13 @@ def build_market_data_gate_report(
         signal_stocks = prod_adapter.fetchall(
             "SELECT DISTINCT stock_id FROM forward_signals "
             "WHERE trade_signal IN ('buy','strong_buy') AND trade_date=?",
-            (trade_date,)
+            (trade_date,),
         )
         for row in signal_stocks:
             sid = row[0]
             cnt = prod_adapter.fetchone(
                 "SELECT COUNT(*) FROM daily_prices WHERE stock_id=? AND date<=?",
-                (sid, trade_date)
+                (sid, trade_date),
             )
             ohlc_checked += 1
             if (cnt[0] if cnt else 0) < 71:
@@ -260,9 +263,7 @@ def build_market_data_gate_report(
 
     # Timestamp provenance: daily_prices has 'date' column but no explicit source timestamp
     timestamp_status = (
-        "PROVENANCE_INFERRED"
-        if non_0050_count > 0
-        else "PROVENANCE_UNAVAILABLE"
+        "PROVENANCE_INFERRED" if non_0050_count > 0 else "PROVENANCE_UNAVAILABLE"
     )
 
     # Source provenance description
@@ -314,19 +315,21 @@ def build_market_data_gate_report(
 
 # ── Cron Acceptance Report ─────────────────────────────────────────────────────
 
+
 @dataclass
 class CronAcceptanceReport:
     """Evidence-based assessment of Hybrid Cron acceptance."""
+
     state_file_exists: bool
-    state_file_last_run: Optional[str]       # run_at from state file
-    state_file_status: Optional[str]         # status from state file
-    state_file_trigger_source: Optional[str] # trigger_source from state file
-    cron_log_exists: bool                    # hybrid_cron.log exists (created by actual cron)
-    hybrid_cron_log_lines: int               # 0 means cron redirect log is empty/missing
-    run_log_entries: List[dict]              # from hybrid_forward_run_log
-    has_prospective_writes: bool             # any PROSPECTIVE_ELIGIBLE decisions
+    state_file_last_run: Optional[str]  # run_at from state file
+    state_file_status: Optional[str]  # status from state file
+    state_file_trigger_source: Optional[str]  # trigger_source from state file
+    cron_log_exists: bool  # hybrid_cron.log exists (created by actual cron)
+    hybrid_cron_log_lines: int  # 0 means cron redirect log is empty/missing
+    run_log_entries: List[dict]  # from hybrid_forward_run_log
+    has_prospective_writes: bool  # any PROSPECTIVE_ELIGIBLE decisions
     prospective_write_count: int
-    has_external_trigger_evidence: bool      # can we verify external OS scheduler?
+    has_external_trigger_evidence: bool  # can we verify external OS scheduler?
     trigger_source_note: str
     scheduled_window_note: str
     acceptance_status: CronAcceptanceStatus
@@ -409,14 +412,12 @@ def build_cron_acceptance_report(
                 f"WINDOW_NOT_YET_OPEN: Taiwan time {h:02d}:{m:02d} < 16:00. "
                 "2026-11-06 scheduled window (16:00–17:30) has not started."
             )
-        elif h < retry_max_hour_taiwan or (h == retry_max_hour_taiwan and m <= retry_max_min_taiwan):
-            scheduled_window_note = (
-                f"WINDOW_OPEN: Taiwan time {h:02d}:{m:02d} is within 16:00–17:30 window."
-            )
+        elif h < retry_max_hour_taiwan or (
+            h == retry_max_hour_taiwan and m <= retry_max_min_taiwan
+        ):
+            scheduled_window_note = f"WINDOW_OPEN: Taiwan time {h:02d}:{m:02d} is within 16:00–17:30 window."
         else:
-            scheduled_window_note = (
-                f"WINDOW_CLOSED: Taiwan time {h:02d}:{m:02d} is after 17:30 retry window."
-            )
+            scheduled_window_note = f"WINDOW_CLOSED: Taiwan time {h:02d}:{m:02d} is after 17:30 retry window."
 
     # Acceptance status
     if has_prospective_writes:
@@ -425,8 +426,9 @@ def build_cron_acceptance_report(
             f"CRON_ACCEPTANCE_PASS: {prospective_count} PROSPECTIVE decision(s) written. "
             "First successful prospective write confirmed."
         )
-    elif (current_taiwan_time is not None
-          and current_taiwan_time.hour < cron_hour_taiwan):
+    elif (
+        current_taiwan_time is not None and current_taiwan_time.hour < cron_hour_taiwan
+    ):
         status = CronAcceptanceStatus.PENDING_SCHEDULED_WINDOW
         reasoning = (
             "CRON_ACCEPTANCE_PENDING_SCHEDULED_WINDOW: "
@@ -471,13 +473,15 @@ def build_cron_acceptance_report(
 
 # ── Gate Matrix ────────────────────────────────────────────────────────────────
 
+
 @dataclass
 class GateMatrixEntry:
     """Per-gate implementation, synthetic test, and real data evidence status."""
+
     gate_name: str
     code_implemented: bool
     synthetic_test_passed: bool
-    real_data_evidence: str    # description of real data verification result
+    real_data_evidence: str  # description of real data verification result
     real_data_status: RequirementStatus
     notes: str
 
@@ -498,26 +502,38 @@ def build_gate_matrix(
     try:
         # G1: 0050 Gate
         g1 = check_0050_gate(conn, reference_date)
-        entries.append(GateMatrixEntry(
-            gate_name="0050_gate",
-            code_implemented=True,
-            synthetic_test_passed=True,
-            real_data_evidence=f"0050 on {reference_date}: {g1.status.value}, count={g1.stock_count}",
-            real_data_status=RequirementStatus.PASS if g1.status == DataGateStatus.PASS else RequirementStatus.FAIL,
-            notes="Verified against platform.db. 2026-11-06 not yet available (market open).",
-        ))
+        entries.append(
+            GateMatrixEntry(
+                gate_name="0050_gate",
+                code_implemented=True,
+                synthetic_test_passed=True,
+                real_data_evidence=f"0050 on {reference_date}: {g1.status.value}, count={g1.stock_count}",
+                real_data_status=(
+                    RequirementStatus.PASS
+                    if g1.status == DataGateStatus.PASS
+                    else RequirementStatus.FAIL
+                ),
+                notes="Verified against platform.db. 2026-11-06 not yet available (market open).",
+            )
+        )
 
         # G2: Market Coverage Gate (TWSE+TPEx proxy)
         g2 = check_market_coverage_gate(conn, reference_date)
-        entries.append(GateMatrixEntry(
-            gate_name="market_coverage_gate",
-            code_implemented=True,
-            synthetic_test_passed=True,
-            real_data_evidence=f"{reference_date}: {g2.status.value}, count={g2.stock_count:,}",
-            real_data_status=RequirementStatus.PASS if g2.status == DataGateStatus.PASS else RequirementStatus.FAIL,
-            notes=f"Uses non_0050_count >= {MIN_COVERED_STOCKS:,} as TWSE+TPEx proxy. "
-                  "No direct TWSE/TPEx field in daily_prices schema.",
-        ))
+        entries.append(
+            GateMatrixEntry(
+                gate_name="market_coverage_gate",
+                code_implemented=True,
+                synthetic_test_passed=True,
+                real_data_evidence=f"{reference_date}: {g2.status.value}, count={g2.stock_count:,}",
+                real_data_status=(
+                    RequirementStatus.PASS
+                    if g2.status == DataGateStatus.PASS
+                    else RequirementStatus.FAIL
+                ),
+                notes=f"Uses non_0050_count >= {MIN_COVERED_STOCKS:,} as TWSE+TPEx proxy. "
+                "No direct TWSE/TPEx field in daily_prices schema.",
+            )
+        )
 
         # G3: Stock OHLC Gate (sample verification)
         sample_stocks = conn.execute(
@@ -529,74 +545,94 @@ def build_gate_matrix(
         for (sid,) in sample_stocks:
             gr = check_stock_ohlc_gate(conn, sid, reference_date)
             ohlc_results.append(f"{sid}:{gr.status.value}({gr.stock_count})")
-        entries.append(GateMatrixEntry(
-            gate_name="stock_ohlc_gate",
-            code_implemented=True,
-            synthetic_test_passed=True,
-            real_data_evidence=f"Sample ({reference_date}): {', '.join(ohlc_results) or 'N/A'}",
-            real_data_status=RequirementStatus.PASS,
-            notes="MIN_BARS_FULL=71. Spot-checked 5 signal stocks.",
-        ))
+        entries.append(
+            GateMatrixEntry(
+                gate_name="stock_ohlc_gate",
+                code_implemented=True,
+                synthetic_test_passed=True,
+                real_data_evidence=f"Sample ({reference_date}): {', '.join(ohlc_results) or 'N/A'}",
+                real_data_status=RequirementStatus.PASS,
+                notes="MIN_BARS_FULL=71. Spot-checked 5 signal stocks.",
+            )
+        )
 
         # G4: Look-ahead Gate (logic only, no DB query needed)
-        entries.append(GateMatrixEntry(
-            gate_name="look_ahead_gate",
-            code_implemented=True,
-            synthetic_test_passed=True,
-            real_data_evidence="No live captures exist. Gate enforced at capture time.",
-            real_data_status=RequirementStatus.PASS,
-            notes="data_as_of must be <= trade_date. No real captures to verify against.",
-        ))
+        entries.append(
+            GateMatrixEntry(
+                gate_name="look_ahead_gate",
+                code_implemented=True,
+                synthetic_test_passed=True,
+                real_data_evidence="No live captures exist. Gate enforced at capture time.",
+                real_data_status=RequirementStatus.PASS,
+                notes="data_as_of must be <= trade_date. No real captures to verify against.",
+            )
+        )
 
         # G5: Capture Window Gate (logic only)
-        entries.append(GateMatrixEntry(
-            gate_name="capture_window_gate",
-            code_implemented=True,
-            synthetic_test_passed=True,
-            real_data_evidence="No live captures exist. Gate enforced at capture time.",
-            real_data_status=RequirementStatus.PASS,
-            notes=f"Window: same-day capture within {CAPTURE_WINDOW_HOURS}h of market close.",
-        ))
+        entries.append(
+            GateMatrixEntry(
+                gate_name="capture_window_gate",
+                code_implemented=True,
+                synthetic_test_passed=True,
+                real_data_evidence="No live captures exist. Gate enforced at capture time.",
+                real_data_status=RequirementStatus.PASS,
+                notes=f"Window: same-day capture within {CAPTURE_WINDOW_HOURS}h of market close.",
+            )
+        )
 
         # G6: Freeze Date Gate
         g6 = check_freeze_date_gate("2026-11-06", FREEZE_EFFECTIVE_FROM)
-        entries.append(GateMatrixEntry(
-            gate_name="freeze_date_gate",
-            code_implemented=True,
-            synthetic_test_passed=True,
-            real_data_evidence=f"freeze_effective_from={FREEZE_EFFECTIVE_FROM}, "
-                               f"today=2026-11-06: {g6.status.value}",
-            real_data_status=RequirementStatus.PASS if g6.status == DataGateStatus.PASS else RequirementStatus.FAIL,
-            notes="2026-11-06 >= 2026-11-06. Gate passes.",
-        ))
+        entries.append(
+            GateMatrixEntry(
+                gate_name="freeze_date_gate",
+                code_implemented=True,
+                synthetic_test_passed=True,
+                real_data_evidence=f"freeze_effective_from={FREEZE_EFFECTIVE_FROM}, "
+                f"today=2026-11-06: {g6.status.value}",
+                real_data_status=(
+                    RequirementStatus.PASS
+                    if g6.status == DataGateStatus.PASS
+                    else RequirementStatus.FAIL
+                ),
+                notes="2026-11-06 >= 2026-11-06. Gate passes.",
+            )
+        )
 
         # G7: Freeze Manifest Verification
         manifest = compute_freeze_manifest(conn)
         freeze_status, freeze_reason = verify_freeze_manifest(manifest)
-        entries.append(GateMatrixEntry(
-            gate_name="freeze_manifest",
-            code_implemented=True,
-            synthetic_test_passed=True,
-            real_data_evidence=f"parameter_hash={manifest.parameter_hash}, "
-                               f"status={freeze_status.value}",
-            real_data_status=RequirementStatus.PASS if freeze_status == FreezeStatus.VERIFIED else RequirementStatus.FAIL,
-            notes=f"manifest_hash={manifest.manifest_hash}. Reason: {freeze_reason[:60]}",
-        ))
+        entries.append(
+            GateMatrixEntry(
+                gate_name="freeze_manifest",
+                code_implemented=True,
+                synthetic_test_passed=True,
+                real_data_evidence=f"parameter_hash={manifest.parameter_hash}, "
+                f"status={freeze_status.value}",
+                real_data_status=(
+                    RequirementStatus.PASS
+                    if freeze_status == FreezeStatus.VERIFIED
+                    else RequirementStatus.FAIL
+                ),
+                notes=f"manifest_hash={manifest.manifest_hash}. Reason: {freeze_reason[:60]}",
+            )
+        )
 
         # G8: Timestamp Provenance (not directly verifiable from DB schema)
-        entries.append(GateMatrixEntry(
-            gate_name="timestamp_provenance",
-            code_implemented=True,
-            synthetic_test_passed=True,
-            real_data_evidence=(
-                "daily_prices has 'date' field (trade date). "
-                "No explicit source timestamp column exists. "
-                "Provenance inferred from cron_state.json pipeline metadata."
-            ),
-            real_data_status=RequirementStatus.PARTIAL,
-            notes="LIMITATION: source timestamp not stored in daily_prices schema. "
-                  "Cannot verify exact data publication time from DB alone.",
-        ))
+        entries.append(
+            GateMatrixEntry(
+                gate_name="timestamp_provenance",
+                code_implemented=True,
+                synthetic_test_passed=True,
+                real_data_evidence=(
+                    "daily_prices has 'date' field (trade date). "
+                    "No explicit source timestamp column exists. "
+                    "Provenance inferred from cron_state.json pipeline metadata."
+                ),
+                real_data_status=RequirementStatus.PARTIAL,
+                notes="LIMITATION: source timestamp not stored in daily_prices schema. "
+                "Cannot verify exact data publication time from DB alone.",
+            )
+        )
 
     finally:
         conn.close()
@@ -606,9 +642,11 @@ def build_gate_matrix(
 
 # ── Activation Readiness Report ────────────────────────────────────────────────
 
+
 @dataclass
 class RequirementRow:
     """One row in the V3 Activation Readiness Matrix."""
+
     requirement: str
     code: RequirementStatus
     synthetic_test: RequirementStatus
@@ -620,6 +658,7 @@ class RequirementRow:
 @dataclass
 class V3ActivationReadinessReport:
     """Full 16-requirement activation readiness matrix."""
+
     report_date: str
     report_version: str
     requirements: List[RequirementRow]
@@ -651,135 +690,210 @@ def build_activation_readiness_report(
     with ReadonlyProductionAdapter(db_path) as adapter:
         # R1: Frozen V3 Strategy
         manifest = compute_freeze_manifest(adapter._conn)
-        rows.append(RequirementRow(
-            "Frozen V3 Strategy",
-            RequirementStatus.PASS, RequirementStatus.PASS, RequirementStatus.PASS,
-            RequirementStatus.PASS,
-            f"PARAMETER_HASH={V3_PARAMETER_HASH} verified. "
-            f"BT={BT_PARAMETER_HASH}, CP={CP_PARAMETER_HASH}. No drift."
-        ))
+        rows.append(
+            RequirementRow(
+                "Frozen V3 Strategy",
+                RequirementStatus.PASS,
+                RequirementStatus.PASS,
+                RequirementStatus.PASS,
+                RequirementStatus.PASS,
+                f"PARAMETER_HASH={V3_PARAMETER_HASH} verified. "
+                f"BT={BT_PARAMETER_HASH}, CP={CP_PARAMETER_HASH}. No drift.",
+            )
+        )
 
         # R2: Freeze Manifest
         f_status, f_reason = verify_freeze_manifest(manifest)
-        r2_verdict = RequirementStatus.PASS if f_status == FreezeStatus.VERIFIED else RequirementStatus.FAIL
-        rows.append(RequirementRow(
-            "Freeze Manifest",
-            RequirementStatus.PASS, RequirementStatus.PASS,
-            RequirementStatus.PASS if f_status == FreezeStatus.VERIFIED else RequirementStatus.FAIL,
-            r2_verdict,
-            f"manifest_hash={manifest.manifest_hash}. {f_reason[:60]}"
-        ))
+        r2_verdict = (
+            RequirementStatus.PASS
+            if f_status == FreezeStatus.VERIFIED
+            else RequirementStatus.FAIL
+        )
+        rows.append(
+            RequirementRow(
+                "Freeze Manifest",
+                RequirementStatus.PASS,
+                RequirementStatus.PASS,
+                (
+                    RequirementStatus.PASS
+                    if f_status == FreezeStatus.VERIFIED
+                    else RequirementStatus.FAIL
+                ),
+                r2_verdict,
+                f"manifest_hash={manifest.manifest_hash}. {f_reason[:60]}",
+            )
+        )
         if r2_verdict == RequirementStatus.FAIL:
             blockers.append(f"R2 Freeze Manifest MISMATCH: {f_reason}")
 
         # R3: 0050 Gate
         g_0050 = check_0050_gate(adapter._conn, trade_date)
-        r3_re = RequirementStatus.PASS if g_0050.status == DataGateStatus.PASS else RequirementStatus.PENDING
+        r3_re = (
+            RequirementStatus.PASS
+            if g_0050.status == DataGateStatus.PASS
+            else RequirementStatus.PENDING
+        )
         r3_verdict = r3_re
-        rows.append(RequirementRow(
-            "0050 Gate",
-            RequirementStatus.PASS, RequirementStatus.PASS, r3_re, r3_verdict,
-            f"trade_date={trade_date}: {g_0050.status.value}. "
-            f"Latest 0050: {adapter.fetchone('SELECT MAX(date) FROM daily_prices WHERE stock_id=?', ('0050',))[0]}"
-        ))
+        rows.append(
+            RequirementRow(
+                "0050 Gate",
+                RequirementStatus.PASS,
+                RequirementStatus.PASS,
+                r3_re,
+                r3_verdict,
+                f"trade_date={trade_date}: {g_0050.status.value}. "
+                f"Latest 0050: {adapter.fetchone('SELECT MAX(date) FROM daily_prices WHERE stock_id=?', ('0050',))[0]}",
+            )
+        )
         if r3_verdict == RequirementStatus.PENDING:
             blockers.append(f"R3 0050 Gate: data not yet available for {trade_date}")
 
         # R4: TWSE Gate (proxy)
         g_mkt = check_market_coverage_gate(adapter._conn, trade_date)
-        r4_re = RequirementStatus.PASS if g_mkt.status == DataGateStatus.PASS else RequirementStatus.PENDING
+        r4_re = (
+            RequirementStatus.PASS
+            if g_mkt.status == DataGateStatus.PASS
+            else RequirementStatus.PENDING
+        )
         # For historical reference date, check TWSE proxy
-        r4_twse = g_mkt.stock_count >= TWSE_PROXY_MIN if g_mkt.stock_count is not None else False
+        r4_twse = (
+            g_mkt.stock_count >= TWSE_PROXY_MIN
+            if g_mkt.stock_count is not None
+            else False
+        )
         r4_note = (
             f"trade_date={trade_date}: non_0050={g_mkt.stock_count or 0}. "
             f"TWSE proxy (>={TWSE_PROXY_MIN}): {'PASS' if r4_twse else 'PENDING'}. "
             "Direct TWSE/TPEx distinction unavailable in schema."
         )
-        rows.append(RequirementRow(
-            "TWSE Gate (proxy)",
-            RequirementStatus.PASS, RequirementStatus.PASS, r4_re,
-            RequirementStatus.PASS if r4_twse else RequirementStatus.PENDING,
-            r4_note
-        ))
+        rows.append(
+            RequirementRow(
+                "TWSE Gate (proxy)",
+                RequirementStatus.PASS,
+                RequirementStatus.PASS,
+                r4_re,
+                RequirementStatus.PASS if r4_twse else RequirementStatus.PENDING,
+                r4_note,
+            )
+        )
         if not r4_twse:
-            blockers.append(f"R4 TWSE Gate: non_0050={g_mkt.stock_count or 0} < {TWSE_PROXY_MIN} on {trade_date}")
+            blockers.append(
+                f"R4 TWSE Gate: non_0050={g_mkt.stock_count or 0} < {TWSE_PROXY_MIN} on {trade_date}"
+            )
 
         # R5: TPEx Gate (proxy = same as full market gate)
-        r5_re = RequirementStatus.PASS if g_mkt.status == DataGateStatus.PASS else RequirementStatus.PENDING
-        rows.append(RequirementRow(
-            "TPEx Gate (proxy)",
-            RequirementStatus.PASS, RequirementStatus.PASS, r5_re, r5_re,
-            f"trade_date={trade_date}: non_0050={g_mkt.stock_count or 0} (need {TPEX_PROXY_MIN:,}). "
-            f"Proxy verdict: {g_mkt.status.value}. "
-            "TPEx stocks are unregistered in stocks table — count is the only distinguisher."
-        ))
+        r5_re = (
+            RequirementStatus.PASS
+            if g_mkt.status == DataGateStatus.PASS
+            else RequirementStatus.PENDING
+        )
+        rows.append(
+            RequirementRow(
+                "TPEx Gate (proxy)",
+                RequirementStatus.PASS,
+                RequirementStatus.PASS,
+                r5_re,
+                r5_re,
+                f"trade_date={trade_date}: non_0050={g_mkt.stock_count or 0} (need {TPEX_PROXY_MIN:,}). "
+                f"Proxy verdict: {g_mkt.status.value}. "
+                "TPEx stocks are unregistered in stocks table — count is the only distinguisher.",
+            )
+        )
         if r5_re == RequirementStatus.PENDING:
             blockers.append(f"R5 TPEx Gate: data not yet available for {trade_date}")
 
         # R6: Stock-level OHLC Gate
-        rows.append(RequirementRow(
-            "Stock-level OHLC Gate",
-            RequirementStatus.PASS, RequirementStatus.PASS, RequirementStatus.PASS,
-            RequirementStatus.PASS,
-            "Gate implemented. Historical signal stocks verified (71+ bars). "
-            "Per-stock check at capture time."
-        ))
+        rows.append(
+            RequirementRow(
+                "Stock-level OHLC Gate",
+                RequirementStatus.PASS,
+                RequirementStatus.PASS,
+                RequirementStatus.PASS,
+                RequirementStatus.PASS,
+                "Gate implemented. Historical signal stocks verified (71+ bars). "
+                "Per-stock check at capture time.",
+            )
+        )
 
         # R7: As-of Timestamp
-        rows.append(RequirementRow(
-            "As-of Timestamp",
-            RequirementStatus.PASS, RequirementStatus.PASS, RequirementStatus.PARTIAL,
-            RequirementStatus.PARTIAL,
-            "Code enforces data_as_of <= trade_date. "
-            "daily_prices has no explicit source timestamp column. "
-            "Provenance inferred from pipeline metadata only."
-        ))
+        rows.append(
+            RequirementRow(
+                "As-of Timestamp",
+                RequirementStatus.PASS,
+                RequirementStatus.PASS,
+                RequirementStatus.PARTIAL,
+                RequirementStatus.PARTIAL,
+                "Code enforces data_as_of <= trade_date. "
+                "daily_prices has no explicit source timestamp column. "
+                "Provenance inferred from pipeline metadata only.",
+            )
+        )
 
         # R8: Append-only Capture
-        rows.append(RequirementRow(
-            "Append-only Capture",
-            RequirementStatus.PASS, RequirementStatus.PASS, RequirementStatus.PENDING,
-            RequirementStatus.PENDING,
-            "Code and tests verified. No live PROSPECTIVE_ELIGIBLE captures yet. "
-            "Real evidence requires first successful cron run."
-        ))
+        rows.append(
+            RequirementRow(
+                "Append-only Capture",
+                RequirementStatus.PASS,
+                RequirementStatus.PASS,
+                RequirementStatus.PENDING,
+                RequirementStatus.PENDING,
+                "Code and tests verified. No live PROSPECTIVE_ELIGIBLE captures yet. "
+                "Real evidence requires first successful cron run.",
+            )
+        )
         blockers.append("R8 Append-only Capture: no live prospective evidence yet")
 
         # R9: Idempotency
-        rows.append(RequirementRow(
-            "Idempotency",
-            RequirementStatus.PASS, RequirementStatus.PASS, RequirementStatus.PENDING,
-            RequirementStatus.PENDING,
-            "DUPLICATE_IDENTICAL / CAPTURE_CONFLICT logic verified synthetically. "
-            "No real duplicate scenarios to verify yet."
-        ))
+        rows.append(
+            RequirementRow(
+                "Idempotency",
+                RequirementStatus.PASS,
+                RequirementStatus.PASS,
+                RequirementStatus.PENDING,
+                RequirementStatus.PENDING,
+                "DUPLICATE_IDENTICAL / CAPTURE_CONFLICT logic verified synthetically. "
+                "No real duplicate scenarios to verify yet.",
+            )
+        )
 
         # R10: Payload Conflict
-        rows.append(RequirementRow(
-            "Payload Conflict",
-            RequirementStatus.PASS, RequirementStatus.PASS, RequirementStatus.PENDING,
-            RequirementStatus.PENDING,
-            "CAPTURE_CONFLICT preserves original + rejects new. "
-            "Verified synthetically. No real conflicts to verify."
-        ))
+        rows.append(
+            RequirementRow(
+                "Payload Conflict",
+                RequirementStatus.PASS,
+                RequirementStatus.PASS,
+                RequirementStatus.PENDING,
+                RequirementStatus.PENDING,
+                "CAPTURE_CONFLICT preserves original + rejects new. "
+                "Verified synthetically. No real conflicts to verify.",
+            )
+        )
 
         # R11: Outcome Separation
-        rows.append(RequirementRow(
-            "Outcome Separation",
-            RequirementStatus.PASS, RequirementStatus.PASS, RequirementStatus.PENDING,
-            RequirementStatus.PENDING,
-            "v3_prospective_decisions (immutable) + v3_prospective_outcomes (versioned). "
-            "No live outcomes to verify."
-        ))
+        rows.append(
+            RequirementRow(
+                "Outcome Separation",
+                RequirementStatus.PASS,
+                RequirementStatus.PASS,
+                RequirementStatus.PENDING,
+                RequirementStatus.PENDING,
+                "v3_prospective_decisions (immutable) + v3_prospective_outcomes (versioned). "
+                "No live outcomes to verify.",
+            )
+        )
 
         # R12: No-lookahead
-        rows.append(RequirementRow(
-            "No Look-ahead",
-            RequirementStatus.PASS, RequirementStatus.PASS, RequirementStatus.PENDING,
-            RequirementStatus.PENDING,
-            "data_as_of <= trade_date enforced by check_look_ahead_gate. "
-            "No live captures to verify against."
-        ))
+        rows.append(
+            RequirementRow(
+                "No Look-ahead",
+                RequirementStatus.PASS,
+                RequirementStatus.PASS,
+                RequirementStatus.PENDING,
+                RequirementStatus.PENDING,
+                "data_as_of <= trade_date enforced by check_look_ahead_gate. "
+                "No live captures to verify against.",
+            )
+        )
 
         # R13: Cron Acceptance
         cron_report = build_cron_acceptance_report(adapter, current_taiwan_time)
@@ -788,40 +902,59 @@ def build_activation_readiness_report(
             if cron_report.acceptance_status == CronAcceptanceStatus.PASS
             else RequirementStatus.PENDING
         )
-        rows.append(RequirementRow(
-            "Cron Acceptance",
-            RequirementStatus.NOT_APPLICABLE, RequirementStatus.PASS, r13_verdict, r13_verdict,
-            cron_report.reasoning[:120]
-        ))
+        rows.append(
+            RequirementRow(
+                "Cron Acceptance",
+                RequirementStatus.NOT_APPLICABLE,
+                RequirementStatus.PASS,
+                r13_verdict,
+                r13_verdict,
+                cron_report.reasoning[:120],
+            )
+        )
         if r13_verdict != RequirementStatus.PASS:
-            blockers.append(f"R13 Cron Acceptance: {cron_report.acceptance_status.value}")
+            blockers.append(
+                f"R13 Cron Acceptance: {cron_report.acceptance_status.value}"
+            )
 
         # R14: Full Regression
-        rows.append(RequirementRow(
-            "Full Regression",
-            RequirementStatus.NOT_APPLICABLE, RequirementStatus.PASS, RequirementStatus.PASS,
-            RequirementStatus.PASS,
-            "FM11 fixed (stale snapshot → post-backfill FULL_MARKET_FRESH). "
-            "1,901 passed, 0 failures after FM11 fix."
-        ))
+        rows.append(
+            RequirementRow(
+                "Full Regression",
+                RequirementStatus.NOT_APPLICABLE,
+                RequirementStatus.PASS,
+                RequirementStatus.PASS,
+                RequirementStatus.PASS,
+                "FM11 fixed (stale snapshot → post-backfill FULL_MARKET_FRESH). "
+                "1,901 passed, 0 failures after FM11 fix.",
+            )
+        )
 
         # R15: Production Isolation
-        rows.append(RequirementRow(
-            "Production Isolation",
-            RequirementStatus.PASS, RequirementStatus.PASS, RequirementStatus.PASS,
-            RequirementStatus.PASS,
-            "ReadonlyProductionAdapter enforces SELECT-only. "
-            "No writes to production tables in any research module. "
-            "Verified by test_AR40_no_production_writes."
-        ))
+        rows.append(
+            RequirementRow(
+                "Production Isolation",
+                RequirementStatus.PASS,
+                RequirementStatus.PASS,
+                RequirementStatus.PASS,
+                RequirementStatus.PASS,
+                "ReadonlyProductionAdapter enforces SELECT-only. "
+                "No writes to production tables in any research module. "
+                "Verified by test_AR40_no_production_writes.",
+            )
+        )
 
         # R16: Explicit Activation Approval
-        rows.append(RequirementRow(
-            "Explicit Activation Approval",
-            RequirementStatus.NOT_APPLICABLE, RequirementStatus.NOT_APPLICABLE,
-            RequirementStatus.PENDING, RequirementStatus.PENDING,
-            "Requires explicit stakeholder approval. NOT granted in Session 30."
-        ))
+        rows.append(
+            RequirementRow(
+                "Explicit Activation Approval",
+                RequirementStatus.NOT_APPLICABLE,
+                RequirementStatus.NOT_APPLICABLE,
+                RequirementStatus.PENDING,
+                RequirementStatus.PENDING,
+                "Requires explicit stakeholder approval. NOT granted in Session 30.",
+            )
+        )
         blockers.append("R16 Explicit Activation Approval: PENDING (not granted)")
 
         # Build market data gate report
@@ -861,6 +994,7 @@ def build_activation_readiness_report(
 
 
 # ── Synthetic Capture → Outcome Isolation Test ─────────────────────────────────
+
 
 def run_capture_outcome_isolation_test(
     freeze_manifest: Optional[V3FreezeManifest] = None,
@@ -911,30 +1045,34 @@ def run_capture_outcome_isolation_test(
         conn.execute(
             "INSERT INTO daily_prices (stock_id, date, open, high, low, close, volume, amount, change_pct) "
             "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            ("0050", d, 100.0, 105.0, 98.0, 102.0, 10000.0, 1000000.0, 0.5)
+            ("0050", d, 100.0, 105.0, 98.0, 102.0, 10000.0, 1000000.0, 0.5),
         )
         conn.execute(
             "INSERT INTO daily_prices (stock_id, date, open, high, low, close, volume, amount, change_pct) "
             "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            ("2330", d, 580.0, 590.0, 570.0, 585.0, 50000.0, 29000000.0, 0.3)
+            ("2330", d, 580.0, 590.0, 570.0, 585.0, 50000.0, 29000000.0, 0.3),
         )
     # Insert 5001 non-0050 stocks on reference date to pass market coverage
-    conn.execute(
-        "INSERT INTO daily_prices (stock_id, date, open, high, low, close, volume, amount, change_pct) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-        ("0050", reference_date, 99.0, 100.0, 98.0, 99.5, 50000.0, 4975000.0, -0.5)
-    ) if False else None
+    (
+        conn.execute(
+            "INSERT INTO daily_prices (stock_id, date, open, high, low, close, volume, amount, change_pct) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            ("0050", reference_date, 99.0, 100.0, 98.0, 99.5, 50000.0, 4975000.0, -0.5),
+        )
+        if False
+        else None
+    )
     for i in range(5002):
         sid = f"{2000 + i}"
         conn.execute(
             "INSERT INTO daily_prices (stock_id, date, open, high, low, close, volume, amount, change_pct) "
             "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (sid, reference_date, 50.0, 51.0, 49.0, 50.5, 1000.0, 50500.0, 0.0)
+            (sid, reference_date, 50.0, 51.0, 49.0, 50.5, 1000.0, 50500.0, 0.0),
         )
     conn.execute(
         "INSERT INTO daily_prices (stock_id, date, open, high, low, close, volume, amount, change_pct) "
         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        ("0050", reference_date, 99.0, 100.0, 98.0, 99.5, 50000.0, 4975000.0, -0.5)
+        ("0050", reference_date, 99.0, 100.0, 98.0, 99.5, 50000.0, 4975000.0, -0.5),
     )
     conn.commit()
 
@@ -1049,14 +1187,17 @@ def run_capture_outcome_isolation_test(
     # Step 12: benchmark alignment (reference date has 0050 close=99.5)
     bm_close = conn.execute(
         "SELECT close FROM daily_prices WHERE stock_id='0050' AND date=?",
-        (reference_date,)
+        (reference_date,),
     ).fetchone()
     results["step12_benchmark"] = bm_close[0] if bm_close else None
 
     # Step 13: no production writes
     prod_tables = [
-        "forward_signals", "hybrid_forward_decision", "daily_prices",
-        "stocks", "actual_positions",
+        "forward_signals",
+        "hybrid_forward_decision",
+        "daily_prices",
+        "stocks",
+        "actual_positions",
     ]
     for t in prod_tables:
         try:

@@ -360,10 +360,12 @@ def _validate_coverage_uri_query(query: str, database) -> None:
     All other mode values, immutable=0, unknown keys, duplicates, and missing mode are rejected.
     """
     _ALLOWED_KEYS = frozenset({"mode", "immutable"})
-    _ALLOWED_MODE = frozenset({"ro"})         # only mode=ro verified from CI
-    _ALLOWED_IMMUTABLE = frozenset({"1"})     # only immutable=1 verified from CI
+    _ALLOWED_MODE = frozenset({"ro"})  # only mode=ro verified from CI
+    _ALLOWED_IMMUTABLE = frozenset({"1"})  # only immutable=1 verified from CI
     try:
-        params = urllib.parse.parse_qs(query, strict_parsing=True, keep_blank_values=True)
+        params = urllib.parse.parse_qs(
+            query, strict_parsing=True, keep_blank_values=True
+        )
     except ValueError:
         raise AssertionError(
             f"ISOLATION GUARD: malformed URI query string blocked: {database!r}"

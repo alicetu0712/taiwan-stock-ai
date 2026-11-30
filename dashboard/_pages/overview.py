@@ -111,9 +111,7 @@ def _render_trading_reference(
     _price_as_of = latest_date  # may differ from selected_date
     _price_lag = (today - latest_date).days if latest_date else -1
 
-    data_freshness_banner(
-        selected_date, _sig_lag, source_label="AI 訊號", compact=True
-    )
+    data_freshness_banner(selected_date, _sig_lag, source_label="AI 訊號", compact=True)
     if _price_as_of and _price_as_of != selected_date:
         data_freshness_banner(
             _price_as_of, _price_lag, source_label="股價資料", compact=True

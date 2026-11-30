@@ -2,6 +2,7 @@
 PART B: Session 40 Reproduction Report.
 Re-runs V3ComparisonEngine 5D and verifies S40 paired stats.
 """
+
 from __future__ import annotations
 
 import sqlite3
@@ -10,9 +11,9 @@ from enum import Enum
 
 
 class ReproductionStatus(str, Enum):
-    REPRODUCED = "REPRODUCED"           # within 0.0001 absolute tolerance
-    PARTIAL = "PARTIAL"                 # within 0.01 tolerance
-    NOT_REPRODUCED = "NOT_REPRODUCED"   # > 0.01 deviation
+    REPRODUCED = "REPRODUCED"  # within 0.0001 absolute tolerance
+    PARTIAL = "PARTIAL"  # within 0.01 tolerance
+    NOT_REPRODUCED = "NOT_REPRODUCED"  # > 0.01 deviation
     SOURCE_UNAVAILABLE = "SOURCE_UNAVAILABLE"
 
 
@@ -60,7 +61,9 @@ def _status(diff: float) -> ReproductionStatus:
     return ReproductionStatus.NOT_REPRODUCED
 
 
-def build_session40_reproduction_report(conn: sqlite3.Connection) -> Session40ReproductionReport:
+def build_session40_reproduction_report(
+    conn: sqlite3.Connection,
+) -> Session40ReproductionReport:
     from research.v3_comparison_engine import V3ComparisonEngine
 
     engine = V3ComparisonEngine(conn)
@@ -86,25 +89,31 @@ def build_session40_reproduction_report(conn: sqlite3.Connection) -> Session40Re
         if key in actual:
             diff = actual[key] - expected
             st = _status(diff)
-            entries.append(ReproductionEntry(
-                metric_name=key,
-                expected_value=expected,
-                actual_value=actual[key],
-                absolute_diff=abs(diff),
-                status=st,
-            ))
+            entries.append(
+                ReproductionEntry(
+                    metric_name=key,
+                    expected_value=expected,
+                    actual_value=actual[key],
+                    absolute_diff=abs(diff),
+                    status=st,
+                )
+            )
         else:
-            entries.append(ReproductionEntry(
-                metric_name=key,
-                expected_value=expected,
-                actual_value=0.0,
-                absolute_diff=0.0,
-                status=ReproductionStatus.SOURCE_UNAVAILABLE,
-                note="Not returned by engine",
-            ))
+            entries.append(
+                ReproductionEntry(
+                    metric_name=key,
+                    expected_value=expected,
+                    actual_value=0.0,
+                    absolute_diff=0.0,
+                    status=ReproductionStatus.SOURCE_UNAVAILABLE,
+                    note="Not returned by engine",
+                )
+            )
 
     # Signal date discovery
-    signal_dates = sorted({row.signal_date for row in result.rows if row.strategy == "A_direct"})
+    signal_dates = sorted(
+        {row.signal_date for row in result.rows if row.strategy == "A_direct"}
+    )
 
     discrepancy = (
         f"S40 docs: dates 2026-10-12 to 2026-10-28 (7 dates). "
@@ -115,7 +124,9 @@ def build_session40_reproduction_report(conn: sqlite3.Connection) -> Session40Re
     n_rep = sum(1 for e in entries if e.status == ReproductionStatus.REPRODUCED)
     n_par = sum(1 for e in entries if e.status == ReproductionStatus.PARTIAL)
     n_fail = sum(1 for e in entries if e.status == ReproductionStatus.NOT_REPRODUCED)
-    n_unavail = sum(1 for e in entries if e.status == ReproductionStatus.SOURCE_UNAVAILABLE)
+    n_unavail = sum(
+        1 for e in entries if e.status == ReproductionStatus.SOURCE_UNAVAILABLE
+    )
 
     if n_fail == 0 and n_unavail == 0:
         overall = "ALL_REPRODUCED"

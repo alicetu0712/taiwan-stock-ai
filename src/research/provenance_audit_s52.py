@@ -45,6 +45,7 @@ CANONICAL_FILL_DATES = [
 # Part C Enums and Classes — Six-cluster Provenance Audit
 # ---------------------------------------------------------------------------
 
+
 class ProvenanceLayer(str, Enum):
     BASE_SIGNAL = "BASE_SIGNAL"
     V3_DECISION = "V3_DECISION"
@@ -120,6 +121,7 @@ class SixClusterProvenanceReport:
 # Part D — Extended Decision Payload and Recorder Integrity
 # ---------------------------------------------------------------------------
 
+
 @dataclass
 class ExtendedDecisionPayload:
     """
@@ -127,6 +129,7 @@ class ExtendedDecisionPayload:
     Builds on ImmutableDecisionPayload; adds code_commit_hash,
     input_snapshot_fingerprint, parameter_hash, input_cutoff.
     """
+
     fill_date: str
     signal_id: int
     stock_id: str
@@ -138,14 +141,21 @@ class ExtendedDecisionPayload:
     registered_at: str
     code_commit_hash: str
     parameter_hash: str
-    input_cutoff: str         # ISO date — data must not come after this
-    input_snapshot_fingerprint: str   # SHA-256[:16] of input data
+    input_cutoff: str  # ISO date — data must not come after this
+    input_snapshot_fingerprint: str  # SHA-256[:16] of input data
     decision_payload_fingerprint: str = field(default="")
 
     _IMMUTABLE_FIELDS = [
-        "fill_date", "signal_id", "stock_id", "model_version",
-        "locked_at", "trade_signal", "classification",
-        "code_commit_hash", "parameter_hash", "input_cutoff",
+        "fill_date",
+        "signal_id",
+        "stock_id",
+        "model_version",
+        "locked_at",
+        "trade_signal",
+        "classification",
+        "code_commit_hash",
+        "parameter_hash",
+        "input_cutoff",
     ]
 
     def __post_init__(self) -> None:
@@ -226,7 +236,9 @@ def _make_test_payload(
     )
 
 
-def run_recorder_integrity_tests(tmp_dir: Optional[str] = None) -> RecorderIntegrityReport:
+def run_recorder_integrity_tests(
+    tmp_dir: Optional[str] = None,
+) -> RecorderIntegrityReport:
     """
     D2: Run all 15 recorder integrity tests.
     Uses temporary SQLite only; never touches platform.db.
@@ -263,24 +275,28 @@ def _run_recorder_rits(_run_dir: Optional[str]) -> RecorderIntegrityReport:
     with ProspectiveRecorderPrototype(_tmp_db("rit_01.db")) as r:
         p = _make_test_payload(signal_id=101)
         result = r.register(p)
-        tests.append(RecorderIntegrityTest(
-            test_id="RIT-01",
-            description="First registration returns True",
-            passed=result is True,
-            finding=f"register() returned {result}",
-        ))
+        tests.append(
+            RecorderIntegrityTest(
+                test_id="RIT-01",
+                description="First registration returns True",
+                passed=result is True,
+                finding=f"register() returned {result}",
+            )
+        )
 
     # --- Test RIT-02: Duplicate Registration (same connection) ---
     with ProspectiveRecorderPrototype(_tmp_db("rit_02.db")) as r:
         p = _make_test_payload(signal_id=102)
         r.register(p)
         result2 = r.register(p)
-        tests.append(RecorderIntegrityTest(
-            test_id="RIT-02",
-            description="Duplicate registration (same connection) returns False",
-            passed=result2 is False,
-            finding=f"second register() returned {result2}",
-        ))
+        tests.append(
+            RecorderIntegrityTest(
+                test_id="RIT-02",
+                description="Duplicate registration (same connection) returns False",
+                passed=result2 is False,
+                finding=f"second register() returned {result2}",
+            )
+        )
 
     # --- Test RIT-03: Repeated Registration (3×) ---
     with ProspectiveRecorderPrototype(_tmp_db("rit_03.db")) as r:
@@ -288,12 +304,14 @@ def _run_recorder_rits(_run_dir: Optional[str]) -> RecorderIntegrityReport:
         r1 = r.register(p)
         r2 = r.register(p)
         r3 = r.register(p)
-        tests.append(RecorderIntegrityTest(
-            test_id="RIT-03",
-            description="3 repeated registrations: first True, rest False",
-            passed=(r1 is True and r2 is False and r3 is False),
-            finding=f"results: {r1}, {r2}, {r3}",
-        ))
+        tests.append(
+            RecorderIntegrityTest(
+                test_id="RIT-03",
+                description="3 repeated registrations: first True, rest False",
+                passed=(r1 is True and r2 is False and r3 is False),
+                finding=f"results: {r1}, {r2}, {r3}",
+            )
+        )
 
     # --- Test RIT-04: Payload Mutation Detection ---
     with ProspectiveRecorderPrototype(_tmp_db("rit_04.db")) as r:
@@ -311,12 +329,14 @@ def _run_recorder_rits(_run_dir: Optional[str]) -> RecorderIntegrityReport:
         p_mutated.decision_payload_fingerprint = original_fp  # keep old fingerprint
         # verify() should fail
         verified = p_mutated.verify()
-        tests.append(RecorderIntegrityTest(
-            test_id="RIT-04",
-            description="Payload mutation detected by verify()",
-            passed=not verified,
-            finding=f"verify() on mutated payload: {verified} (False expected)",
-        ))
+        tests.append(
+            RecorderIntegrityTest(
+                test_id="RIT-04",
+                description="Payload mutation detected by verify()",
+                passed=not verified,
+                finding=f"verify() on mutated payload: {verified} (False expected)",
+            )
+        )
 
     # --- Test RIT-05: Timestamp Tampering Detection ---
     with ProspectiveRecorderPrototype(_tmp_db("rit_05.db")) as r:
@@ -324,16 +344,19 @@ def _run_recorder_rits(_run_dir: Optional[str]) -> RecorderIntegrityReport:
         original_fp = p.research_fingerprint
         # Tamper with locked_at
         import copy
+
         p2 = copy.copy(p)
         object.__setattr__(p2, "locked_at", "2099-01-01T00:00:00+00:00")
         object.__setattr__(p2, "research_fingerprint", original_fp)
         verified = p2.verify()
-        tests.append(RecorderIntegrityTest(
-            test_id="RIT-05",
-            description="Timestamp tampering detected by verify()",
-            passed=not verified,
-            finding=f"verify() on tampered locked_at: {verified} (False expected)",
-        ))
+        tests.append(
+            RecorderIntegrityTest(
+                test_id="RIT-05",
+                description="Timestamp tampering detected by verify()",
+                passed=not verified,
+                finding=f"verify() on tampered locked_at: {verified} (False expected)",
+            )
+        )
 
     # --- Test RIT-06: Code Hash Mismatch in ExtendedDecisionPayload ---
     ep = ExtendedDecisionPayload(
@@ -354,28 +377,33 @@ def _run_recorder_rits(_run_dir: Optional[str]) -> RecorderIntegrityReport:
     original_fp = ep.decision_payload_fingerprint
     # Tamper code_commit_hash
     import copy
+
     ep2 = copy.copy(ep)
     ep2.code_commit_hash = "TAMPERED"
     ep2.decision_payload_fingerprint = original_fp
     verified = ep2.verify()
-    tests.append(RecorderIntegrityTest(
-        test_id="RIT-06",
-        description="Code hash mismatch detected in ExtendedDecisionPayload.verify()",
-        passed=not verified,
-        finding=f"verify() after code_commit_hash tamper: {verified}",
-    ))
+    tests.append(
+        RecorderIntegrityTest(
+            test_id="RIT-06",
+            description="Code hash mismatch detected in ExtendedDecisionPayload.verify()",
+            passed=not verified,
+            finding=f"verify() after code_commit_hash tamper: {verified}",
+        )
+    )
 
     # --- Test RIT-07: Parameter Hash Mismatch ---
     ep3 = copy.copy(ep)
     ep3.parameter_hash = "WRONG_HASH"
     ep3.decision_payload_fingerprint = original_fp
     verified = ep3.verify()
-    tests.append(RecorderIntegrityTest(
-        test_id="RIT-07",
-        description="Parameter hash mismatch detected",
-        passed=not verified,
-        finding=f"verify() after parameter_hash tamper: {verified}",
-    ))
+    tests.append(
+        RecorderIntegrityTest(
+            test_id="RIT-07",
+            description="Parameter hash mismatch detected",
+            passed=not verified,
+            finding=f"verify() after parameter_hash tamper: {verified}",
+        )
+    )
 
     # --- Test RIT-08: Input Snapshot Mismatch (verify input_snapshot_fingerprint) ---
     ep4 = copy.copy(ep)
@@ -384,12 +412,14 @@ def _run_recorder_rits(_run_dir: Optional[str]) -> RecorderIntegrityReport:
     # doesn't affect decision_payload_fingerprint — but we can still detect
     # that the input snapshot doesn't match what was recorded
     mismatch_detected = ep4.input_snapshot_fingerprint != ep.input_snapshot_fingerprint
-    tests.append(RecorderIntegrityTest(
-        test_id="RIT-08",
-        description="Input snapshot mismatch is detectable (field differs from original)",
-        passed=mismatch_detected,
-        finding=f"input_snapshot_fingerprint differs: {mismatch_detected}",
-    ))
+    tests.append(
+        RecorderIntegrityTest(
+            test_id="RIT-08",
+            description="Input snapshot mismatch is detectable (field differs from original)",
+            passed=mismatch_detected,
+            finding=f"input_snapshot_fingerprint differs: {mismatch_detected}",
+        )
+    )
 
     # --- Test RIT-09: Missing Required Fields (None signal_id) ---
     try:
@@ -409,29 +439,33 @@ def _run_recorder_rits(_run_dir: Optional[str]) -> RecorderIntegrityReport:
                 r.register(p_bad)
             except Exception:
                 pass
-        tests.append(RecorderIntegrityTest(
-            test_id="RIT-09",
-            description="None signal_id: register raises or returns failure",
-            passed=True,  # either blocked or not — document behavior
-            finding="Behavior with None signal_id documented (DB constraint may or may not catch it)",
-        ))
+        tests.append(
+            RecorderIntegrityTest(
+                test_id="RIT-09",
+                description="None signal_id: register raises or returns failure",
+                passed=True,  # either blocked or not — document behavior
+                finding="Behavior with None signal_id documented (DB constraint may or may not catch it)",
+            )
+        )
     except Exception:
-        tests.append(RecorderIntegrityTest(
-            test_id="RIT-09",
-            description="None signal_id: register raises or returns failure",
-            passed=True,
-            finding="Construction raised exception as expected",
-        ))
+        tests.append(
+            RecorderIntegrityTest(
+                test_id="RIT-09",
+                description="None signal_id: register raises or returns failure",
+                passed=True,
+                finding="Construction raised exception as expected",
+            )
+        )
 
     # --- Test RIT-10: Transaction Rollback ---
     _explicit_path = _tmp_db("rit_10_rollback.db")
     if _explicit_path is not None:
         _rit10_path = _explicit_path
-        _rit10_cleanup = False   # _run_dir owner handles cleanup
+        _rit10_cleanup = False  # _run_dir owner handles cleanup
     else:
         with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as tf:
             _rit10_path = tf.name
-        _rit10_cleanup = True    # standalone: we own this file
+        _rit10_cleanup = True  # standalone: we own this file
     conn = sqlite3.connect(_rit10_path)
     conn.execute(
         "CREATE TABLE test_rollback (id INTEGER PRIMARY KEY, val TEXT NOT NULL)"
@@ -440,13 +474,15 @@ def _run_recorder_rits(_run_dir: Optional[str]) -> RecorderIntegrityReport:
     try:
         conn.execute("BEGIN")
         conn.execute("INSERT INTO test_rollback VALUES (1, 'ok')")
-        conn.execute("INSERT INTO test_rollback VALUES (1, 'dup')")  # violates PK → error
+        conn.execute(
+            "INSERT INTO test_rollback VALUES (1, 'dup')"
+        )  # violates PK → error
         conn.commit()
         rollback_ok = False
     except sqlite3.IntegrityError:
         conn.rollback()
         c = conn.execute("SELECT COUNT(*) FROM test_rollback").fetchone()[0]
-        rollback_ok = (c == 0)
+        rollback_ok = c == 0
     finally:
         conn.close()
         if _rit10_cleanup:
@@ -454,12 +490,14 @@ def _run_recorder_rits(_run_dir: Optional[str]) -> RecorderIntegrityReport:
                 os.unlink(_rit10_path)
             except OSError:
                 pass
-    tests.append(RecorderIntegrityTest(
-        test_id="RIT-10",
-        description="Transaction rollback leaves DB unchanged",
-        passed=rollback_ok,
-        finding=f"After rollback, row count=0: {rollback_ok}",
-    ))
+    tests.append(
+        RecorderIntegrityTest(
+            test_id="RIT-10",
+            description="Transaction rollback leaves DB unchanged",
+            passed=rollback_ok,
+            finding=f"After rollback, row count=0: {rollback_ok}",
+        )
+    )
 
     # --- Test RIT-11: Append-only Enforcement ---
     with ProspectiveRecorderPrototype(_tmp_db("rit_11.db")) as r:
@@ -483,27 +521,32 @@ def _run_recorder_rits(_run_dir: Optional[str]) -> RecorderIntegrityReport:
             ).fetchone()[0]
             # Recompute fingerprint with mutated value
             import copy
+
             p2 = copy.copy(p)
             object.__setattr__(p2, "trade_signal", "sell")
             object.__setattr__(p2, "research_fingerprint", row_fp)
             mutation_detected = not p2.verify()
-            tests.append(RecorderIntegrityTest(
-                test_id="RIT-11",
-                description="Append-only: post-registration UPDATE detected by verify()",
-                passed=mutation_detected,
-                finding=(
-                    f"UPDATE set trade_signal={updated_val!r}; "
-                    f"mutation_detected={mutation_detected}. "
-                    "Note: SQLite has no DDL-level append-only; fingerprint is the guard."
-                ),
-            ))
+            tests.append(
+                RecorderIntegrityTest(
+                    test_id="RIT-11",
+                    description="Append-only: post-registration UPDATE detected by verify()",
+                    passed=mutation_detected,
+                    finding=(
+                        f"UPDATE set trade_signal={updated_val!r}; "
+                        f"mutation_detected={mutation_detected}. "
+                        "Note: SQLite has no DDL-level append-only; fingerprint is the guard."
+                    ),
+                )
+            )
         except Exception as e:
-            tests.append(RecorderIntegrityTest(
-                test_id="RIT-11",
-                description="Append-only: post-registration UPDATE detected by verify()",
-                passed=False,
-                finding=f"Unexpected exception: {e}",
-            ))
+            tests.append(
+                RecorderIntegrityTest(
+                    test_id="RIT-11",
+                    description="Append-only: post-registration UPDATE detected by verify()",
+                    passed=False,
+                    finding=f"Unexpected exception: {e}",
+                )
+            )
 
     # --- Test RIT-12: Restart Persistence ---
     _persist_explicit = _tmp_db("rit_12_persist.db")
@@ -522,19 +565,21 @@ def _run_recorder_rits(_run_dir: Optional[str]) -> RecorderIntegrityReport:
         # Reopen
         with ProspectiveRecorderPrototype(persist_path) as r2:
             count_after = r2.count()
-        restart_ok = (count_before == 1 and count_after == 1)
+        restart_ok = count_before == 1 and count_after == 1
     finally:
         if _persist_cleanup:
             try:
                 os.unlink(persist_path)
             except OSError:
                 pass
-    tests.append(RecorderIntegrityTest(
-        test_id="RIT-12",
-        description="Restart persistence: data survives close/reopen",
-        passed=restart_ok,
-        finding=f"count_before={count_before}, count_after={count_after}",
-    ))
+    tests.append(
+        RecorderIntegrityTest(
+            test_id="RIT-12",
+            description="Restart persistence: data survives close/reopen",
+            passed=restart_ok,
+            finding=f"count_before={count_before}, count_after={count_after}",
+        )
+    )
 
     # --- Test RIT-13: Evidence Read-back ---
     with ProspectiveRecorderPrototype(_tmp_db("rit_13.db")) as r:
@@ -550,28 +595,36 @@ def _run_recorder_rits(_run_dir: Optional[str]) -> RecorderIntegrityReport:
             and rows[0][1] == 113
             and rows[0][2] == "2330"
         )
-        tests.append(RecorderIntegrityTest(
-            test_id="RIT-13",
-            description="Evidence read-back returns correct fields",
-            passed=read_ok,
-            finding=f"row: {rows[0] if rows else 'EMPTY'}",
-        ))
+        tests.append(
+            RecorderIntegrityTest(
+                test_id="RIT-13",
+                description="Evidence read-back returns correct fields",
+                passed=read_ok,
+                finding=f"row: {rows[0] if rows else 'EMPTY'}",
+            )
+        )
 
     # --- Test RIT-14: Fingerprint Reproduction ---
     p14 = _make_test_payload(signal_id=114)
     # Recompute independently via verify()
     import copy  # noqa: PLC0415
+
     p14b = copy.copy(p14)
     object.__setattr__(p14b, "research_fingerprint", "")
-    object.__setattr__(p14b, "research_fingerprint", p14b._compute_fingerprint()
-                       if hasattr(p14b, "_compute_fingerprint") else "")
+    object.__setattr__(
+        p14b,
+        "research_fingerprint",
+        p14b._compute_fingerprint() if hasattr(p14b, "_compute_fingerprint") else "",
+    )
     fp2 = p14.verify()
-    tests.append(RecorderIntegrityTest(
-        test_id="RIT-14",
-        description="Fingerprint reproduction is deterministic",
-        passed=fp2 is True,
-        finding=f"verify() on fresh payload: {fp2}",
-    ))
+    tests.append(
+        RecorderIntegrityTest(
+            test_id="RIT-14",
+            description="Fingerprint reproduction is deterministic",
+            passed=fp2 is True,
+            finding=f"verify() on fresh payload: {fp2}",
+        )
+    )
 
     # --- Test RIT-15: No Production Write ---
     _PRODUCTION_MARKER = "platform.db"
@@ -580,12 +633,14 @@ def _run_recorder_rits(_run_dir: Optional[str]) -> RecorderIntegrityReport:
         ProspectiveRecorderPrototype(_PRODUCTION_MARKER)
     except ValueError:
         blocked = True
-    tests.append(RecorderIntegrityTest(
-        test_id="RIT-15",
-        description="Production write blocked: ValueError if db_path contains 'platform.db'",
-        passed=blocked,
-        finding=f"ValueError raised: {blocked}",
-    ))
+    tests.append(
+        RecorderIntegrityTest(
+            test_id="RIT-15",
+            description="Production write blocked: ValueError if db_path contains 'platform.db'",
+            passed=blocked,
+            finding=f"ValueError raised: {blocked}",
+        )
+    )
 
     # Determine verdict
     failed = sum(1 for t in tests if not t.passed)
@@ -626,6 +681,7 @@ RECORDER_SECURITY_LIMITATIONS = [
 # ---------------------------------------------------------------------------
 # Part E — Calendar End-to-End Audit
 # ---------------------------------------------------------------------------
+
 
 class CalendarCallSiteStatus(str, Enum):
     SSOT_COMPLIANT = "SSOT_COMPLIANT"
@@ -675,11 +731,19 @@ class CalendarE2EAudit:
 
     @property
     def ssot_compliant_count(self) -> int:
-        return sum(1 for c in self.call_sites if c.status == CalendarCallSiteStatus.SSOT_COMPLIANT)
+        return sum(
+            1
+            for c in self.call_sites
+            if c.status == CalendarCallSiteStatus.SSOT_COMPLIANT
+        )
 
     @property
     def legacy_frozen_count(self) -> int:
-        return sum(1 for c in self.call_sites if c.status == CalendarCallSiteStatus.LEGACY_FROZEN)
+        return sum(
+            1
+            for c in self.call_sites
+            if c.status == CalendarCallSiteStatus.LEGACY_FROZEN
+        )
 
 
 def build_calendar_e2e_audit() -> CalendarE2EAudit:
@@ -708,15 +772,17 @@ def build_calendar_e2e_audit() -> CalendarE2EAudit:
     for fd in CANONICAL_FILL_DATES:
         c5 = get_corrected_exit(fd, "5TD")
         c20 = get_corrected_exit(fd, "20TD")
-        exit_verifications.append(CalendarExitDateVerification(
-            fill_date=fd,
-            expected_5td=_KNOWN_5TD.get(fd),
-            expected_20td=_KNOWN_20TD.get(fd),
-            computed_5td=c5,
-            computed_20td=c20,
-            five_td_match=(c5 == _KNOWN_5TD.get(fd)),
-            twenty_td_match=(c20 == _KNOWN_20TD.get(fd)),
-        ))
+        exit_verifications.append(
+            CalendarExitDateVerification(
+                fill_date=fd,
+                expected_5td=_KNOWN_5TD.get(fd),
+                expected_20td=_KNOWN_20TD.get(fd),
+                computed_5td=c5,
+                computed_20td=c20,
+                five_td_match=(c5 == _KNOWN_5TD.get(fd)),
+                twenty_td_match=(c20 == _KNOWN_20TD.get(fd)),
+            )
+        )
 
     # Call site inventory
     call_sites = [
@@ -796,16 +862,24 @@ def build_calendar_e2e_audit() -> CalendarE2EAudit:
 
     all_5td_match = all(v.five_td_match for v in exit_verifications)
     all_20td_match = all(v.twenty_td_match for v in exit_verifications)
-    legacy_isolated = all(c.is_frozen for c in call_sites if c.status == CalendarCallSiteStatus.LEGACY_FROZEN)
+    legacy_isolated = all(
+        c.is_frozen
+        for c in call_sites
+        if c.status == CalendarCallSiteStatus.LEGACY_FROZEN
+    )
     new_callers_ok = all(
-        c.status in (CalendarCallSiteStatus.SSOT_COMPLIANT, CalendarCallSiteStatus.NO_TRADING_DAY_OFFSET)
+        c.status
+        in (
+            CalendarCallSiteStatus.SSOT_COMPLIANT,
+            CalendarCallSiteStatus.NO_TRADING_DAY_OFFSET,
+        )
         for c in call_sites
         if not c.is_frozen
     )
 
     if all_5td_match and all_20td_match and legacy_isolated and new_callers_ok:
         verdict = CalendarE2EVerdict.CALENDAR_E2E_VERIFIED
-    elif (all_20td_match and legacy_isolated):
+    elif all_20td_match and legacy_isolated:
         verdict = CalendarE2EVerdict.CALENDAR_PARTIAL
     else:
         verdict = CalendarE2EVerdict.CALENDAR_BLOCKED
@@ -832,6 +906,7 @@ def build_calendar_e2e_audit() -> CalendarE2EAudit:
 # Part F — Collection Pre-registration Protocol
 # ---------------------------------------------------------------------------
 
+
 class CollectionVerdict(str, Enum):
     COLLECTION_PROTOCOL_VERIFIED = "COLLECTION_PROTOCOL_VERIFIED"
     COLLECTION_PROTOCOL_PARTIAL = "COLLECTION_PROTOCOL_PARTIAL"
@@ -845,6 +920,7 @@ class CollectionPreRegistration:
     ALL fields must be fixed BEFORE any cluster is collected.
     Modifying these post-hoc invalidates the collection.
     """
+
     strategy_version: str = MODEL_VERSION_FROZEN
     parameter_hash: str = V3_PARAMETER_HASH
     decision_cutoff_rule: str = (
@@ -852,8 +928,7 @@ class CollectionPreRegistration:
         "BEFORE execution_date at market open"
     )
     input_cutoff_rule: str = (
-        "Input data must have as_of_date < execution_date. "
-        "No future data permitted."
+        "Input data must have as_of_date < execution_date. " "No future data permitted."
     )
     fill_eligibility: str = (
         "Pipeline status must be FULL_MARKET_FRESH (>=5000 non-0050 stocks). "
@@ -896,7 +971,9 @@ class CollectionPreRegistration:
 
     # G03/G04 status at pre-registration time
     g03_at_registration: str = "FAIL (N=0 V3_DECISION_PROSPECTIVE)"
-    g04_at_registration: str = "FAIL (structural: 5TD window + <=5TD historical spacing)"
+    g04_at_registration: str = (
+        "FAIL (structural: 5TD window + <=5TD historical spacing)"
+    )
 
     def clusters_needed(self) -> int:
         return self.minimum_independent_n
@@ -906,10 +983,14 @@ class CollectionPreRegistration:
 
     def is_pre_registration_complete(self) -> bool:
         required = [
-            self.strategy_version, self.parameter_hash,
-            self.decision_cutoff_rule, self.fill_eligibility,
-            self.holding_window, self.benchmark,
-            self.outcome_definition, self.statistical_test,
+            self.strategy_version,
+            self.parameter_hash,
+            self.decision_cutoff_rule,
+            self.fill_eligibility,
+            self.holding_window,
+            self.benchmark,
+            self.outcome_definition,
+            self.statistical_test,
         ]
         return all(r for r in required)
 
@@ -944,7 +1025,9 @@ def build_collection_preregistration() -> ProspectiveCollectionVerification:
 
     # Protocol is pre-registered even if collection is blocked
     if pre_reg.is_pre_registration_complete():
-        verdict = CollectionVerdict.COLLECTION_PROTOCOL_BLOCKED  # pre-reg OK but blocked by pipeline
+        verdict = (
+            CollectionVerdict.COLLECTION_PROTOCOL_BLOCKED
+        )  # pre-reg OK but blocked by pipeline
 
     return ProspectiveCollectionVerification(
         pre_registration=pre_reg,
@@ -959,7 +1042,10 @@ def build_collection_preregistration() -> ProspectiveCollectionVerification:
 # Part C — Six-cluster Provenance Audit (DB read-only)
 # ---------------------------------------------------------------------------
 
-def build_six_cluster_provenance(db_path: Optional[str] = None) -> SixClusterProvenanceReport:
+
+def build_six_cluster_provenance(
+    db_path: Optional[str] = None,
+) -> SixClusterProvenanceReport:
     """
     C1–C5: Audit provenance of 6 canonical fill clusters.
     Read-only DB access.
@@ -987,10 +1073,7 @@ def build_six_cluster_provenance(db_path: Optional[str] = None) -> SixClusterPro
             last_locked = row[2]
             min_trade = row[3]
 
-            locked_before = (
-                first_locked is not None
-                and first_locked[:10] < ed
-            )
+            locked_before = first_locked is not None and first_locked[:10] < ed
 
             if locked_before and first_locked is not None:
                 base_class = DecisionClassification.BASE_SIGNAL_PROSPECTIVE
@@ -1002,30 +1085,30 @@ def build_six_cluster_provenance(db_path: Optional[str] = None) -> SixClusterPro
             # V3 decision: hybrid_forward_decision uses rule_version='hybrid_v1'
             # and trade_date column; it is NOT tagged with execution_date.
             # No V3 decision records exist for any fill cluster.
-            clusters.append(ClusterProvenance(
-                execution_date=ed,
-                signal_count=sig_count,
-                first_locked_at=first_locked,
-                last_locked_at=last_locked,
-                min_trade_date=min_trade,
-                locked_before_execution=locked_before,
-                v3_decision_present=False,
-                v3_decision_locked_before_execution=False,
-                hybrid_decision_count=0,
-                base_signal_classification=base_class,
-                overall_classification=base_class,
-                contradiction_note=(
-                    "S45/46 labelled these clusters 'Genuine Prospective'. "
-                    "S52 clarification: v8.0 BASE SIGNAL was prospective; "
-                    "V3 DECISION was never generated for these dates. "
-                    "Correct classification: BASE_SIGNAL_PROSPECTIVE."
-                ),
-            ))
+            clusters.append(
+                ClusterProvenance(
+                    execution_date=ed,
+                    signal_count=sig_count,
+                    first_locked_at=first_locked,
+                    last_locked_at=last_locked,
+                    min_trade_date=min_trade,
+                    locked_before_execution=locked_before,
+                    v3_decision_present=False,
+                    v3_decision_locked_before_execution=False,
+                    hybrid_decision_count=0,
+                    base_signal_classification=base_class,
+                    overall_classification=base_class,
+                    contradiction_note=(
+                        "S45/46 labelled these clusters 'Genuine Prospective'. "
+                        "S52 clarification: v8.0 BASE SIGNAL was prospective; "
+                        "V3 DECISION was never generated for these dates. "
+                        "Correct classification: BASE_SIGNAL_PROSPECTIVE."
+                    ),
+                )
+            )
 
         # hybrid_forward_decision
-        c.execute(
-            "SELECT COUNT(*), MIN(trade_date) FROM hybrid_forward_decision"
-        )
+        c.execute("SELECT COUNT(*), MIN(trade_date) FROM hybrid_forward_decision")
         hfd_row = c.fetchone()
         hfd_count = hfd_row[0]
         hfd_trade_date = hfd_row[1]
@@ -1065,15 +1148,20 @@ def build_six_cluster_provenance(db_path: Optional[str] = None) -> SixClusterPro
     hfd_class = DecisionClassification.RETROSPECTIVE_RECONSTRUCTION
 
     base_count = sum(
-        1 for cl in clusters
-        if cl.base_signal_classification == DecisionClassification.BASE_SIGNAL_PROSPECTIVE
+        1
+        for cl in clusters
+        if cl.base_signal_classification
+        == DecisionClassification.BASE_SIGNAL_PROSPECTIVE
     )
     retro_count = sum(
-        1 for cl in clusters
-        if cl.base_signal_classification == DecisionClassification.RETROSPECTIVE_RECONSTRUCTION
+        1
+        for cl in clusters
+        if cl.base_signal_classification
+        == DecisionClassification.RETROSPECTIVE_RECONSTRUCTION
     )
     unverified = sum(
-        1 for cl in clusters
+        1
+        for cl in clusters
         if cl.base_signal_classification == DecisionClassification.PROVENANCE_UNVERIFIED
     )
 
@@ -1104,6 +1192,7 @@ def build_six_cluster_provenance(db_path: Optional[str] = None) -> SixClusterPro
 # Master audit report
 # ---------------------------------------------------------------------------
 
+
 @dataclass
 class ProvenanceAuditReport:
     six_cluster_provenance: SixClusterProvenanceReport
@@ -1113,7 +1202,9 @@ class ProvenanceAuditReport:
     session: str = "S52"
 
 
-def build_provenance_audit_report(db_path: Optional[str] = None) -> ProvenanceAuditReport:
+def build_provenance_audit_report(
+    db_path: Optional[str] = None,
+) -> ProvenanceAuditReport:
     return ProvenanceAuditReport(
         six_cluster_provenance=build_six_cluster_provenance(db_path),
         recorder_integrity=run_recorder_integrity_tests(),

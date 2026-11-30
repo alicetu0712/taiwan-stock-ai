@@ -20,6 +20,7 @@ from typing import Dict, List
 
 # ── Enums ──────────────────────────────────────────────────────────────────────
 
+
 class PatchStatus(str, Enum):
     NOT_AUTHORIZED = "NOT_AUTHORIZED"
     NOT_DEPLOYED = "NOT_DEPLOYED"
@@ -71,6 +72,7 @@ class T2ComplianceVerdict(str, Enum):
 
 
 # ── PART D: TradingShares Parser Patch ────────────────────────────────────────
+
 
 @dataclass
 class ParserPatch:
@@ -159,6 +161,7 @@ def build_parser_patches() -> List[ParserPatch]:
 
 # ── Volume Unit Contract ───────────────────────────────────────────────────────
 
+
 @dataclass
 class VolumeUnitContract:
     twse_api_field: str
@@ -196,6 +199,7 @@ def build_volume_unit_contract() -> VolumeUnitContract:
 
 
 # ── PART E: Independent Patch Release Gate ────────────────────────────────────
+
 
 @dataclass
 class IndependentPatch:
@@ -415,6 +419,7 @@ def build_historical_repair_analysis() -> HistoricalRepairAnalysis:
 
 # ── PART F: TWSE PIT Universe ──────────────────────────────────────────────────
 
+
 @dataclass
 class TWSEPITUniverse:
     s59_hardcoded: int
@@ -467,14 +472,24 @@ def build_twse_pit_universe(db_path: str = "data/platform.db") -> TWSEPITUnivers
     stocks_total = cur.fetchone()[0]
 
     # PIT per gap date — expected 0 (gap dates = no data present)
-    gap_dates = ["2026-10-29", "2026-10-30", "2026-11-02", "2026-11-03", "2026-11-06", "2026-11-09"]
+    gap_dates = [
+        "2026-10-29",
+        "2026-10-30",
+        "2026-11-02",
+        "2026-11-03",
+        "2026-11-06",
+        "2026-11-09",
+    ]
     pit_per_date = {}
     for d in gap_dates:
-        cur.execute("""
+        cur.execute(
+            """
             SELECT COUNT(DISTINCT dp.stock_id) FROM daily_prices dp
             INNER JOIN stocks s ON s.stock_id=dp.stock_id
             WHERE dp.date=? AND s.market='TWSE' AND LENGTH(dp.stock_id)=4
-        """, (d,))
+        """,
+            (d,),
+        )
         pit_per_date[d] = cur.fetchone()[0]
 
     conn.close()
@@ -529,16 +544,56 @@ def build_stock_month_manifest() -> List[StockMonthManifestEntry]:
     Full manifest (1440 entries) requires AUTH01 retrieval.
     """
     pilot = [
-        ("2330", "202610", "October 2026", "S58 P01", True, True,
-         "AUTH01_PENDING", "Oct29: O=2420/H=2425/L=2390/C=2415/V=18.4M; Oct30: O=2380/C=2370/V=36.6M"),
-        ("2454", "202610", "October 2026", "S58 P03", True, True,
-         "AUTH01_PENDING", "Oct29: O=4205/H=4225/L=4000/C=4045/V=6.9M"),
-        ("1301", "202610", "October 2026", "S58 P04", True, True,
-         "AUTH01_PENDING", "Oct29: O=75.3/H=76.1/L=73.8/C=73.9/V=19.1M"),
-        ("2317", "202611", "November 2026", "S58 P02", True, True,
-         "AUTH01_PENDING", "Nov03 close=245.5 CONFIRMED; Nov06/09 FULL OHLCV"),
-        ("2882", "202611", "November 2026", "S58 P05", True, True,
-         "AUTH01_PENDING", "Nov02: O=117/C=116/V=28M; Nov03: O=116/C=113/V=30M"),
+        (
+            "2330",
+            "202610",
+            "October 2026",
+            "S58 P01",
+            True,
+            True,
+            "AUTH01_PENDING",
+            "Oct29: O=2420/H=2425/L=2390/C=2415/V=18.4M; Oct30: O=2380/C=2370/V=36.6M",
+        ),
+        (
+            "2454",
+            "202610",
+            "October 2026",
+            "S58 P03",
+            True,
+            True,
+            "AUTH01_PENDING",
+            "Oct29: O=4205/H=4225/L=4000/C=4045/V=6.9M",
+        ),
+        (
+            "1301",
+            "202610",
+            "October 2026",
+            "S58 P04",
+            True,
+            True,
+            "AUTH01_PENDING",
+            "Oct29: O=75.3/H=76.1/L=73.8/C=73.9/V=19.1M",
+        ),
+        (
+            "2317",
+            "202611",
+            "November 2026",
+            "S58 P02",
+            True,
+            True,
+            "AUTH01_PENDING",
+            "Nov03 close=245.5 CONFIRMED; Nov06/09 FULL OHLCV",
+        ),
+        (
+            "2882",
+            "202611",
+            "November 2026",
+            "S58 P05",
+            True,
+            True,
+            "AUTH01_PENDING",
+            "Nov02: O=117/C=116/V=28M; Nov03: O=116/C=113/V=30M",
+        ),
     ]
     return [
         StockMonthManifestEntry(sid, sm, ml, src, ov, vv, auth, notes)
@@ -578,6 +633,7 @@ def build_t2_request_budget(db_path: str = "data/platform.db") -> T2RequestBudge
 
 
 # ── 20D Cluster Readiness (live query) ────────────────────────────────────────
+
 
 @dataclass
 class TwentyDCluster:
@@ -634,7 +690,11 @@ def build_twenty_d_clusters(db_path: str = "data/platform.db") -> List[TwentyDCl
         earliest = min(known) if known else "UNKNOWN"
 
         first_exec = exec_dates[0]
-        td_avail = max(0, day_idx.get(db_max, 0) - day_idx.get(first_exec, 0)) if first_exec in day_idx else 0
+        td_avail = (
+            max(0, day_idx.get(db_max, 0) - day_idx.get(first_exec, 0))
+            if first_exec in day_idx
+            else 0
+        )
         td_missing = max(0, 20 - td_avail)
 
         if earliest == "UNKNOWN":
@@ -650,26 +710,33 @@ def build_twenty_d_clusters(db_path: str = "data/platform.db") -> List[TwentyDCl
             readiness = "MATURE_DATA_MISSING"
             blocker = "AUTH02 not authorized. Data may be available."
 
-        clusters.append(TwentyDCluster(
-            cluster_id=cluster_id,
-            execution_dates=exec_dates,
-            signal_count=total_signals,
-            exit_td_estimate=str(exits),
-            exit_td_in_db=earliest if earliest != "UNKNOWN" and earliest <= db_max else "NOT_IN_DB",
-            db_max_date=db_max,
-            td_available_from_first_exec=td_avail,
-            td_missing=td_missing,
-            fwd_return_computed=computed,
-            readiness=readiness,
-            auth02_status="AUTH02_NOT_AUTHORIZED",
-            blocker=blocker,
-        ))
+        clusters.append(
+            TwentyDCluster(
+                cluster_id=cluster_id,
+                execution_dates=exec_dates,
+                signal_count=total_signals,
+                exit_td_estimate=str(exits),
+                exit_td_in_db=(
+                    earliest
+                    if earliest != "UNKNOWN" and earliest <= db_max
+                    else "NOT_IN_DB"
+                ),
+                db_max_date=db_max,
+                td_available_from_first_exec=td_avail,
+                td_missing=td_missing,
+                fwd_return_computed=computed,
+                readiness=readiness,
+                auth02_status="AUTH02_NOT_AUTHORIZED",
+                blocker=blocker,
+            )
+        )
 
     conn.close()
     return clusters
 
 
 # ── Main Report ────────────────────────────────────────────────────────────────
+
 
 @dataclass
 class PatchReleaseGateReport:
@@ -690,7 +757,9 @@ class PatchReleaseGateReport:
     t2_compliance_verdict: T2ComplianceVerdict
 
 
-def build_patch_release_gate_report(db_path: str = "data/platform.db") -> PatchReleaseGateReport:
+def build_patch_release_gate_report(
+    db_path: str = "data/platform.db",
+) -> PatchReleaseGateReport:
     return PatchReleaseGateReport(
         parser_patches=build_parser_patches(),
         volume_unit_contract=build_volume_unit_contract(),

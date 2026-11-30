@@ -9,6 +9,7 @@ Prefix groups:
   EE — ComparableEvidenceExpansionReport
   SV — Semantic Validation (date fields, provenance)
 """
+
 import sqlite3
 import sys
 
@@ -27,6 +28,7 @@ def conn():
 # ED — Execution Date Integrity (13 tests)
 # ---------------------------------------------------------------------------
 
+
 class TestExecutionDateIntegrity:
     @pytest.fixture(scope="class")
     def report(self, conn):
@@ -34,11 +36,13 @@ class TestExecutionDateIntegrity:
         from research.execution_date_auditor import (
             build_execution_date_integrity_report,
         )
+
         return build_execution_date_integrity_report(conn)
 
     def test_ed01_report_type(self, report):
         sys.path.insert(0, "src")
         from research.execution_date_auditor import ExecutionDateIntegrityReport
+
         assert isinstance(report, ExecutionDateIntegrityReport)
 
     def test_ed02_session_43(self, report):
@@ -67,6 +71,7 @@ class TestExecutionDateIntegrity:
     def test_ed07_all_executions_are_simulated(self, report):
         sys.path.insert(0, "src")
         from research.execution_date_auditor import ExecutionType
+
         assert report.execution_type_verdict == ExecutionType.NEXT_OPEN_SIMULATED
 
     def test_ed08_null_executions_for_non_td_signals(self, report):
@@ -74,14 +79,24 @@ class TestExecutionDateIntegrity:
         assert report.n_executions_null >= 107
 
     def test_ed09_oct14_anomaly_explains_thin_day_skip(self, report):
-        a = next((x for x in report.execution_anomalies if x.signal_date == "2026-10-14"), None)
+        a = next(
+            (x for x in report.execution_anomalies if x.signal_date == "2026-10-14"),
+            None,
+        )
         assert a is not None
         assert a.execution_date == "2026-10-16"
         assert a.is_anomaly is True
-        assert "thin" in a.root_cause.lower() or "0050" in a.root_cause or "15" in a.root_cause
+        assert (
+            "thin" in a.root_cause.lower()
+            or "0050" in a.root_cause
+            or "15" in a.root_cause
+        )
 
     def test_ed10_oct16_anomaly_explains_multiple_skips(self, report):
-        a = next((x for x in report.execution_anomalies if x.signal_date == "2026-10-16"), None)
+        a = next(
+            (x for x in report.execution_anomalies if x.signal_date == "2026-10-16"),
+            None,
+        )
         assert a is not None
         assert a.execution_date == "2026-10-21"
         assert a.is_anomaly is True
@@ -92,7 +107,9 @@ class TestExecutionDateIntegrity:
 
     def test_ed12_real_td_count_less_than_19(self, report):
         # With thin-day correction, Oct 2026 has fewer than 19 "real" trading days
-        oct_tds = [d for d in report.real_trading_days_oct2026 if d.startswith("2026-10")]
+        oct_tds = [
+            d for d in report.real_trading_days_oct2026 if d.startswith("2026-10")
+        ]
         assert len(oct_tds) < 19
 
     def test_ed13_date_field_definitions_cover_key_fields(self, report):
@@ -106,16 +123,19 @@ class TestExecutionDateIntegrity:
 # NT — Non-Trading Day Audit (8 tests)
 # ---------------------------------------------------------------------------
 
+
 class TestNonTradingDayAudit:
     @pytest.fixture(scope="class")
     def report(self, conn):
         sys.path.insert(0, "src")
         from research.non_trading_day_auditor import build_non_trading_day_audit_report
+
         return build_non_trading_day_audit_report(conn)
 
     def test_nt01_report_type(self, report):
         sys.path.insert(0, "src")
         from research.non_trading_day_auditor import NonTradingDayAuditReport
+
         assert isinstance(report, NonTradingDayAuditReport)
 
     def test_nt02_all_non_td_signals_are_v60(self, report):
@@ -129,12 +149,14 @@ class TestNonTradingDayAudit:
     def test_nt04_exclude_remediation(self, report):
         sys.path.insert(0, "src")
         from research.non_trading_day_auditor import RemediationPolicy
+
         for e in report.entries:
             assert e.remediation == RemediationPolicy.EXCLUDE_FROM_V8_COMPARISON
 
     def test_nt05_oct09_cause_is_holiday(self, report):
         sys.path.insert(0, "src")
         from research.non_trading_day_auditor import NonTradingDayCause
+
         oct09 = next((e for e in report.entries if e.signal_date == "2026-10-09"), None)
         assert oct09 is not None
         assert oct09.cause == NonTradingDayCause.CALENDAR_HOLIDAY
@@ -156,21 +178,23 @@ class TestNonTradingDayAudit:
 # FC — Fill-Date Comparison Contract (10 tests)
 # ---------------------------------------------------------------------------
 
+
 class TestFillDateContract:
     @pytest.fixture(scope="class")
     def report(self, conn):
         sys.path.insert(0, "src")
         from research.fill_date_contract import build_fill_date_comparison_contract
+
         return build_fill_date_comparison_contract(conn)
 
     def test_fc01_report_type(self, report):
         sys.path.insert(0, "src")
         from research.fill_date_contract import FillDateComparisonContract
+
         assert isinstance(report, FillDateComparisonContract)
 
     def test_fc02_v60_dates_excluded(self, report):
         sys.path.insert(0, "src")
-        from research.fill_date_contract import PairingVerdict
 
         # Oct 09, 10, 11 should be in excluded_signal_dates
         for d in ("2026-10-09", "2026-10-10", "2026-10-11"):
@@ -178,7 +202,6 @@ class TestFillDateContract:
 
     def test_fc03_v80_strict_dates_included(self, report):
         sys.path.insert(0, "src")
-        from research.fill_date_contract import PairingVerdict
 
         # Oct 12, 13, 14 should be in strict (not Oct 16 which is conditional)
         for d in ("2026-10-12", "2026-10-13", "2026-10-14"):
@@ -186,7 +209,6 @@ class TestFillDateContract:
 
     def test_fc04_oct16_conditional_due_to_incomplete_exit(self, report):
         sys.path.insert(0, "src")
-        from research.fill_date_contract import PairingVerdict
 
         # Oct 16 signals fill Oct 21; exit requires 5 days which may be incomplete
         assert "2026-10-16" in report.conditional_signal_dates
@@ -199,13 +221,22 @@ class TestFillDateContract:
     def test_fc06_contract_has_model_version_dimension(self, report):
         sys.path.insert(0, "src")
         from research.fill_date_contract import ComparisonDimension
+
         dims = {d.dimension for d in report.contract_dimensions}
         assert ComparisonDimension.MODEL_VERSION in dims
 
     def test_fc07_market_calendar_dimension_strict(self, report):
         sys.path.insert(0, "src")
         from research.fill_date_contract import ComparisonDimension, PairingVerdict
-        cal_dim = next((d for d in report.contract_dimensions if d.dimension == ComparisonDimension.MARKET_CALENDAR), None)
+
+        cal_dim = next(
+            (
+                d
+                for d in report.contract_dimensions
+                if d.dimension == ComparisonDimension.MARKET_CALENDAR
+            ),
+            None,
+        )
         assert cal_dim is not None
         assert cal_dim.verdict == PairingVerdict.STRICTLY_COMPARABLE
 
@@ -215,21 +246,27 @@ class TestFillDateContract:
     def test_fc09_overall_verdict_not_not_comparable(self, report):
         sys.path.insert(0, "src")
         from research.fill_date_contract import PairingVerdict
+
         assert report.overall_verdict != PairingVerdict.NOT_COMPARABLE
 
     def test_fc10_pairing_note_mentions_exclusion(self, report):
-        assert "exclud" in report.comparison_note.lower() or "strict" in report.comparison_note.lower()
+        assert (
+            "exclud" in report.comparison_note.lower()
+            or "strict" in report.comparison_note.lower()
+        )
 
 
 # ---------------------------------------------------------------------------
 # EE — Evidence Expansion (8 tests)
 # ---------------------------------------------------------------------------
 
+
 class TestEvidenceExpansion:
     @pytest.fixture(scope="class")
     def report(self, conn):
         sys.path.insert(0, "src")
         from research.evidence_expansion_auditor import build_evidence_expansion_report
+
         return build_evidence_expansion_report(conn)
 
     def test_ee01_report_type(self, report):
@@ -237,6 +274,7 @@ class TestEvidenceExpansion:
         from research.evidence_expansion_auditor import (
             ComparableEvidenceExpansionReport,
         )
+
         assert isinstance(report, ComparableEvidenceExpansionReport)
 
     def test_ee02_no_new_eligible_window(self, report):
@@ -251,7 +289,10 @@ class TestEvidenceExpansion:
     def test_ee05_w001_oct2026_is_conditional(self, report):
         sys.path.insert(0, "src")
         from research.evidence_expansion_auditor import WindowEligibilityVerdict
-        w001 = next((w for w in report.candidate_windows if "OCT2026" in w.window_id), None)
+
+        w001 = next(
+            (w for w in report.candidate_windows if "OCT2026" in w.window_id), None
+        )
         assert w001 is not None
         assert w001.eligibility_verdict == WindowEligibilityVerdict.CONDITIONAL
 
@@ -269,6 +310,7 @@ class TestEvidenceExpansion:
 # ---------------------------------------------------------------------------
 # SV — Semantic Validation (21 tests covering 20 required categories)
 # ---------------------------------------------------------------------------
+
 
 class TestSemanticValidation:
     """Tests covering the 20 required test categories."""
@@ -361,16 +403,16 @@ class TestSemanticValidation:
     def test_sv09_strict_pairs_exclude_v60(self, conn):
         sys.path.insert(0, "src")
         from research.fill_date_contract import (
-            PairingVerdict,
             build_fill_date_comparison_contract,
         )
+
         contract = build_fill_date_comparison_contract(conn)
         # Strict signal dates must all have v8.0 model
         for sd in contract.strict_signal_dates:
             mv = conn.execute(
                 "SELECT DISTINCT model_version FROM forward_signals WHERE trade_date=? "
                 "AND trade_signal IN ('buy','strong_buy')",
-                (sd,)
+                (sd,),
             ).fetchall()
             versions = {r[0] for r in mv}
             assert versions == {"v8.0"}, f"{sd} has non-v8.0 signals in strict set"
@@ -379,6 +421,7 @@ class TestSemanticValidation:
     def test_sv10_conditional_pairs_documented(self, conn):
         sys.path.insert(0, "src")
         from research.fill_date_contract import build_fill_date_comparison_contract
+
         contract = build_fill_date_comparison_contract(conn)
         # Oct 16 should be conditional (incomplete exit data)
         assert len(contract.conditional_signal_dates) >= 1
@@ -430,6 +473,7 @@ class TestSemanticValidation:
     def test_sv14_no_new_eligible_window_documented(self, conn):
         sys.path.insert(0, "src")
         from research.evidence_expansion_auditor import build_evidence_expansion_report
+
         report = build_evidence_expansion_report(conn)
         assert report.overall_verdict == "NO_NEW_ELIGIBLE_WINDOW"
 
@@ -496,6 +540,7 @@ class TestSemanticValidation:
 # C5S — Corrected 5D Comparison S43 (8 tests)
 # ---------------------------------------------------------------------------
 
+
 class TestCorrected5DComparisonS43:
     @pytest.fixture(scope="class")
     def report(self, conn):
@@ -503,11 +548,13 @@ class TestCorrected5DComparisonS43:
         from research.corrected_5d_comparison_s43 import (
             build_corrected_5d_comparison_s43,
         )
+
         return build_corrected_5d_comparison_s43(conn)
 
     def test_c5s01_report_type(self, report):
         sys.path.insert(0, "src")
         from research.corrected_5d_comparison_s43 import CorrectedFiveDayComparisonS43
+
         assert isinstance(report, CorrectedFiveDayComparisonS43)
 
     def test_c5s02_session_43(self, report):
@@ -516,14 +563,20 @@ class TestCorrected5DComparisonS43:
     def test_c5s03_fill_oct12_excluded(self, report):
         sys.path.insert(0, "src")
         from research.corrected_5d_comparison_s43 import S43ClusterStatus
-        oct12 = next((c for c in report.all_clusters if c.fill_date == "2026-10-12"), None)
+
+        oct12 = next(
+            (c for c in report.all_clusters if c.fill_date == "2026-10-12"), None
+        )
         assert oct12 is not None
         assert oct12.status == S43ClusterStatus.EXCLUDED_V60
 
     def test_c5s04_fill_oct21_incomplete(self, report):
         sys.path.insert(0, "src")
         from research.corrected_5d_comparison_s43 import S43ClusterStatus
-        oct21 = next((c for c in report.all_clusters if c.fill_date == "2026-10-21"), None)
+
+        oct21 = next(
+            (c for c in report.all_clusters if c.fill_date == "2026-10-21"), None
+        )
         assert oct21 is not None
         assert oct21.status == S43ClusterStatus.INCOMPLETE_EXIT
 
@@ -533,7 +586,11 @@ class TestCorrected5DComparisonS43:
     def test_c5s06_strict_vs_a_inconclusive(self, report):
         sys.path.insert(0, "src")
         from research.corrected_5d_comparison_s43 import S43ComparisonVerdict
-        assert report.result_vs_a_direct.verdict == S43ComparisonVerdict.SIGNIFICANCE_INCONCLUSIVE
+
+        assert (
+            report.result_vs_a_direct.verdict
+            == S43ComparisonVerdict.SIGNIFICANCE_INCONCLUSIVE
+        )
 
     def test_c5s07_strict_mean_less_than_s42_mixed(self, report):
         # S43 strict (+0.81%) < S42 mixed (+1.21%) because v6.0 cluster had high delta
@@ -547,6 +604,7 @@ class TestCorrected5DComparisonS43:
 # GR — Guardrail Remediation S43 (8 tests)
 # ---------------------------------------------------------------------------
 
+
 class TestGuardrailRemediationS43:
     @pytest.fixture(scope="class")
     def report(self, conn):
@@ -554,11 +612,13 @@ class TestGuardrailRemediationS43:
         from research.guardrail_remediation_s43 import (
             build_guardrail_remediation_report,
         )
+
         return build_guardrail_remediation_report(conn)
 
     def test_gr01_report_type(self, report):
         sys.path.insert(0, "src")
         from research.guardrail_remediation_s43 import GuardrailRemediationReport
+
         assert isinstance(report, GuardrailRemediationReport)
 
     def test_gr02_g01_partially_remediated(self, report):
@@ -567,6 +627,7 @@ class TestGuardrailRemediationS43:
             GuardrailStatus,
             RemediationStatus,
         )
+
         g01 = next(r for r in report.records if r.guardrail_id == "G01")
         assert g01.remediation_status == RemediationStatus.PARTIALLY_REMEDIATED
         assert g01.s43_status == GuardrailStatus.CONDITIONAL
@@ -577,6 +638,7 @@ class TestGuardrailRemediationS43:
             GuardrailStatus,
             RemediationStatus,
         )
+
         g03 = next(r for r in report.records if r.guardrail_id == "G03")
         assert g03.remediation_status == RemediationStatus.NOT_REMEDIABLE
         assert g03.s43_status == GuardrailStatus.FAIL
@@ -587,6 +649,7 @@ class TestGuardrailRemediationS43:
             GuardrailStatus,
             RemediationStatus,
         )
+
         g04 = next(r for r in report.records if r.guardrail_id == "G04")
         assert g04.remediation_status == RemediationStatus.NOT_REMEDIABLE
         assert g04.s43_status == GuardrailStatus.FAIL
@@ -594,6 +657,7 @@ class TestGuardrailRemediationS43:
     def test_gr05_g09_strengthened(self, report):
         sys.path.insert(0, "src")
         from research.guardrail_remediation_s43 import GuardrailStatus
+
         g09 = next(r for r in report.records if r.guardrail_id == "G09")
         assert g09.s43_status == GuardrailStatus.PASS
 
@@ -613,20 +677,26 @@ class TestGuardrailRemediationS43:
 # TD — 20D Readiness (6 tests)
 # ---------------------------------------------------------------------------
 
+
 class TestTwentyDayReadiness:
     @pytest.fixture(scope="class")
     def report(self, conn):
         sys.path.insert(0, "src")
         from research.research_readiness_20d import build_20d_readiness_report
+
         return build_20d_readiness_report(conn)
 
     def test_td01_report_type(self, report):
         sys.path.insert(0, "src")
         from research.research_readiness_20d import TwentyDayReadinessReport
+
         assert isinstance(report, TwentyDayReadinessReport)
 
     def test_td02_verdict_not_ready(self, report):
-        assert report.overall_verdict in ("NOT_READY_FOR_20D", "PARTIALLY_READY_FOR_20D")
+        assert report.overall_verdict in (
+            "NOT_READY_FOR_20D",
+            "PARTIALLY_READY_FOR_20D",
+        )
 
     def test_td03_no_mature_fill_dates(self, report):
         # No fill date has 20 exit days available as of Nov 2026
@@ -634,7 +704,10 @@ class TestTwentyDayReadiness:
 
     def test_td04_eta_is_nov_or_dec_2026(self, report):
         if report.earliest_complete_20d_eta:
-            assert "2026-11" in report.earliest_complete_20d_eta or "2026-12" in report.earliest_complete_20d_eta
+            assert (
+                "2026-11" in report.earliest_complete_20d_eta
+                or "2026-12" in report.earliest_complete_20d_eta
+            )
 
     def test_td05_all_fill_dates_checked(self, report):
         fill_dates = {r.fill_date for r in report.maturity_records}
@@ -650,11 +723,13 @@ class TestTwentyDayReadiness:
 # EQ — Evidence Quality Report (6 tests)
 # ---------------------------------------------------------------------------
 
+
 class TestEvidenceQualityReport:
     @pytest.fixture(scope="class")
     def report(self, conn):
         sys.path.insert(0, "src")
         from research.evidence_quality_report_s43 import build_evidence_quality_report
+
         return build_evidence_quality_report(conn)
 
     def test_eq01_report_type(self, report):
@@ -662,6 +737,7 @@ class TestEvidenceQualityReport:
         from research.evidence_quality_report_s43 import (
             ExecutionDateEvidenceQualityReport,
         )
+
         assert isinstance(report, ExecutionDateEvidenceQualityReport)
 
     def test_eq02_10_dimensions_covered(self, report):
@@ -674,13 +750,23 @@ class TestEvidenceQualityReport:
     def test_eq04_window_independence_is_weakest_or_near_weakest(self, report):
         sys.path.insert(0, "src")
         from research.evidence_quality_report_s43 import QualityDimension
-        wi = next(r for r in report.dimension_records if r.dimension == QualityDimension.WINDOW_INDEPENDENCE)
+
+        wi = next(
+            r
+            for r in report.dimension_records
+            if r.dimension == QualityDimension.WINDOW_INDEPENDENCE
+        )
         assert wi.score <= 3.0
 
     def test_eq05_model_version_purity_improved_vs_s42(self, report):
         sys.path.insert(0, "src")
         from research.evidence_quality_report_s43 import QualityDimension
-        mvp = next(r for r in report.dimension_records if r.dimension == QualityDimension.MODEL_VERSION_PURITY)
+
+        mvp = next(
+            r
+            for r in report.dimension_records
+            if r.dimension == QualityDimension.MODEL_VERSION_PURITY
+        )
         assert mvp.delta is not None and mvp.delta > 0
 
     def test_eq06_mean_score_improved_vs_s42(self, report):

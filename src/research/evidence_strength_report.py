@@ -3,6 +3,7 @@ PART I: V3 Evidence Strength Report — Session 41.
 
 Compiles evidence across all sessions (S27-S41) and delivers final verdict.
 """
+
 from __future__ import annotations
 
 import sqlite3
@@ -45,7 +46,9 @@ class V3EvidenceStrengthReport:
     summary: str
 
 
-def build_evidence_strength_report(conn: sqlite3.Connection) -> V3EvidenceStrengthReport:
+def build_evidence_strength_report(
+    conn: sqlite3.Connection,
+) -> V3EvidenceStrengthReport:
     dimensions = (
         EvidenceDimension(
             dimension="in_sample_5d",

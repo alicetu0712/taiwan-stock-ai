@@ -12,6 +12,7 @@ Root cause established: All 107 signals are model_version=v6.0, not v8.0.
 Classification: CALENDAR_HOLIDAY + MODEL_VERSION_MISMATCH
 Remediation: Exclude v6.0 signals from v8.0 production comparison.
 """
+
 from __future__ import annotations
 
 import sqlite3
@@ -20,13 +21,13 @@ from enum import Enum
 
 
 class NonTradingDayCause(str, Enum):
-    CALENDAR_HOLIDAY = "CALENDAR_HOLIDAY"      # official public holiday
-    WEEKEND = "WEEKEND"                         # Saturday/Sunday
+    CALENDAR_HOLIDAY = "CALENDAR_HOLIDAY"  # official public holiday
+    WEEKEND = "WEEKEND"  # Saturday/Sunday
     TIMEZONE_CONVERSION = "TIMEZONE_CONVERSION"
     SNAPSHOT_TIMESTAMP = "SNAPSHOT_TIMESTAMP"
     RETROSPECTIVE_RECONSTRUCTION = "RETROSPECTIVE_RECONSTRUCTION"
     SOURCE_DATE_MISLABEL = "SOURCE_DATE_MISLABEL"
-    THIN_MARKET_DAY = "THIN_MARKET_DAY"        # only ETF data, no common stocks
+    THIN_MARKET_DAY = "THIN_MARKET_DAY"  # only ETF data, no common stocks
     UNKNOWN = "UNKNOWN"
 
 
@@ -79,7 +80,9 @@ class NonTradingDayAuditReport:
     overall_verdict: str
 
 
-def build_non_trading_day_audit_report(conn: sqlite3.Connection) -> NonTradingDayAuditReport:
+def build_non_trading_day_audit_report(
+    conn: sqlite3.Connection,
+) -> NonTradingDayAuditReport:
     # Get all signals in comparison window on non-trading days
     # Non-trading = not in daily_prices ≥50 stock dates
     q = """
@@ -95,15 +98,18 @@ def build_non_trading_day_audit_report(conn: sqlite3.Connection) -> NonTradingDa
 
     # Group by date
     from collections import defaultdict
+
     date_groups: dict[str, list] = defaultdict(list)
     for trade_date, stock_id, signal, model_ver, locked_date, exec_date in rows:
-        date_groups[trade_date].append({
-            "stock_id": stock_id,
-            "signal": signal,
-            "model_version": model_ver,
-            "locked_date": locked_date,
-            "exec_date": exec_date,
-        })
+        date_groups[trade_date].append(
+            {
+                "stock_id": stock_id,
+                "signal": signal,
+                "model_version": model_ver,
+                "locked_date": locked_date,
+                "exec_date": exec_date,
+            }
+        )
 
     entries = []
 
@@ -114,26 +120,28 @@ def build_non_trading_day_audit_report(conn: sqlite3.Connection) -> NonTradingDa
         mvs = tuple(sorted(set(r["model_version"] for r in grp)))
         locked = tuple(sorted(set(r["locked_date"] for r in grp if r["locked_date"])))
         execs = tuple(sorted(set(r["exec_date"] for r in grp if r["exec_date"])))
-        entries.append(NonTradingDayEntry(
-            signal_date=dt,
-            cause=NonTradingDayCause.CALENDAR_HOLIDAY,
-            cause_detail=(
-                "Pre-National Day holiday (國慶日補假). Official holiday per Taiwan labor law. "
-                "Cron ran Oct 08 evening (locked_at=2026-10-08), labeled signals with "
-                "trade_date=Oct 09 (anticipated next trading session). "
-                "Oct 09 was actually a holiday → no market session."
-            ),
-            n_signals=len(grp),
-            n_unique_stocks=len(set(r["stock_id"] for r in grp)),
-            model_versions=mvs,
-            locked_at_dates=locked,
-            has_execution_date=bool(execs),
-            execution_dates=execs,
-            impacted_comparisons=("S40_5D", "S41_7_cluster", "S42_5_filldate"),
-            remediation=RemediationPolicy.EXCLUDE_FROM_V8_COMPARISON,
-            confidence=DateMappingConfidence.HIGH,
-            notes="v6.0 signals only. locked_at 1 day before trade_date = anticipated-next-day labeling.",
-        ))
+        entries.append(
+            NonTradingDayEntry(
+                signal_date=dt,
+                cause=NonTradingDayCause.CALENDAR_HOLIDAY,
+                cause_detail=(
+                    "Pre-National Day holiday (國慶日補假). Official holiday per Taiwan labor law. "
+                    "Cron ran Oct 08 evening (locked_at=2026-10-08), labeled signals with "
+                    "trade_date=Oct 09 (anticipated next trading session). "
+                    "Oct 09 was actually a holiday → no market session."
+                ),
+                n_signals=len(grp),
+                n_unique_stocks=len(set(r["stock_id"] for r in grp)),
+                model_versions=mvs,
+                locked_at_dates=locked,
+                has_execution_date=bool(execs),
+                execution_dates=execs,
+                impacted_comparisons=("S40_5D", "S41_7_cluster", "S42_5_filldate"),
+                remediation=RemediationPolicy.EXCLUDE_FROM_V8_COMPARISON,
+                confidence=DateMappingConfidence.HIGH,
+                notes="v6.0 signals only. locked_at 1 day before trade_date = anticipated-next-day labeling.",
+            )
+        )
 
     # Oct 10: National Day + Saturday
     dt = "2026-10-10"
@@ -142,25 +150,27 @@ def build_non_trading_day_audit_report(conn: sqlite3.Connection) -> NonTradingDa
         mvs = tuple(sorted(set(r["model_version"] for r in grp)))
         locked = tuple(sorted(set(r["locked_date"] for r in grp if r["locked_date"])))
         execs = tuple(sorted(set(r["exec_date"] for r in grp if r["exec_date"])))
-        entries.append(NonTradingDayEntry(
-            signal_date=dt,
-            cause=NonTradingDayCause.CALENDAR_HOLIDAY,
-            cause_detail=(
-                "National Day (國慶日) + Saturday. Cron ran on the holiday itself "
-                "(locked_at=2026-10-10). Signals labeled with trade_date=Oct 10 "
-                "which is both a public holiday and a weekend. No market session."
-            ),
-            n_signals=len(grp),
-            n_unique_stocks=len(set(r["stock_id"] for r in grp)),
-            model_versions=mvs,
-            locked_at_dates=locked,
-            has_execution_date=bool(execs),
-            execution_dates=execs,
-            impacted_comparisons=("S40_5D", "S41_7_cluster", "S42_5_filldate"),
-            remediation=RemediationPolicy.EXCLUDE_FROM_V8_COMPARISON,
-            confidence=DateMappingConfidence.HIGH,
-            notes="v6.0 signals only. Cron ran on holiday itself.",
-        ))
+        entries.append(
+            NonTradingDayEntry(
+                signal_date=dt,
+                cause=NonTradingDayCause.CALENDAR_HOLIDAY,
+                cause_detail=(
+                    "National Day (國慶日) + Saturday. Cron ran on the holiday itself "
+                    "(locked_at=2026-10-10). Signals labeled with trade_date=Oct 10 "
+                    "which is both a public holiday and a weekend. No market session."
+                ),
+                n_signals=len(grp),
+                n_unique_stocks=len(set(r["stock_id"] for r in grp)),
+                model_versions=mvs,
+                locked_at_dates=locked,
+                has_execution_date=bool(execs),
+                execution_dates=execs,
+                impacted_comparisons=("S40_5D", "S41_7_cluster", "S42_5_filldate"),
+                remediation=RemediationPolicy.EXCLUDE_FROM_V8_COMPARISON,
+                confidence=DateMappingConfidence.HIGH,
+                notes="v6.0 signals only. Cron ran on holiday itself.",
+            )
+        )
 
     # Oct 11: Sunday
     dt = "2026-10-11"
@@ -169,24 +179,26 @@ def build_non_trading_day_audit_report(conn: sqlite3.Connection) -> NonTradingDa
         mvs = tuple(sorted(set(r["model_version"] for r in grp)))
         locked = tuple(sorted(set(r["locked_date"] for r in grp if r["locked_date"])))
         execs = tuple(sorted(set(r["exec_date"] for r in grp if r["exec_date"])))
-        entries.append(NonTradingDayEntry(
-            signal_date=dt,
-            cause=NonTradingDayCause.WEEKEND,
-            cause_detail=(
-                "Sunday. Cron ran Oct 10 (locked_at=2026-10-10) and generated "
-                "signals for Oct 11 (Sunday). No market session."
-            ),
-            n_signals=len(grp),
-            n_unique_stocks=len(set(r["stock_id"] for r in grp)),
-            model_versions=mvs,
-            locked_at_dates=locked,
-            has_execution_date=bool(execs),
-            execution_dates=execs,
-            impacted_comparisons=("S40_5D", "S41_7_cluster", "S42_5_filldate"),
-            remediation=RemediationPolicy.EXCLUDE_FROM_V8_COMPARISON,
-            confidence=DateMappingConfidence.HIGH,
-            notes="v6.0 signals only. Cron on Oct 10 holiday generated Sunday signals.",
-        ))
+        entries.append(
+            NonTradingDayEntry(
+                signal_date=dt,
+                cause=NonTradingDayCause.WEEKEND,
+                cause_detail=(
+                    "Sunday. Cron ran Oct 10 (locked_at=2026-10-10) and generated "
+                    "signals for Oct 11 (Sunday). No market session."
+                ),
+                n_signals=len(grp),
+                n_unique_stocks=len(set(r["stock_id"] for r in grp)),
+                model_versions=mvs,
+                locked_at_dates=locked,
+                has_execution_date=bool(execs),
+                execution_dates=execs,
+                impacted_comparisons=("S40_5D", "S41_7_cluster", "S42_5_filldate"),
+                remediation=RemediationPolicy.EXCLUDE_FROM_V8_COMPARISON,
+                confidence=DateMappingConfidence.HIGH,
+                notes="v6.0 signals only. Cron on Oct 10 holiday generated Sunday signals.",
+            )
+        )
 
     # Count stats
     n_total = sum(e.n_signals for e in entries)
@@ -202,10 +214,21 @@ def build_non_trading_day_audit_report(conn: sqlite3.Connection) -> NonTradingDa
     n_v80 = mv_counts.get("v8.0", 0)
 
     causes = tuple(sorted(set(str(e.cause) for e in entries)))
-    n_exclude = sum(e.n_signals for e in entries if e.remediation == RemediationPolicy.EXCLUDE_FROM_V8_COMPARISON)
-    n_remap = sum(e.n_signals for e in entries if e.remediation == RemediationPolicy.REMAP_TO_FILL_DATE)
+    n_exclude = sum(
+        e.n_signals
+        for e in entries
+        if e.remediation == RemediationPolicy.EXCLUDE_FROM_V8_COMPARISON
+    )
+    n_remap = sum(
+        e.n_signals
+        for e in entries
+        if e.remediation == RemediationPolicy.REMAP_TO_FILL_DATE
+    )
 
-    all_identified = all(e.confidence in (DateMappingConfidence.HIGH, DateMappingConfidence.MEDIUM) for e in entries)
+    all_identified = all(
+        e.confidence in (DateMappingConfidence.HIGH, DateMappingConfidence.MEDIUM)
+        for e in entries
+    )
 
     return NonTradingDayAuditReport(
         session=43,

@@ -19,9 +19,7 @@ Tests (BF):
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta
-from unittest.mock import MagicMock
 
-import pandas as pd
 import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
@@ -31,6 +29,7 @@ from src.research.backtest_full import _stats, run_full_backtest
 from src.research.models import ResearchBase, V2ShadowSignal
 
 # ── Setup ─────────────────────────────────────────────────────────────────────
+
 
 @pytest.fixture(scope="module")
 def prod_engine():
@@ -62,28 +61,39 @@ STOCK_ID = "BF01"
 
 def _add_stock_data(prod_session, stock_id: str, n_bars: int = 50):
     """Add stock + DailyPrice bars + ForwardSignal with fwd_return_20d."""
-    prod_session.add(Stock(
-        stock_id=stock_id, name=f"Test {stock_id}", market="TWSE",
-    ))
+    prod_session.add(
+        Stock(
+            stock_id=stock_id,
+            name=f"Test {stock_id}",
+            market="TWSE",
+        )
+    )
 
     start = SIGNAL_DATE - timedelta(days=30)
     for i in range(n_bars):
         d = start + timedelta(days=i)
         price = 100.0 + i * 0.5
-        prod_session.add(DailyPrice(
-            stock_id=stock_id, date=d,
-            close=price, high=price + 2, low=price - 2,
-            volume=1_000_000,
-        ))
+        prod_session.add(
+            DailyPrice(
+                stock_id=stock_id,
+                date=d,
+                close=price,
+                high=price + 2,
+                low=price - 2,
+                volume=1_000_000,
+            )
+        )
 
-    prod_session.add(ForwardSignal(
-        stock_id=stock_id,
-        trade_date=SIGNAL_DATE,
-        decision_label="BUY",
-        pt_score=85.0,
-        fwd_return_20d=0.05,
-        fwd_return_60d=0.08,
-    ))
+    prod_session.add(
+        ForwardSignal(
+            stock_id=stock_id,
+            trade_date=SIGNAL_DATE,
+            decision_label="BUY",
+            pt_score=85.0,
+            fwd_return_20d=0.05,
+            fwd_return_60d=0.08,
+        )
+    )
     prod_session.commit()
 
 
@@ -94,31 +104,36 @@ def _add_shadow_signal(
     research_version: str = "v2_research_v2",
     trade_date: date = SIGNAL_DATE,
 ):
-    research_session.add(V2ShadowSignal(
-        trade_date=trade_date,
-        stock_id=stock_id,
-        research_version=research_version,
-        is_legacy=False,
-        v1_decision_label="BUY",
-        entry_label=entry_label,
-        entry_price=100.0,
-        stop_price=92.23,
-        target_price=125.0,
-        prior_20d_high=110.0,
-        created_at=datetime.utcnow(),
-    ))
+    research_session.add(
+        V2ShadowSignal(
+            trade_date=trade_date,
+            stock_id=stock_id,
+            research_version=research_version,
+            is_legacy=False,
+            v1_decision_label="BUY",
+            entry_label=entry_label,
+            entry_price=100.0,
+            stop_price=92.23,
+            target_price=125.0,
+            prior_20d_high=110.0,
+            created_at=datetime.utcnow(),
+        )
+    )
     research_session.commit()
 
 
 # ── Tests ─────────────────────────────────────────────────────────────────────
+
 
 class TestBacktestFull:
     def test_BF01_empty_signals_zero_eligible(self, ResearchSession, ProdSession):
         """No shadow signals → empty result, v1_eligible_count=0, notes include RESEARCH ONLY."""
         with ResearchSession() as rs, ProdSession() as ps:
             result = run_full_backtest(
-                rs, ps,
-                from_date=date(2025, 1, 1), to_date=date(2025, 1, 31),
+                rs,
+                ps,
+                from_date=date(2025, 1, 1),
+                to_date=date(2025, 1, 31),
                 research_version="v2_research_v2",
             )
         assert result["v1_eligible_count"] == 0
@@ -134,8 +149,10 @@ class TestBacktestFull:
 
         with ResearchSession() as rs, ProdSession() as ps:
             result = run_full_backtest(
-                rs, ps,
-                from_date=SIGNAL_DATE, to_date=SIGNAL_DATE,
+                rs,
+                ps,
+                from_date=SIGNAL_DATE,
+                to_date=SIGNAL_DATE,
                 research_version="v2_research_v2",
             )
         assert result["v1_eligible_count"] >= 1
@@ -150,8 +167,10 @@ class TestBacktestFull:
 
         with ResearchSession() as rs, ProdSession() as ps:
             result = run_full_backtest(
-                rs, ps,
-                from_date=SIGNAL_DATE, to_date=SIGNAL_DATE,
+                rs,
+                ps,
+                from_date=SIGNAL_DATE,
+                to_date=SIGNAL_DATE,
                 research_version="v2_research_v2",
             )
         # WAIT_FOR_PULLBACK should NOT appear in Comparison A selection stats
@@ -165,25 +184,29 @@ class TestBacktestFull:
         with ProdSession() as ps:
             _add_stock_data(ps, stock_c)
         with ResearchSession() as rs:
-            rs.add(V2ShadowSignal(
-                trade_date=SIGNAL_DATE,
-                stock_id=stock_c,
-                research_version="v2_research_v2",
-                is_legacy=False,
-                v1_decision_label="BUY",
-                entry_label="WAIT_FOR_PULLBACK",
-                entry_price=100.0,
-                stop_price=92.23,
-                target_price=125.0,
-                prior_20d_high=110.0,
-                created_at=datetime.utcnow(),
-            ))
+            rs.add(
+                V2ShadowSignal(
+                    trade_date=SIGNAL_DATE,
+                    stock_id=stock_c,
+                    research_version="v2_research_v2",
+                    is_legacy=False,
+                    v1_decision_label="BUY",
+                    entry_label="WAIT_FOR_PULLBACK",
+                    entry_price=100.0,
+                    stop_price=92.23,
+                    target_price=125.0,
+                    prior_20d_high=110.0,
+                    created_at=datetime.utcnow(),
+                )
+            )
             rs.commit()
 
         with ResearchSession() as rs, ProdSession() as ps:
             result = run_full_backtest(
-                rs, ps,
-                from_date=SIGNAL_DATE, to_date=SIGNAL_DATE,
+                rs,
+                ps,
+                from_date=SIGNAL_DATE,
+                to_date=SIGNAL_DATE,
                 research_version="v2_research_v2",
             )
         fos_count = result["v2_fos_stats"]["count"]
@@ -194,12 +217,16 @@ class TestBacktestFull:
         fill_rate = 3 / (3 + 2) * 100
         assert abs(fill_rate - 60.0) < 0.01
 
-    def test_BF06_performance_delta_and_missed_opportunity(self, ResearchSession, ProdSession):
+    def test_BF06_performance_delta_and_missed_opportunity(
+        self, ResearchSession, ProdSession
+    ):
         """performance_delta key exists; missed_opportunity has required sub-keys."""
         with ResearchSession() as rs, ProdSession() as ps:
             result = run_full_backtest(
-                rs, ps,
-                from_date=SIGNAL_DATE, to_date=SIGNAL_DATE,
+                rs,
+                ps,
+                from_date=SIGNAL_DATE,
+                to_date=SIGNAL_DATE,
                 research_version="v2_research_v2",
             )
         # performance_delta replaces opportunity_cost_vs_v1_mean
@@ -219,24 +246,28 @@ class TestBacktestFull:
         with ProdSession() as ps:
             _add_stock_data(ps, stock_d)
         with ResearchSession() as rs:
-            rs.add(V2ShadowSignal(
-                trade_date=SIGNAL_DATE,
-                stock_id=stock_d,
-                research_version="v2_research_v2",
-                is_legacy=False,
-                v1_decision_label="BUY",
-                entry_label="TOO_EXTENDED",
-                entry_price=100.0,
-                stop_price=92.23,
-                target_price=125.0,
-                created_at=datetime.utcnow(),
-            ))
+            rs.add(
+                V2ShadowSignal(
+                    trade_date=SIGNAL_DATE,
+                    stock_id=stock_d,
+                    research_version="v2_research_v2",
+                    is_legacy=False,
+                    v1_decision_label="BUY",
+                    entry_label="TOO_EXTENDED",
+                    entry_price=100.0,
+                    stop_price=92.23,
+                    target_price=125.0,
+                    created_at=datetime.utcnow(),
+                )
+            )
             rs.commit()
 
         with ResearchSession() as rs, ProdSession() as ps:
             result = run_full_backtest(
-                rs, ps,
-                from_date=SIGNAL_DATE, to_date=SIGNAL_DATE,
+                rs,
+                ps,
+                from_date=SIGNAL_DATE,
+                to_date=SIGNAL_DATE,
                 research_version="v2_research_v2",
             )
         assert result["v2_fillable_count"] <= result["v1_eligible_count"]
@@ -245,8 +276,10 @@ class TestBacktestFull:
         """V2 FOS size never exceeds V1 eligible count."""
         with ResearchSession() as rs, ProdSession() as ps:
             result = run_full_backtest(
-                rs, ps,
-                from_date=SIGNAL_DATE, to_date=SIGNAL_DATE,
+                rs,
+                ps,
+                from_date=SIGNAL_DATE,
+                to_date=SIGNAL_DATE,
                 research_version="v2_research_v2",
             )
         assert result["v2_fos_stats"]["count"] <= result["v1_eligible_count"]
@@ -255,8 +288,10 @@ class TestBacktestFull:
         """Result notes must contain 'RESEARCH ONLY' disclaimer."""
         with ResearchSession() as rs, ProdSession() as ps:
             result = run_full_backtest(
-                rs, ps,
-                from_date=date(2025, 1, 1), to_date=date(2025, 1, 2),
+                rs,
+                ps,
+                from_date=date(2025, 1, 1),
+                to_date=date(2025, 1, 2),
             )
         notes_text = " ".join(result.get("notes", []))
         assert "RESEARCH ONLY" in notes_text
@@ -282,23 +317,26 @@ class TestBacktestFull:
         with ResearchSession() as rs:
             # Two signals for same stock 7 days apart (within 28-day dedup window)
             for d_offset in [0, 7]:
-                rs.add(V2ShadowSignal(
-                    trade_date=SIGNAL_DATE + timedelta(days=d_offset),
-                    stock_id=stock_dd,
-                    research_version="v2_research_v2",
-                    is_legacy=False,
-                    v1_decision_label="BUY",
-                    entry_label="ENTRY_READY",
-                    entry_price=100.0,
-                    stop_price=92.23,
-                    target_price=125.0,
-                    created_at=datetime.utcnow(),
-                ))
+                rs.add(
+                    V2ShadowSignal(
+                        trade_date=SIGNAL_DATE + timedelta(days=d_offset),
+                        stock_id=stock_dd,
+                        research_version="v2_research_v2",
+                        is_legacy=False,
+                        v1_decision_label="BUY",
+                        entry_label="ENTRY_READY",
+                        entry_price=100.0,
+                        stop_price=92.23,
+                        target_price=125.0,
+                        created_at=datetime.utcnow(),
+                    )
+                )
             rs.commit()
 
         with ResearchSession() as rs, ProdSession() as ps:
             result = run_full_backtest(
-                rs, ps,
+                rs,
+                ps,
                 from_date=SIGNAL_DATE - timedelta(days=1),
                 to_date=SIGNAL_DATE + timedelta(days=10),
                 research_version="v2_research_v2",
@@ -307,15 +345,19 @@ class TestBacktestFull:
         # With dedup: BFDD contributes at most 1 signal in this date range
         assert result["dedup_removed"] >= 1
 
-    def test_BF12_missed_opportunity_signed_missed_return(self, ResearchSession, ProdSession):
+    def test_BF12_missed_opportunity_signed_missed_return(
+        self, ResearchSession, ProdSession
+    ):
         """
         missed_opportunity.signed_missed_return is the mean V1 OHLC return
         for V2 no-fill signals.  It can be positive or negative.
         """
         with ResearchSession() as rs, ProdSession() as ps:
             result = run_full_backtest(
-                rs, ps,
-                from_date=SIGNAL_DATE, to_date=SIGNAL_DATE,
+                rs,
+                ps,
+                from_date=SIGNAL_DATE,
+                to_date=SIGNAL_DATE,
                 research_version="v2_research_v2",
             )
         mo = result["missed_opportunity"]

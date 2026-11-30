@@ -41,6 +41,7 @@ from src.research.v3_entry_strategy import (
 
 # ── Fixtures ───────────────────────────────────────────────────────────────────
 
+
 def _make_conn() -> sqlite3.Connection:
     """In-memory SQLite with daily_prices and forward_signals tables."""
     conn = sqlite3.connect(":memory:")
@@ -96,18 +97,21 @@ def _build_history_df(
     for i in range(n):
         d = start + timedelta(days=i)
         c = base + drift * i
-        rows.append({
-            "date": d,
-            "open": c * 0.99,
-            "high": c * 1.01,
-            "low": c * 0.99,
-            "close": c,
-            "volume": 100000.0,
-        })
+        rows.append(
+            {
+                "date": d,
+                "open": c * 0.99,
+                "high": c * 1.01,
+                "low": c * 0.99,
+                "close": c,
+                "volume": 100000.0,
+            }
+        )
     return pd.DataFrame(rows)
 
 
 # ── BT-01: DIRECT_ENTRY fills at D+1 OPEN ──────────────────────────────────────
+
 
 def test_bt01_direct_entry_fills_at_d1_open():
     """BT-01: DIRECT_ENTRY decision → trade filled at D+1 OPEN."""
@@ -115,7 +119,13 @@ def test_bt01_direct_entry_fills_at_d1_open():
     signal_date = date(2026, 10, 1)
 
     # Insert 71 history bars ending on signal_date
-    _insert_ohlcv(conn, "1101", signal_date - timedelta(days=MIN_BARS_FULL - 1), MIN_BARS_FULL, base=100.0)
+    _insert_ohlcv(
+        conn,
+        "1101",
+        signal_date - timedelta(days=MIN_BARS_FULL - 1),
+        MIN_BARS_FULL,
+        base=100.0,
+    )
 
     # Insert 25 post-signal bars with known OPEN values
     post_start = signal_date + timedelta(days=1)
@@ -133,6 +143,7 @@ def test_bt01_direct_entry_fills_at_d1_open():
     # We'll test via a known pure-state: inject a custom V3 decision mapping.
     # Directly test _simulate_v3_entry with a mock V3EntryDecision.
     from src.research.v3_entry_strategy import V3EntryDecision
+
     v3 = V3EntryDecision(
         stock_id="1101",
         entry_decision=DIRECT_ENTRY,
@@ -152,6 +163,7 @@ def test_bt01_direct_entry_fills_at_d1_open():
 
 
 # ── BT-02: WAIT_MA20_PULLBACK — no trigger → NO_FILL_EXPIRED ──────────────────
+
 
 def test_bt02_wait_ma20_no_trigger():
     """BT-02: WAIT_MA20_PULLBACK with no LOW ≤ trigger → no fill (EXPIRED)."""
@@ -192,6 +204,7 @@ def test_bt02_wait_ma20_no_trigger():
 
 
 # ── BT-03: WAIT_MA20_PULLBACK — trigger fires ──────────────────────────────────
+
 
 def test_bt03_wait_ma20_trigger_fires():
     """BT-03: WAIT_MA20_PULLBACK trigger fires when LOW ≤ proposed_limit_price."""
@@ -236,6 +249,7 @@ def test_bt03_wait_ma20_trigger_fires():
 
 # ── BT-04: WAIT_MA60_SUPPORT — trigger fires ──────────────────────────────────
 
+
 def test_bt04_wait_ma60_trigger():
     """BT-04: WAIT_MA60_SUPPORT trigger fires when LOW ≤ MA60 level."""
     conn = _make_conn()
@@ -275,6 +289,7 @@ def test_bt04_wait_ma60_trigger():
 
 
 # ── BT-05: WAIT_BREAKOUT_CONFIRMATION — trigger fires on CLOSE > prior_20d_high ─
+
 
 def test_bt05_wait_breakout_trigger():
     """BT-05: WAIT_BREAKOUT_CONFIRMATION fires when CLOSE > prior_20d_high."""
@@ -317,6 +332,7 @@ def test_bt05_wait_breakout_trigger():
 
 # ── BT-06: AVOID_CHASING → no fill ──────────────────────────────────────────
 
+
 def test_bt06_avoid_chasing_no_fill():
     """BT-06: AVOID_CHASING decision → trade is not filled."""
     conn = _make_conn()
@@ -343,6 +359,7 @@ def test_bt06_avoid_chasing_no_fill():
 
 # ── BT-07: NO_ENTRY → no fill ──────────────────────────────────────────────────
 
+
 def test_bt07_no_entry_no_fill():
     """BT-07: NO_ENTRY decision → trade is not filled."""
     conn = _make_conn()
@@ -366,6 +383,7 @@ def test_bt07_no_entry_no_fill():
 
 
 # ── BT-08: Stop hit during hold ───────────────────────────────────────────────
+
 
 def test_bt08_stop_hit_during_hold():
     """BT-08: Price drops below stop during hold → exit at stop price."""
@@ -408,6 +426,7 @@ def test_bt08_stop_hit_during_hold():
 
 
 # ── BT-09: SA-3 ambiguous day → stop first ────────────────────────────────────
+
 
 def test_bt09_sa3_ambiguous_stop_first():
     """BT-09: Same-day stop+target hit → conservative stop-first (SA-3)."""
@@ -458,6 +477,7 @@ def test_bt09_sa3_ambiguous_stop_first():
 
 # ── BT-10: 20D hold expiry ───────────────────────────────────────────────────
 
+
 def test_bt10_hold_expiry_exit():
     """BT-10: Neither stop nor target hit in HOLD_DAYS → exit at D+HOLD_DAYS close."""
     conn = _make_conn()
@@ -497,6 +517,7 @@ def test_bt10_hold_expiry_exit():
 
 # ── BT-11: MAE / MFE computed ────────────────────────────────────────────────
 
+
 def test_bt11_mae_mfe_computed():
     """BT-11: MAE and MFE are set after a completed trade."""
     conn = _make_conn()
@@ -506,7 +527,7 @@ def test_bt11_mae_mfe_computed():
     post_dates = [signal_date + timedelta(days=i + 1) for i in range(HOLD_DAYS + 2)]
 
     for i, d in enumerate(post_dates):
-        low = 97.0 if i == 3 else 99.0   # dip on day 3
+        low = 97.0 if i == 3 else 99.0  # dip on day 3
         high = 108.0 if i == 7 else 102.0  # peak on day 7
         conn.execute(
             "INSERT INTO daily_prices (stock_id, date, open, high, low, close, volume) "
@@ -530,17 +551,20 @@ def test_bt11_mae_mfe_computed():
 
     assert trade.mae_pct is not None
     assert trade.mfe_pct is not None
-    assert trade.mae_pct > 0   # dipped below fill price
-    assert trade.mfe_pct > 0   # peaked above fill price
+    assert trade.mae_pct > 0  # dipped below fill price
+    assert trade.mfe_pct > 0  # peaked above fill price
 
 
 # ── BT-12: FULL maturation ───────────────────────────────────────────────────
+
 
 def test_bt12_maturation_full():
     """BT-12: >= HOLD_DAYS forward bars → FULL maturation status."""
     conn = _make_conn()
     signal_date = date(2026, 10, 1)
-    _insert_ohlcv(conn, "1101", signal_date - timedelta(days=MIN_BARS_FULL - 1), MIN_BARS_FULL)
+    _insert_ohlcv(
+        conn, "1101", signal_date - timedelta(days=MIN_BARS_FULL - 1), MIN_BARS_FULL
+    )
     for i in range(HOLD_DAYS + 2):
         d = signal_date + timedelta(days=i + 1)
         conn.execute(
@@ -554,14 +578,13 @@ def test_bt12_maturation_full():
     post = engine._load_post_signal("1101", signal_date)
     n = len(post)
     status = (
-        MATURED_FULL if n >= HOLD_DAYS
-        else MATURED_PARTIAL if n > 0
-        else MATURED_NONE
+        MATURED_FULL if n >= HOLD_DAYS else MATURED_PARTIAL if n > 0 else MATURED_NONE
     )
     assert status == MATURED_FULL
 
 
 # ── BT-13: PARTIAL maturation ────────────────────────────────────────────────
+
 
 def test_bt13_maturation_partial():
     """BT-13: 1 to HOLD_DAYS-1 forward bars → PARTIAL maturation."""
@@ -580,14 +603,13 @@ def test_bt13_maturation_partial():
     post = engine._load_post_signal("1112", signal_date)
     n = len(post)
     status = (
-        MATURED_FULL if n >= HOLD_DAYS
-        else MATURED_PARTIAL if n > 0
-        else MATURED_NONE
+        MATURED_FULL if n >= HOLD_DAYS else MATURED_PARTIAL if n > 0 else MATURED_NONE
     )
     assert status == MATURED_PARTIAL
 
 
 # ── BT-14: NO_DATA maturation ────────────────────────────────────────────────
+
 
 def test_bt14_maturation_no_data():
     """BT-14: 0 forward bars → NO_DATA maturation."""
@@ -596,14 +618,13 @@ def test_bt14_maturation_no_data():
     post = engine._load_post_signal("NODATA", date(2026, 10, 1))
     n = len(post)
     status = (
-        MATURED_FULL if n >= HOLD_DAYS
-        else MATURED_PARTIAL if n > 0
-        else MATURED_NONE
+        MATURED_FULL if n >= HOLD_DAYS else MATURED_PARTIAL if n > 0 else MATURED_NONE
     )
     assert status == MATURED_NONE
 
 
 # ── BT-15: Parameter hash is deterministic ───────────────────────────────────
+
 
 def test_bt15_parameter_hash_deterministic():
     """BT-15: PARAMETER_HASH is stable across repeated calls."""
@@ -615,6 +636,7 @@ def test_bt15_parameter_hash_deterministic():
 
 
 # ── BT-16: No look-ahead (history cutoff at signal_date) ─────────────────────
+
 
 def test_bt16_no_look_ahead():
     """BT-16: History passed to V3 analyzer excludes bars after signal_date."""
@@ -643,6 +665,7 @@ def test_bt16_no_look_ahead():
 
 # ── BT-17: Result fields are JSON-serializable ───────────────────────────────
 
+
 def test_bt17_result_json_serializable():
     """BT-17: V3BacktestResult can be converted to a JSON-safe dict."""
     conn = _make_conn()
@@ -664,6 +687,7 @@ def test_bt17_result_json_serializable():
 
 # ── BT-18: n_filled count correct ────────────────────────────────────────────
 
+
 def test_bt18_n_filled_count():
     """BT-18: n_filled counts filled trades across multiple signals."""
     conn = _make_conn()
@@ -672,7 +696,8 @@ def test_bt18_n_filled_count():
     # Provide history + post-signal for 2 signals
     for stock_id in ("2001", "2002"):
         _insert_ohlcv(
-            conn, stock_id,
+            conn,
+            stock_id,
             signal_date - timedelta(days=MIN_BARS_FULL - 1),
             MIN_BARS_FULL + 25,  # history + forward bars
         )
@@ -693,13 +718,15 @@ def test_bt18_n_filled_count():
 
 # ── BT-19: decision_distribution populated ───────────────────────────────────
 
+
 def test_bt19_decision_distribution():
     """BT-19: decision_distribution is populated after engine.run()."""
     conn = _make_conn()
     signal_date = date(2026, 10, 1)
 
     _insert_ohlcv(
-        conn, "3001",
+        conn,
+        "3001",
         signal_date - timedelta(days=MIN_BARS_FULL - 1),
         MIN_BARS_FULL + 25,
     )
@@ -715,6 +742,7 @@ def test_bt19_decision_distribution():
 
 # ── BT-20: mean_net_return uses filled trades only ────────────────────────────
 
+
 def test_bt20_mean_net_return_filled_only():
     """BT-20: mean_net_return is None when no filled trades exist."""
     conn = _make_conn()
@@ -728,6 +756,7 @@ def test_bt20_mean_net_return_filled_only():
 
 # ── BT-21: insufficient history → skipped ────────────────────────────────────
 
+
 def test_bt21_insufficient_history_skipped():
     """BT-21: Signal with <MIN_BARS_FULL history is counted in n_skipped_no_history."""
     conn = _make_conn()
@@ -735,7 +764,8 @@ def test_bt21_insufficient_history_skipped():
 
     # Only insert MIN_BARS_FULL - 10 bars (not enough)
     _insert_ohlcv(
-        conn, "4001",
+        conn,
+        "4001",
         signal_date - timedelta(days=MIN_BARS_FULL - 11),
         MIN_BARS_FULL - 10,
     )
@@ -751,6 +781,7 @@ def test_bt21_insufficient_history_skipped():
 
 # ── BT-22: benchmark return computed from 0050 ───────────────────────────────
 
+
 def test_bt22_benchmark_return():
     """BT-22: _compute_benchmark_return uses 0050 OPEN/CLOSE correctly."""
     conn = _make_conn()
@@ -761,11 +792,13 @@ def test_bt22_benchmark_return():
     # 0050: open=100 on fill_date, close=105 on exit_date
     conn.execute(
         "INSERT INTO daily_prices (stock_id, date, open, high, low, close, volume) "
-        "VALUES ('0050', ?, 100.0, 101.0, 99.0, 100.5, 500000)", (str(fill_date),)
+        "VALUES ('0050', ?, 100.0, 101.0, 99.0, 100.5, 500000)",
+        (str(fill_date),),
     )
     conn.execute(
         "INSERT INTO daily_prices (stock_id, date, open, high, low, close, volume) "
-        "VALUES ('0050', ?, 104.0, 106.0, 103.0, 105.0, 500000)", (str(exit_date),)
+        "VALUES ('0050', ?, 104.0, 106.0, 103.0, 105.0, 500000)",
+        (str(exit_date),),
     )
     conn.commit()
 
@@ -779,6 +812,7 @@ def test_bt22_benchmark_return():
 
 # ── BT-23: benchmark returns None when 0050 missing ──────────────────────────
 
+
 def test_bt23_benchmark_missing():
     """BT-23: _compute_benchmark_return returns None when 0050 data absent."""
     conn = _make_conn()
@@ -788,6 +822,7 @@ def test_bt23_benchmark_missing():
 
 
 # ── BT-24: load_buy_signals_for_backtest ─────────────────────────────────────
+
 
 def test_bt24_load_buy_signals():
     """BT-24: load_buy_signals_for_backtest loads buy/strong_buy from forward_signals."""
@@ -820,6 +855,7 @@ def test_bt24_load_buy_signals():
 
 
 # ── BT-25: engine result metadata ────────────────────────────────────────────
+
 
 def test_bt25_result_metadata():
     """BT-25: V3BacktestResult carries correct engine/research version and warning."""

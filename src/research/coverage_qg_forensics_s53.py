@@ -25,6 +25,7 @@ from typing import List, Optional
 
 # ── Enums ─────────────────────────────────────────────────────────────────────
 
+
 class QGSubCheck(str, Enum):
     QG_1_OHLC = "QG-1"
     QG_2_PRICE_BOUNDS = "QG-2"
@@ -50,8 +51,8 @@ class QGConfidence(str, Enum):
 
 
 class QGFailureSource(str, Enum):
-    TWSE_BULK = "TWSE_BULK"       # via TWSE_LATEST_URL (openapi.twse.com.tw)
-    TPEX_BULK = "TPEX_BULK"       # via TPEX_HIST_URL (always returns current date)
+    TWSE_BULK = "TWSE_BULK"  # via TWSE_LATEST_URL (openapi.twse.com.tw)
+    TPEX_BULK = "TPEX_BULK"  # via TPEX_HIST_URL (always returns current date)
     BOTH = "BOTH"
     UNKNOWN = "UNKNOWN"
 
@@ -97,6 +98,7 @@ class CollectionVerdict(str, Enum):
 
 # ── QG Forensic Structures ────────────────────────────────────────────────────
 
+
 @dataclass
 class QGSubCheckResult:
     check: QGSubCheck
@@ -136,7 +138,9 @@ class CoverageQGFailureMatrix:
     cron_log_errors: List[str]
     notes: str
 
-    def get_check(self, check: QGSubCheck, source: QGFailureSource) -> Optional[QGSubCheckResult]:
+    def get_check(
+        self, check: QGSubCheck, source: QGFailureSource
+    ) -> Optional[QGSubCheckResult]:
         for sc in self.sub_checks:
             if sc.check == check and sc.source == source:
                 return sc
@@ -678,9 +682,10 @@ def get_qg_root_cause_verdict() -> QGRootCauseVerdict:
 
 # ── PART E: Prospective Collection Blockers ───────────────────────────────────
 
+
 @dataclass
 class CollectionBlocker:
-    blocker_id: str   # CB-01 … CB-12
+    blocker_id: str  # CB-01 … CB-12
     description: str
     status: CollectionBlockerStatus
     resolution_path: str
@@ -803,6 +808,7 @@ def get_collection_verdict() -> CollectionVerdict:
 
 # ── PART F: Independent Cluster Plan ─────────────────────────────────────────
 
+
 @dataclass
 class ClusterCollectionPlan:
     current_v3_prospective_n: int
@@ -860,8 +866,12 @@ def build_cluster_collection_plan() -> ClusterCollectionPlan:
 # ── PART G: Calendar + Provenance Integrity ───────────────────────────────────
 
 CANONICAL_FILL_DATES = [
-    "2026-10-13", "2026-10-14", "2026-10-16",
-    "2026-10-21", "2026-10-22", "2026-10-28",
+    "2026-10-13",
+    "2026-10-14",
+    "2026-10-16",
+    "2026-10-21",
+    "2026-10-22",
+    "2026-10-28",
 ]
 
 CANONICAL_5TD_EXITS = {
@@ -932,6 +942,7 @@ def build_calendar_integrity_s53() -> CalendarIntegrityS53:
 
 # ── Top-level report ──────────────────────────────────────────────────────────
 
+
 @dataclass
 class CoverageQGForensicsReport:
     audit_date: str
@@ -952,7 +963,10 @@ class CoverageQGForensicsReport:
         total = 0
         for m in self.qg_matrices:
             for sc in m.sub_checks:
-                if sc.confidence == QGConfidence.DIRECTLY_CONFIRMED and sc.status == QGCheckStatus.FAIL:
+                if (
+                    sc.confidence == QGConfidence.DIRECTLY_CONFIRMED
+                    and sc.status == QGCheckStatus.FAIL
+                ):
                     total += 1
         return total
 
@@ -960,7 +974,10 @@ class CoverageQGForensicsReport:
         total = 0
         for m in self.qg_matrices:
             for sc in m.sub_checks:
-                if sc.confidence == QGConfidence.STRONGLY_SUPPORTED and sc.status == QGCheckStatus.FAIL:
+                if (
+                    sc.confidence == QGConfidence.STRONGLY_SUPPORTED
+                    and sc.status == QGCheckStatus.FAIL
+                ):
                     total += 1
         return total
 

@@ -57,7 +57,9 @@ def _make_decision(
         feature_cutoff_date=TRADE_DATE,
         input_data_as_of=TRADE_DATE,
         input_data_hash="abc123",
-        decision_hash=compute_decision_hash(hybrid_action, rule_reason, rule_priority, "hybrid_v1"),
+        decision_hash=compute_decision_hash(
+            hybrid_action, rule_reason, rule_priority, "hybrid_v1"
+        ),
         capture_classification="PROSPECTIVE",
         captured_at=datetime(2026, 11, 6, 8, 0, 0, tzinfo=timezone.utc),
         run_id=RUN_ID,
@@ -115,6 +117,7 @@ def store(tmp_db):
 
 # ── SA01–SA05: Context manager & schema ──────────────────────────────────────
 
+
 class TestSQLiteContextManager:
     def test_SA01_context_manager_opens_and_closes(self, tmp_db):
         with SQLiteResearchStorage(tmp_db) as s:
@@ -152,6 +155,7 @@ class TestSQLiteContextManager:
 
 
 # ── SA06–SA10: insert_decision append-only semantics ─────────────────────────
+
 
 class TestInsertDecision:
     def test_SA06_insert_returns_row_id(self, store):
@@ -192,11 +196,14 @@ class TestInsertDecision:
             d = _make_decision(stock_id=s)
             row_id = store.insert_decision(d)
             assert row_id is not None
-        count = store._c.execute("SELECT COUNT(*) FROM hybrid_forward_decision").fetchone()[0]
+        count = store._c.execute(
+            "SELECT COUNT(*) FROM hybrid_forward_decision"
+        ).fetchone()[0]
         assert count == 3
 
 
 # ── SA11–SA13: insert_outcome ─────────────────────────────────────────────────
+
 
 class TestInsertOutcome:
     def test_SA11_insert_outcome_returns_row_id(self, store):
@@ -227,6 +234,7 @@ class TestInsertOutcome:
 
 
 # ── SA14–SA15: upsert_run_log ─────────────────────────────────────────────────
+
 
 class TestRunLog:
     def test_SA14_upsert_run_log_creates_entry(self, store):
@@ -265,6 +273,7 @@ class TestRunLog:
 
 # ── SA16–SA20: health_check & storage_info ────────────────────────────────────
 
+
 class TestHealthCheck:
     def test_SA16_healthy_after_schema_created(self, store):
         h = store.health_check()
@@ -300,6 +309,7 @@ class TestHealthCheck:
 
 
 # ── SA21–SA25: PostgreSQL stub safety ────────────────────────────────────────
+
 
 class TestPostgreSQLStub:
     def test_SA21_raises_not_implemented_on_insert(self):
@@ -344,6 +354,7 @@ class TestPostgreSQLStub:
 
 
 # ── SA26–SA30: get_research_storage factory ──────────────────────────────────
+
 
 class TestStorageFactory:
     def test_SA26_default_returns_sqlite_storage(self, tmp_db):

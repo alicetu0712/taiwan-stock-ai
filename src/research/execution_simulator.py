@@ -53,14 +53,16 @@ logger = logging.getLogger(__name__)
 
 # ── Constants ─────────────────────────────────────────────────────────────────
 
-FEES_PCT = 0.585          # SA-6: round-trip Taiwan fees (buy 0.1425% + sell 0.4425%)
-EXPIRY_DAYS = 10          # trading-day window for WAIT_FOR_* labels
-HOLD_DAYS = 20            # SA-5: standard hold after fill
-STOP_BUFFER = 0.03        # mirrors EntryTimingAnalyzer (stop = MA20 × (1 - STOP_BUFFER))
+FEES_PCT = 0.585  # SA-6: round-trip Taiwan fees (buy 0.1425% + sell 0.4425%)
+EXPIRY_DAYS = 10  # trading-day window for WAIT_FOR_* labels
+HOLD_DAYS = 20  # SA-5: standard hold after fill
+STOP_BUFFER = 0.03  # mirrors EntryTimingAnalyzer (stop = MA20 × (1 - STOP_BUFFER))
 
 # SA-1: WAIT_FOR_PULLBACK trigger threshold = MA20_est × (1 + MA20_TRIGGER_BUFFER)
 # where MA20_est = stop_price / (1 - STOP_BUFFER)
-MA20_TRIGGER_BUFFER = STOP_BUFFER   # enter when price in top of MA20 zone (+3% above MA20)
+MA20_TRIGGER_BUFFER = (
+    STOP_BUFFER  # enter when price in top of MA20 zone (+3% above MA20)
+)
 
 # V2 entry label constants
 _WAIT_PULLBACK_LABEL = "WAIT_FOR_PULLBACK"
@@ -68,12 +70,14 @@ _WAIT_BREAKOUT_LABEL = "WAIT_FOR_BREAKOUT"
 _ENTRY_READY_LABEL = "ENTRY_READY"
 
 # Labels that explicitly skip entry (not counted in FOS)
-_SKIP_LABELS = frozenset({
-    "TOO_EXTENDED",
-    "NO_VALID_SETUP",
-    "RISK_REWARD_UNFAVORABLE",
-    "INSUFFICIENT_DATA",
-})
+_SKIP_LABELS = frozenset(
+    {
+        "TOO_EXTENDED",
+        "NO_VALID_SETUP",
+        "RISK_REWARD_UNFAVORABLE",
+        "INSUFFICIENT_DATA",
+    }
+)
 
 # Entry order types (for SimulatedTrade.entry_order_type)
 ENTRY_DIRECT_NEXT_OPEN = "DIRECT_NEXT_OPEN"
@@ -132,8 +136,8 @@ class SimulatedTrade:
     exit_reason: Optional[str] = None
 
     # ── Timing ────────────────────────────────────────────────────────────────
-    waiting_days: int = 0   # calendar days from signal to fill
-    days_held: int = 0      # trading days from fill to exit
+    waiting_days: int = 0  # calendar days from signal to fill
+    days_held: int = 0  # trading days from fill to exit
 
     # ── P&L ───────────────────────────────────────────────────────────────────
     gross_return_pct: Optional[float] = None
@@ -141,15 +145,15 @@ class SimulatedTrade:
     net_return_pct: Optional[float] = None
 
     # ── Risk metrics ──────────────────────────────────────────────────────────
-    r_multiple: Optional[float] = None   # (exit - fill) / (fill - stop)
-    mae_pct: Optional[float] = None      # max adverse excursion %
-    mfe_pct: Optional[float] = None      # max favorable excursion %
+    r_multiple: Optional[float] = None  # (exit - fill) / (fill - stop)
+    mae_pct: Optional[float] = None  # max adverse excursion %
+    mfe_pct: Optional[float] = None  # max favorable excursion %
     stop_hit: bool = False
     target_hit: bool = False
 
     # ── Flags ─────────────────────────────────────────────────────────────────
-    ambiguous_day: bool = False    # SA-3
-    gap_slippage: bool = False     # SA-4
+    ambiguous_day: bool = False  # SA-3
+    gap_slippage: bool = False  # SA-4
     simulation_note: str = ""
 
 
@@ -194,6 +198,7 @@ class BacktestComparison:
 
 
 # ── Main Simulator ────────────────────────────────────────────────────────────
+
 
 class EntryTimingExecutionSimulator:
     """
@@ -327,7 +332,9 @@ class EntryTimingExecutionSimulator:
 
     # ── Private helpers ───────────────────────────────────────────────────────
 
-    def _filter_post_signal(self, ohlcv: pd.DataFrame, signal_date: date) -> pd.DataFrame:
+    def _filter_post_signal(
+        self, ohlcv: pd.DataFrame, signal_date: date
+    ) -> pd.DataFrame:
         """Return bars strictly after signal_date, sorted ascending."""
         if ohlcv is None or ohlcv.empty:
             return pd.DataFrame()
@@ -336,7 +343,9 @@ class EntryTimingExecutionSimulator:
         df = df[df["date"] > signal_date].sort_values("date").reset_index(drop=True)
         return df
 
-    def _fill_next_open(self, trade: SimulatedTrade, post: pd.DataFrame) -> SimulatedTrade:
+    def _fill_next_open(
+        self, trade: SimulatedTrade, post: pd.DataFrame
+    ) -> SimulatedTrade:
         """ENTRY_READY: DIRECT_NEXT_OPEN — enter at OPEN of first post-signal bar."""
         entry_row = post.iloc[0]
         fill_price = float(entry_row["open"])

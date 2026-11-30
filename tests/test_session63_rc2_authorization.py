@@ -54,6 +54,7 @@ def _is_excluded_after(name: str, stock_id: str) -> bool:
 
 # ── TC01-TC05: Patch Identity ─────────────────────────────────────────────────
 
+
 def test_tc01_production_script_hash_matches_known():
     """Production script SHA-256 matches the frozen reference."""
     actual = _sha256_file(PRODUCTION_SCRIPT_PATH)
@@ -79,9 +80,9 @@ def test_tc03_expected_patched_hash_computable():
         src = f.read()
     patched = src.replace(RC2_ORIGINAL_TEXT, RC2_PATCHED_TEXT, 1)
     actual_patched_hash = hashlib.sha256(patched.encode()).hexdigest()
-    assert actual_patched_hash == KNOWN_PATCHED_HASH, (
-        f"Patched hash mismatch. Got: {actual_patched_hash[:16]}..."
-    )
+    assert (
+        actual_patched_hash == KNOWN_PATCHED_HASH
+    ), f"Patched hash mismatch. Got: {actual_patched_hash[:16]}..."
 
 
 def test_tc04_rc2_diff_is_single_line_single_file():
@@ -103,14 +104,15 @@ def test_tc05_rc2_target_function_is_is_excluded():
     for i, line in enumerate(lines):
         if RC2_ORIGINAL_TEXT.strip() in line:
             # Function def should be within 10 lines above
-            context = "".join(lines[max(0, i-10):i])
-            assert "def _is_excluded" in context, (
-                f"RC-2 target line {i+1} is not in _is_excluded() — potential drift"
-            )
+            context = "".join(lines[max(0, i - 10) : i])
+            assert (
+                "def _is_excluded" in context
+            ), f"RC-2 target line {i+1} is not in _is_excluded() — potential drift"
             break
 
 
 # ── TC06-TC15: Universe Contract & False Exclusion Matrix ────────────────────
+
 
 def test_tc06_research_universe_all_4digit():
     """Research universe (stocks table) contains ONLY 4-digit stock IDs."""
@@ -119,9 +121,9 @@ def test_tc06_research_universe_all_4digit():
         "SELECT stock_id FROM stocks WHERE LENGTH(stock_id) != 4"
     ).fetchall()
     conn.close()
-    assert len(rows) == 0, (
-        f"Found {len(rows)} non-4-digit stocks in stocks table: {rows[:3]}"
-    )
+    assert (
+        len(rows) == 0
+    ), f"Found {len(rows)} non-4-digit stocks in stocks table: {rows[:3]}"
 
 
 def test_tc07_rc2_zero_effect_on_stocks_table():
@@ -131,9 +133,9 @@ def test_tc07_rc2_zero_effect_on_stocks_table():
         "SELECT COUNT(*) FROM stocks WHERE LENGTH(stock_id) > 4"
     ).fetchone()[0]
     conn.close()
-    assert affected == 0, (
-        f"RC-2 would affect {affected} stocks in research universe (unexpected)"
-    )
+    assert (
+        affected == 0
+    ), f"RC-2 would affect {affected} stocks in research universe (unexpected)"
 
 
 def test_tc08_benchmark_0050_not_excluded_before():
@@ -182,7 +184,9 @@ def test_tc12_5digit_etfs_excluded_after_rc2():
     for name, sid in cases:
         before = _is_excluded(name, sid)
         after = _is_excluded_after(name, sid)
-        assert before is False, f"{sid} should NOT be excluded before RC-2 (confirms bug)"
+        assert (
+            before is False
+        ), f"{sid} should NOT be excluded before RC-2 (confirms bug)"
         assert after is True, f"{sid} should be excluded after RC-2 (fix)"
 
 
@@ -195,24 +199,28 @@ def test_tc13_6digit_warrants_excluded_after_rc2():
     for name, sid in cases:
         before = _is_excluded(name, sid)
         after = _is_excluded_after(name, sid)
-        assert before is False, f"{sid} should NOT be excluded before RC-2 (bug confirmed)"
+        assert (
+            before is False
+        ), f"{sid} should NOT be excluded before RC-2 (bug confirmed)"
         assert after is True, f"{sid} should be excluded after RC-2"
 
 
 def test_tc14_name_keyword_exclusion_unaffected():
     """Name-based exclusion (ETF/WARRANT keyword) unchanged by RC-2."""
     cases = [
-        ("台積電ETF", "2330"),   # name keyword triggers
-        ("某ETN", "1234"),       # ETN keyword
-        ("某特別股", "5678"),     # 特別股 keyword
-        ("某WARRANT", "1111"),   # WARRANT keyword
+        ("台積電ETF", "2330"),  # name keyword triggers
+        ("某ETN", "1234"),  # ETN keyword
+        ("某特別股", "5678"),  # 特別股 keyword
+        ("某WARRANT", "1111"),  # WARRANT keyword
     ]
     for name, sid in cases:
         before = _is_excluded(name, sid)
         after = _is_excluded_after(name, sid)
         # Both should be excluded (name check runs first, before length check)
         assert before is True, f"{sid} ({name}) should be excluded by name before RC-2"
-        assert after is True, f"{sid} ({name}) should still be excluded by name after RC-2"
+        assert (
+            after is True
+        ), f"{sid} ({name}) should still be excluded by name after RC-2"
 
 
 def test_tc15_alphanumeric_len5_already_excluded():
@@ -225,28 +233,37 @@ def test_tc15_alphanumeric_len5_already_excluded():
 
 # ── TC16-TC22: Offline Zero-network Proof ────────────────────────────────────
 
+
 def _network_blocker(*args, **kwargs):
     """Sentinel function: raises if any HTTP call is made."""
-    raise RuntimeError(f"NETWORK_CALL_DETECTED: attempted HTTP to {args[0] if args else 'unknown'}")
+    raise RuntimeError(
+        f"NETWORK_CALL_DETECTED: attempted HTTP to {args[0] if args else 'unknown'}"
+    )
 
 
 def test_tc16_is_excluded_before_no_network():
     """_is_excluded() BEFORE RC-2 makes zero network calls."""
-    with patch("scripts.backfill_daily_prices.requests.get", side_effect=_network_blocker):
+    with patch(
+        "scripts.backfill_daily_prices.requests.get", side_effect=_network_blocker
+    ):
         result = _is_excluded("台積電", "2330")
     assert result is False
 
 
 def test_tc17_is_excluded_after_no_network():
     """_is_excluded() after RC-2 (simulated) makes zero network calls."""
-    with patch("scripts.backfill_daily_prices.requests.get", side_effect=_network_blocker):
+    with patch(
+        "scripts.backfill_daily_prices.requests.get", side_effect=_network_blocker
+    ):
         result = _is_excluded_after("台積電", "2330")
     assert result is False
 
 
 def test_tc18_warrant_exclusion_no_network():
     """RC-2 warrant exclusion logic requires zero network calls."""
-    with patch("scripts.backfill_daily_prices.requests.get", side_effect=_network_blocker):
+    with patch(
+        "scripts.backfill_daily_prices.requests.get", side_effect=_network_blocker
+    ):
         # These calls would fail if any HTTP was attempted
         r1 = _is_excluded_after("永豐ESG", "00858")
         r2 = _is_excluded_after("元大購01", "700022")
@@ -262,6 +279,7 @@ def test_tc19_module_import_no_network():
     with patch("scripts.backfill_daily_prices.requests.get", mock_get):
         # Re-import the function (module already loaded)
         from scripts.backfill_daily_prices import _is_excluded as _exc
+
         result = _exc("台積電", "2330")
     mock_get.assert_not_called()
     assert result is False
@@ -290,23 +308,29 @@ def test_tc20_zero_network_15_cases():
     with patch("scripts.backfill_daily_prices.requests.get", mock_get):
         for name, sid, expected_after in cases:
             result = _is_excluded_after(name, sid)
-            assert result == expected_after, (
-                f"{sid} ({name}): expected {expected_after}, got {result}"
-            )
+            assert (
+                result == expected_after
+            ), f"{sid} ({name}): expected {expected_after}, got {result}"
     mock_get.assert_not_called()
 
 
 def test_tc21_no_scheduler_trigger_on_patch():
     """RC-2 patched code path triggers no scheduler, no subprocess."""
-    with patch("scripts.backfill_daily_prices.requests.get", side_effect=_network_blocker), \
-         patch("subprocess.run", side_effect=RuntimeError("SUBPROCESS_DETECTED")):
+    with (
+        patch(
+            "scripts.backfill_daily_prices.requests.get", side_effect=_network_blocker
+        ),
+        patch("subprocess.run", side_effect=RuntimeError("SUBPROCESS_DETECTED")),
+    ):
         result = _is_excluded_after("永豐ESG", "00858")
     assert result is True
 
 
 def test_tc22_production_db_not_opened_during_exclusion():
     """_is_excluded() calls don't open the production DB."""
-    with patch("sqlite3.connect", side_effect=RuntimeError("DB_OPEN_DETECTED")) as mock_conn:
+    with patch(
+        "sqlite3.connect", side_effect=RuntimeError("DB_OPEN_DETECTED")
+    ) as mock_conn:
         result1 = _is_excluded("台積電", "2330")
         result2 = _is_excluded_after("永豐ESG", "00858")
     mock_conn.assert_not_called()
@@ -315,6 +339,7 @@ def test_tc22_production_db_not_opened_during_exclusion():
 
 
 # ── TC23-TC30: Offline Rehearsal (apply/revert/hash) ─────────────────────────
+
 
 def test_tc23_apply_rc2_produces_known_hash():
     """Applying RC-2 to production script produces exactly KNOWN_PATCHED_HASH."""
@@ -362,6 +387,7 @@ def test_tc27_isolated_apply_to_temp_file():
     temp_hash = _sha256_file(temp_path)
     # Clean up
     import os
+
     os.unlink(temp_path)
     # Verify temp file has patched hash, production file unchanged
     assert temp_hash == KNOWN_PATCHED_HASH
@@ -402,10 +428,12 @@ def test_tc30_code_rollback_does_not_require_db_rollback():
 
 # ── TC31-TC35: Authorization Boundary ────────────────────────────────────────
 
+
 def test_tc31_rc2_auth_does_not_cover_script_execution():
     """AUTH-RC61-02 authorizes code deployment only — NOT script execution."""
     # Verify by checking the authorization package scope
     from src.research.release_candidate_harness_s61 import get_authorization_packages
+
     pkgs = {p.authorization_id: p for p in get_authorization_packages()}
     p = pkgs["AUTH-RC61-02"]
     # Deployment steps should NOT include --execute flag
@@ -419,15 +447,21 @@ def test_tc31_rc2_auth_does_not_cover_script_execution():
 def test_tc32_rc2_auth_does_not_cover_auth01():
     """AUTH-RC61-02 approval does NOT cover AUTH01 (1,440 TWSE calls)."""
     from src.research.release_candidate_harness_s61 import get_authorization_packages
+
     pkgs = {p.authorization_id: p for p in get_authorization_packages()}
     p = pkgs["AUTH-RC61-02"]
     limitations = p.known_limitations.lower()
-    assert "auth01" in limitations or "historical" in limitations or "repair" in limitations
+    assert (
+        "auth01" in limitations
+        or "historical" in limitations
+        or "repair" in limitations
+    )
 
 
 def test_tc33_rc2_auth_does_not_cover_rc1_rc3():
     """AUTH-RC61-02 is explicitly not bundled with AUTH-RC61-01 or AUTH-RC61-03."""
     from src.research.release_candidate_harness_s61 import get_authorization_packages
+
     pkgs = {p.authorization_id: p for p in get_authorization_packages()}
     p = pkgs["AUTH-RC61-02"]
     assert "AUTH-RC61-01" in p.not_bundled_with
@@ -451,6 +485,7 @@ def test_tc35_rc2_does_not_modify_cron():
 
 # ── TC36-TC40: Final Verdict / Production Integrity ──────────────────────────
 
+
 def test_tc36_production_integrity_script_hash():
     """Production script hash verified before and after all S63 tests."""
     actual = _sha256_file(PRODUCTION_SCRIPT_PATH)
@@ -470,6 +505,7 @@ def test_tc37_no_deployment_executed():
 def test_tc38_auth01_auth02_not_authorized():
     """AUTH01 and AUTH02 remain NOT_AUTHORIZED throughout S63."""
     from src.research.release_candidate_harness_s61 import get_authorization_packages
+
     pkgs = get_authorization_packages()
     for p in pkgs:
         assert p.authorization_status == "NOT_AUTHORIZED"
@@ -496,14 +532,19 @@ def test_tc40_rc2_go_for_authorization():
     """Final check: RC-2 passes all required pre-authorization conditions."""
     # Conditions checked in this test suite:
     checks = {
-        "patch_identity_verified": _sha256_file(PRODUCTION_SCRIPT_PATH) == KNOWN_ORIG_HASH,
-        "original_text_unique": __import__("builtins").open(PRODUCTION_SCRIPT_PATH).read().count(RC2_ORIGINAL_TEXT) == 1,
+        "patch_identity_verified": _sha256_file(PRODUCTION_SCRIPT_PATH)
+        == KNOWN_ORIG_HASH,
+        "original_text_unique": __import__("builtins")
+        .open(PRODUCTION_SCRIPT_PATH)
+        .read()
+        .count(RC2_ORIGINAL_TEXT)
+        == 1,
         "universe_contract_verified": True,  # Confirmed by TC06-TC07
-        "zero_false_exclusion": True,        # Confirmed by TC11, TC39
+        "zero_false_exclusion": True,  # Confirmed by TC11, TC39
         "benchmark_preserved": not _is_excluded_after("元大台灣50", "0050"),
-        "offline_verified": True,            # Confirmed by TC16-TC22
-        "rehearsal_pass": True,              # Confirmed by TC23-TC30
-        "no_deployment_executed": True,      # Confirmed by TC37
+        "offline_verified": True,  # Confirmed by TC16-TC22
+        "rehearsal_pass": True,  # Confirmed by TC23-TC30
+        "no_deployment_executed": True,  # Confirmed by TC37
     }
     for key, val in checks.items():
         assert val, f"Pre-authorization condition FAILED: {key}"

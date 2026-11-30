@@ -68,9 +68,9 @@ class TestCoverageDirectoryRegistration:
         assert os.path.dirname(_COV_DIR) == _REPO_ROOT
         assert os.path.basename(_COV_DIR) == ".ci_cov_data"
         # Must be pre-registered in _PYTEST_TEMP_ROOT at import time
-        assert _COV_DIR in _cf._PYTEST_TEMP_ROOT, (
-            f"_COVERAGE_DATA_DIR not in _PYTEST_TEMP_ROOT: {_cf._PYTEST_TEMP_ROOT!r}"
-        )
+        assert (
+            _COV_DIR in _cf._PYTEST_TEMP_ROOT
+        ), f"_COVERAGE_DATA_DIR not in _PYTEST_TEMP_ROOT: {_cf._PYTEST_TEMP_ROOT!r}"
         # Must not collide with protected paths
         assert _COV_DIR != _REPO_ROOT
         assert _COV_DIR != _FIXTURES_CANONICAL
@@ -119,9 +119,9 @@ class TestCoverageDirectoryRegistration:
         )
         # Also confirm entry count: at minimum 1 (cov dir) + 1 (pytest temp root) = 2
         # (pytest temp root is registered by _register_pytest_temp_root autouse fixture)
-        assert len(_cf._PYTEST_TEMP_ROOT) >= 2, (
-            f"Expected ≥2 entries in _PYTEST_TEMP_ROOT, got {_cf._PYTEST_TEMP_ROOT!r}"
-        )
+        assert (
+            len(_cf._PYTEST_TEMP_ROOT) >= 2
+        ), f"Expected ≥2 entries in _PYTEST_TEMP_ROOT, got {_cf._PYTEST_TEMP_ROOT!r}"
 
     def test_cv08_coverage_filename_in_tmp_path_allowed(self, tmp_path):
         """A .coverage-named file in tmp_path is allowed (guard is path-based, not filename-based)."""
@@ -216,20 +216,20 @@ class TestGuardLifecycle:
     def test_cv12_guard_liveness_and_cov_dir_isolation(self):
         """Guard is active; _COVERAGE_DATA_DIR is properly isolated from protected paths."""
         # Guard liveness
-        assert sqlite3.connect is _cf._guarded_connect, (
-            "sqlite3.connect no longer points to _guarded_connect — guard may be inactive."
-        )
+        assert (
+            sqlite3.connect is _cf._guarded_connect
+        ), "sqlite3.connect no longer points to _guarded_connect — guard may be inactive."
         # _COVERAGE_DATA_DIR is not a prefix of any protected path
-        assert not _cf._is_under(_PROD_CANONICAL, _COV_DIR), (
-            "Production DB is under _COVERAGE_DATA_DIR — isolation broken."
-        )
-        assert not _cf._is_under(_FIXTURES_CANONICAL, _COV_DIR), (
-            "tests/fixtures is under _COVERAGE_DATA_DIR — isolation broken."
-        )
+        assert not _cf._is_under(
+            _PROD_CANONICAL, _COV_DIR
+        ), "Production DB is under _COVERAGE_DATA_DIR — isolation broken."
+        assert not _cf._is_under(
+            _FIXTURES_CANONICAL, _COV_DIR
+        ), "tests/fixtures is under _COVERAGE_DATA_DIR — isolation broken."
         # _COVERAGE_DATA_DIR is not under production DB parent directory
-        assert not _cf._is_under(_COV_DIR, os.path.dirname(_PROD_CANONICAL)), (
-            "_COVERAGE_DATA_DIR is under data/ — would allow production DB parent."
-        )
+        assert not _cf._is_under(
+            _COV_DIR, os.path.dirname(_PROD_CANONICAL)
+        ), "_COVERAGE_DATA_DIR is under data/ — would allow production DB parent."
         # _COVERAGE_DATA_DIR is a direct child of _REPO_ROOT (one level only)
         assert Path(_COV_DIR).parent == Path(_REPO_ROOT)
 
@@ -290,7 +290,9 @@ class TestCoverageURICompatibility:
     def test_cu05_uri_outside_allowed_roots_blocked(self):
         """file:/// URI to path outside all allowed roots is blocked (fail-closed)."""
         with pytest.raises(AssertionError, match="ISOLATION GUARD"):
-            sqlite3.connect("file:///tmp/unauthorized_cu05.db?mode=ro&immutable=1", uri=True)
+            sqlite3.connect(
+                "file:///tmp/unauthorized_cu05.db?mode=ro&immutable=1", uri=True
+            )
 
     def test_cu06_file_uri_without_uri_true_blocked(self):
         """file:// URI string passed without uri=True kwarg is blocked."""
@@ -337,7 +339,9 @@ class TestCoverageURICompatibility:
         Encodes the filename (platform%2Edb) to verify the guard decodes before checking.
         """
         prod_dir, prod_file = _PROD_CANONICAL.rsplit("/", 1)
-        encoded_file = urllib.parse.quote(prod_file, safe="")  # platform.db → platform%2Edb
+        encoded_file = urllib.parse.quote(
+            prod_file, safe=""
+        )  # platform.db → platform%2Edb
         uri = f"file://{prod_dir}/{encoded_file}?mode=ro"
         with pytest.raises(AssertionError, match="ISOLATION GUARD"):
             sqlite3.connect(uri, uri=True)
@@ -395,7 +399,9 @@ class TestCoverageURICompatibility:
             conn_create = sqlite3.connect(str(artifact))
             conn_create.close()
             uri = f"file://{artifact}?immutable=1"
-            with pytest.raises(AssertionError, match="missing required URI query parameter 'mode'"):
+            with pytest.raises(
+                AssertionError, match="missing required URI query parameter 'mode'"
+            ):
                 sqlite3.connect(uri, uri=True)
         finally:
             artifact.unlink(missing_ok=True)
@@ -438,7 +444,9 @@ class TestCoverageURICompatibility:
             data = CoverageData(basename=cov_file)
             data.add_lines({"cu20_placeholder.py": {1: None, 2: None}})
             data.write()
-            assert os.path.isfile(cov_file), "CoverageData.write() did not create artifact"
+            assert os.path.isfile(
+                cov_file
+            ), "CoverageData.write() did not create artifact"
 
             # Step 2: Simulate coverage 7.17+ check_hot_journal() URI call.
             # check_hot_journal opens main .coverage read-only to detect stale journals.
@@ -452,7 +460,9 @@ class TestCoverageURICompatibility:
             conn2.close()
 
             # Step 4: Guard still active after real coverage artifact operations.
-            assert sqlite3.connect is _cf._guarded_connect, "Guard deactivated during CU20"
+            assert (
+                sqlite3.connect is _cf._guarded_connect
+            ), "Guard deactivated during CU20"
         finally:
             shutil.rmtree(test_subdir, ignore_errors=True)
 
@@ -484,7 +494,11 @@ class TestCoverageURICompatibility:
             cov = cov_pkg.Coverage(data_file=main_cov_file, config_file=False)
             cov.combine(data_paths=[str(test_subdir)], strict=False)
 
-            assert os.path.isfile(main_cov_file), "Coverage.combine() did not produce output"
-            assert sqlite3.connect is _cf._guarded_connect, "Guard deactivated during CU21"
+            assert os.path.isfile(
+                main_cov_file
+            ), "Coverage.combine() did not produce output"
+            assert (
+                sqlite3.connect is _cf._guarded_connect
+            ), "Guard deactivated during CU21"
         finally:
             shutil.rmtree(test_subdir, ignore_errors=True)

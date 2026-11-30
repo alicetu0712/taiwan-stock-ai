@@ -31,6 +31,7 @@ from typing import List, Optional
 
 # ── Enums ─────────────────────────────────────────────────────────────────────
 
+
 class FallbackSourceVerdict(str, Enum):
     FALLBACK_FEASIBLE = "FALLBACK_FEASIBLE"
     FALLBACK_PARTIAL = "FALLBACK_PARTIAL"
@@ -68,23 +69,24 @@ class FailureSimulationResult(str, Enum):
 
 # ── PART C: Fallback Source Specifications ────────────────────────────────────
 
+
 @dataclass
 class FallbackSourceSpec:
     source_name: str
     provider_type: str
     historical_date_support: bool
-    per_call_target_type: str       # "per_stock" | "bulk_all"
+    per_call_target_type: str  # "per_stock" | "bulk_all"
     estimated_calls_per_date: int
     estimated_runtime_minutes: float  # at 2s/call
-    rate_limit_risk: str             # "LOW" | "MEDIUM" | "HIGH"
+    rate_limit_risk: str  # "LOW" | "MEDIUM" | "HIGH"
     usage_restrictions: str
-    twse_coverage_pct: float          # 0.0–1.0
+    twse_coverage_pct: float  # 0.0–1.0
     tpex_coverage_pct: float
     failure_modes: List[str]
     verified_dates: List[str]
     verified_stock_count: int
     availability: SourceAvailability
-    production_safe: bool             # always True (read-only)
+    production_safe: bool  # always True (read-only)
 
 
 def build_twse_single_stock_spec() -> FallbackSourceSpec:
@@ -106,7 +108,7 @@ def build_twse_single_stock_spec() -> FallbackSourceSpec:
         rate_limit_risk="LOW",  # 2s pause; TWSE single-stock is designed for retail use
         usage_restrictions="Public API; no authentication required; 2s pause recommended",
         twse_coverage_pct=0.30,  # 599/~1976 TWSE common stocks = ~30% of TWSE market cap
-        tpex_coverage_pct=0.0,   # TWSE single-stock only covers TWSE-listed
+        tpex_coverage_pct=0.0,  # TWSE single-stock only covers TWSE-listed
         failure_modes=[
             "HTTP timeout (30s limit per call)",
             "Rate limit if calls too fast (< 1s interval)",
@@ -116,8 +118,12 @@ def build_twse_single_stock_spec() -> FallbackSourceSpec:
             "Network interruption: single call fails; retry handles",
         ],
         verified_dates=[
-            "2026-10-29", "2026-10-30", "2026-11-02", "2026-11-03",
-            "2026-11-06", "2026-11-09",
+            "2026-10-29",
+            "2026-10-30",
+            "2026-11-02",
+            "2026-11-03",
+            "2026-11-06",
+            "2026-11-09",
         ],
         verified_stock_count=6,  # TSMC, MediaTek, Foxconn, CTBC, FPC, Largan verified in S50
         availability=SourceAvailability.SOURCE_VERIFIED_PARTIAL,
@@ -205,6 +211,7 @@ def build_tpex_bulk_historical_spec() -> FallbackSourceSpec:
 
 
 # ── PART C: Fallback Failure Simulation ───────────────────────────────────────
+
 
 @dataclass
 class FailureScenario:
@@ -350,6 +357,7 @@ def build_failure_scenarios() -> List[FailureScenario]:
 
 # ── PART C: Fallback Feasibility Matrix ───────────────────────────────────────
 
+
 @dataclass
 class FallbackFeasibilityMatrix:
     sources: List[FallbackSourceSpec]
@@ -372,9 +380,9 @@ def build_fallback_feasibility_matrix() -> FallbackFeasibilityMatrix:
     twse_bulk = build_twse_bulk_historical_spec()
     tpex_bulk = build_tpex_bulk_historical_spec()
 
-    twse_coverage = 599   # 4-digit stocks in v8.0 universe accessible via TWSE single
-    tpex_coverage = 0     # Unverified
-    research_universe = 599   # v8.0 signal universe (4-digit TWSE)
+    twse_coverage = 599  # 4-digit stocks in v8.0 universe accessible via TWSE single
+    tpex_coverage = 0  # Unverified
+    research_universe = 599  # v8.0 signal universe (4-digit TWSE)
     # Note: total market is ~1976 TWSE + ~800 TPEx common stocks
     # But backfill writes ALL common stocks (not just v8.0 universe)
     # For research purposes, 599 TWSE stocks is the critical subset
@@ -404,6 +412,7 @@ def build_fallback_feasibility_matrix() -> FallbackFeasibilityMatrix:
 
 # ── PART D: AUTH01 Backfill Manifest ─────────────────────────────────────────
 
+
 @dataclass
 class BackfillDateManifest:
     target_date: str
@@ -421,7 +430,7 @@ class BackfillDateManifest:
     impact_5td: str
     impact_20td: str
     preconditions: List[str]
-    priority: str   # "P1_PRIORITY" | "P2_SECONDARY"
+    priority: str  # "P1_PRIORITY" | "P2_SECONDARY"
     notes: str
 
 
@@ -438,8 +447,12 @@ def build_auth01_manifest() -> List[BackfillDateManifest]:
             source_status=SourceAvailability.SOURCE_VERIFIED_PARTIAL,
             source_provider="TWSE_SINGLE_STOCK (verified in S50)",
             verified_stock_sample=[
-                "2330:C=2415", "2454:C=4045", "2317:C=248",
-                "2891:C=75.3", "6505:C=98.6", "3008:C=5815",
+                "2330:C=2415",
+                "2454:C=4045",
+                "2317:C=248",
+                "2891:C=75.3",
+                "6505:C=98.6",
+                "3008:C=5815",
             ],
             estimated_total_rows=6957,
             estimated_twse_rows=1976,
@@ -631,7 +644,12 @@ def get_auth01_overall_verdict(manifest: List[BackfillDateManifest]) -> Auth01Ve
     Overall: PARTIALLY_READY until TPEx coverage confirmed and QG validated.
     AUTH01 remains PENDING_USER_AUTHORIZATION.
     """
-    p1_dates = [m for m in manifest if m.priority == "P1_PRIORITY" and m.action == BackfillCandidateAction.INSERT_CANDIDATE]
+    p1_dates = [
+        m
+        for m in manifest
+        if m.priority == "P1_PRIORITY"
+        and m.action == BackfillCandidateAction.INSERT_CANDIDATE
+    ]
     p2_dates = [m for m in manifest if m.priority == "P2_SECONDARY"]
     if not p1_dates:
         return Auth01Verdict.READY_FOR_USER_AUTHORIZATION
@@ -641,6 +659,7 @@ def get_auth01_overall_verdict(manifest: List[BackfillDateManifest]) -> Auth01Ve
 
 
 # ── PART D: Idempotency Verification (Temporary SQLite) ───────────────────────
+
 
 def verify_idempotency_in_temp_db(sample_rows: Optional[List[dict]] = None) -> dict:
     """
@@ -656,10 +675,24 @@ def verify_idempotency_in_temp_db(sample_rows: Optional[List[dict]] = None) -> d
     """
     if sample_rows is None:
         sample_rows = [
-            {"stock_id": "2330", "date": "2026-10-29", "open": 2420.0, "high": 2425.0,
-             "low": 2390.0, "close": 2415.0, "volume": 18403916},
-            {"stock_id": "2454", "date": "2026-10-29", "open": 4205.0, "high": 4225.0,
-             "low": 4000.0, "close": 4045.0, "volume": 6867223},
+            {
+                "stock_id": "2330",
+                "date": "2026-10-29",
+                "open": 2420.0,
+                "high": 2425.0,
+                "low": 2390.0,
+                "close": 2415.0,
+                "volume": 18403916,
+            },
+            {
+                "stock_id": "2454",
+                "date": "2026-10-29",
+                "open": 4205.0,
+                "high": 4225.0,
+                "low": 4000.0,
+                "close": 4045.0,
+                "volume": 6867223,
+            },
         ]
 
     results = {}
@@ -685,8 +718,15 @@ def verify_idempotency_in_temp_db(sample_rows: Optional[List[dict]] = None) -> d
             cur = conn.execute(
                 "INSERT OR IGNORE INTO daily_prices (stock_id,date,open,high,low,close,volume) "
                 "VALUES (?,?,?,?,?,?,?)",
-                (row["stock_id"], row["date"], row["open"], row["high"],
-                 row["low"], row["close"], row["volume"]),
+                (
+                    row["stock_id"],
+                    row["date"],
+                    row["open"],
+                    row["high"],
+                    row["low"],
+                    row["close"],
+                    row["volume"],
+                ),
             )
             inserted += cur.rowcount
         conn.commit()
@@ -699,8 +739,15 @@ def verify_idempotency_in_temp_db(sample_rows: Optional[List[dict]] = None) -> d
             cur = conn.execute(
                 "INSERT OR IGNORE INTO daily_prices (stock_id,date,open,high,low,close,volume) "
                 "VALUES (?,?,?,?,?,?,?)",
-                (row["stock_id"], row["date"], row["open"], row["high"],
-                 row["low"], row["close"], row["volume"]),
+                (
+                    row["stock_id"],
+                    row["date"],
+                    row["open"],
+                    row["high"],
+                    row["low"],
+                    row["close"],
+                    row["volume"],
+                ),
             )
             reinserted += cur.rowcount
         conn.commit()
@@ -712,9 +759,15 @@ def verify_idempotency_in_temp_db(sample_rows: Optional[List[dict]] = None) -> d
         cur = conn.execute(
             "INSERT OR IGNORE INTO daily_prices (stock_id,date,open,high,low,close,volume) "
             "VALUES (?,?,?,?,?,?,?)",
-            (conflict_row["stock_id"], conflict_row["date"], conflict_row["open"],
-             conflict_row["high"], conflict_row["low"], conflict_row["close"],
-             conflict_row["volume"]),
+            (
+                conflict_row["stock_id"],
+                conflict_row["date"],
+                conflict_row["open"],
+                conflict_row["high"],
+                conflict_row["low"],
+                conflict_row["close"],
+                conflict_row["volume"],
+            ),
         )
         conn.commit()
         results["conflict_rowcount"] = cur.rowcount
@@ -726,7 +779,9 @@ def verify_idempotency_in_temp_db(sample_rows: Optional[List[dict]] = None) -> d
         ).fetchall()
         results["readback_count"] = len(db_rows)
         results["test_readback"] = len(db_rows) == len(sample_rows)
-        results["test_original_data_preserved"] = db_rows[0][2] == sample_rows[0]["close"]
+        results["test_original_data_preserved"] = (
+            db_rows[0][2] == sample_rows[0]["close"]
+        )
 
         # Test 5: Rollback simulation
         conn.execute("BEGIN")
@@ -749,6 +804,7 @@ def verify_idempotency_in_temp_db(sample_rows: Optional[List[dict]] = None) -> d
 
 # ── PART H: 20D Readiness Matrix ─────────────────────────────────────────────
 
+
 @dataclass
 class TwentyDClusterReadiness:
     fill_date: str
@@ -765,7 +821,9 @@ class TwentyDClusterReadiness:
     notes: str
 
 
-def build_20d_readiness_matrix(reference_date: str = "2026-11-10") -> List[TwentyDClusterReadiness]:
+def build_20d_readiness_matrix(
+    reference_date: str = "2026-11-10",
+) -> List[TwentyDClusterReadiness]:
     """
     20TD readiness for each canonical fill cluster.
     reference_date = today = 2026-11-10.
@@ -797,35 +855,41 @@ def build_20d_readiness_matrix(reference_date: str = "2026-11-10") -> List[Twent
         # Which missing dates fall in the window fill_date+1 → exit_20td?
         fill_d = _date.fromisoformat(fill_date)
         missing_in_window = [
-            d for d in missing_dates
-            if fill_d < _date.fromisoformat(d) <= exit_d
+            d for d in missing_dates if fill_d < _date.fromisoformat(d) <= exit_d
         ]
 
         pipeline_ok = len(missing_in_window) == 0
 
-        clusters.append(TwentyDClusterReadiness(
-            fill_date=fill_date,
-            execution_date=fill_date,
-            exit_20td=exit_20td,
-            days_to_exit=days_to_exit,
-            price_data_available=pipeline_ok,
-            pipeline_data_dates=[],
-            missing_dates_in_window=missing_in_window,
-            auth01_pending=len(missing_in_window) > 0,
-            auth02_pending=True,  # AUTH02 never authorized
-            provenance="BASE_SIGNAL_PROSPECTIVE",
-            verdict="BLOCKED_PIPELINE" if not pipeline_ok else "BLOCKED_AUTH02",
-            notes=(
-                f"Missing {len(missing_in_window)} dates in window: "
-                f"{missing_in_window}. "
-                "Even with backfill, AUTH02 not authorized."
-            ) if not pipeline_ok else "Pipeline data exists but AUTH02 not authorized.",
-        ))
+        clusters.append(
+            TwentyDClusterReadiness(
+                fill_date=fill_date,
+                execution_date=fill_date,
+                exit_20td=exit_20td,
+                days_to_exit=days_to_exit,
+                price_data_available=pipeline_ok,
+                pipeline_data_dates=[],
+                missing_dates_in_window=missing_in_window,
+                auth01_pending=len(missing_in_window) > 0,
+                auth02_pending=True,  # AUTH02 never authorized
+                provenance="BASE_SIGNAL_PROSPECTIVE",
+                verdict="BLOCKED_PIPELINE" if not pipeline_ok else "BLOCKED_AUTH02",
+                notes=(
+                    (
+                        f"Missing {len(missing_in_window)} dates in window: "
+                        f"{missing_in_window}. "
+                        "Even with backfill, AUTH02 not authorized."
+                    )
+                    if not pipeline_ok
+                    else "Pipeline data exists but AUTH02 not authorized."
+                ),
+            )
+        )
 
     return clusters
 
 
 # ── Top-level report ──────────────────────────────────────────────────────────
+
 
 @dataclass
 class FallbackAndAuth01Report:
@@ -838,17 +902,24 @@ class FallbackAndAuth01Report:
     readiness_20d: List[TwentyDClusterReadiness]
 
     def p1_priority_dates(self) -> List[str]:
-        return [m.target_date for m in self.auth01_manifest
-                if m.priority == "P1_PRIORITY" and
-                m.action == BackfillCandidateAction.INSERT_CANDIDATE]
+        return [
+            m.target_date
+            for m in self.auth01_manifest
+            if m.priority == "P1_PRIORITY"
+            and m.action == BackfillCandidateAction.INSERT_CANDIDATE
+        ]
 
     def p2_secondary_dates(self) -> List[str]:
-        return [m.target_date for m in self.auth01_manifest
-                if m.priority == "P2_SECONDARY"]
+        return [
+            m.target_date for m in self.auth01_manifest if m.priority == "P2_SECONDARY"
+        ]
 
     def ready_for_authorization_dates(self) -> List[str]:
-        return [m.target_date for m in self.auth01_manifest
-                if m.auth01_verdict == Auth01Verdict.PENDING_USER_AUTHORIZATION]
+        return [
+            m.target_date
+            for m in self.auth01_manifest
+            if m.auth01_verdict == Auth01Verdict.PENDING_USER_AUTHORIZATION
+        ]
 
 
 def build_fallback_and_auth01_report() -> FallbackAndAuth01Report:

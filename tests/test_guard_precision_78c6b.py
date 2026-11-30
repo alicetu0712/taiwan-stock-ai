@@ -198,7 +198,6 @@ class TestEF07_AllowlistCompleteness:
         # tmp_path must be under the registered root
         from pathlib import Path
 
-        base = Path(cf._PYTEST_TEMP_ROOT[0])
         # tmp_path_factory.getbasetemp() should equal or be the same as the registered root
         registered = Path(cf._PYTEST_TEMP_ROOT[0])
         assert registered.exists(), f"Registered temp root does not exist: {registered}"

@@ -133,6 +133,7 @@ def _s60_isolated_db(monkeypatch, tmp_path):
 
 # ── TC01-TC04: NULL Population Counts ─────────────────────────────────────────
 
+
 class TestNullPopulationCounts:
     def test_tc01_set_a_six_digit_total(self):
         sets = build_null_volume_sets()
@@ -160,6 +161,7 @@ class TestNullPopulationCounts:
 
 # ── TC05-TC08: Set Intersection / Union / Mutual Exclusion ─────────────────────
 
+
 class TestSetMutualExclusion:
     def test_tc05_union_equals_total(self):
         recon = build_set_reconciliation()
@@ -179,10 +181,15 @@ class TestSetMutualExclusion:
 
     def test_tc08_sum_of_parts_equals_union(self):
         recon = build_set_reconciliation()
-        assert recon.set_a + recon.set_b + recon.set_c + recon.set_d == recon.union_total == 129_636
+        assert (
+            recon.set_a + recon.set_b + recon.set_c + recon.set_d
+            == recon.union_total
+            == 129_636
+        )
 
 
 # ── TC09-TC12: 25-Row Reconciliation (SET-D / 6423) ───────────────────────────
+
 
 class TestTwentyFiveRows:
     def test_tc09_exactly_25_rows(self):
@@ -215,6 +222,7 @@ class TestTwentyFiveRows:
 
 # ── TC13-TC16: Ordinary / Warrant / ETF Classification ────────────────────────
 
+
 class TestSecurityClassification:
     def test_tc13_warrant_rule_exists(self):
         rules = build_classification_rules()
@@ -234,7 +242,8 @@ class TestSecurityClassification:
     def test_tc15_ordinary_stock_in_stocks_table_is_qg_eligible(self):
         rules = build_classification_rules()
         twse_rule = next(
-            r for r in rules
+            r
+            for r in rules
             if r.classified_as == SecurityType.ORDINARY_STOCK
             and r.in_stocks_table is True
         )
@@ -243,7 +252,8 @@ class TestSecurityClassification:
     def test_tc16_tpex_ordinary_not_in_stocks_table(self):
         rules = build_classification_rules()
         tpex_rule = next(
-            r for r in rules
+            r
+            for r in rules
             if r.classified_as == SecurityType.ORDINARY_STOCK
             and r.in_stocks_table is False
         )
@@ -252,6 +262,7 @@ class TestSecurityClassification:
 
 
 # ── TC17-TC20: ETN / Preferred / Unknown / PIT ────────────────────────────────
+
 
 class TestSecurityTypeCoverage:
     def test_tc17_security_type_enum_has_etn(self):
@@ -272,10 +283,15 @@ class TestSecurityTypeCoverage:
 
 # ── TC21-TC24: Listing / Exchange Transfer / Warrant False Positive ────────────
 
+
 class TestListingAndTransfer:
     def test_tc21_warrant_6digit_prefix7_classified_warrant(self):
         rules = build_classification_rules()
-        rule = next(r for r in rules if "7" in str(r.stock_id_prefix) and r.classified_as == SecurityType.WARRANT)
+        rule = next(
+            r
+            for r in rules
+            if "7" in str(r.stock_id_prefix) and r.classified_as == SecurityType.WARRANT
+        )
         assert rule is not None
         assert rule.stock_id_len == 6
 
@@ -287,14 +303,20 @@ class TestListingAndTransfer:
     def test_tc23_warrant_false_positive_documented_in_patch(self):
         patch = build_warrant_exclusion_patch()
         # false_positive_risk describes the edge case
-        assert "5-digit" in patch.false_positive_risk or "ETF" in patch.false_positive_risk
+        assert (
+            "5-digit" in patch.false_positive_risk or "ETF" in patch.false_positive_risk
+        )
 
     def test_tc24_warrant_false_negative_none(self):
         patch = build_warrant_exclusion_patch()
-        assert "NONE" in patch.false_negative_risk.upper() or len(patch.false_negative_risk) > 0
+        assert (
+            "NONE" in patch.false_negative_risk.upper()
+            or len(patch.false_negative_risk) > 0
+        )
 
 
 # ── TC25-TC28: Warrant False Negative / QG Numerator / Denominator / Coverage ──
+
 
 class TestWarrantPatchQG:
     def test_tc25_warrant_false_negative_no_4digit_exclusion(self):
@@ -322,6 +344,7 @@ class TestWarrantPatchQG:
 
 # ── TC29-TC32: TradingShares / TradeVolume / Volume Unit / Both Fields ──────────
 
+
 class TestVolumeFieldMapping:
     def test_tc29_pp02_uses_tradingshares(self):
         patches = build_parser_patches()
@@ -346,6 +369,7 @@ class TestVolumeFieldMapping:
 
 # ── TC33-TC36: Missing Fields / Wrong-date / Parser Isolation / TWSE Unchanged ─
 
+
 class TestParserIsolation:
     def test_tc33_pp03_marked_hypothesis(self):
         patches = build_parser_patches()
@@ -355,7 +379,10 @@ class TestParserIsolation:
     def test_tc34_pp03_unresolved_assumptions_documented(self):
         patches = build_parser_patches()
         pp03 = next(p for p in patches if p.patch_id == "PP-03")
-        assert "verify" in pp03.unresolved_assumptions.lower() or "must" in pp03.unresolved_assumptions.lower()
+        assert (
+            "verify" in pp03.unresolved_assumptions.lower()
+            or "must" in pp03.unresolved_assumptions.lower()
+        )
 
     def test_tc35_pp02_affects_tpex_not_twse(self):
         patches = build_parser_patches()
@@ -371,6 +398,7 @@ class TestParserIsolation:
 
 
 # ── TC37-TC40: Patch Independence / Rollback / Historical Repair / No Prod Write
+
 
 class TestPatchIndependenceAndRepair:
     def test_tc37_three_independent_patches(self):
@@ -405,6 +433,7 @@ class TestPatchIndependenceAndRepair:
 
 # ── TC41-TC44: TWSE PIT Universe / Stock-month Dedup / T2 Compliance / 20D ──────
 
+
 class TestTWSEPITAndT2:
     def test_tc41_pit_universe_s60_exceeds_s59(self):
         pit = build_twse_pit_universe(PROD_DB)
@@ -432,6 +461,7 @@ class TestTWSEPITAndT2:
 
 # ── TC45-TC48: Prospective Guardrails / Frozen / QG / S59 Correction ─────────
 
+
 class TestGuardrailsAndCorrections:
     def test_tc45_twenty_d_all_data_blocked(self):
         clusters = build_twenty_d_clusters(PROD_DB)
@@ -443,6 +473,7 @@ class TestGuardrailsAndCorrections:
         FROZEN_HASH = "be43e8ca977d9fdd"
         try:
             from src.research.v3_entry_timing import PARAMETER_HASH
+
             assert PARAMETER_HASH == FROZEN_HASH
         except ImportError:
             pytest.skip("v3_entry_timing not importable")
@@ -463,12 +494,19 @@ class TestGuardrailsAndCorrections:
 
 # ── Verdict / Report Tests ─────────────────────────────────────────────────────
 
+
 class TestFinalVerdicts:
     def test_security_classification_report_verdict(self, _s60_isolated_db):
         report = build_security_classification_report(_s60_isolated_db)
         # Original verdict assertions (hardcoded source constants, unchanged)
-        assert report.null_volume_verdict == SetReconciliationVerdict.NULL_VOLUME_FULLY_RECONCILED
-        assert report.warrant_patch_verdict == WarrantPatchVerdict.WARRANT_PATCH_READY_FOR_AUTHORIZATION
+        assert (
+            report.null_volume_verdict
+            == SetReconciliationVerdict.NULL_VOLUME_FULLY_RECONCILED
+        )
+        assert (
+            report.warrant_patch_verdict
+            == WarrantPatchVerdict.WARRANT_PATCH_READY_FOR_AUTHORIZATION
+        )
         # Representative ordinary-null analysis: values derived from fixture design,
         # not from calling the function under test.
         # Fixture: 7 rows — 5 four-digit-numeric (total_4digit=5), 2 excluded.
@@ -487,10 +525,21 @@ class TestFinalVerdicts:
 
     def test_patch_release_gate_report_verdicts(self):
         report = build_patch_release_gate_report(PROD_DB)
-        assert report.parser_patch_verdict == ParserPatchVerdict.PARSER_PATCH_READY_FOR_AUTHORIZATION
-        assert report.error_patch_verdict == ErrorPatchVerdict.ERROR_PATCH_READY_FOR_AUTHORIZATION
-        assert report.historical_repair_verdict == HistoricalRepairVerdict.VOLUME_REPAIR_BLOCKED
-        assert report.t2_compliance_verdict == T2ComplianceVerdict.T2_COMPLIANCE_UNVERIFIED
+        assert (
+            report.parser_patch_verdict
+            == ParserPatchVerdict.PARSER_PATCH_READY_FOR_AUTHORIZATION
+        )
+        assert (
+            report.error_patch_verdict
+            == ErrorPatchVerdict.ERROR_PATCH_READY_FOR_AUTHORIZATION
+        )
+        assert (
+            report.historical_repair_verdict
+            == HistoricalRepairVerdict.VOLUME_REPAIR_BLOCKED
+        )
+        assert (
+            report.t2_compliance_verdict == T2ComplianceVerdict.T2_COMPLIANCE_UNVERIFIED
+        )
 
     def test_all_independent_patches_not_deployed(self):
         patches = build_independent_patches()
@@ -522,7 +571,9 @@ class TestFinalVerdicts:
 
     def test_pit_universe_verdict(self):
         report = build_patch_release_gate_report(PROD_DB)
-        assert report.pit_universe_verdict == PitUniverseVerdict.TWSE_PIT_UNIVERSE_PARTIAL
+        assert (
+            report.pit_universe_verdict == PitUniverseVerdict.TWSE_PIT_UNIVERSE_PARTIAL
+        )
 
     def test_manifest_verdict(self):
         report = build_patch_release_gate_report(PROD_DB)
@@ -530,14 +581,16 @@ class TestFinalVerdicts:
 
     def test_ordinary_null_analysis_matches_sets(self):
         analysis = build_ordinary_stock_null_analysis(PROD_DB)
-        assert analysis.twse_ordinary_null == 25     # SET-D
+        assert analysis.twse_ordinary_null == 25  # SET-D
         assert analysis.tpex_ordinary_null == 21_846  # SET-C
 
     def test_set_d_root_cause_different_from_a_b_c(self):
         sets = build_null_volume_sets()
         set_d = next(s for s in sets if s.set_id == "SET-D")
         assert "DIFFERENT ROOT CAUSE" in set_d.root_cause
-        assert "Innovation Board" in set_d.root_cause or "6423" in set_d.stock_id_pattern
+        assert (
+            "Innovation Board" in set_d.root_cause or "6423" in set_d.stock_id_pattern
+        )
 
 
 # ── Safety Controls ───────────────────────────────────────────────────────────
@@ -597,6 +650,6 @@ def test_SC60_guard_and_proxy_isolation(tmp_path, ci_guard_identity):
     tmp_resolved = tmp_path.resolve()
     for p in proxy.created_paths:
         resolved = Path(p).resolve()
-        assert resolved.is_relative_to(tmp_resolved), (
-            f"Temp DB {str(resolved)!r} not under tmp_path {str(tmp_resolved)!r}"
-        )
+        assert resolved.is_relative_to(
+            tmp_resolved
+        ), f"Temp DB {str(resolved)!r} not under tmp_path {str(tmp_resolved)!r}"

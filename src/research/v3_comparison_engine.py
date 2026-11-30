@@ -75,10 +75,10 @@ MIN_BARS_5D = 5
 MIN_BARS_10D = 10
 
 # Stop/target reconstruction for Baselines A/B/C
-_STOP_BUFFER = STOP_BUFFER          # 0.03 → stop = MA20 * (1 - 0.03)
-_TARGET_MULT = 1.06                 # target = MA20 * (1 + 0.06) → 2:1 R/R
+_STOP_BUFFER = STOP_BUFFER  # 0.03 → stop = MA20 * (1 - 0.03)
+_TARGET_MULT = 1.06  # target = MA20 * (1 + 0.06) → 2:1 R/R
 _MA20_TRIGGER_BUFFER = _STOP_BUFFER  # pullback zone: LOW ≤ MA20 * (1 + 0.03)
-_MIN_HISTORY_BARS = 20               # minimum bars for MA20 on signal_date
+_MIN_HISTORY_BARS = 20  # minimum bars for MA20 on signal_date
 
 # Decision label constants (from forward_signals)
 _FS_WAIT_PULLBACK = "wait_pullback"
@@ -105,6 +105,7 @@ _EXIT_HORIZON = "HORIZON"
 
 # ── Parameter hash ─────────────────────────────────────────────────────────────
 
+
 def _compute_param_hash() -> str:
     params = {
         "comparison_version": COMPARISON_VERSION,
@@ -128,18 +129,20 @@ PARAMETER_HASH = _compute_param_hash()
 
 # ── Data classes ───────────────────────────────────────────────────────────────
 
+
 @dataclass
 class DataReadinessReport:
     """Per-horizon audit of signal universe maturity."""
+
     run_at: str
     total_signals: int
-    n_5d_eligible: int    # post_bars >= 5
-    n_10d_eligible: int   # post_bars >= 10
-    n_no_data: int        # post_bars == 0
+    n_5d_eligible: int  # post_bars >= 5
+    n_10d_eligible: int  # post_bars >= 10
+    n_no_data: int  # post_bars == 0
     max_post_bars: int
     min_post_bars: int
     signal_date_range: Tuple[str, str]
-    verdict_5d: str       # READY / NOT_READY
+    verdict_5d: str  # READY / NOT_READY
     verdict_10d: str
     note: str
 
@@ -149,14 +152,14 @@ class ComparisonRow:
     """One row per (stock_id, signal_date, strategy, horizon_days)."""
 
     # Identity
-    experiment_id: str          # "{stock_id}_{signal_date}_{strategy}_{horizon}d"
+    experiment_id: str  # "{stock_id}_{signal_date}_{strategy}_{horizon}d"
     stock_id: str
     signal_date: str
-    strategy: str               # A_direct / B_v1v2 / C_hybrid / D_v3
+    strategy: str  # A_direct / B_v1v2 / C_hybrid / D_v3
     horizon_days: int
 
     # Signal features
-    original_label: Optional[str]       # forward_signals.decision_label
+    original_label: Optional[str]  # forward_signals.decision_label
     market_regime: Optional[str]
     ma20_gap_pct: Optional[float]
     n_post_bars: int
@@ -164,10 +167,10 @@ class ComparisonRow:
     # Stop/target
     stop_price: Optional[float]
     target_price: Optional[float]
-    stop_source: str            # "forward_signals" / "reconstructed" / "v3_own" / "none"
+    stop_source: str  # "forward_signals" / "reconstructed" / "v3_own" / "none"
 
     # Strategy decision
-    sim_entry_label: str        # ENTRY_READY / WAIT_FOR_PULLBACK / V3_WAIT_MA20 / SKIP / etc.
+    sim_entry_label: str  # ENTRY_READY / WAIT_FOR_PULLBACK / V3_WAIT_MA20 / SKIP / etc.
     hybrid_action: Optional[str] = None
     v3_decision: Optional[str] = None
 
@@ -194,6 +197,7 @@ class ComparisonRow:
 @dataclass
 class StrategyStats:
     """Aggregate statistics for one strategy × horizon."""
+
     strategy: str
     horizon_days: int
     n_signals: int
@@ -202,7 +206,7 @@ class StrategyStats:
     mean_gross_return: float
     mean_net_return: float
     median_net_return: float
-    win_rate: float              # net > 0 (fills only)
+    win_rate: float  # net > 0 (fills only)
     mean_net_alpha: Optional[float]
     n_benchmark_paired: int
 
@@ -210,22 +214,24 @@ class StrategyStats:
 @dataclass
 class PairedStats:
     """Statistical comparison of D vs one baseline strategy."""
-    candidate: str              # always D_v3
-    baseline: str               # A / B / C
+
+    candidate: str  # always D_v3
+    baseline: str  # A / B / C
     horizon_days: int
-    n_paired: int               # signals where both strategies have net_alpha
-    mean_delta: float           # mean(D_net_alpha - base_net_alpha)
+    n_paired: int  # signals where both strategies have net_alpha
+    mean_delta: float  # mean(D_net_alpha - base_net_alpha)
     median_delta: float
-    ci_lower: float             # 95% bootstrap CI
+    ci_lower: float  # 95% bootstrap CI
     ci_upper: float
-    p_value_sign: float         # two-sided sign test
+    p_value_sign: float  # two-sided sign test
     cohens_d: float
-    verdict: str                # SIGNIFICANT_POSITIVE / SIGNIFICANT_NEGATIVE / INCONCLUSIVE / INSUFFICIENT_DATA
+    verdict: str  # SIGNIFICANT_POSITIVE / SIGNIFICANT_NEGATIVE / INCONCLUSIVE / INSUFFICIENT_DATA
 
 
 @dataclass
 class ComparisonResult:
     """Full V3 vs Baseline comparison output."""
+
     engine_id: str
     comparison_version: str
     parameter_hash: str
@@ -233,14 +239,15 @@ class ComparisonResult:
     horizon_days: int
     in_sample_warning: str
     data_readiness: DataReadinessReport
-    n_universe: int             # signals included at this horizon
+    n_universe: int  # signals included at this horizon
     rows: List[ComparisonRow]
     strategy_stats: Dict[str, StrategyStats]
     paired_stats: List[PairedStats]  # D vs A, D vs B, D vs C
-    subgroup_analysis: Dict        # by setup_type / regime / ma20_gap_quintile
+    subgroup_analysis: Dict  # by setup_type / regime / ma20_gap_quintile
 
 
 # ── Helper functions ───────────────────────────────────────────────────────────
+
 
 def _load_ohlcv(conn: sqlite3.Connection, stock_id: str, as_of: str) -> pd.DataFrame:
     """Load OHLCV history up to and including as_of date (no look-ahead)."""
@@ -251,10 +258,14 @@ def _load_ohlcv(conn: sqlite3.Connection, stock_id: str, as_of: str) -> pd.DataF
     ).fetchall()
     if not rows:
         return pd.DataFrame()
-    return pd.DataFrame(rows, columns=["date", "open", "high", "low", "close", "volume"])
+    return pd.DataFrame(
+        rows, columns=["date", "open", "high", "low", "close", "volume"]
+    )
 
 
-def _load_post_ohlcv(conn: sqlite3.Connection, stock_id: str, signal_date: str) -> pd.DataFrame:
+def _load_post_ohlcv(
+    conn: sqlite3.Connection, stock_id: str, signal_date: str
+) -> pd.DataFrame:
     """Load OHLCV after signal_date (strictly post-signal, no look-ahead)."""
     rows = conn.execute(
         "SELECT date, open, high, low, close, volume "
@@ -263,10 +274,14 @@ def _load_post_ohlcv(conn: sqlite3.Connection, stock_id: str, signal_date: str) 
     ).fetchall()
     if not rows:
         return pd.DataFrame()
-    return pd.DataFrame(rows, columns=["date", "open", "high", "low", "close", "volume"])
+    return pd.DataFrame(
+        rows, columns=["date", "open", "high", "low", "close", "volume"]
+    )
 
 
-def _reconstruct_stop_target(history: pd.DataFrame) -> Tuple[Optional[float], Optional[float]]:
+def _reconstruct_stop_target(
+    history: pd.DataFrame,
+) -> Tuple[Optional[float], Optional[float]]:
     """
     Reconstruct stop and target from last 20 closes.
     stop = MA20 * (1 - 0.03), target = MA20 * (1 + 0.06).
@@ -291,8 +306,8 @@ def _compute_ma20_slope_pct(history: pd.DataFrame) -> Optional[float]:
     closes = history["close"].values.astype(float)
     n = len(closes)
     # MA20 at current bar and 10 bars ago
-    ma20_now = float(np.mean(closes[n - 20:n]))
-    ma20_prev = float(np.mean(closes[n - 30:n - 10]))
+    ma20_now = float(np.mean(closes[n - 20 : n]))
+    ma20_prev = float(np.mean(closes[n - 30 : n - 10]))
     if ma20_prev == 0:
         return None
     return round((ma20_now - ma20_prev) / ma20_prev * 100, 4)
@@ -314,7 +329,9 @@ def _simulate_direct(post: pd.DataFrame) -> Tuple[bool, Optional[str], Optional[
     return True, str(row["date"]), float(row["open"])
 
 
-def _simulate_wait_pullback(post: pd.DataFrame, ma20: float) -> Tuple[bool, Optional[str], Optional[float], str]:
+def _simulate_wait_pullback(
+    post: pd.DataFrame, ma20: float
+) -> Tuple[bool, Optional[str], Optional[float], str]:
     """
     WAIT_FOR_PULLBACK trigger: LOW ≤ MA20 * (1 + STOP_BUFFER).
     Fill at OPEN of bar AFTER trigger candle.
@@ -381,7 +398,11 @@ def _hold_to_horizon(
     bars = hold_bars.iloc[:horizon_days]
     if bars.empty:
         # No bars to hold — exits at fill_price (data boundary)
-        return hold_bars.index[0] if not hold_bars.empty else "", fill_price, _EXIT_HORIZON
+        return (
+            hold_bars.index[0] if not hold_bars.empty else "",
+            fill_price,
+            _EXIT_HORIZON,
+        )
 
     for _, row in bars.iterrows():
         o, h, low_p = float(row["open"]), float(row["high"]), float(row["low"])
@@ -452,27 +473,33 @@ def _benchmark_return_range(
 
 # ── Bootstrap statistics ───────────────────────────────────────────────────────
 
+
 def _bootstrap_ci(
     deltas: List[float], n_boot: int = 10_000, ci: float = 0.95
 ) -> Tuple[float, float]:
     rng = np.random.default_rng(seed=42)
     n = len(deltas)
     arr = np.array(deltas)
-    boot_means = [float(np.mean(rng.choice(arr, size=n, replace=True))) for _ in range(n_boot)]
+    boot_means = [
+        float(np.mean(rng.choice(arr, size=n, replace=True))) for _ in range(n_boot)
+    ]
     alpha = (1 - ci) / 2
-    return float(np.percentile(boot_means, alpha * 100)), float(np.percentile(boot_means, (1 - alpha) * 100))
+    return float(np.percentile(boot_means, alpha * 100)), float(
+        np.percentile(boot_means, (1 - alpha) * 100)
+    )
 
 
 def _sign_test_p(deltas: List[float]) -> float:
     """Two-sided sign test p-value (exact binomial under H0: p=0.5)."""
     from math import comb
+
     arr = [d for d in deltas if d != 0.0]
     if not arr:
         return 1.0
     n = len(arr)
     k = sum(1 for d in arr if d > 0)
     # P(X >= k) + P(X <= n-k) under Bin(n, 0.5)
-    total = 2 ** n
+    total = 2**n
     p_one = sum(comb(n, i) for i in range(k, n + 1)) / total
     p_other = sum(comb(n, i) for i in range(0, n - k + 1)) / total
     return min(2 * min(p_one, p_other), 1.0)
@@ -488,18 +515,37 @@ def _cohens_d(deltas: List[float]) -> float:
     return float(np.mean(arr) / std)
 
 
-def _paired_stats(candidate_rows: List[ComparisonRow], baseline_rows: List[ComparisonRow], horizon: int) -> PairedStats:
+def _paired_stats(
+    candidate_rows: List[ComparisonRow],
+    baseline_rows: List[ComparisonRow],
+    horizon: int,
+) -> PairedStats:
     """Compute paired statistics for D vs one baseline, keyed by (stock_id, signal_date)."""
     baseline_strategy = baseline_rows[0].strategy if baseline_rows else "?"
-    base_map = {(r.stock_id, r.signal_date): r.net_alpha for r in baseline_rows if r.net_alpha is not None}
-    cand_map = {(r.stock_id, r.signal_date): r.net_alpha for r in candidate_rows if r.net_alpha is not None}
+    base_map = {
+        (r.stock_id, r.signal_date): r.net_alpha
+        for r in baseline_rows
+        if r.net_alpha is not None
+    }
+    cand_map = {
+        (r.stock_id, r.signal_date): r.net_alpha
+        for r in candidate_rows
+        if r.net_alpha is not None
+    }
     pairs = [(cand_map[k] - base_map[k]) for k in cand_map if k in base_map]
 
     if len(pairs) < 5:
         return PairedStats(
-            candidate=STRATEGY_D, baseline=baseline_strategy, horizon_days=horizon,
-            n_paired=len(pairs), mean_delta=0.0, median_delta=0.0,
-            ci_lower=0.0, ci_upper=0.0, p_value_sign=1.0, cohens_d=0.0,
+            candidate=STRATEGY_D,
+            baseline=baseline_strategy,
+            horizon_days=horizon,
+            n_paired=len(pairs),
+            mean_delta=0.0,
+            median_delta=0.0,
+            ci_lower=0.0,
+            ci_upper=0.0,
+            p_value_sign=1.0,
+            cohens_d=0.0,
             verdict="INSUFFICIENT_DATA",
         )
 
@@ -516,31 +562,54 @@ def _paired_stats(candidate_rows: List[ComparisonRow], baseline_rows: List[Compa
         verdict = "INCONCLUSIVE"
 
     return PairedStats(
-        candidate=STRATEGY_D, baseline=baseline_strategy, horizon_days=horizon,
-        n_paired=len(pairs), mean_delta=round(mean_d, 6),
+        candidate=STRATEGY_D,
+        baseline=baseline_strategy,
+        horizon_days=horizon,
+        n_paired=len(pairs),
+        mean_delta=round(mean_d, 6),
         median_delta=round(float(np.median(pairs)), 6),
-        ci_lower=round(ci_lo, 6), ci_upper=round(ci_hi, 6),
-        p_value_sign=round(p_val, 4), cohens_d=round(d, 4),
+        ci_lower=round(ci_lo, 6),
+        ci_upper=round(ci_hi, 6),
+        p_value_sign=round(p_val, 4),
+        cohens_d=round(d, 4),
         verdict=verdict,
     )
 
 
-def _strategy_stats(rows: List[ComparisonRow], strategy: str, horizon: int) -> StrategyStats:
+def _strategy_stats(
+    rows: List[ComparisonRow], strategy: str, horizon: int
+) -> StrategyStats:
     subset = [r for r in rows if r.strategy == strategy and r.horizon_days == horizon]
     n = len(subset)
     if n == 0:
-        return StrategyStats(strategy=strategy, horizon_days=horizon, n_signals=0,
-                             n_filled=0, fill_rate=0.0, mean_gross_return=0.0,
-                             mean_net_return=0.0, median_net_return=0.0,
-                             win_rate=0.0, mean_net_alpha=None, n_benchmark_paired=0)
+        return StrategyStats(
+            strategy=strategy,
+            horizon_days=horizon,
+            n_signals=0,
+            n_filled=0,
+            fill_rate=0.0,
+            mean_gross_return=0.0,
+            mean_net_return=0.0,
+            median_net_return=0.0,
+            win_rate=0.0,
+            mean_net_alpha=None,
+            n_benchmark_paired=0,
+        )
     filled = [r for r in subset if r.filled]
     n_filled = len(filled)
     net_returns = [r.net_return for r in subset]
     filled_nets = [r.net_return for r in filled]
     alphas = [r.net_alpha for r in subset if r.net_alpha is not None]
-    win_rate = round(sum(1 for x in filled_nets if x > 0) / max(n_filled, 1), 4) if filled_nets else 0.0
+    win_rate = (
+        round(sum(1 for x in filled_nets if x > 0) / max(n_filled, 1), 4)
+        if filled_nets
+        else 0.0
+    )
     return StrategyStats(
-        strategy=strategy, horizon_days=horizon, n_signals=n, n_filled=n_filled,
+        strategy=strategy,
+        horizon_days=horizon,
+        n_signals=n,
+        n_filled=n_filled,
         fill_rate=round(n_filled / n, 4),
         mean_gross_return=round(float(np.mean([r.gross_return for r in subset])), 6),
         mean_net_return=round(float(np.mean(net_returns)), 6),
@@ -553,12 +622,18 @@ def _strategy_stats(rows: List[ComparisonRow], strategy: str, horizon: int) -> S
 
 # ── Subgroup analysis ──────────────────────────────────────────────────────────
 
-def _subgroup_mean_net_alpha(rows: List[ComparisonRow], strategy: str, horizon: int) -> Dict:
+
+def _subgroup_mean_net_alpha(
+    rows: List[ComparisonRow], strategy: str, horizon: int
+) -> Dict:
     subset = [r for r in rows if r.strategy == strategy and r.horizon_days == horizon]
 
     def group_stats(groups: Dict[str, List[float]]) -> Dict:
-        return {k: {"n": len(v), "mean_net_alpha": round(float(np.mean(v)), 6)}
-                for k, v in groups.items() if v}
+        return {
+            k: {"n": len(v), "mean_net_alpha": round(float(np.mean(v)), 6)}
+            for k, v in groups.items()
+            if v
+        }
 
     # By V3 decision (strategy D) or sim_entry_label
     by_decision: Dict[str, List[float]] = {}
@@ -574,10 +649,19 @@ def _subgroup_mean_net_alpha(rows: List[ComparisonRow], strategy: str, horizon: 
         regime = r.market_regime or "unknown"
         by_regime.setdefault(regime, []).append(alpha)
         if r.ma20_gap_pct is not None:
-            q = "Q1_<-5%" if r.ma20_gap_pct < -5 else \
-                "Q2_-5to0" if r.ma20_gap_pct < 0 else \
-                "Q3_0to5" if r.ma20_gap_pct < 5 else \
-                "Q4_5to10" if r.ma20_gap_pct < 10 else "Q5_>10%"
+            q = (
+                "Q1_<-5%"
+                if r.ma20_gap_pct < -5
+                else (
+                    "Q2_-5to0"
+                    if r.ma20_gap_pct < 0
+                    else (
+                        "Q3_0to5"
+                        if r.ma20_gap_pct < 5
+                        else "Q4_5to10" if r.ma20_gap_pct < 10 else "Q5_>10%"
+                    )
+                )
+            )
             by_gap_quintile.setdefault(q, []).append(alpha)
 
     return {
@@ -588,6 +672,7 @@ def _subgroup_mean_net_alpha(rows: List[ComparisonRow], strategy: str, horizon: 
 
 
 # ── Main Engine ────────────────────────────────────────────────────────────────
+
 
 class V3ComparisonEngine:
     """
@@ -626,11 +711,16 @@ class V3ComparisonEngine:
 
         if not rows:
             return DataReadinessReport(
-                run_at=datetime.now(UTC).isoformat(), total_signals=0,
-                n_5d_eligible=0, n_10d_eligible=0, n_no_data=0,
-                max_post_bars=0, min_post_bars=0,
+                run_at=datetime.now(UTC).isoformat(),
+                total_signals=0,
+                n_5d_eligible=0,
+                n_10d_eligible=0,
+                n_no_data=0,
+                max_post_bars=0,
+                min_post_bars=0,
                 signal_date_range=("N/A", "N/A"),
-                verdict_5d="NOT_READY", verdict_10d="NOT_READY",
+                verdict_5d="NOT_READY",
+                verdict_10d="NOT_READY",
                 note="No buy/strong_buy signals found.",
             )
 
@@ -681,15 +771,36 @@ class V3ComparisonEngine:
 
             # Per-signal features (computed from history)
             ma20 = self._compute_ma20(history)
-            stop_recon, target_recon = _reconstruct_stop_target(history) if ma20 else (None, None)
+            stop_recon, target_recon = (
+                _reconstruct_stop_target(history) if ma20 else (None, None)
+            )
             ma20_slope = _compute_ma20_slope_pct(history)
 
             # Strategy A: Direct
-            rows.append(self._run_strategy_a(sig, post_h, history, stop_recon, target_recon, horizon_days))
+            rows.append(
+                self._run_strategy_a(
+                    sig, post_h, history, stop_recon, target_recon, horizon_days
+                )
+            )
             # Strategy B: V1/V2 Labels
-            rows.append(self._run_strategy_b(sig, post_h, history, ma20, stop_recon, target_recon, horizon_days))
+            rows.append(
+                self._run_strategy_b(
+                    sig, post_h, history, ma20, stop_recon, target_recon, horizon_days
+                )
+            )
             # Strategy C: Hybrid V1
-            rows.append(self._run_strategy_c(sig, post_h, history, ma20, stop_recon, target_recon, ma20_slope, horizon_days))
+            rows.append(
+                self._run_strategy_c(
+                    sig,
+                    post_h,
+                    history,
+                    ma20,
+                    stop_recon,
+                    target_recon,
+                    ma20_slope,
+                    horizon_days,
+                )
+            )
             # Strategy D: V3
             rows.append(self._run_strategy_d(sig, post, post_h, history, horizon_days))
 
@@ -726,8 +837,15 @@ class V3ComparisonEngine:
         from their production names (market_regime_at_signal, ma20_gap).
         """
         # Detect which column names the DB uses (production vs test fixture)
-        col_info = {r[1] for r in self._conn.execute("PRAGMA table_info(forward_signals)").fetchall()}
-        regime_col = "market_regime_at_signal" if "market_regime_at_signal" in col_info else "market_regime"
+        col_info = {
+            r[1]
+            for r in self._conn.execute("PRAGMA table_info(forward_signals)").fetchall()
+        }
+        regime_col = (
+            "market_regime_at_signal"
+            if "market_regime_at_signal" in col_info
+            else "market_regime"
+        )
         gap_col = "ma20_gap" if "ma20_gap" in col_info else "ma20_gap_pct"
 
         rows = self._conn.execute(
@@ -744,8 +862,17 @@ class V3ComparisonEngine:
             f"ORDER BY fs.trade_date, fs.stock_id",
             (horizon_days,),
         ).fetchall()
-        cols = ["stock_id", "trade_date", "trade_signal", "decision_label",
-                "market_regime", "ma20_gap_pct", "stop_price", "target1", "post_bars"]
+        cols = [
+            "stock_id",
+            "trade_date",
+            "trade_signal",
+            "decision_label",
+            "market_regime",
+            "ma20_gap_pct",
+            "stop_price",
+            "target1",
+            "post_bars",
+        ]
         return [dict(zip(cols, r)) for r in rows]
 
     # ── Per-signal feature helpers ─────────────────────────────────────────────
@@ -767,7 +894,11 @@ class V3ComparisonEngine:
             horizon_days=horizon_days,
             original_label=sig.get("decision_label"),
             market_regime=sig.get("market_regime"),
-            ma20_gap_pct=float(sig["ma20_gap_pct"]) if sig.get("ma20_gap_pct") is not None else None,
+            ma20_gap_pct=(
+                float(sig["ma20_gap_pct"])
+                if sig.get("ma20_gap_pct") is not None
+                else None
+            ),
             n_post_bars=int(sig.get("post_bars", 0)),
             stop_price=None,
             target_price=None,
@@ -776,10 +907,16 @@ class V3ComparisonEngine:
         )
 
     def _apply_fill_and_hold(
-        self, row: ComparisonRow, post_h: pd.DataFrame,
-        fill_date: Optional[str], fill_price: Optional[float],
-        no_fill_reason: Optional[str], stop: Optional[float], target: Optional[float],
-        signal_date: str, horizon_days: int,
+        self,
+        row: ComparisonRow,
+        post_h: pd.DataFrame,
+        fill_date: Optional[str],
+        fill_price: Optional[float],
+        no_fill_reason: Optional[str],
+        stop: Optional[float],
+        target: Optional[float],
+        signal_date: str,
+        horizon_days: int,
     ) -> None:
         """Apply fill outcome and hold simulation to row (mutates in-place)."""
         if fill_price is None or fill_date is None:
@@ -809,7 +946,9 @@ class V3ComparisonEngine:
             bm = _benchmark_return(self._conn, fill_date, fill_date)
             row.benchmark_return = bm
             row.net_alpha = round(row.net_return - bm, 6) if bm is not None else None
-            row.gross_alpha = round(row.gross_return - bm, 6) if bm is not None else None
+            row.gross_alpha = (
+                round(row.gross_return - bm, 6) if bm is not None else None
+            )
             return
 
         exit_date, exit_price, exit_reason = _hold_to_horizon(
@@ -834,8 +973,13 @@ class V3ComparisonEngine:
     # ── Strategy A: Direct Next Open ───────────────────────────────────────────
 
     def _run_strategy_a(
-        self, sig: Dict, post_h: pd.DataFrame, history: pd.DataFrame,
-        stop_recon: Optional[float], target_recon: Optional[float], horizon_days: int,
+        self,
+        sig: Dict,
+        post_h: pd.DataFrame,
+        history: pd.DataFrame,
+        stop_recon: Optional[float],
+        target_recon: Optional[float],
+        horizon_days: int,
     ) -> ComparisonRow:
         row = self._make_row(sig, STRATEGY_A, horizon_days)
         row.sim_entry_label = _ENTRY_READY
@@ -846,15 +990,29 @@ class V3ComparisonEngine:
 
         filled, fill_date, fill_price = _simulate_direct(post_h)
         no_fill_reason = _NO_FILL_NO_HIST if not filled else None
-        self._apply_fill_and_hold(row, post_h, fill_date, fill_price,
-                                  no_fill_reason, stop, target, sig["trade_date"], horizon_days)
+        self._apply_fill_and_hold(
+            row,
+            post_h,
+            fill_date,
+            fill_price,
+            no_fill_reason,
+            stop,
+            target,
+            sig["trade_date"],
+            horizon_days,
+        )
         return row
 
     # ── Strategy B: V1/V2 Labels ───────────────────────────────────────────────
 
     def _run_strategy_b(
-        self, sig: Dict, post_h: pd.DataFrame, history: pd.DataFrame,
-        ma20: Optional[float], stop_recon: Optional[float], target_recon: Optional[float],
+        self,
+        sig: Dict,
+        post_h: pd.DataFrame,
+        history: pd.DataFrame,
+        ma20: Optional[float],
+        stop_recon: Optional[float],
+        target_recon: Optional[float],
         horizon_days: int,
     ) -> ComparisonRow:
         row = self._make_row(sig, STRATEGY_B, horizon_days)
@@ -871,28 +1029,47 @@ class V3ComparisonEngine:
                 row.no_fill_reason = _NO_FILL_NO_HIST
                 row.gross_return = 0.0
                 row.net_return = 0.0
-                bm = _benchmark_return_range(self._conn, sig["trade_date"], horizon_days)
+                bm = _benchmark_return_range(
+                    self._conn, sig["trade_date"], horizon_days
+                )
                 row.benchmark_return = bm
                 row.net_alpha = round(-bm, 6) if bm is not None else None
                 row.gross_alpha = row.net_alpha
                 return row
-            filled, fill_date, fill_price, reason = _simulate_wait_pullback(post_h, ma20)
+            filled, fill_date, fill_price, reason = _simulate_wait_pullback(
+                post_h, ma20
+            )
             no_fill_reason = reason if not filled else None
         else:
             row.sim_entry_label = _ENTRY_READY
             filled, fill_date, fill_price = _simulate_direct(post_h)
             no_fill_reason = _NO_FILL_NO_HIST if not filled else None
 
-        self._apply_fill_and_hold(row, post_h, fill_date, fill_price,
-                                  no_fill_reason, stop, target, sig["trade_date"], horizon_days)
+        self._apply_fill_and_hold(
+            row,
+            post_h,
+            fill_date,
+            fill_price,
+            no_fill_reason,
+            stop,
+            target,
+            sig["trade_date"],
+            horizon_days,
+        )
         return row
 
     # ── Strategy C: Hybrid V1 ──────────────────────────────────────────────────
 
     def _run_strategy_c(
-        self, sig: Dict, post_h: pd.DataFrame, history: pd.DataFrame,
-        ma20: Optional[float], stop_recon: Optional[float], target_recon: Optional[float],
-        ma20_slope: Optional[float], horizon_days: int,
+        self,
+        sig: Dict,
+        post_h: pd.DataFrame,
+        history: pd.DataFrame,
+        ma20: Optional[float],
+        stop_recon: Optional[float],
+        target_recon: Optional[float],
+        ma20_slope: Optional[float],
+        horizon_days: int,
     ) -> ComparisonRow:
         row = self._make_row(sig, STRATEGY_C, horizon_days)
         stop, target, source = self._pick_stop_target(sig, stop_recon, target_recon)
@@ -908,10 +1085,17 @@ class V3ComparisonEngine:
         ma20_trend = self._hybrid_svc.classify_ma20_trend(slope_pct)
 
         hdec = self._hybrid_svc.decide(
-            stock_id=sig["stock_id"], signal_date=sig["trade_date"],
-            v2_entry_label=v2_label, market_regime=regime,
-            ma20_trend=ma20_trend, ma20_slope_pct=slope_pct,
-            ma20_gap_pct=float(sig["ma20_gap_pct"]) if sig.get("ma20_gap_pct") is not None else None,
+            stock_id=sig["stock_id"],
+            signal_date=sig["trade_date"],
+            v2_entry_label=v2_label,
+            market_regime=regime,
+            ma20_trend=ma20_trend,
+            ma20_slope_pct=slope_pct,
+            ma20_gap_pct=(
+                float(sig["ma20_gap_pct"])
+                if sig.get("ma20_gap_pct") is not None
+                else None
+            ),
         )
         row.hybrid_action = hdec.hybrid_action.value
 
@@ -921,27 +1105,44 @@ class V3ComparisonEngine:
                 row.no_fill_reason = _NO_FILL_NO_HIST
                 row.gross_return = 0.0
                 row.net_return = 0.0
-                bm = _benchmark_return_range(self._conn, sig["trade_date"], horizon_days)
+                bm = _benchmark_return_range(
+                    self._conn, sig["trade_date"], horizon_days
+                )
                 row.benchmark_return = bm
                 row.net_alpha = round(-bm, 6) if bm is not None else None
                 row.gross_alpha = row.net_alpha
                 return row
-            filled, fill_date, fill_price, reason = _simulate_wait_pullback(post_h, ma20)
+            filled, fill_date, fill_price, reason = _simulate_wait_pullback(
+                post_h, ma20
+            )
             no_fill_reason = reason if not filled else None
         else:
             row.sim_entry_label = _ENTRY_READY
             filled, fill_date, fill_price = _simulate_direct(post_h)
             no_fill_reason = _NO_FILL_NO_HIST if not filled else None
 
-        self._apply_fill_and_hold(row, post_h, fill_date, fill_price,
-                                  no_fill_reason, stop, target, sig["trade_date"], horizon_days)
+        self._apply_fill_and_hold(
+            row,
+            post_h,
+            fill_date,
+            fill_price,
+            no_fill_reason,
+            stop,
+            target,
+            sig["trade_date"],
+            horizon_days,
+        )
         return row
 
     # ── Strategy D: V3 ────────────────────────────────────────────────────────
 
     def _run_strategy_d(
-        self, sig: Dict, post_full: pd.DataFrame, post_h: pd.DataFrame,
-        history: pd.DataFrame, horizon_days: int,
+        self,
+        sig: Dict,
+        post_full: pd.DataFrame,
+        post_h: pd.DataFrame,
+        history: pd.DataFrame,
+        horizon_days: int,
     ) -> ComparisonRow:
         row = self._make_row(sig, STRATEGY_D, horizon_days)
         regime = sig.get("market_regime") or "unknown"
@@ -972,7 +1173,9 @@ class V3ComparisonEngine:
             return row
 
         # Entry simulation
-        trigger_price = float(v3dec.proposed_limit_price) if v3dec.proposed_limit_price else None
+        trigger_price = (
+            float(v3dec.proposed_limit_price) if v3dec.proposed_limit_price else None
+        )
         prior_20d_high = _get_prior_20d_high(history) if len(history) >= 21 else None
 
         if v3dec.entry_decision == DIRECT_ENTRY:
@@ -987,15 +1190,24 @@ class V3ComparisonEngine:
                 filled, fill_date, fill_price = False, None, None
                 no_fill_reason = _NO_FILL_NO_HIST
             else:
-                filled, fill_date, fill_price, reason = _simulate_wait_level(post_h, trigger_price)
+                filled, fill_date, fill_price, reason = _simulate_wait_level(
+                    post_h, trigger_price
+                )
                 no_fill_reason = reason if not filled else None
 
         elif v3dec.entry_decision == WAIT_BREAKOUT_CONFIRMATION:
             row.sim_entry_label = "WAIT_BREAKOUT_CONFIRMATION"
             if prior_20d_high is None:
-                filled, fill_date, fill_price, no_fill_reason = False, None, None, _NO_FILL_NO_HIST
+                filled, fill_date, fill_price, no_fill_reason = (
+                    False,
+                    None,
+                    None,
+                    _NO_FILL_NO_HIST,
+                )
             else:
-                filled, fill_date, fill_price, reason = _simulate_wait_breakout(post_h, prior_20d_high)
+                filled, fill_date, fill_price, reason = _simulate_wait_breakout(
+                    post_h, prior_20d_high
+                )
                 no_fill_reason = reason if not filled else None
 
         else:
@@ -1004,8 +1216,17 @@ class V3ComparisonEngine:
             no_fill_reason = _NO_FILL_SKIP
 
         fill_price_v = fill_price if filled else None
-        self._apply_fill_and_hold(row, post_h, fill_date, fill_price_v,
-                                  no_fill_reason, stop, target, sig["trade_date"], horizon_days)
+        self._apply_fill_and_hold(
+            row,
+            post_h,
+            fill_date,
+            fill_price_v,
+            no_fill_reason,
+            stop,
+            target,
+            sig["trade_date"],
+            horizon_days,
+        )
         return row
 
     # ── Stop/target selection ──────────────────────────────────────────────────
@@ -1020,7 +1241,11 @@ class V3ComparisonEngine:
         fs_stop = sig.get("stop_price")
         fs_target = sig.get("target1")
         if fs_stop is not None:
-            return float(fs_stop), (float(fs_target) if fs_target else target_recon), "forward_signals"
+            return (
+                float(fs_stop),
+                (float(fs_target) if fs_target else target_recon),
+                "forward_signals",
+            )
         if stop_recon is not None:
             return stop_recon, target_recon, "reconstructed"
         return None, None, "none"
@@ -1028,7 +1253,10 @@ class V3ComparisonEngine:
 
 # ── Public loader ──────────────────────────────────────────────────────────────
 
-def load_comparison_signals(conn: sqlite3.Connection, horizon_days: int = HORIZON_5D) -> List[Dict]:
+
+def load_comparison_signals(
+    conn: sqlite3.Connection, horizon_days: int = HORIZON_5D
+) -> List[Dict]:
     """Load buy/strong_buy signals eligible for the given horizon (public helper)."""
     engine = V3ComparisonEngine(conn)
     return engine._load_signals(horizon_days)

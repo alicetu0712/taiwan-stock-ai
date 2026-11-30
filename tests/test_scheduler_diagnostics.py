@@ -13,6 +13,7 @@ Coverage:
   SD59–SD65  Scheduler evidence model (Session 35)
   SD66–SD70  Probe safety (Session 35)
 """
+
 from __future__ import annotations
 
 import sys
@@ -47,6 +48,7 @@ from src.research.scheduler_diagnostics import (
 # Helpers
 # ---------------------------------------------------------------------------
 
+
 def _crontab_ok() -> CrontabAudit:
     return CrontabAudit(
         raw_entry="0 16 * * 1-5  /Library/Frameworks/Python.framework/Versions/3.13/bin/python3 /x/scripts/hybrid_shadow_cron.py --execute >> /x/logs/hybrid_cron.log 2>&1",
@@ -78,7 +80,10 @@ def _daemon_running_zero_forks() -> DaemonAudit:
         launchd_state="running",
         launchd_forks=0,
         btm_linked=True,
-        issues=["launchd forks=0", "cron linked against BackgroundTaskManagement.framework"],
+        issues=[
+            "launchd forks=0",
+            "cron linked against BackgroundTaskManagement.framework",
+        ],
     )
 
 
@@ -219,6 +224,7 @@ def _execution_evidence_app_self_reported() -> CronExecutionEvidenceReport:
 # SD01–SD09  Crontab audit
 # ---------------------------------------------------------------------------
 
+
 def test_SD01_crontab_installed_valid():
     ct = _crontab_ok()
     assert ct.status == CrontabStatus.INSTALLED_VALID
@@ -228,7 +234,10 @@ def test_SD01_crontab_installed_valid():
 
 
 def test_SD02_crontab_not_installed():
-    with patch("src.research.scheduler_diagnostics._run", return_value=(1, "", "no crontab for alicetu")):
+    with patch(
+        "src.research.scheduler_diagnostics._run",
+        return_value=(1, "", "no crontab for alicetu"),
+    ):
         ct = audit_crontab()
     assert ct.status == CrontabStatus.NOT_INSTALLED
     assert ct.raw_entry is None
@@ -269,7 +278,9 @@ def test_SD06_crontab_wrong_dow():
 
 def test_SD07_crontab_all_comments():
     crontab_text = "# This is a comment\n# Another comment\n"
-    with patch("src.research.scheduler_diagnostics._run", return_value=(0, crontab_text, "")):
+    with patch(
+        "src.research.scheduler_diagnostics._run", return_value=(0, crontab_text, "")
+    ):
         ct = audit_crontab()
     assert ct.status == CrontabStatus.NOT_INSTALLED
     assert ct.line_count == 0
@@ -290,6 +301,7 @@ def test_SD09_crontab_no_percent_in_valid_entry():
 # SD10–SD18  Daemon audit
 # ---------------------------------------------------------------------------
 
+
 def test_SD10_daemon_running_idle_backward_compat():
     # RUNNING_IDLE is kept in the enum for backward compatibility.
     # audit_daemon() does NOT set this based on forks=0 (see SD46).
@@ -301,7 +313,9 @@ def test_SD10_daemon_running_idle_backward_compat():
 
 
 def test_SD11_daemon_not_running():
-    with patch("src.research.scheduler_diagnostics._run", return_value=(1, "", "no process")):
+    with patch(
+        "src.research.scheduler_diagnostics._run", return_value=(1, "", "no process")
+    ):
         d = audit_daemon()
     assert d.status == DaemonStatus.NOT_RUNNING
     assert d.pid is None
@@ -349,6 +363,7 @@ def test_SD18_daemon_uid_zero_is_root():
 # SD19–SD27  BTM audit
 # ---------------------------------------------------------------------------
 
+
 def test_SD19_btm_not_registered():
     b = _btm_not_registered()
     assert b.status == BTMStatus.NOT_REGISTERED
@@ -378,7 +393,10 @@ def test_SD22_btm_tool_unavailable():
 
 def test_SD23_btm_sfltool_fails():
     with (
-        patch("src.research.scheduler_diagnostics.shutil.which", return_value="/usr/bin/sfltool"),
+        patch(
+            "src.research.scheduler_diagnostics.shutil.which",
+            return_value="/usr/bin/sfltool",
+        ),
         patch("src.research.scheduler_diagnostics._run", return_value=(1, "", "error")),
     ):
         b = audit_btm()
@@ -417,8 +435,14 @@ def test_SD27_btm_sfltool_parses_cron_entry():
 
 """
     with (
-        patch("src.research.scheduler_diagnostics.shutil.which", return_value="/usr/bin/sfltool"),
-        patch("src.research.scheduler_diagnostics._run", return_value=(0, fake_btm_output, "")),
+        patch(
+            "src.research.scheduler_diagnostics.shutil.which",
+            return_value="/usr/bin/sfltool",
+        ),
+        patch(
+            "src.research.scheduler_diagnostics._run",
+            return_value=(0, fake_btm_output, ""),
+        ),
     ):
         b = audit_btm()
     assert b.cron_entry_found
@@ -429,6 +453,7 @@ def test_SD27_btm_sfltool_parses_cron_entry():
 # ---------------------------------------------------------------------------
 # SD28–SD34  Environment audit
 # ---------------------------------------------------------------------------
+
 
 def test_SD28_env_all_ok(tmp_path):
     env = _env_ok(tmp_path)
@@ -490,6 +515,7 @@ def test_SD34_env_no_project_root():
 # SD35–SD43  Failure classification (updated for Session 35)
 # ---------------------------------------------------------------------------
 
+
 def test_SD35_classify_btm_not_registered_is_inconclusive(tmp_path):
     # Session 35: NOT_REGISTERED → ROOT_CAUSE_INCONCLUSIVE (not BTM_AUTHORIZATION_MISSING)
     # forks=0 no longer drives this classification.
@@ -502,20 +528,65 @@ def test_SD35_classify_btm_not_registered_is_inconclusive(tmp_path):
 
 
 def test_SD36_classify_crontab_not_installed(tmp_path):
-    ct = CrontabAudit(None, 0, CrontabStatus.NOT_INSTALLED, False, False, None, None, None, None, None, None, ["no crontab"])
-    fc = classify_failure(ct, _daemon_running(), _btm_not_registered(), _env_ok(tmp_path))
+    ct = CrontabAudit(
+        None,
+        0,
+        CrontabStatus.NOT_INSTALLED,
+        False,
+        False,
+        None,
+        None,
+        None,
+        None,
+        None,
+        None,
+        ["no crontab"],
+    )
+    fc = classify_failure(
+        ct, _daemon_running(), _btm_not_registered(), _env_ok(tmp_path)
+    )
     assert fc.primary == FailureClass.CRONTAB_NOT_INSTALLED
 
 
 def test_SD37_classify_crontab_percent(tmp_path):
-    ct = CrontabAudit("0 16 * * 1-5 echo hello%world", 1, CrontabStatus.INSTALLED_SUSPECT, False, True, "16", "0", "1-5", None, None, None, ["% found"])
-    fc = classify_failure(ct, _daemon_running(), _btm_not_registered(), _env_ok(tmp_path))
+    ct = CrontabAudit(
+        "0 16 * * 1-5 echo hello%world",
+        1,
+        CrontabStatus.INSTALLED_SUSPECT,
+        False,
+        True,
+        "16",
+        "0",
+        "1-5",
+        None,
+        None,
+        None,
+        ["% found"],
+    )
+    fc = classify_failure(
+        ct, _daemon_running(), _btm_not_registered(), _env_ok(tmp_path)
+    )
     assert fc.primary == FailureClass.CRONTAB_SYNTAX_ERROR
 
 
 def test_SD38_classify_crontab_crlf(tmp_path):
-    ct = CrontabAudit("0 16 * * 1-5 python3 script.py\r\n", 1, CrontabStatus.INSTALLED_SUSPECT, True, False, "16", "0", "1-5", None, None, None, ["CRLF"])
-    fc = classify_failure(ct, _daemon_running(), _btm_not_registered(), _env_ok(tmp_path))
+    ct = CrontabAudit(
+        "0 16 * * 1-5 python3 script.py\r\n",
+        1,
+        CrontabStatus.INSTALLED_SUSPECT,
+        True,
+        False,
+        "16",
+        "0",
+        "1-5",
+        None,
+        None,
+        None,
+        ["CRLF"],
+    )
+    fc = classify_failure(
+        ct, _daemon_running(), _btm_not_registered(), _env_ok(tmp_path)
+    )
     assert fc.primary == FailureClass.CRONTAB_SYNTAX_ERROR
 
 
@@ -530,7 +601,9 @@ def test_SD39_classify_btm_blocked_is_btm_missing(tmp_path):
 
 
 def test_SD40_classify_python_missing(tmp_path):
-    env = EnvironmentAudit(False, None, True, True, "/usr/bin:/bin", False, False, ["Python not found"])
+    env = EnvironmentAudit(
+        False, None, True, True, "/usr/bin:/bin", False, False, ["Python not found"]
+    )
     daemon_active = _daemon_running_active()
     fc = classify_failure(_crontab_ok(), daemon_active, _btm_authorized(), env)
     assert fc.primary == FailureClass.EXECUTION_ENVIRONMENT_FAILURE
@@ -548,13 +621,18 @@ def test_SD42_classify_inconclusive_when_all_pass(tmp_path):
     fc = classify_failure(
         _crontab_ok(), _daemon_running_active(), _btm_authorized(), _env_ok(tmp_path)
     )
-    assert fc.primary in (FailureClass.ROOT_CAUSE_INCONCLUSIVE, FailureClass.EXECUTION_ENVIRONMENT_FAILURE)
+    assert fc.primary in (
+        FailureClass.ROOT_CAUSE_INCONCLUSIVE,
+        FailureClass.EXECUTION_ENVIRONMENT_FAILURE,
+    )
 
 
 def test_SD43_classify_btm_unavailable_is_inconclusive(tmp_path):
     # Session 35: BTM unavailable + daemon running → ROOT_CAUSE_INCONCLUSIVE
     # (not SCHEDULER_NOT_TRIGGERING, since forks=0 no longer drives that)
-    btm_unavail = BTMAudit(False, 0, False, None, BTMStatus.UNAVAILABLE, ["sfltool not found"])
+    btm_unavail = BTMAudit(
+        False, 0, False, None, BTMStatus.UNAVAILABLE, ["sfltool not found"]
+    )
     fc = classify_failure(
         _crontab_ok(), _daemon_running(), btm_unavail, _env_ok(tmp_path)
     )
@@ -565,16 +643,19 @@ def test_SD43_classify_btm_unavailable_is_inconclusive(tmp_path):
 # SD44–SD45  Safety boundaries
 # ---------------------------------------------------------------------------
 
+
 def test_SD44_no_production_writes_in_module():
     import ast
+
     src = Path("src/research/scheduler_diagnostics.py").read_text()
     tree = ast.parse(src)
     for node in ast.walk(tree):
         if isinstance(node, ast.Call):
             if isinstance(node.func, ast.Attribute):
-                assert node.func.attr not in ("write", "writelines"), (
-                    f"Unexpected write call in scheduler_diagnostics.py at line {node.lineno}"
-                )
+                assert node.func.attr not in (
+                    "write",
+                    "writelines",
+                ), f"Unexpected write call in scheduler_diagnostics.py at line {node.lineno}"
 
 
 def test_SD45_sd_version_string():
@@ -587,12 +668,15 @@ def test_SD45_sd_version_string():
 # SD46–SD50  Fork semantics (Session 35 corrections)
 # ---------------------------------------------------------------------------
 
+
 def test_SD46_audit_daemon_returns_running_not_running_idle():
     """audit_daemon() must return RUNNING for a live daemon; never RUNNING_IDLE from forks=0."""
     # Simulate a running cron process
     pgrep_out = "20488\n"
     ps_out = "  PID  PPID   UID STAT STARTED      ELAPSED COMMAND\n20488     1     0 Ss  Thu06PM 01-07:13:54 /usr/sbin/cron\n"
-    launchctl_out = "  pid = 20488\n  state = running\n  forks = 0\n  runs = 1\n  execs = 1\n"
+    launchctl_out = (
+        "  pid = 20488\n  state = running\n  forks = 0\n  runs = 1\n  execs = 1\n"
+    )
     otool_out = "BackgroundTaskManagement.framework\n"
 
     def mock_run(cmd, timeout=10):
@@ -635,9 +719,14 @@ def test_SD48_forks_nonzero_does_not_alone_prove_job_success(tmp_path):
     """forks>0 does NOT alone prove successful job execution."""
     daemon_active = _daemon_running_active()  # forks=5
     # Even with forks>0, if btm authorized and env ok, still ROOT_CAUSE_INCONCLUSIVE
-    fc = classify_failure(_crontab_ok(), daemon_active, _btm_authorized(), _env_ok(tmp_path))
+    fc = classify_failure(
+        _crontab_ok(), daemon_active, _btm_authorized(), _env_ok(tmp_path)
+    )
     # This is not a failure, but forks>0 alone doesn't confirm job success either
-    assert fc.primary in (FailureClass.ROOT_CAUSE_INCONCLUSIVE, FailureClass.EXECUTION_ENVIRONMENT_FAILURE)
+    assert fc.primary in (
+        FailureClass.ROOT_CAUSE_INCONCLUSIVE,
+        FailureClass.EXECUTION_ENVIRONMENT_FAILURE,
+    )
     # Must NOT claim job success based on forks alone
     for ev in fc.evidence:
         assert "job success" not in ev.lower()
@@ -680,6 +769,7 @@ def test_SD50_forks_preserved_as_diagnostic_metadata():
 # SD51–SD58  BTM entry states (Session 35)
 # ---------------------------------------------------------------------------
 
+
 def test_SD51_btm_present_not_notified_parsed_from_0x3():
     """BTM disposition (0x3) → PRESENT_NOT_NOTIFIED."""
     fake_btm_output = """
@@ -696,8 +786,14 @@ def test_SD51_btm_present_not_notified_parsed_from_0x3():
 
 """
     with (
-        patch("src.research.scheduler_diagnostics.shutil.which", return_value="/usr/bin/sfltool"),
-        patch("src.research.scheduler_diagnostics._run", return_value=(0, fake_btm_output, "")),
+        patch(
+            "src.research.scheduler_diagnostics.shutil.which",
+            return_value="/usr/bin/sfltool",
+        ),
+        patch(
+            "src.research.scheduler_diagnostics._run",
+            return_value=(0, fake_btm_output, ""),
+        ),
     ):
         b = audit_btm()
 
@@ -720,8 +816,14 @@ def test_SD52_btm_authorized_parsed_from_0xb():
 
 """
     with (
-        patch("src.research.scheduler_diagnostics.shutil.which", return_value="/usr/bin/sfltool"),
-        patch("src.research.scheduler_diagnostics._run", return_value=(0, fake_btm_output, "")),
+        patch(
+            "src.research.scheduler_diagnostics.shutil.which",
+            return_value="/usr/bin/sfltool",
+        ),
+        patch(
+            "src.research.scheduler_diagnostics._run",
+            return_value=(0, fake_btm_output, ""),
+        ),
     ):
         b = audit_btm()
 
@@ -740,7 +842,11 @@ def test_SD53_btm_present_not_notified_classify_inconclusive(tmp_path):
     assert fc.confidence_level == EvidenceConfidence.INDIRECT
     # Must mention that causality is unverified
     combined = " ".join(fc.evidence).lower()
-    assert "unverified" in combined or "undocumented" in combined or "causality" in combined
+    assert (
+        "unverified" in combined
+        or "undocumented" in combined
+        or "causality" in combined
+    )
 
 
 def test_SD54_btm_not_registered_classify_inconclusive_secondary_btm(tmp_path):
@@ -814,6 +920,7 @@ def test_SD58_parse_btm_disposition_not_notified_vs_notified():
 # SD59–SD65  Scheduler evidence model (Session 35)
 # ---------------------------------------------------------------------------
 
+
 def test_SD59_daemon_running_no_job_evidence_is_not_observed():
     """Daemon running + no execution log → NOT_OBSERVED (not FAILURE_CONFIRMED)."""
     ev = _execution_evidence_not_observed()
@@ -864,12 +971,17 @@ def test_SD63_audit_execution_evidence_with_log(tmp_path):
     """audit_execution_evidence with log file → UNVERIFIED (app-level evidence)."""
     log_path = tmp_path / "logs"
     log_path.mkdir()
-    (log_path / "hybrid_cron.log").write_text("run_at=2026-11-06T08:00:00Z\ntrigger=cron")
+    (log_path / "hybrid_cron.log").write_text(
+        "run_at=2026-11-06T08:00:00Z\ntrigger=cron"
+    )
     ev = audit_execution_evidence(tmp_path)
     assert ev.observed_process_start is True
     assert ev.execution_verdict == SchedulerTriggerStatus.UNVERIFIED
     # App-level evidence is INDIRECT
-    assert ev.evidence_confidence in (EvidenceConfidence.INDIRECT, EvidenceConfidence.CORROBORATED)
+    assert ev.evidence_confidence in (
+        EvidenceConfidence.INDIRECT,
+        EvidenceConfidence.CORROBORATED,
+    )
 
 
 def test_SD64_btm_blocked_has_direct_confidence(tmp_path):
@@ -892,9 +1004,11 @@ def test_SD65_btm_not_registered_has_indirect_confidence(tmp_path):
 # SD66–SD70  Probe safety (Session 35)
 # ---------------------------------------------------------------------------
 
+
 def test_SD66_scheduler_diagnostics_has_no_crontab_modification():
     """scheduler_diagnostics.py must not contain executable crontab modification calls."""
     import ast
+
     src = Path("src/research/scheduler_diagnostics.py").read_text()
     tree = ast.parse(src)
     # AST check: no subprocess.run / _run / os.system with crontab write operations
@@ -906,10 +1020,18 @@ def test_SD66_scheduler_diagnostics_has_no_crontab_modification():
                     if isinstance(arg, (ast.List, ast.Tuple)):
                         # Check if first element is "crontab" and next is "-e" / "-r"
                         elts = arg.elts if hasattr(arg, "elts") else []
-                        strs = [e.value for e in elts if isinstance(e, ast.Constant) and isinstance(e.value, str)]
+                        strs = [
+                            e.value
+                            for e in elts
+                            if isinstance(e, ast.Constant) and isinstance(e.value, str)
+                        ]
                         if strs and strs[0] == "crontab":
-                            assert "-e" not in strs, "scheduler_diagnostics.py must not call crontab -e"
-                            assert "-r" not in strs, "scheduler_diagnostics.py must not call crontab -r"
+                            assert (
+                                "-e" not in strs
+                            ), "scheduler_diagnostics.py must not call crontab -e"
+                            assert (
+                                "-r" not in strs
+                            ), "scheduler_diagnostics.py must not call crontab -r"
 
 
 def test_SD67_audit_daemon_issues_do_not_claim_execution_failure():
@@ -936,9 +1058,9 @@ def test_SD67_audit_daemon_issues_do_not_claim_execution_failure():
 
     # Must not claim "never executed" from forks=0
     for issue in d.issues:
-        assert "never executed" not in issue.lower(), (
-            f"Issue message incorrectly claims 'never executed': {issue!r}"
-        )
+        assert (
+            "never executed" not in issue.lower()
+        ), f"Issue message incorrectly claims 'never executed': {issue!r}"
     # Must describe forks as metadata
     assert any("metadata" in i.lower() or "posix_spawn" in i.lower() for i in d.issues)
 
@@ -949,6 +1071,7 @@ def test_SD68_audit_btm_uses_python_parsing_not_shell_grep():
     It must NOT make an executable shell grep call for cron/hybrid search.
     """
     import ast
+
     src = Path("src/research/scheduler_diagnostics.py").read_text()
     tree = ast.parse(src)
     # AST check: no _run(["grep", ...]) call in the module
@@ -958,8 +1081,14 @@ def test_SD68_audit_btm_uses_python_parsing_not_shell_grep():
                 for arg in node.args:
                     if isinstance(arg, (ast.List, ast.Tuple)):
                         elts = arg.elts if hasattr(arg, "elts") else []
-                        strs = [e.value for e in elts if isinstance(e, ast.Constant) and isinstance(e.value, str)]
-                        assert "grep" not in strs, "audit_btm() must not invoke shell grep"
+                        strs = [
+                            e.value
+                            for e in elts
+                            if isinstance(e, ast.Constant) and isinstance(e.value, str)
+                        ]
+                        assert (
+                            "grep" not in strs
+                        ), "audit_btm() must not invoke shell grep"
     # Verify Python pattern list is used for cron search
     assert "cron_patterns" in src, "Python pattern list should be used for cron search"
 
@@ -975,7 +1104,11 @@ def test_SD69_run_diagnostics_returns_report_with_execution_evidence(tmp_path):
         if cmd[0] == "pgrep":
             return 0, "20488\n", ""
         if cmd[0] == "ps":
-            return 0, "  PID  PPID   UID STAT STARTED      ELAPSED COMMAND\n20488 1 0 Ss Thu06PM 01:00:00 /usr/sbin/cron\n", ""
+            return (
+                0,
+                "  PID  PPID   UID STAT STARTED      ELAPSED COMMAND\n20488 1 0 Ss Thu06PM 01:00:00 /usr/sbin/cron\n",
+                "",
+            )
         if cmd[0] == "launchctl":
             return 0, "  pid = 20488\n  state = running\n  forks = 0\n", ""
         if cmd[0] == "crontab":
@@ -1012,4 +1145,6 @@ def test_SD70_cron_execution_evidence_report_has_required_fields():
         "execution_verdict",
     ]
     for f in required_fields:
-        assert hasattr(ev, f), f"CronExecutionEvidenceReport missing required field: {f}"
+        assert hasattr(
+            ev, f
+        ), f"CronExecutionEvidenceReport missing required field: {f}"

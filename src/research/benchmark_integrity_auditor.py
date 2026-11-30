@@ -6,6 +6,7 @@ Catalogs correction ledger from S41 findings:
 - S40 0050 benchmark average (-4.65%) used wrong signal dates (Oct 12-28 instead of Oct 09-16)
 - S40 signal dates in docs said Oct 12-28; actual engine used Oct 09-16
 """
+
 from __future__ import annotations
 
 import sqlite3
@@ -39,15 +40,17 @@ class BenchmarkIntegrityReport:
     n_total_corrections: int
     n_mislabeled: int
     n_corrected: int
-    benchmark_verified: bool          # 0050 avg recomputed with correct dates
-    s40_benchmark_reported: float     # -4.65% (wrong)
-    s42_benchmark_corrected: float    # from correct signal dates
-    benchmark_dates_s40_docs: str     # "Oct 12-28"
-    benchmark_dates_actual: str       # "Oct 09-16"
+    benchmark_verified: bool  # 0050 avg recomputed with correct dates
+    s40_benchmark_reported: float  # -4.65% (wrong)
+    s42_benchmark_corrected: float  # from correct signal dates
+    benchmark_dates_s40_docs: str  # "Oct 12-28"
+    benchmark_dates_actual: str  # "Oct 09-16"
     benchmark_verdict: str
 
 
-def build_benchmark_integrity_report(conn: sqlite3.Connection) -> BenchmarkIntegrityReport:
+def build_benchmark_integrity_report(
+    conn: sqlite3.Connection,
+) -> BenchmarkIntegrityReport:
     corrections = (
         CorrectionEntry(
             correction_id="CR-B01",
@@ -147,7 +150,11 @@ def build_benchmark_integrity_report(conn: sqlite3.Connection) -> BenchmarkInteg
         ret = (exit_price - fill_price) / fill_price
         benchmark_returns.append(ret)
 
-    s42_benchmark = sum(benchmark_returns) / len(benchmark_returns) if benchmark_returns else -0.0216
+    s42_benchmark = (
+        sum(benchmark_returns) / len(benchmark_returns)
+        if benchmark_returns
+        else -0.0216
+    )
 
     return BenchmarkIntegrityReport(
         session=42,
@@ -160,5 +167,9 @@ def build_benchmark_integrity_report(conn: sqlite3.Connection) -> BenchmarkInteg
         s42_benchmark_corrected=s42_benchmark,
         benchmark_dates_s40_docs="Oct 12-28 (from EligibleWindowDiscovery, 7 dates)",
         benchmark_dates_actual="Oct 09-16 (V3ComparisonEngine actual, 5 fill clusters)",
-        benchmark_verdict="BENCHMARK_CORRECTED" if benchmark_returns else "BENCHMARK_RECOMPUTED_FROM_S41",
+        benchmark_verdict=(
+            "BENCHMARK_CORRECTED"
+            if benchmark_returns
+            else "BENCHMARK_RECOMPUTED_FROM_S41"
+        ),
     )

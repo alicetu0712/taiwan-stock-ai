@@ -7,6 +7,7 @@ on Oct 12 → these 3 dates form a single fill-date cluster.
 
 Result: 5 fill-date clusters (not 7 signal-date clusters as used in S41).
 """
+
 from __future__ import annotations
 
 import sqlite3
@@ -16,7 +17,7 @@ from dataclasses import dataclass
 @dataclass(frozen=True)
 class FillDateCluster:
     fill_date: str
-    signal_dates: tuple[str, ...]    # signal trade_dates that map here
+    signal_dates: tuple[str, ...]  # signal trade_dates that map here
     n_signals: int
     contains_non_trading_day_signals: bool
     # 5D window
@@ -30,14 +31,14 @@ class FillDateCluster:
 @dataclass(frozen=True)
 class ObservationUnitAuditReport:
     session: int
-    s41_cluster_method: str         # "signal_date — 7 clusters"
-    s42_cluster_method: str         # "fill_date — 5 clusters"
+    s41_cluster_method: str  # "signal_date — 7 clusters"
+    s42_cluster_method: str  # "fill_date — 5 clusters"
     clusters: tuple[FillDateCluster, ...]
-    n_clusters_signal_date: int     # 7 (S41)
-    n_clusters_fill_date: int       # 5 (S42 corrected)
+    n_clusters_signal_date: int  # 7 (S41)
+    n_clusters_fill_date: int  # 5 (S42 corrected)
     n_signals_non_trading_absorbed: int  # 107 absorbed into cluster 1
     n_overlapping_cluster_pairs: int
-    effective_independent_n: int    # pessimistic (accounting for overlap)
+    effective_independent_n: int  # pessimistic (accounting for overlap)
     observation_unit_verdict: str
 
 
@@ -50,6 +51,7 @@ def _get_nth_trading_day(start_date: str, n: int, trading_days: list[str]) -> st
 
 def _count_overlap_days(start1: str, end1: str, start2: str, end2: str) -> int:
     from datetime import date as date_cls
+
     s1, e1 = date_cls.fromisoformat(start1), date_cls.fromisoformat(end1)
     s2, e2 = date_cls.fromisoformat(start2), date_cls.fromisoformat(end2)
     overlap_start = max(s1, s2)
@@ -74,7 +76,8 @@ def build_observation_unit_audit_report(
     Default date range: Oct 09-16 (274 signals, the CONDITIONAL comparison window).
     """
     trading_days = sorted(
-        r[0] for r in conn.execute(
+        r[0]
+        for r in conn.execute(
             "SELECT DISTINCT date FROM daily_prices WHERE date BETWEEN '2026-10-01' AND '2026-11-30'"
         ).fetchall()
     )
@@ -136,23 +139,31 @@ def build_observation_unit_audit_report(
             ovlp = 0
             overlaps_next = False
 
-        clusters.append(FillDateCluster(
-            fill_date=fd,
-            signal_dates=tuple(sorted(g["signal_dates"])),
-            n_signals=g["n"],
-            contains_non_trading_day_signals=g["has_non_td"],
-            window_start=ws,
-            window_end=we,
-            overlaps_next=overlaps_next,
-            overlap_days_next=ovlp,
-        ))
+        clusters.append(
+            FillDateCluster(
+                fill_date=fd,
+                signal_dates=tuple(sorted(g["signal_dates"])),
+                n_signals=g["n"],
+                contains_non_trading_day_signals=g["has_non_td"],
+                window_start=ws,
+                window_end=we,
+                overlaps_next=overlaps_next,
+                overlap_days_next=ovlp,
+            )
+        )
 
     n_overlapping_pairs = sum(1 for c in clusters if c.overlaps_next)
     # Non-trading day signals absorbed
-    n_non_td_absorbed = sum(c.n_signals for c in clusters if c.contains_non_trading_day_signals)
+    n_non_td_absorbed = sum(
+        c.n_signals for c in clusters if c.contains_non_trading_day_signals
+    )
 
     # Effective N: 5 clusters, but adjacent windows overlap. Pessimistically 3-4.
-    effective_n = len(clusters) - n_overlapping_pairs if n_overlapping_pairs < len(clusters) else max(1, len(clusters) // 2)
+    effective_n = (
+        len(clusters) - n_overlapping_pairs
+        if n_overlapping_pairs < len(clusters)
+        else max(1, len(clusters) // 2)
+    )
 
     return ObservationUnitAuditReport(
         session=42,

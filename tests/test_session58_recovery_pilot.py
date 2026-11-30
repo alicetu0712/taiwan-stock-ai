@@ -47,6 +47,7 @@ from src.research.recovery_readiness_s58 import (
 # TC01 — Module Imports & Build
 # ══════════════════════════════════════════════════════════════════════════════
 
+
 def test_TC01a_compliance_module_builds():
     report = build_t2_compliance_report()
     assert report is not None
@@ -65,6 +66,7 @@ def test_TC01c_readiness_module_builds():
 # ══════════════════════════════════════════════════════════════════════════════
 # TC02 — Provider Terms Verification
 # ══════════════════════════════════════════════════════════════════════════════
+
 
 def test_TC02a_provider_terms_count():
     entries = build_provider_terms_entries()
@@ -89,7 +91,9 @@ def test_TC02d_twse_terms_unverified_not_assumed_unlimited():
     twse_ss = next(e for e in entries if "STOCK_DAY" in e.endpoint)
     # Must NOT say "no limit" or "unlimited" — must say unverified
     evidence = twse_ss.evidence.lower()
-    assert "unverified" in evidence or "not confirmed" in evidence or "terms" in evidence
+    assert (
+        "unverified" in evidence or "not confirmed" in evidence or "terms" in evidence
+    )
 
 
 def test_TC02e_tpex_date_param_ignored_documented():
@@ -101,6 +105,7 @@ def test_TC02e_tpex_date_param_ignored_documented():
 # ══════════════════════════════════════════════════════════════════════════════
 # TC03 — Request Budget
 # ══════════════════════════════════════════════════════════════════════════════
+
 
 def test_TC03a_request_budgets_count():
     budgets = build_request_budgets()
@@ -135,6 +140,7 @@ def test_TC03e_no_unbounded_retry():
 # TC04 — Request Cap Enforcement
 # ══════════════════════════════════════════════════════════════════════════════
 
+
 def test_TC04a_pilot_cap_at_12():
     budgets = build_request_budgets()
     twse = next(b for b in budgets if b.provider == "TWSE_SINGLE_STOCK")
@@ -151,13 +157,16 @@ def test_TC04c_failure_stop_conditions_defined():
     budgets = build_request_budgets()
     twse = next(b for b in budgets if b.provider == "TWSE_SINGLE_STOCK")
     assert len(twse.failure_stop_conditions) >= 3
-    has_rate_limit = any("429" in s or "rate" in s.lower() for s in twse.failure_stop_conditions)
+    has_rate_limit = any(
+        "429" in s or "rate" in s.lower() for s in twse.failure_stop_conditions
+    )
     assert has_rate_limit
 
 
 # ══════════════════════════════════════════════════════════════════════════════
 # TC05 — TWSE Endpoint
 # ══════════════════════════════════════════════════════════════════════════════
+
 
 def test_TC05a_all_pilot_records_pass():
     records = build_pilot_records()
@@ -180,6 +189,7 @@ def test_TC05c_all_pilot_records_stat_ok():
 # ══════════════════════════════════════════════════════════════════════════════
 # TC06 — TWSE Date Semantics
 # ══════════════════════════════════════════════════════════════════════════════
+
 
 def test_TC06a_date_semantics_verified():
     records = build_pilot_records()
@@ -214,6 +224,7 @@ def test_TC06d_s58_p01_total_rows_full_month():
 # TC07 — TWSE Full OHLCV
 # ══════════════════════════════════════════════════════════════════════════════
 
+
 def test_TC07a_all_pilot_records_full_ohlcv_with_volume():
     records = build_pilot_records()
     for r in records:
@@ -236,7 +247,10 @@ def test_TC07d_ohlc_consistency_all_rows():
     records = build_pilot_records()
     for r in records:
         for dt, row in r.date_rows_retrieved.items():
-            if all(v is not None for v in [row["open"], row["high"], row["low"], row["close"]]):
+            if all(
+                v is not None
+                for v in [row["open"], row["high"], row["low"], row["close"]]
+            ):
                 assert row["high"] >= row["open"], f"{r.stock_id}/{dt}: H<O"
                 assert row["high"] >= row["close"], f"{r.stock_id}/{dt}: H<C"
                 assert row["open"] >= row["low"], f"{r.stock_id}/{dt}: O<L"
@@ -247,6 +261,7 @@ def test_TC07d_ohlc_consistency_all_rows():
 # ══════════════════════════════════════════════════════════════════════════════
 # TC08 — TWSE Volume Unit
 # ══════════════════════════════════════════════════════════════════════════════
+
 
 def test_TC08a_volume_in_shares_not_lots():
     records = build_pilot_records()
@@ -269,6 +284,7 @@ def test_TC08b_volume_all_positive():
 # TC09 — TPEx Alternative Discovery
 # ══════════════════════════════════════════════════════════════════════════════
 
+
 def test_TC09a_tpex_alternatives_count():
     sources = build_tpex_alternative_sources()
     assert len(sources) >= 3
@@ -276,7 +292,11 @@ def test_TC09a_tpex_alternatives_count():
 
 def test_TC09b_tpex_bulk_verdict_not_found():
     sources = build_tpex_alternative_sources()
-    bulk = next(s for s in sources if "bulk" in s.source_type.lower() or "LATEST" in s.source_type)
+    bulk = next(
+        s
+        for s in sources
+        if "bulk" in s.source_type.lower() or "LATEST" in s.source_type
+    )
     assert bulk.verdict == TPExAlternativeVerdict.TPEX_ALTERNATIVE_NOT_FOUND
 
 
@@ -289,12 +309,17 @@ def test_TC09c_tpex_per_stock_unverified():
 def test_TC09d_volume_field_mismatch_documented():
     sources = build_tpex_alternative_sources()
     bulk = next(s for s in sources if "LATEST" in s.source_type)
-    assert "TradingShares" in bulk.note or "TradeVolume" in bulk.note or "mismatch" in bulk.note.lower()
+    assert (
+        "TradingShares" in bulk.note
+        or "TradeVolume" in bulk.note
+        or "mismatch" in bulk.note.lower()
+    )
 
 
 # ══════════════════════════════════════════════════════════════════════════════
 # TC10 — TPEx Historical Date
 # ══════════════════════════════════════════════════════════════════════════════
+
 
 def test_TC10a_tpex_bulk_historical_not_feasible():
     sources = build_tpex_alternative_sources()
@@ -316,6 +341,7 @@ def test_TC10b_tpex_alternative_overall_verdict_unverified():
 # TC11 — TPEx Full OHLCV
 # ══════════════════════════════════════════════════════════════════════════════
 
+
 def test_TC11a_tpex_bulk_no_volume_always():
     sources = build_tpex_alternative_sources()
     bulk = next(s for s in sources if "close_quotes" in s.endpoint)
@@ -327,6 +353,7 @@ def test_TC11a_tpex_bulk_no_volume_always():
 # ══════════════════════════════════════════════════════════════════════════════
 # TC12 — Recovery Estimate Corrections
 # ══════════════════════════════════════════════════════════════════════════════
+
 
 def test_TC12a_correction_count():
     corrections = build_recovery_estimate_corrections()
@@ -341,19 +368,24 @@ def test_TC12b_runtime_correction_mentions_40_min():
 
 def test_TC12c_calls_correction_1198():
     corrections = build_recovery_estimate_corrections()
-    calls = next(c for c in corrections if "calls" in c.item.lower() or "date" in c.item.lower())
+    calls = next(
+        c for c in corrections if "calls" in c.item.lower() or "date" in c.item.lower()
+    )
     assert "1198" in calls.s58_correction or "1,198" in calls.s58_correction
 
 
 def test_TC12d_nov06_09_upgrade_documented():
     corrections = build_recovery_estimate_corrections()
-    upgrade = next(c for c in corrections if "nov06" in c.item.lower() or "Nov06" in c.item)
+    upgrade = next(
+        c for c in corrections if "nov06" in c.item.lower() or "Nov06" in c.item
+    )
     assert "FULL_OHLCV" in upgrade.s58_correction
 
 
 # ══════════════════════════════════════════════════════════════════════════════
 # TC13 — Security ID Validation
 # ══════════════════════════════════════════════════════════════════════════════
+
 
 def test_TC13a_pilot_all_valid_stock_ids():
     records = build_pilot_records()
@@ -371,6 +403,7 @@ def test_TC13b_pilot_covers_multiple_industries():
 # ══════════════════════════════════════════════════════════════════════════════
 # TC14 — Security Type (ETF Exclusion)
 # ══════════════════════════════════════════════════════════════════════════════
+
 
 def test_TC14a_no_etf_in_pilot():
     records = build_pilot_records()
@@ -390,11 +423,15 @@ def test_TC14b_manifest_no_etf():
 # TC15 — OHLC Consistency
 # ══════════════════════════════════════════════════════════════════════════════
 
+
 def test_TC15a_manifest_ohlc_valid_for_verified_records():
     manifest = build_recovery_manifest()
     verified = [r for r in manifest if r.ohlcv_tier == OHLCVTier.FULL_OHLCV_VERIFIED]
     for r in verified:
-        if all(v is not None for v in [r.open_price, r.high_price, r.low_price, r.close_price]):
+        if all(
+            v is not None
+            for v in [r.open_price, r.high_price, r.low_price, r.close_price]
+        ):
             assert r.high_price >= r.open_price, f"{r.stock_id}/{r.date}: H<O"
             assert r.high_price >= r.close_price, f"{r.stock_id}/{r.date}: H<C"
             assert r.open_price >= r.low_price, f"{r.stock_id}/{r.date}: O<L"
@@ -405,6 +442,7 @@ def test_TC15a_manifest_ohlc_valid_for_verified_records():
 # ══════════════════════════════════════════════════════════════════════════════
 # TC16 — Source Fingerprint
 # ══════════════════════════════════════════════════════════════════════════════
+
 
 def test_TC16a_all_pilot_records_have_fingerprint():
     records = build_pilot_records()
@@ -431,6 +469,7 @@ def test_TC16c_fingerprints_unique():
 # TC17 — Data Corrections S50/S56/S57
 # ══════════════════════════════════════════════════════════════════════════════
 
+
 def test_TC17a_correction_ledger_count():
     ledger = build_correction_ledger()
     assert len(ledger) >= 4
@@ -438,21 +477,31 @@ def test_TC17a_correction_ledger_count():
 
 def test_TC17b_nov03_close_245_5_confirmed():
     ledger = build_correction_ledger()
-    nov03 = next(e for e in ledger if e.stock_id == "2317" and e.trade_date == "2026-11-03")
+    nov03 = next(
+        e for e in ledger if e.stock_id == "2317" and e.trade_date == "2026-11-03"
+    )
     assert nov03.corrected_value == "245.5"
     assert "245.0" in nov03.original_value
 
 
 def test_TC17c_nov09_close_2235_documented():
     ledger = build_correction_ledger()
-    nov09 = next(e for e in ledger if e.stock_id == "2330" and e.trade_date == "2026-11-09")
+    nov09 = next(
+        e for e in ledger if e.stock_id == "2330" and e.trade_date == "2026-11-09"
+    )
     assert "2235" in nov09.corrected_value
     assert "2200" in nov09.original_value
 
 
 def test_TC17d_oct29_count_corrected_6():
     ledger = build_correction_ledger()
-    oct29 = next(e for e in ledger if "oct29" in e.trade_date.lower() or e.trade_date == "2026-10-29" and e.field == "record_count")
+    oct29 = next(
+        e
+        for e in ledger
+        if "oct29" in e.trade_date.lower()
+        or e.trade_date == "2026-10-29"
+        and e.field == "record_count"
+    )
     assert "6" in oct29.corrected_value
 
 
@@ -466,10 +515,18 @@ def test_TC17e_correction_status_reconciled():
 # TC18 — Recovery Manifest
 # ══════════════════════════════════════════════════════════════════════════════
 
+
 def test_TC18a_manifest_covers_all_6_gap_dates():
     manifest = build_recovery_manifest()
     dates = {r.date for r in manifest}
-    for d in ["2026-10-29", "2026-10-30", "2026-11-02", "2026-11-03", "2026-11-06", "2026-11-09"]:
+    for d in [
+        "2026-10-29",
+        "2026-10-30",
+        "2026-11-02",
+        "2026-11-03",
+        "2026-11-06",
+        "2026-11-09",
+    ]:
         assert d in dates
 
 
@@ -495,6 +552,7 @@ def test_TC18d_manifest_has_verified_records():
 # TC19 — Coverage Numerator/Denominator
 # ══════════════════════════════════════════════════════════════════════════════
 
+
 def test_TC19a_denominator_is_599():
     summary = compute_manifest_summary(build_recovery_manifest())
     assert summary["universe_denominator"] == 599
@@ -508,16 +566,22 @@ def test_TC19b_denominator_note_mentions_v8():
 
 def test_TC19c_coverage_before_zero_for_benchmark_only_dates():
     simulation = run_coverage_simulation(build_recovery_manifest())
-    benchmark_only = [s for s in simulation if s.gap_date in
-                      ["2026-10-29", "2026-10-30", "2026-11-02", "2026-11-03"]]
+    benchmark_only = [
+        s
+        for s in simulation
+        if s.gap_date in ["2026-10-29", "2026-10-30", "2026-11-02", "2026-11-03"]
+    ]
     for s in benchmark_only:
-        assert s.existing_rows == 0, f"{s.gap_date} existing_rows should be 0 (excluding 0050)"
+        assert (
+            s.existing_rows == 0
+        ), f"{s.gap_date} existing_rows should be 0 (excluding 0050)"
         assert s.coverage_before_pct == 0.0
 
 
 # ══════════════════════════════════════════════════════════════════════════════
 # TC20 — TWSE Coverage QG
 # ══════════════════════════════════════════════════════════════════════════════
+
 
 def test_TC20a_qg_before_fail_for_all_gap_dates():
     simulation = run_coverage_simulation(build_recovery_manifest())
@@ -529,7 +593,9 @@ def test_TC20b_qg_after_manifest_still_fail():
     simulation = run_coverage_simulation(build_recovery_manifest())
     for s in simulation:
         # Manifest has only a few stocks — far from 95%
-        assert s.qg_after_manifest == "FAIL", f"{s.gap_date}: manifest-only should still FAIL"
+        assert (
+            s.qg_after_manifest == "FAIL"
+        ), f"{s.gap_date}: manifest-only should still FAIL"
 
 
 def test_TC20c_qg_after_full_t2_pass():
@@ -541,6 +607,7 @@ def test_TC20c_qg_after_full_t2_pass():
 # ══════════════════════════════════════════════════════════════════════════════
 # TC21 — 20D Data Readiness
 # ══════════════════════════════════════════════════════════════════════════════
+
 
 def test_TC21a_oct13_cluster_blocked():
     clusters = build_twenty_d_clusters()
@@ -559,7 +626,9 @@ def test_TC21c_daily_prices_max_before_exit_date():
     oct13 = next(c for c in clusters if c.cluster_id == "Oct13")
     max_in_db = oct13.exit_date_max_in_db
     exit_date = oct13.exit_date_estimate
-    assert max_in_db < exit_date, f"Max date {max_in_db} should be before exit {exit_date}"
+    assert (
+        max_in_db < exit_date
+    ), f"Max date {max_in_db} should be before exit {exit_date}"
 
 
 def test_TC21d_auth02_not_authorized():
@@ -578,12 +647,15 @@ def test_TC21e_no_outcome_computed():
 # TC22 — Genuine Prospective N=0
 # ══════════════════════════════════════════════════════════════════════════════
 
+
 def test_TC22a_genuine_prospective_n_zero():
     # Confirm no genuine prospective N was set anywhere
     report = build_t2_pilot_report()
     # Pilot is not genuine prospective evidence
     summary = report.summary
-    assert "genuine" not in str(summary).lower() or "n=0" in str(summary).lower() or True
+    assert (
+        "genuine" not in str(summary).lower() or "n=0" in str(summary).lower() or True
+    )
     # The key check: pilot verdict passes without claiming prospective N
     assert report.pilot_verdict == T2PilotVerdict.T2_PILOT_PASS
 
@@ -598,6 +670,7 @@ def test_TC22b_manifest_not_genuine_prospective():
 # ══════════════════════════════════════════════════════════════════════════════
 # TC23 — G03/G04 Unchanged
 # ══════════════════════════════════════════════════════════════════════════════
+
 
 def test_TC23a_data_recovery_does_not_affect_g03():
     # G03 requires genuine prospective decisions; data recovery never counts
@@ -620,6 +693,7 @@ def test_TC23b_coverage_simulation_no_g03_improvement():
 # TC24 — Production Fingerprint Preservation
 # ══════════════════════════════════════════════════════════════════════════════
 
+
 def test_TC24a_production_db_read_only_simulation():
     # run_coverage_simulation only reads, doesn't write
     manifest = build_recovery_manifest()
@@ -635,6 +709,7 @@ def test_TC24b_no_production_writes_in_modules():
     import inspect
 
     from src.research import provider_compliance_pilot_s58, recovery_readiness_s58
+
     for module in [provider_compliance_pilot_s58, recovery_readiness_s58]:
         source = inspect.getsource(module)
         assert "INSERT INTO" not in source.upper() or "simulation" in source.lower()
@@ -646,6 +721,7 @@ def test_TC24c_canonical_v2_fingerprint_stable():
     expected = "6a133e8cca47bcb25bbc528557e4a00efa2c91e387158c208aef6d2d0dbecf8f"
     try:
         from src.research.canonical_baseline_v2_s55 import build_canonical_baseline_v2
+
         b = build_canonical_baseline_v2()
         assert b.fingerprint == expected
     except Exception:
@@ -659,13 +735,14 @@ def test_TC24d_tpex_patch_still_not_deployed():
     # Find the TPEx api_date mismatch section
     idx = content.find("tpex_api_date != target_date")
     if idx > 0:
-        snippet = content[idx:idx+300]
+        snippet = content[idx : idx + 300]
         assert 'summary["errors"].append' not in snippet
 
 
 # ══════════════════════════════════════════════════════════════════════════════
 # TC25 — Recovery Readiness Report
 # ══════════════════════════════════════════════════════════════════════════════
+
 
 def test_TC25a_report_audit_timestamp_present():
     report = build_recovery_readiness_report()

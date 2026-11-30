@@ -63,6 +63,7 @@ PROD_DB = "data/platform.db"
 
 # ── TC01-TC06: RC-1 Error Reporting Acceptance ─────────────────────────────────
 
+
 class TestRC1ErrorReporting:
     def test_tc01_tpex_mismatch_not_in_errors_before_patch(self):
         errors = simulate_error_handling_before("2026-10-29", "2026-11-05")
@@ -93,13 +94,16 @@ class TestRC1ErrorReporting:
         rcs = {rc.rc_id: rc for rc in get_all_rcs()}
         rc1 = rcs["RC61-01-TPEX-ERROR"]
         result = verify_diff_applicable(rc1)
-        assert result.original_found, f"RC-1 original text not found in script: {result.notes}"
+        assert (
+            result.original_found
+        ), f"RC-1 original text not found in script: {result.notes}"
         assert result.unique_match, f"RC-1 original text not unique: {result.notes}"
         assert not result.patched_already_applied, "RC-1 already applied!"
         assert result.applicable, f"RC-1 not applicable: {result.notes}"
 
 
 # ── TC07-TC16: RC-2 Security Eligibility Acceptance ───────────────────────────
+
 
 class TestRC2SecurityEligibility:
     def test_tc07_twse_ordinary_4digit_not_excluded(self):
@@ -138,17 +142,18 @@ class TestRC2SecurityEligibility:
     def test_tc14_zero_false_exclusions_in_full_audit(self):
         cases = run_eligibility_test_cases()
         regressions = [c for c in cases if c.is_regression]
-        assert len(regressions) == 0, (
-            "RC-2 false exclusions detected: "
-            + str([(c.stock_id, c.name) for c in regressions])
+        assert len(regressions) == 0, "RC-2 false exclusions detected: " + str(
+            [(c.stock_id, c.name) for c in regressions]
         )
 
     def test_tc15_all_audit_cases_pass(self):
         cases = run_eligibility_test_cases()
         failures = [c for c in cases if c.verdict == "FAIL"]
-        assert len(failures) == 0, (
-            "RC-2 eligibility audit failures: "
-            + str([(c.stock_id, c.security_type, c.after_excluded, c.expected_after) for c in failures])
+        assert len(failures) == 0, "RC-2 eligibility audit failures: " + str(
+            [
+                (c.stock_id, c.security_type, c.after_excluded, c.expected_after)
+                for c in failures
+            ]
         )
 
     def test_tc16_exact_diff_in_script(self):
@@ -160,6 +165,7 @@ class TestRC2SecurityEligibility:
 
 
 # ── TC17-TC24: RC-3 TradingShares Volume Acceptance ──────────────────────────
+
 
 class TestRC3TradingShares:
     def test_tc17_tpex_tradevolume_null_before_patch(self):
@@ -206,13 +212,22 @@ class TestRC3TradingShares:
     def test_tc24_all_volume_test_cases_pass(self):
         cases = run_volume_test_cases()
         failures = [c for c in cases if c.verdict == "FAIL"]
-        assert len(failures) == 0, (
-            "RC-3 volume test failures: "
-            + str([(c.test_id, c.description, c.volume_before, c.volume_after, c.expected_behavior) for c in failures])
+        assert len(failures) == 0, "RC-3 volume test failures: " + str(
+            [
+                (
+                    c.test_id,
+                    c.description,
+                    c.volume_before,
+                    c.volume_after,
+                    c.expected_behavior,
+                )
+                for c in failures
+            ]
         )
 
 
 # ── TC25-TC31: Seven RC Combination Matrix ────────────────────────────────────
+
 
 class TestSevenCombinations:
     def _run_and_check(self, combo_ids):
@@ -252,6 +267,7 @@ class TestSevenCombinations:
 
 # ── TC32-TC38: Rollback Rehearsal ─────────────────────────────────────────────
 
+
 class TestRollbackRehearsal:
     def test_tc32_rc1_rollback_exact_hash(self):
         assert verify_rollback_in_memory([RCId.RC1.value])
@@ -263,14 +279,25 @@ class TestRollbackRehearsal:
         assert verify_rollback_in_memory([RCId.RC3.value])
 
     def test_tc35_combined_rollback_all_three(self):
-        assert verify_rollback_in_memory([RCId.RC1.value, RCId.RC2.value, RCId.RC3.value])
+        assert verify_rollback_in_memory(
+            [RCId.RC1.value, RCId.RC2.value, RCId.RC3.value]
+        )
 
     def test_tc36_all_rollback_results_verified(self):
         results = run_rollback_rehearsal()
-        failures = [r for r in results if r.verdict != RollbackVerdict.ROLLBACK_VERIFIED]
-        assert len(failures) == 0, (
-            "Rollback failures: "
-            + str([(r.test_id, r.description, r.hashes_match, r.residual_patched_text_found) for r in failures])
+        failures = [
+            r for r in results if r.verdict != RollbackVerdict.ROLLBACK_VERIFIED
+        ]
+        assert len(failures) == 0, "Rollback failures: " + str(
+            [
+                (
+                    r.test_id,
+                    r.description,
+                    r.hashes_match,
+                    r.residual_patched_text_found,
+                )
+                for r in failures
+            ]
         )
 
     def test_tc37_rollback_hash_matches_base(self):
@@ -285,10 +312,13 @@ class TestRollbackRehearsal:
         lims = get_rollback_limitations()
         assert lims.code_rollback_reversible is True
         assert lims.db_rollback_needed is False  # no production writes in S61
-        assert "not" not in lims.code_rollback_note.lower()[:20]  # starts with positive claim
+        assert (
+            "not" not in lims.code_rollback_note.lower()[:20]
+        )  # starts with positive claim
 
 
 # ── TC39-TC44: Patch Independence ─────────────────────────────────────────────
+
 
 class TestPatchIndependence:
     def test_tc39_rc1_rc2_no_overlap(self):
@@ -318,7 +348,9 @@ class TestPatchIndependence:
             src = f.read()
         for rc in get_all_rcs():
             count = src.count(rc.original_text)
-            assert count == 1, f"{rc.rc_id}: original_text appears {count} times (expected 1)"
+            assert (
+                count == 1
+            ), f"{rc.rc_id}: original_text appears {count} times (expected 1)"
 
     def test_tc43_no_rc_already_patched(self):
         with open(SCRIPT_PATH) as f:
@@ -331,6 +363,7 @@ class TestPatchIndependence:
 
 
 # ── TC45-TC50: DQ Acceptance Metrics ─────────────────────────────────────────
+
 
 class TestDQAcceptanceMetrics:
     def test_tc45_three_dq_metrics(self):
@@ -366,6 +399,7 @@ class TestDQAcceptanceMetrics:
 
 # ── TC51-TC56: Authorization Packages ─────────────────────────────────────────
 
+
 class TestAuthorizationPackages:
     def test_tc51_three_independent_packages(self):
         pkgs = get_authorization_packages()
@@ -400,22 +434,25 @@ class TestAuthorizationPackages:
         for auth_id, p in pkgs.items():
             others = [a for a in pkgs if a != auth_id]
             for other in others:
-                assert other in p.not_bundled_with, (
-                    f"{auth_id}: should list {other} in not_bundled_with"
-                )
+                assert (
+                    other in p.not_bundled_with
+                ), f"{auth_id}: should list {other} in not_bundled_with"
 
 
 # ── TC57-TC62: Production Safety / Frozen State ───────────────────────────────
 
+
 class TestProductionSafety:
     def test_tc57_production_script_unchanged(self):
         # Script SHA-256 must match Session 60 reference
-        EXPECTED_HASH = "4bb88de209df6b82995f61dcae19eef0d313f18acc0fc77051a12f40f3fce9d9"
+        EXPECTED_HASH = (
+            "4bb88de209df6b82995f61dcae19eef0d313f18acc0fc77051a12f40f3fce9d9"
+        )
         with open(SCRIPT_PATH, "rb") as f:
             actual = hashlib.sha256(f.read()).hexdigest()
-        assert actual == EXPECTED_HASH, (
-            f"Production script modified! Expected {EXPECTED_HASH[:16]}..., got {actual[:16]}..."
-        )
+        assert (
+            actual == EXPECTED_HASH
+        ), f"Production script modified! Expected {EXPECTED_HASH[:16]}..., got {actual[:16]}..."
 
     def test_tc58_daily_prices_max_date_unchanged(self):
         conn = sqlite3.connect(PROD_DB)
@@ -429,6 +466,7 @@ class TestProductionSafety:
         FROZEN = "be43e8ca977d9fdd"
         try:
             from src.research.v3_entry_timing import PARAMETER_HASH
+
             assert PARAMETER_HASH == FROZEN
         except ImportError:
             pytest.skip("v3_entry_timing not importable")
@@ -457,6 +495,7 @@ class TestProductionSafety:
 
 # ── Final Verdict Tests ────────────────────────────────────────────────────────
 
+
 class TestFinalVerdicts:
     def test_rc_verdicts_all_pass(self):
         report = build_release_gate_report(PROD_DB)
@@ -466,7 +505,10 @@ class TestFinalVerdicts:
 
     def test_independence_verified(self):
         report = build_release_gate_report(PROD_DB)
-        assert report.independence_verdict == IndependenceVerdict.PATCH_INDEPENDENCE_VERIFIED
+        assert (
+            report.independence_verdict
+            == IndependenceVerdict.PATCH_INDEPENDENCE_VERIFIED
+        )
 
     def test_integration_pass(self):
         report = build_release_gate_report(PROD_DB)
@@ -480,7 +522,9 @@ class TestFinalVerdicts:
         results = run_combination_matrix()
         assert len(results) == 7
         for r in results:
-            assert r.verdict == "PASS", f"Combination {r.combination_id} failed: {r.notes}"
+            assert (
+                r.verdict == "PASS"
+            ), f"Combination {r.combination_id} failed: {r.notes}"
 
     def test_error_handling_all_cases_pass(self):
         cases = run_error_handling_test_cases()

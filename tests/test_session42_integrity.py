@@ -10,6 +10,7 @@ Prefix groups:
   GR — StatisticalGuardrailsReport
   VD — Verdict / cross-module assertions
 """
+
 import sqlite3
 import sys
 
@@ -28,6 +29,7 @@ def conn():
 # TC — Trading Calendar Integrity (12 tests)
 # ---------------------------------------------------------------------------
 
+
 class TestTradingCalendarIntegrity:
     @pytest.fixture(scope="class")
     def report(self, conn):
@@ -35,11 +37,13 @@ class TestTradingCalendarIntegrity:
         from research.trading_calendar_integrity import (
             build_trading_calendar_integrity_report,
         )
+
         return build_trading_calendar_integrity_report(conn)
 
     def test_tc01_report_type(self, report):
         sys.path.insert(0, "src")
         from research.trading_calendar_integrity import TradingCalendarIntegrityReport
+
         assert isinstance(report, TradingCalendarIntegrityReport)
 
     def test_tc02_session_number(self, report):
@@ -51,28 +55,44 @@ class TestTradingCalendarIntegrity:
     def test_tc04_oct09_non_trading(self, report):
         sys.path.insert(0, "src")
         from research.trading_calendar_integrity import MarketDateStatus
-        entry = next((e for e in report.signal_date_entries if e.signal_date == "2026-10-09"), None)
+
+        entry = next(
+            (e for e in report.signal_date_entries if e.signal_date == "2026-10-09"),
+            None,
+        )
         assert entry is not None
         assert entry.market_status == MarketDateStatus.NON_TRADING_DAY
 
     def test_tc05_oct10_non_trading(self, report):
         sys.path.insert(0, "src")
         from research.trading_calendar_integrity import MarketDateStatus
-        entry = next((e for e in report.signal_date_entries if e.signal_date == "2026-10-10"), None)
+
+        entry = next(
+            (e for e in report.signal_date_entries if e.signal_date == "2026-10-10"),
+            None,
+        )
         assert entry is not None
         assert entry.market_status == MarketDateStatus.NON_TRADING_DAY
 
     def test_tc06_oct11_non_trading(self, report):
         sys.path.insert(0, "src")
         from research.trading_calendar_integrity import MarketDateStatus
-        entry = next((e for e in report.signal_date_entries if e.signal_date == "2026-10-11"), None)
+
+        entry = next(
+            (e for e in report.signal_date_entries if e.signal_date == "2026-10-11"),
+            None,
+        )
         assert entry is not None
         assert entry.market_status == MarketDateStatus.NON_TRADING_DAY
 
     def test_tc07_oct12_trading(self, report):
         sys.path.insert(0, "src")
         from research.trading_calendar_integrity import MarketDateStatus
-        entry = next((e for e in report.signal_date_entries if e.signal_date == "2026-10-12"), None)
+
+        entry = next(
+            (e for e in report.signal_date_entries if e.signal_date == "2026-10-12"),
+            None,
+        )
         assert entry is not None
         assert entry.market_status == MarketDateStatus.TRADING_DAY
 
@@ -100,6 +120,7 @@ class TestTradingCalendarIntegrity:
 # UA — Observation Unit Audit (10 tests)
 # ---------------------------------------------------------------------------
 
+
 class TestObservationUnitAudit:
     @pytest.fixture(scope="class")
     def report(self, conn):
@@ -107,11 +128,13 @@ class TestObservationUnitAudit:
         from research.observation_unit_auditor import (
             build_observation_unit_audit_report,
         )
+
         return build_observation_unit_audit_report(conn)
 
     def test_ua01_report_type(self, report):
         sys.path.insert(0, "src")
         from research.observation_unit_auditor import ObservationUnitAuditReport
+
         assert isinstance(report, ObservationUnitAuditReport)
 
     def test_ua02_s41_had_7_clusters(self, report):
@@ -143,7 +166,8 @@ class TestObservationUnitAudit:
 
     def test_ua10_cluster_fill_dates_are_trading_days(self, report, conn):
         td_set = set(
-            r[0] for r in conn.execute(
+            r[0]
+            for r in conn.execute(
                 "SELECT DISTINCT date FROM daily_prices WHERE date BETWEEN '2026-10-01' AND '2026-11-30'"
             ).fetchall()
         )
@@ -155,6 +179,7 @@ class TestObservationUnitAudit:
 # BI — Benchmark Integrity (8 tests)
 # ---------------------------------------------------------------------------
 
+
 class TestBenchmarkIntegrity:
     @pytest.fixture(scope="class")
     def report(self, conn):
@@ -162,11 +187,13 @@ class TestBenchmarkIntegrity:
         from research.benchmark_integrity_auditor import (
             build_benchmark_integrity_report,
         )
+
         return build_benchmark_integrity_report(conn)
 
     def test_bi01_report_type(self, report):
         sys.path.insert(0, "src")
         from research.benchmark_integrity_auditor import BenchmarkIntegrityReport
+
         assert isinstance(report, BenchmarkIntegrityReport)
 
     def test_bi02_at_least_5_corrections(self, report):
@@ -175,8 +202,13 @@ class TestBenchmarkIntegrity:
     def test_bi03_all_corrections_have_status(self, report):
         sys.path.insert(0, "src")
         from research.benchmark_integrity_auditor import LabelStatus
+
         for c in report.corrections:
-            assert c.status in (LabelStatus.CORRECTED, LabelStatus.MISLABELED, LabelStatus.CORRECT)
+            assert c.status in (
+                LabelStatus.CORRECTED,
+                LabelStatus.MISLABELED,
+                LabelStatus.CORRECT,
+            )
 
     def test_bi04_cr_b02_direct_entry_sign_flip(self, report):
         cr = next((c for c in report.corrections if c.correction_id == "CR-B02"), None)
@@ -204,16 +236,19 @@ class TestBenchmarkIntegrity:
 # C5 — Corrected 5D Comparison (14 tests)
 # ---------------------------------------------------------------------------
 
+
 class TestCorrected5DComparison:
     @pytest.fixture(scope="class")
     def report(self, conn):
         sys.path.insert(0, "src")
         from research.corrected_5d_comparison import build_corrected_5d_comparison
+
         return build_corrected_5d_comparison(conn)
 
     def test_c5_01_report_type(self, report):
         sys.path.insert(0, "src")
         from research.corrected_5d_comparison import CorrectedFiveDayComparison
+
         assert isinstance(report, CorrectedFiveDayComparison)
 
     def test_c5_02_session_42(self, report):
@@ -222,23 +257,39 @@ class TestCorrected5DComparison:
     def test_c5_03_a_direct_inconclusive(self, report):
         sys.path.insert(0, "src")
         from research.corrected_5d_comparison import CorrectedComparisonVerdict
-        assert report.result_vs_a_direct.verdict == CorrectedComparisonVerdict.SIGNIFICANCE_INCONCLUSIVE
+
+        assert (
+            report.result_vs_a_direct.verdict
+            == CorrectedComparisonVerdict.SIGNIFICANCE_INCONCLUSIVE
+        )
 
     def test_c5_04_b_v1v2_inconclusive(self, report):
         sys.path.insert(0, "src")
         from research.corrected_5d_comparison import CorrectedComparisonVerdict
-        assert report.result_vs_b_v1v2.verdict == CorrectedComparisonVerdict.SIGNIFICANCE_INCONCLUSIVE
+
+        assert (
+            report.result_vs_b_v1v2.verdict
+            == CorrectedComparisonVerdict.SIGNIFICANCE_INCONCLUSIVE
+        )
 
     def test_c5_05_c_hybrid_inconclusive(self, report):
         sys.path.insert(0, "src")
         from research.corrected_5d_comparison import CorrectedComparisonVerdict
-        assert report.result_vs_c_hybrid.verdict == CorrectedComparisonVerdict.SIGNIFICANCE_INCONCLUSIVE
+
+        assert (
+            report.result_vs_c_hybrid.verdict
+            == CorrectedComparisonVerdict.SIGNIFICANCE_INCONCLUSIVE
+        )
 
     def test_c5_06_all_cis_include_zero(self, report):
-        for r in (report.result_vs_a_direct, report.result_vs_b_v1v2, report.result_vs_c_hybrid):
-            assert r.ci_includes_zero, (
-                f"{r.comparator}: CI [{r.ci_lower:.4f}, {r.ci_upper:.4f}] doesn't include 0"
-            )
+        for r in (
+            report.result_vs_a_direct,
+            report.result_vs_b_v1v2,
+            report.result_vs_c_hybrid,
+        ):
+            assert (
+                r.ci_includes_zero
+            ), f"{r.comparator}: CI [{r.ci_lower:.4f}, {r.ci_upper:.4f}] doesn't include 0"
 
     def test_c5_07_a_direct_grand_mean_about_1pct(self, report):
         gm = report.result_vs_a_direct.grand_mean_delta
@@ -272,7 +323,9 @@ class TestCorrected5DComparison:
 
         # Pre-computed cluster deltas from S42 Bash analysis
         deltas = [0.0262, 0.0120, 0.0276, -0.0152, 0.0099]
-        grand, ci_lo, ci_hi, t_stat, p_val, incl_zero, verdict = _run_cluster_test(deltas)
+        grand, ci_lo, ci_hi, t_stat, p_val, incl_zero, verdict = _run_cluster_test(
+            deltas
+        )
         assert abs(grand - 0.01210) < 0.0005, f"grand mean {grand:.5f} != ~0.01210"
         assert incl_zero is True
         assert verdict == CorrectedComparisonVerdict.SIGNIFICANCE_INCONCLUSIVE
@@ -283,16 +336,19 @@ class TestCorrected5DComparison:
 # GR — Statistical Guardrails (10 tests)
 # ---------------------------------------------------------------------------
 
+
 class TestStatisticalGuardrails:
     @pytest.fixture(scope="class")
     def report(self, conn):
         sys.path.insert(0, "src")
         from research.statistical_guardrails import build_statistical_guardrails_report
+
         return build_statistical_guardrails_report(conn)
 
     def test_gr01_report_type(self, report):
         sys.path.insert(0, "src")
         from research.statistical_guardrails import StatisticalGuardrailsReport
+
         assert isinstance(report, StatisticalGuardrailsReport)
 
     def test_gr02_exactly_10_guardrails(self, report):
@@ -301,43 +357,53 @@ class TestStatisticalGuardrails:
     def test_gr03_g01_calendar_fails(self, report):
         sys.path.insert(0, "src")
         from research.statistical_guardrails import GuardrailStatus
+
         g01 = next(g for g in report.guardrails if g.guardrail_id == "G01")
         assert g01.status == GuardrailStatus.FAIL
 
     def test_gr04_g02_label_passes(self, report):
         sys.path.insert(0, "src")
         from research.statistical_guardrails import GuardrailStatus
+
         g02 = next(g for g in report.guardrails if g.guardrail_id == "G02")
         assert g02.status == GuardrailStatus.PASS
 
     def test_gr05_g03_cluster_count_fails(self, report):
         sys.path.insert(0, "src")
         from research.statistical_guardrails import GuardrailStatus
+
         g03 = next(g for g in report.guardrails if g.guardrail_id == "G03")
         assert g03.status == GuardrailStatus.FAIL
 
     def test_gr06_g04_window_overlap_fails(self, report):
         sys.path.insert(0, "src")
         from research.statistical_guardrails import GuardrailStatus
+
         g04 = next(g for g in report.guardrails if g.guardrail_id == "G04")
         assert g04.status == GuardrailStatus.FAIL
 
     def test_gr07_g05_signal_independence_passes(self, report):
         sys.path.insert(0, "src")
         from research.statistical_guardrails import GuardrailStatus
+
         g05 = next(g for g in report.guardrails if g.guardrail_id == "G05")
         assert g05.status == GuardrailStatus.PASS
 
     def test_gr08_g09_no_lookahead_passes(self, report):
         sys.path.insert(0, "src")
         from research.statistical_guardrails import GuardrailStatus
+
         g09 = next(g for g in report.guardrails if g.guardrail_id == "G09")
         assert g09.status == GuardrailStatus.PASS
 
     def test_gr09_overall_conditional_or_fail(self, report):
         sys.path.insert(0, "src")
         from research.statistical_guardrails import GuardrailStatus
-        assert report.overall_status in (GuardrailStatus.CONDITIONAL, GuardrailStatus.FAIL)
+
+        assert report.overall_status in (
+            GuardrailStatus.CONDITIONAL,
+            GuardrailStatus.FAIL,
+        )
 
     def test_gr10_n_fail_at_least_2(self, report):
         assert report.n_fail >= 2
@@ -346,6 +412,7 @@ class TestStatisticalGuardrails:
 # ---------------------------------------------------------------------------
 # VD — Verdict / Cross-module (8 tests)
 # ---------------------------------------------------------------------------
+
 
 class TestCrossModuleVerdicts:
     @pytest.fixture(scope="class")
@@ -362,6 +429,7 @@ class TestCrossModuleVerdicts:
         from research.trading_calendar_integrity import (
             build_trading_calendar_integrity_report,
         )
+
         return {
             "tc": build_trading_calendar_integrity_report(conn),
             "ua": build_observation_unit_audit_report(conn),
@@ -392,10 +460,9 @@ class TestCrossModuleVerdicts:
     def test_vd05_b_v1v2_weakest_evidence(self, reports):
         c5 = reports["c5"]
         # D vs B_v1v2 has weaker evidence (lower grand mean or higher p)
-        assert (
-            c5.result_vs_b_v1v2.p_value > c5.result_vs_a_direct.p_value
-            or abs(c5.result_vs_b_v1v2.grand_mean_delta) < abs(c5.result_vs_a_direct.grand_mean_delta)
-        )
+        assert c5.result_vs_b_v1v2.p_value > c5.result_vs_a_direct.p_value or abs(
+            c5.result_vs_b_v1v2.grand_mean_delta
+        ) < abs(c5.result_vs_a_direct.grand_mean_delta)
 
     def test_vd06_benchmark_corrected_less_negative(self, reports):
         bi = reports["bi"]
@@ -405,13 +472,17 @@ class TestCrossModuleVerdicts:
     def test_vd07_all_significance_inconclusive(self, reports):
         sys.path.insert(0, "src")
         from research.corrected_5d_comparison import CorrectedComparisonVerdict
+
         c5 = reports["c5"]
         all_verdicts = [
             c5.result_vs_a_direct.verdict,
             c5.result_vs_b_v1v2.verdict,
             c5.result_vs_c_hybrid.verdict,
         ]
-        assert all(v == CorrectedComparisonVerdict.SIGNIFICANCE_INCONCLUSIVE for v in all_verdicts)
+        assert all(
+            v == CorrectedComparisonVerdict.SIGNIFICANCE_INCONCLUSIVE
+            for v in all_verdicts
+        )
 
     def test_vd08_guardrails_overall_verdict_string(self, reports):
         gr = reports["gr"]

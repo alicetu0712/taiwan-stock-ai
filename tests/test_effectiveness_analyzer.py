@@ -32,7 +32,6 @@ from __future__ import annotations
 from datetime import date
 from typing import List, Optional
 
-import pytest
 
 from src.research.effectiveness_analyzer import (
     INSUFFICIENT_SAMPLE_N,
@@ -52,6 +51,7 @@ from src.research.effectiveness_analyzer import (
 )
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
+
 
 def _make_signal(
     signal_date: date = date(2026, 4, 1),
@@ -131,6 +131,7 @@ def _make_signal(
 def _make_signals_n(n: int, **overrides) -> List[EnrichedSignal]:
     """Create n distinct signals, different stocks & dates."""
     from datetime import timedelta
+
     signals = []
     for i in range(n):
         d = date(2026, 4, 1) + timedelta(days=i * 5)
@@ -141,6 +142,7 @@ def _make_signals_n(n: int, **overrides) -> List[EnrichedSignal]:
 
 
 # ── EA01: compute_ma_slope ─────────────────────────────────────────────────
+
 
 class TestComputeMaSlope:
     def test_EA01a_rising(self):
@@ -166,6 +168,7 @@ class TestComputeMaSlope:
 
 # ── EA02: classify_ma_slope ────────────────────────────────────────────────
 
+
 class TestClassifyMaSlope:
     def test_EA02a_rising(self):
         assert classify_ma_slope(SLOPE_RISING_THRESHOLD + 0.01) == "rising"
@@ -182,6 +185,7 @@ class TestClassifyMaSlope:
 
 
 # ── EA03: classify_ma20_gap_bucket ─────────────────────────────────────────
+
 
 class TestClassifyMa20GapBucket:
     def test_EA03a_negative(self):
@@ -201,6 +205,7 @@ class TestClassifyMa20GapBucket:
 
 
 # ── EA04-EA09: compute_group_stats ─────────────────────────────────────────
+
 
 class TestComputeGroupStats:
     def test_EA04_empty_list(self):
@@ -256,15 +261,20 @@ class TestComputeGroupStats:
 
 # ── EA10-EA11: run_data_integrity_audit ───────────────────────────────────
 
+
 class TestDataIntegrityAudit:
     def test_EA10_counts_correct(self):
         raw = _make_signals_n(10, is_raw=True, is_dedup_kept=True, is_matured=True)
         # 3 dedup-removed
-        dedup_removed = _make_signals_n(3, is_raw=True, is_dedup_kept=False, is_matured=True)
+        dedup_removed = _make_signals_n(
+            3, is_raw=True, is_dedup_kept=False, is_matured=True
+        )
         for i, s in enumerate(dedup_removed):
             s.stock_id = f"DRM_{i}"
         # 2 not matured (but dedup kept)
-        not_matured = _make_signals_n(2, is_raw=True, is_dedup_kept=True, is_matured=False)
+        not_matured = _make_signals_n(
+            2, is_raw=True, is_dedup_kept=True, is_matured=False
+        )
         for i, s in enumerate(not_matured):
             s.stock_id = f"NM_{i}"
 
@@ -296,6 +306,7 @@ class TestDataIntegrityAudit:
 
 
 # ── EA12-EA13: run_ma20_audit ─────────────────────────────────────────────
+
 
 class TestMa20Audit:
     def test_EA12_derived_matches_actual(self):
@@ -338,14 +349,20 @@ class TestMa20Audit:
 
 # ── EA14-EA15: run_group_analysis ─────────────────────────────────────────
 
+
 class TestGroupAnalysis:
     def test_EA14_key_structure(self):
         signals = _make_signals_n(15)
         result = run_group_analysis(signals)
         expected_keys = [
-            "overall", "by_entry_label", "by_ma20_trend",
-            "by_ma60_trend", "by_price_vs_ma20", "by_ma20_gap_bucket",
-            "by_market_regime", "multiple_testing_note",
+            "overall",
+            "by_entry_label",
+            "by_ma20_trend",
+            "by_ma60_trend",
+            "by_price_vs_ma20",
+            "by_ma20_gap_bucket",
+            "by_market_regime",
+            "multiple_testing_note",
         ]
         for k in expected_keys:
             assert k in result, f"Missing key: {k}"
@@ -360,6 +377,7 @@ class TestGroupAnalysis:
 
 # ── EA16-EA17: run_walk_forward ────────────────────────────────────────────
 
+
 class TestWalkForward:
     def _make_window(
         self,
@@ -369,7 +387,6 @@ class TestWalkForward:
         is_oos: bool = False,
         embargo_days: int = 25,
     ) -> dict:
-        from datetime import timedelta
         return {
             "name": name,
             "test_start": test_start,
@@ -379,7 +396,6 @@ class TestWalkForward:
         }
 
     def test_EA16_time_filter(self):
-        from datetime import timedelta
 
         # Signals in January and March
         jan_signals = [
@@ -411,6 +427,7 @@ class TestWalkForward:
 
 # ── EA18-EA19: run_sensitivity_matrix ─────────────────────────────────────
 
+
 class TestSensitivityMatrix:
     def test_EA18_fragile_when_large_delta(self):
         base = _make_signals_n(15, v1_ret=1.0, v2_ret=2.0)
@@ -436,7 +453,11 @@ class TestSensitivityMatrix:
 
         variants = [
             {"name": "base", "description": "base", "signals": base},
-            {"name": "similar", "description": "minor change", "signals": variant_similar},
+            {
+                "name": "similar",
+                "description": "minor change",
+                "signals": variant_similar,
+            },
         ]
         results = run_sensitivity_matrix(variants)
         sim_r = next(r for r in results if r["variant"] == "similar")
@@ -445,11 +466,16 @@ class TestSensitivityMatrix:
 
 # ── EA20-EA21: No-lookahead / flag enforcement ─────────────────────────────
 
+
 class TestNoLookahead:
     def test_EA20_dedup_excluded_not_in_analysis(self):
         # Signals with is_dedup_kept=False should not appear in group analysis
-        kept = _make_signals_n(5, is_dedup_kept=True, is_matured=True, v1_ret=1.0, v2_ret=2.0)
-        excluded = _make_signals_n(3, is_dedup_kept=False, is_matured=True, v1_ret=10.0, v2_ret=20.0)
+        kept = _make_signals_n(
+            5, is_dedup_kept=True, is_matured=True, v1_ret=1.0, v2_ret=2.0
+        )
+        excluded = _make_signals_n(
+            3, is_dedup_kept=False, is_matured=True, v1_ret=10.0, v2_ret=20.0
+        )
         for i, s in enumerate(excluded):
             s.stock_id = f"EX_{i}"
         result = run_group_analysis(kept + excluded)
@@ -457,8 +483,12 @@ class TestNoLookahead:
         assert result["overall"]["n"] == 5
 
     def test_EA21_immature_excluded(self):
-        matured = _make_signals_n(5, is_matured=True, is_dedup_kept=True, v1_ret=1.0, v2_ret=2.0)
-        immature = _make_signals_n(3, is_matured=False, is_dedup_kept=True, v1_ret=10.0, v2_ret=20.0)
+        matured = _make_signals_n(
+            5, is_matured=True, is_dedup_kept=True, v1_ret=1.0, v2_ret=2.0
+        )
+        immature = _make_signals_n(
+            3, is_matured=False, is_dedup_kept=True, v1_ret=10.0, v2_ret=20.0
+        )
         for i, s in enumerate(immature):
             s.stock_id = f"IM_{i}"
         result = run_group_analysis(matured + immature)
@@ -467,22 +497,41 @@ class TestNoLookahead:
 
 # ── EA22-EA23: Walk-forward window flags ──────────────────────────────────
 
+
 class TestWalkForwardFlags:
     def test_EA22_oos_window_flagged(self):
         signals = [
             _make_signal(signal_date=date(2026, 7, 1 + i), stock_id=f"OOS{i}")
             for i in range(5)
         ]
-        windows = [{"name": "OOS", "test_start": date(2026, 7, 1), "test_end": date(2026, 9, 15), "embargo_days": 25, "is_oos": True}]
+        windows = [
+            {
+                "name": "OOS",
+                "test_start": date(2026, 7, 1),
+                "test_end": date(2026, 9, 15),
+                "embargo_days": 25,
+                "is_oos": True,
+            }
+        ]
         results = run_walk_forward(signals, windows)
         assert results[0]["is_oos"] is True
 
     def test_EA23_pass_fail_insufficient(self):
         # Insufficient signals → INSUFFICIENT_DATA
         signals = [
-            _make_signal(signal_date=date(2026, 1, 1), stock_id="A", v1_ret=1.0, v2_ret=0.5),
+            _make_signal(
+                signal_date=date(2026, 1, 1), stock_id="A", v1_ret=1.0, v2_ret=0.5
+            ),
         ]
-        windows = [{"name": "W1", "test_start": date(2026, 1, 1), "test_end": date(2026, 1, 31), "embargo_days": 25, "is_oos": False}]
+        windows = [
+            {
+                "name": "W1",
+                "test_start": date(2026, 1, 1),
+                "test_end": date(2026, 1, 31),
+                "embargo_days": 25,
+                "is_oos": False,
+            }
+        ]
         results = run_walk_forward(signals, windows)
         assert results[0]["pass_fail"] in ("PASS", "FAIL", "INSUFFICIENT_DATA")
 
@@ -490,7 +539,15 @@ class TestWalkForwardFlags:
         signals = _make_signals_n(5, v1_ret=1.0, v2_ret=3.0)
         for s in signals:
             s.signal_date = date(2026, 1, 1 + signals.index(s) * 3)
-        windows = [{"name": "W1", "test_start": date(2026, 1, 1), "test_end": date(2026, 1, 31), "embargo_days": 25, "is_oos": False}]
+        windows = [
+            {
+                "name": "W1",
+                "test_start": date(2026, 1, 1),
+                "test_end": date(2026, 1, 31),
+                "embargo_days": 25,
+                "is_oos": False,
+            }
+        ]
         results = run_walk_forward(signals, windows)
         # delta = 2.0 → should PASS
         assert results[0]["pass_fail"] != "FAIL"

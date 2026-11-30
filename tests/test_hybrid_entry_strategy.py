@@ -29,7 +29,6 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.research.effectiveness_analyzer import EnrichedSignal
 from src.research.hybrid_backtest import (
-    IN_SAMPLE_WARNING,
     HybridSignalResult,
     annotate_hybrid,
     compute_action_distribution,
@@ -122,44 +121,58 @@ def _make_enriched_n(n: int, **overrides) -> List[EnrichedSignal]:
 
 # ── HY01–HY05: Rule tree ──────────────────────────────────────────────────────
 
+
 class TestRuleTree:
 
     def test_HY01_p1_bear_pullback(self):
         """P1: Bear + WAIT_FOR_PULLBACK → WAIT_PULLBACK."""
-        d = _decide(entry_label="WAIT_FOR_PULLBACK", market_regime="bear", ma20_trend="rising")
+        d = _decide(
+            entry_label="WAIT_FOR_PULLBACK", market_regime="bear", ma20_trend="rising"
+        )
         assert d.hybrid_action == HybridAction.WAIT_PULLBACK
         assert d.rule_priority == 1
 
     def test_HY02_p2_flat_pullback(self):
         """P2: Flat MA20 + WAIT_FOR_PULLBACK → WAIT_PULLBACK (even in bull)."""
-        d = _decide(entry_label="WAIT_FOR_PULLBACK", market_regime="bull", ma20_trend="flat")
+        d = _decide(
+            entry_label="WAIT_FOR_PULLBACK", market_regime="bull", ma20_trend="flat"
+        )
         assert d.hybrid_action == HybridAction.WAIT_PULLBACK
         assert d.rule_priority == 2
 
     def test_HY03_p1_beats_p2_bear_flat(self):
         """Bear + Flat MA20 → P1 fires (priority 1 wins over priority 2)."""
-        d = _decide(entry_label="WAIT_FOR_PULLBACK", market_regime="bear", ma20_trend="flat")
+        d = _decide(
+            entry_label="WAIT_FOR_PULLBACK", market_regime="bear", ma20_trend="flat"
+        )
         assert d.rule_priority == 1  # P1 fires first
 
     def test_HY04_p3_bull_rising_direct(self):
         """P3: Bull + Rising MA20 → DIRECT_NEXT_OPEN."""
-        d = _decide(entry_label="ENTRY_READY", market_regime="bull", ma20_trend="rising")
+        d = _decide(
+            entry_label="ENTRY_READY", market_regime="bull", ma20_trend="rising"
+        )
         assert d.hybrid_action == HybridAction.DIRECT_NEXT_OPEN
         assert d.rule_priority == 3
 
     def test_HY05_p4_default_direct(self):
         """P4: Neutral + flat → DIRECT_NEXT_OPEN (default)."""
-        d = _decide(entry_label="ENTRY_READY", market_regime="neutral", ma20_trend="flat")
+        d = _decide(
+            entry_label="ENTRY_READY", market_regime="neutral", ma20_trend="flat"
+        )
         assert d.hybrid_action == HybridAction.DIRECT_NEXT_OPEN
         assert d.rule_priority == 4
 
     def test_HY05b_wait_for_breakout_always_direct(self):
         """WAIT_FOR_BREAKOUT in bear + flat → DIRECT_NEXT_OPEN (rules only fire for WAIT_FOR_PULLBACK)."""
-        d = _decide(entry_label="WAIT_FOR_BREAKOUT", market_regime="bear", ma20_trend="flat")
+        d = _decide(
+            entry_label="WAIT_FOR_BREAKOUT", market_regime="bear", ma20_trend="flat"
+        )
         assert d.hybrid_action == HybridAction.DIRECT_NEXT_OPEN
 
 
 # ── HY06–HY08: Config ─────────────────────────────────────────────────────────
+
 
 class TestConfig:
 
@@ -182,11 +195,12 @@ class TestConfig:
         assert svc.classify_ma20_trend(0.4) == "rising"
         assert svc.classify_ma20_trend(-0.4) == "falling"
         assert svc.classify_ma20_trend(0.0) == "flat"
-        assert svc.classify_ma20_trend(0.3) == "flat"   # exactly at threshold → flat
+        assert svc.classify_ma20_trend(0.3) == "flat"  # exactly at threshold → flat
         assert svc.classify_ma20_trend(-0.3) == "flat"
 
 
 # ── HY09–HY12: Simulation adapter ────────────────────────────────────────────
+
 
 class TestSimAdapter:
 
@@ -218,6 +232,7 @@ class TestSimAdapter:
 
 
 # ── HY13–HY17: HybridDecision dataclass ──────────────────────────────────────
+
 
 class TestHybridDecision:
 
@@ -256,17 +271,26 @@ class TestHybridDecision:
 
     def test_HY17_calculated_at_is_set(self):
         from datetime import datetime
+
         d = _decide()
         assert isinstance(d.calculated_at, datetime)
 
 
 # ── HY18–HY22: annotate_hybrid ────────────────────────────────────────────────
 
+
 class TestAnnotateHybrid:
 
     def test_HY18_bear_pullback_uses_v2_ret(self):
         """Bear + WAIT_FOR_PULLBACK → hybrid_ret = v2_ret."""
-        sigs = [_make_enriched(v1_ret=1.0, v2_ret=2.5, entry_label="WAIT_FOR_PULLBACK", market_regime="bear")]
+        sigs = [
+            _make_enriched(
+                v1_ret=1.0,
+                v2_ret=2.5,
+                entry_label="WAIT_FOR_PULLBACK",
+                market_regime="bear",
+            )
+        ]
         results = annotate_hybrid(sigs)
         assert len(results) == 1
         assert results[0].hybrid_action == HybridAction.WAIT_PULLBACK
@@ -274,16 +298,30 @@ class TestAnnotateHybrid:
 
     def test_HY19_bull_rising_uses_v1_ret(self):
         """Bull + Rising + ENTRY_READY → hybrid_ret = v1_ret."""
-        sigs = [_make_enriched(v1_ret=1.5, v2_ret=1.5, entry_label="ENTRY_READY",
-                               market_regime="bull", ma20_trend="rising")]
+        sigs = [
+            _make_enriched(
+                v1_ret=1.5,
+                v2_ret=1.5,
+                entry_label="ENTRY_READY",
+                market_regime="bull",
+                ma20_trend="rising",
+            )
+        ]
         results = annotate_hybrid(sigs)
         assert results[0].hybrid_action == HybridAction.DIRECT_NEXT_OPEN
         assert results[0].hybrid_ret == pytest.approx(1.5)
 
     def test_HY20_switched_signal_uses_v1(self):
         """Bull + Rising + WAIT_FOR_PULLBACK → hybrid switches to DIRECT, uses v1_ret."""
-        sigs = [_make_enriched(v1_ret=2.0, v2_ret=0.5, entry_label="WAIT_FOR_PULLBACK",
-                               market_regime="bull", ma20_trend="rising")]
+        sigs = [
+            _make_enriched(
+                v1_ret=2.0,
+                v2_ret=0.5,
+                entry_label="WAIT_FOR_PULLBACK",
+                market_regime="bull",
+                ma20_trend="rising",
+            )
+        ]
         results = annotate_hybrid(sigs)
         assert results[0].hybrid_action == HybridAction.DIRECT_NEXT_OPEN
         assert results[0].hybrid_ret == pytest.approx(2.0)
@@ -301,11 +339,14 @@ class TestAnnotateHybrid:
 
 # ── HY23–HY26: compute_three_strategy_comparison ─────────────────────────────
 
+
 class TestThreeStrategyComparison:
 
-    def _make_results_n(self, n: int, v1_ret=1.0, v2_ret=1.5,
-                        hybrid_action=HybridAction.WAIT_PULLBACK) -> List[HybridSignalResult]:
+    def _make_results_n(
+        self, n: int, v1_ret=1.0, v2_ret=1.5, hybrid_action=HybridAction.WAIT_PULLBACK
+    ) -> List[HybridSignalResult]:
         from src.research.hybrid_backtest import HybridSignalResult
+
         return [
             HybridSignalResult(
                 signal_date=_BASE_DATE + timedelta(days=i * 5),
@@ -320,10 +361,13 @@ class TestThreeStrategyComparison:
                 hybrid_action=hybrid_action,
                 rule_reason="P1",
                 rule_priority=1,
-                hybrid_ret=v2_ret if hybrid_action == HybridAction.WAIT_PULLBACK else v1_ret,
+                hybrid_ret=(
+                    v2_ret if hybrid_action == HybridAction.WAIT_PULLBACK else v1_ret
+                ),
                 v2_v1_delta=round(v2_ret - v1_ret, 6),
                 hybrid_v1_delta=round(
-                    (v2_ret if hybrid_action == HybridAction.WAIT_PULLBACK else v1_ret) - v1_ret,
+                    (v2_ret if hybrid_action == HybridAction.WAIT_PULLBACK else v1_ret)
+                    - v1_ret,
                     6,
                 ),
             )
@@ -334,7 +378,10 @@ class TestThreeStrategyComparison:
         results = self._make_results_n(20)
         comp = compute_three_strategy_comparison(results)
         assert "in_sample_warning" in comp
-        assert "IN-SAMPLE" in comp["in_sample_warning"] or "RETROSPECTIVE" in comp["in_sample_warning"]
+        assert (
+            "IN-SAMPLE" in comp["in_sample_warning"]
+            or "RETROSPECTIVE" in comp["in_sample_warning"]
+        )
 
     def test_HY24_strategy_counts_match(self):
         n = 30
@@ -358,6 +405,7 @@ class TestThreeStrategyComparison:
 
 # ── HY27–HY30: compute_action_distribution ───────────────────────────────────
 
+
 class TestActionDistribution:
 
     def test_HY27_action_counts_sum_to_total(self):
@@ -368,14 +416,21 @@ class TestActionDistribution:
         assert total == dist["total"]
 
     def test_HY28_by_entry_label_present(self):
-        sigs = _make_enriched_n(5) + _make_enriched_n(5, entry_label="ENTRY_READY", market_regime="bull", ma20_trend="rising")
+        sigs = _make_enriched_n(5) + _make_enriched_n(
+            5, entry_label="ENTRY_READY", market_regime="bull", ma20_trend="rising"
+        )
         results = annotate_hybrid(sigs)
         dist = compute_action_distribution(results)
         assert "by_entry_label" in dist
 
     def test_HY29_bear_pullback_all_wait(self):
         """All bear + WAIT_FOR_PULLBACK → all WAIT_PULLBACK actions."""
-        sigs = _make_enriched_n(10, entry_label="WAIT_FOR_PULLBACK", market_regime="bear", ma20_trend="rising")
+        sigs = _make_enriched_n(
+            10,
+            entry_label="WAIT_FOR_PULLBACK",
+            market_regime="bear",
+            ma20_trend="rising",
+        )
         results = annotate_hybrid(sigs)
         dist = compute_action_distribution(results)
         assert dist["action_counts"].get("WAIT_PULLBACK", 0) == 10
@@ -387,12 +442,22 @@ class TestActionDistribution:
 
 # ── HY31–HY33: compute_hybrid_subgroup_analysis ──────────────────────────────
 
+
 class TestSubgroupAnalysis:
 
     def _make_mixed_results(self) -> List[HybridSignalResult]:
         """Mix of bear/bull regimes and pullback/direct actions."""
-        sigs_bear = _make_enriched_n(15, market_regime="bear", entry_label="WAIT_FOR_PULLBACK")
-        sigs_bull = _make_enriched_n(15, market_regime="bull", entry_label="ENTRY_READY", ma20_trend="rising", v1_ret=2.0, v2_ret=2.0)
+        sigs_bear = _make_enriched_n(
+            15, market_regime="bear", entry_label="WAIT_FOR_PULLBACK"
+        )
+        sigs_bull = _make_enriched_n(
+            15,
+            market_regime="bull",
+            entry_label="ENTRY_READY",
+            ma20_trend="rising",
+            v1_ret=2.0,
+            v2_ret=2.0,
+        )
         return annotate_hybrid(sigs_bear + sigs_bull)
 
     def test_HY31_subgroup_keys_present(self):
@@ -416,6 +481,7 @@ class TestSubgroupAnalysis:
 
 # ── HY34–HY36: run_hybrid_analysis ───────────────────────────────────────────
 
+
 class TestRunHybridAnalysis:
 
     def test_HY34_full_pipeline_returns_all_keys(self):
@@ -428,20 +494,26 @@ class TestRunHybridAnalysis:
         assert "switch_summary" in result
 
     def test_HY35_switch_summary_counts_pullback_signals(self):
-        sigs = _make_enriched_n(20, entry_label="WAIT_FOR_PULLBACK", market_regime="bear")
+        sigs = _make_enriched_n(
+            20, entry_label="WAIT_FOR_PULLBACK", market_regime="bear"
+        )
         result = run_hybrid_analysis(sigs)
         ss = result["switch_summary"]
         assert ss["total_wait_for_pullback"] == 20
-        assert ss["kept_waiting"] == 20     # all bear → all keep waiting
+        assert ss["kept_waiting"] == 20  # all bear → all keep waiting
         assert ss["switched_to_direct"] == 0
 
     def test_HY36_in_sample_warning_present(self):
         sigs = _make_enriched_n(10)
         result = run_hybrid_analysis(sigs)
-        assert "RETROSPECTIVE" in result["in_sample_warning"] or "IN-SAMPLE" in result["in_sample_warning"]
+        assert (
+            "RETROSPECTIVE" in result["in_sample_warning"]
+            or "IN-SAMPLE" in result["in_sample_warning"]
+        )
 
 
 # ── HY37–HY40: No-lookahead and sample lineage ───────────────────────────────
+
 
 class TestNoLookahead:
 
@@ -459,7 +531,9 @@ class TestNoLookahead:
         for r in results:
             is_v1 = abs(r.hybrid_ret - r.v1_ret) < 1e-9
             is_v2 = abs(r.hybrid_ret - r.v2_ret) < 1e-9
-            assert is_v1 or is_v2, f"hybrid_ret={r.hybrid_ret} not equal to v1={r.v1_ret} or v2={r.v2_ret}"
+            assert (
+                is_v1 or is_v2
+            ), f"hybrid_ret={r.hybrid_ret} not equal to v1={r.v1_ret} or v2={r.v2_ret}"
 
     def test_HY39_hybrid_v1_delta_derived_from_hybrid_ret(self):
         """hybrid_v1_delta = hybrid_ret - v1_ret."""
@@ -474,11 +548,13 @@ class TestNoLookahead:
         sigs = _make_enriched_n(15)
         results = annotate_hybrid(sigs)
         comp = compute_three_strategy_comparison(results)
-        assert "RETROSPECTIVE" in comp.get("in_sample_warning", "") or \
-               "IN-SAMPLE" in comp.get("in_sample_warning", "")
+        assert "RETROSPECTIVE" in comp.get(
+            "in_sample_warning", ""
+        ) or "IN-SAMPLE" in comp.get("in_sample_warning", "")
 
 
 # ── HY41–HY43: Idempotency / forward shadow ──────────────────────────────────
+
 
 class TestForwardShadowIdempotency:
 
@@ -503,6 +579,7 @@ class TestForwardShadowIdempotency:
     def test_HY43_hybrid_forward_shadow_dataclass_has_pk_fields(self):
         """HybridForwardShadow must have all three fields of the idempotency key."""
         from datetime import datetime, timezone
+
         shadow = HybridForwardShadow(
             stock_id="2330",
             signal_date=_BASE_DATE,
@@ -523,6 +600,7 @@ class TestForwardShadowIdempotency:
 
 
 # ── HY44: Constants ───────────────────────────────────────────────────────────
+
 
 class TestConstants:
 

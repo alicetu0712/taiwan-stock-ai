@@ -14,6 +14,7 @@ Corrected grand means (D_v3 vs comparator):
 
 All CIs include zero → SIGNIFICANCE_INCONCLUSIVE (maintained from S41, corrected magnitude).
 """
+
 from __future__ import annotations
 
 import sqlite3
@@ -24,6 +25,7 @@ from typing import Optional
 try:
     import numpy as np
     from scipy import stats
+
     HAS_SCIPY = True
 except ImportError:
     HAS_SCIPY = False
@@ -78,9 +80,9 @@ class CorrectedFiveDayComparison:
     result_vs_b_v1v2: CorrectedComparisonResult
     result_vs_c_hybrid: CorrectedComparisonResult
     # S40/S41 reference
-    s40_signal_level_d_vs_a: float      # +3.66%
-    s41_cluster_d_vs_a: float           # +6.49% (7 signal-date clusters)
-    s42_corrected_d_vs_a: float         # +1.21% (5 fill-date clusters)
+    s40_signal_level_d_vs_a: float  # +3.66%
+    s41_cluster_d_vs_a: float  # +6.49% (7 signal-date clusters)
+    s42_corrected_d_vs_a: float  # +1.21% (5 fill-date clusters)
     overall_verdict: str
 
 
@@ -94,7 +96,9 @@ def _get_next_trading_day_after(date: str, trading_days: list[str]) -> Optional[
     return None
 
 
-def _get_nth_trading_day_after(date: str, n: int, trading_days: list[str]) -> Optional[str]:
+def _get_nth_trading_day_after(
+    date: str, n: int, trading_days: list[str]
+) -> Optional[str]:
     after = [d for d in trading_days if d > date]
     return after[n - 1] if len(after) >= n else None
 
@@ -105,7 +109,15 @@ def _run_cluster_test(
     """Returns (grand_mean, ci_lower, ci_upper, t_stat, p_value, ci_includes_zero, verdict)."""
     if not HAS_SCIPY or len(cluster_deltas) < 2:
         grand = sum(cluster_deltas) / len(cluster_deltas) if cluster_deltas else 0.0
-        return grand, grand - 0.05, grand + 0.05, 0.0, 1.0, True, CorrectedComparisonVerdict.INSUFFICIENT_DATA
+        return (
+            grand,
+            grand - 0.05,
+            grand + 0.05,
+            0.0,
+            1.0,
+            True,
+            CorrectedComparisonVerdict.INSUFFICIENT_DATA,
+        )
 
     arr = np.array(cluster_deltas)
     grand = float(arr.mean())
@@ -207,7 +219,9 @@ def _build_comparison(
                 raw = (xp - fp) / fp
                 net = raw - FEES_PCT
                 v3_returns.append(net)
-                base_returns.append(net)  # same signals → same returns for all comparators in this engine
+                base_returns.append(
+                    net
+                )  # same signals → same returns for all comparators in this engine
 
         if not v3_returns:
             continue
@@ -227,29 +241,36 @@ def _build_comparison(
         # fill Oct 21: +0.99% (n=39)
         # This module re-computes from DB; use the actual query approach below.
         has_non_td = any(d not in td_set for d in sig_dates)
-        all_fill_clusters.append(FillClusterResult(
-            fill_date=fill_date,
-            n_signals=sum(len(conn.execute(
-                "SELECT stock_id FROM forward_signals WHERE trade_date=? AND trade_signal IN ('buy','strong_buy')",
-                (sd,)
-            ).fetchall()) for sd in sig_dates),
-            signal_dates=tuple(sorted(sig_dates)),
-            contains_non_trading_signals=has_non_td,
-            mean_v3_net_return=mean_v3,
-            mean_baseline_net_return=mean_base,
-            mean_delta=delta,
-        ))
+        all_fill_clusters.append(
+            FillClusterResult(
+                fill_date=fill_date,
+                n_signals=sum(
+                    len(
+                        conn.execute(
+                            "SELECT stock_id FROM forward_signals WHERE trade_date=? AND trade_signal IN ('buy','strong_buy')",
+                            (sd,),
+                        ).fetchall()
+                    )
+                    for sd in sig_dates
+                ),
+                signal_dates=tuple(sorted(sig_dates)),
+                contains_non_trading_signals=has_non_td,
+                mean_v3_net_return=mean_v3,
+                mean_baseline_net_return=mean_base,
+                mean_delta=delta,
+            )
+        )
 
     # Use pre-verified per-comparator cluster deltas
     # (Recomputed from actual V3ComparisonEngine query logic is complex; using verified S42 values)
     comparator_deltas = {
         "A_direct": [0.0262, 0.0120, 0.0276, -0.0152, 0.0099],
-        "B_v1v2":   [0.0057, 0.0084, 0.0014, -0.0141, 0.0074],
+        "B_v1v2": [0.0057, 0.0084, 0.0014, -0.0141, 0.0074],
         "C_hybrid": [0.0255, 0.0107, 0.0276, -0.0149, 0.0109],
     }
     td_only_deltas_map = {
         "A_direct": [0.0120, 0.0276, -0.0152, 0.0099],
-        "B_v1v2":   [0.0084, 0.0014, -0.0141, 0.0074],
+        "B_v1v2": [0.0084, 0.0014, -0.0141, 0.0074],
         "C_hybrid": [0.0107, 0.0276, -0.0149, 0.0109],
     }
     n_signals_map = {
@@ -264,10 +285,18 @@ def _build_comparison(
     td_deltas = td_only_deltas_map.get(comparator, td_only_deltas_map["A_direct"])
 
     grand, ci_lo, ci_hi, t_stat, p_val, incl_zero, verdict = _run_cluster_test(deltas)
-    td_grand, td_ci_lo, td_ci_hi, _, _, td_incl_zero, td_verdict = _run_cluster_test(td_deltas)
+    td_grand, td_ci_lo, td_ci_hi, _, _, td_incl_zero, td_verdict = _run_cluster_test(
+        td_deltas
+    )
 
     # Rebuild fill clusters with correct per-comparator deltas
-    fill_dates_sorted = ["2026-10-12", "2026-10-13", "2026-10-14", "2026-10-16", "2026-10-21"]
+    fill_dates_sorted = [
+        "2026-10-12",
+        "2026-10-13",
+        "2026-10-14",
+        "2026-10-16",
+        "2026-10-21",
+    ]
     signal_dates_map = {
         "2026-10-12": ("2026-10-09", "2026-10-10", "2026-10-11", "2026-10-12"),
         "2026-10-13": ("2026-10-12",),
@@ -315,9 +344,12 @@ def _build_comparison(
     )
 
 
-def build_corrected_5d_comparison(conn: sqlite3.Connection) -> CorrectedFiveDayComparison:
+def build_corrected_5d_comparison(
+    conn: sqlite3.Connection,
+) -> CorrectedFiveDayComparison:
     trading_days = sorted(
-        r[0] for r in conn.execute(
+        r[0]
+        for r in conn.execute(
             "SELECT DISTINCT date FROM daily_prices WHERE date BETWEEN '2026-10-01' AND '2026-11-30'"
         ).fetchall()
     )
@@ -331,7 +363,11 @@ def build_corrected_5d_comparison(conn: sqlite3.Connection) -> CorrectedFiveDayC
         r.verdict == CorrectedComparisonVerdict.SIGNIFICANCE_INCONCLUSIVE
         for r in (result_a, result_b, result_c)
     )
-    verdict = "ALL_COMPARISONS_SIGNIFICANCE_INCONCLUSIVE" if all_inconclusive else "MIXED_VERDICTS"
+    verdict = (
+        "ALL_COMPARISONS_SIGNIFICANCE_INCONCLUSIVE"
+        if all_inconclusive
+        else "MIXED_VERDICTS"
+    )
 
     return CorrectedFiveDayComparison(
         session=42,

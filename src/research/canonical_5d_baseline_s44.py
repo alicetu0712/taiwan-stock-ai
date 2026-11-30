@@ -19,6 +19,7 @@ Canonical baseline: 3 strict fill clusters (Oct 13, 14, 16), 128 signals.
 Reference delta D_v3 vs A_direct: +0.81 pp (CI: [-1.4, +3.0] pp).
 Used as regression reference only — NOT a confirmed performance claim.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -115,10 +116,11 @@ def _compute_stats(deltas: list[float]) -> tuple[float, float, float, float, str
     try:
         import numpy as np
         from scipy import stats
+
         arr = np.array(deltas)
         m = float(arr.mean())
         n = len(arr)
-        se = float(arr.std(ddof=1) / (n ** 0.5))
+        se = float(arr.std(ddof=1) / (n**0.5))
         if se == 0:
             return m, m, m, 1.0, "INSUFFICIENT_DATA"
         t_crit = float(stats.t.ppf(0.975, df=n - 1))
@@ -126,17 +128,23 @@ def _compute_stats(deltas: list[float]) -> tuple[float, float, float, float, str
         ci_hi = m + t_crit * se
         t_stat = m / se
         p_val = float(stats.t.sf(abs(t_stat), df=n - 1) * 2)
-        v = "SIGNIFICANCE_INCONCLUSIVE" if ci_lo <= 0 <= ci_hi else ("SIGNIFICANT_POSITIVE" if m > 0 else "SIGNIFICANT_NEGATIVE")
+        v = (
+            "SIGNIFICANCE_INCONCLUSIVE"
+            if ci_lo <= 0 <= ci_hi
+            else ("SIGNIFICANT_POSITIVE" if m > 0 else "SIGNIFICANT_NEGATIVE")
+        )
         return m, ci_lo, ci_hi, p_val, v
     except ImportError:
         m = sum(deltas) / len(deltas)
         return m, m - 0.03, m + 0.03, 1.0, "SIGNIFICANCE_INCONCLUSIVE"
 
 
-def _count_exit_days(conn: sqlite3.Connection, fill_date: str, stock_id: str = "2330") -> int:
+def _count_exit_days(
+    conn: sqlite3.Connection, fill_date: str, stock_id: str = "2330"
+) -> int:
     return conn.execute(
         "SELECT COUNT(*) FROM daily_prices WHERE stock_id=? AND date > ? AND date <= '2026-11-30'",
-        (stock_id, fill_date)
+        (stock_id, fill_date),
     ).fetchone()[0]
 
 
@@ -171,17 +179,19 @@ def build_canonical_5d_baseline(conn: sqlite3.Connection) -> CanonicalFiveDayBas
             is_strict = False
             reason = f"Only {exit_days}/5 exit days available"
 
-        clusters.append(FillCluster5D(
-            fill_date=exec_date or "NULL",
-            signal_dates=(trade_date,),
-            model_version=mv,
-            n_signals=n,
-            status=status,
-            n_exit_days_available=exit_days,
-            required_exit_days=5,
-            is_strict=is_strict,
-            exclusion_reason=reason,
-        ))
+        clusters.append(
+            FillCluster5D(
+                fill_date=exec_date or "NULL",
+                signal_dates=(trade_date,),
+                model_version=mv,
+                n_signals=n,
+                status=status,
+                n_exit_days_available=exit_days,
+                required_exit_days=5,
+                is_strict=is_strict,
+                exclusion_reason=reason,
+            )
+        )
 
     strict_clusters = [c for c in clusters if c.is_strict]
     strict_fill_dates = tuple(c.fill_date for c in strict_clusters)
@@ -189,7 +199,11 @@ def build_canonical_5d_baseline(conn: sqlite3.Connection) -> CanonicalFiveDayBas
 
     # Compute baseline metrics using canonical S43 cluster deltas
     def _make_metric(comparator: str, delta_idx: int) -> BaselineMetrics:
-        deltas = [_CLUSTER_DELTAS[fd][delta_idx] for fd in _CLUSTER_DELTAS if fd in strict_fill_dates]
+        deltas = [
+            _CLUSTER_DELTAS[fd][delta_idx]
+            for fd in _CLUSTER_DELTAS
+            if fd in strict_fill_dates
+        ]
         m, ci_lo, ci_hi, p_val, v = _compute_stats(deltas)
         return BaselineMetrics(
             comparator=comparator,
@@ -209,23 +223,34 @@ def build_canonical_5d_baseline(conn: sqlite3.Connection) -> CanonicalFiveDayBas
 
     # Compute dataset fingerprint
     db_meta = {
-        "forward_signals_total": conn.execute("SELECT COUNT(*) FROM forward_signals").fetchone()[0],
+        "forward_signals_total": conn.execute(
+            "SELECT COUNT(*) FROM forward_signals"
+        ).fetchone()[0],
         "v8_buy_signals": conn.execute(
             "SELECT COUNT(*) FROM forward_signals WHERE model_version='v8.0' AND trade_signal IN ('buy','strong_buy')"
         ).fetchone()[0],
-        "daily_prices_max": conn.execute("SELECT MAX(date) FROM daily_prices").fetchone()[0],
+        "daily_prices_max": conn.execute(
+            "SELECT MAX(date) FROM daily_prices"
+        ).fetchone()[0],
         "strict_fill_dates": list(strict_fill_dates),
     }
-    fingerprint = hashlib.sha256(json.dumps(db_meta, sort_keys=True).encode()).hexdigest()[:16]
+    fingerprint = hashlib.sha256(
+        json.dumps(db_meta, sort_keys=True).encode()
+    ).hexdigest()[:16]
 
     # Regression check: S44 recomputed delta should be within ±0.5 pp of S43 reference
     s43_ref = 0.0081
     delta_ok = abs(r_a.grand_mean_delta - s43_ref) < 0.005  # 0.5 pp tolerance
 
-    n_incomplete = sum(1 for c in clusters if c.status == ClusterStatus5D.INCOMPLETE_EXIT)
-    n_excluded = sum(1 for c in clusters if c.status in (
-        ClusterStatus5D.EXCLUDED_V60, ClusterStatus5D.EXCLUDED_NULL_EXEC
-    ))
+    n_incomplete = sum(
+        1 for c in clusters if c.status == ClusterStatus5D.INCOMPLETE_EXIT
+    )
+    n_excluded = sum(
+        1
+        for c in clusters
+        if c.status
+        in (ClusterStatus5D.EXCLUDED_V60, ClusterStatus5D.EXCLUDED_NULL_EXEC)
+    )
 
     if delta_ok and len(strict_fill_dates) == 3:
         verdict = BaselineVerdict.BASELINE_REPRODUCED

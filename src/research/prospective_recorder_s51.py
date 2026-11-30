@@ -98,16 +98,17 @@ class Auth01ReadinessVerdict(str, Enum):
 
 # ── PART D: Dataclasses ────────────────────────────────────────────────────────
 
+
 @dataclass
 class FillClusterEvidence:
     """Evidence summary for a single fill cluster (execution_date)."""
 
-    execution_date: str             # e.g. "2026-10-13"
-    trade_date: str                 # signal generation date (day before execution)
-    signal_count_v8: int            # number of v8.0 signals for this cluster
+    execution_date: str  # e.g. "2026-10-13"
+    trade_date: str  # signal generation date (day before execution)
+    signal_count_v8: int  # number of v8.0 signals for this cluster
     first_locked_at: Optional[str]  # earliest locked_at among v8.0 signals
-    locked_before_execution: bool   # first_locked_at < execution_date
-    v3_decision_frozen: bool        # was a complete V3 decision frozen pre-fill?
+    locked_before_execution: bool  # first_locked_at < execution_date
+    v3_decision_frozen: bool  # was a complete V3 decision frozen pre-fill?
     classification: DecisionClassification
     classification_reason: str
 
@@ -118,15 +119,16 @@ class ImmutableDecisionPayload:
     Immutable record of a prospective decision. Used by ProspectiveRecorder.
     Computed SHA-256 fingerprint detects mutation.
     """
-    fill_date: str            # execution_date in forward_signals
-    signal_id: int            # forward_signals.id
+
+    fill_date: str  # execution_date in forward_signals
+    signal_id: int  # forward_signals.id
     stock_id: str
-    model_version: str        # must equal MODEL_VERSION_FROZEN
-    locked_at: str            # forward_signals.locked_at
-    trade_signal: str         # "buy" / "strong_buy" / "wait" / etc.
+    model_version: str  # must equal MODEL_VERSION_FROZEN
+    locked_at: str  # forward_signals.locked_at
+    trade_signal: str  # "buy" / "strong_buy" / "wait" / etc.
     v3_decision_snapshot: Optional[str]  # None until V3 is activated
     classification: DecisionClassification
-    registered_at: str        # ISO timestamp of research registration
+    registered_at: str  # ISO timestamp of research registration
     research_fingerprint: str = field(default="")  # set by _compute_fingerprint()
 
     def __post_init__(self) -> None:
@@ -141,21 +143,25 @@ class ImmutableDecisionPayload:
 
 def _compute_fingerprint(payload: "ImmutableDecisionPayload") -> str:
     """SHA-256 fingerprint of immutable fields (excludes research_fingerprint itself)."""
-    blob = json.dumps({
-        "fill_date": payload.fill_date,
-        "signal_id": payload.signal_id,
-        "stock_id": payload.stock_id,
-        "model_version": payload.model_version,
-        "locked_at": payload.locked_at,
-        "trade_signal": payload.trade_signal,
-        "v3_decision_snapshot": payload.v3_decision_snapshot,
-        "classification": payload.classification,
-        "registered_at": payload.registered_at,
-    }, sort_keys=True)
+    blob = json.dumps(
+        {
+            "fill_date": payload.fill_date,
+            "signal_id": payload.signal_id,
+            "stock_id": payload.stock_id,
+            "model_version": payload.model_version,
+            "locked_at": payload.locked_at,
+            "trade_signal": payload.trade_signal,
+            "v3_decision_snapshot": payload.v3_decision_snapshot,
+            "classification": payload.classification,
+            "registered_at": payload.registered_at,
+        },
+        sort_keys=True,
+    )
     return hashlib.sha256(blob.encode()).hexdigest()[:16]
 
 
 # ── PART D: Cluster classification ────────────────────────────────────────────
+
 
 def classify_fill_cluster(
     execution_date: str,
@@ -236,28 +242,32 @@ def build_fill_cluster_evidence(db_path: str) -> List[FillClusterEvidence]:
     Returns list of FillClusterEvidence, one per execution_date.
     """
     fill_dates = [
-        "2026-10-13", "2026-10-14", "2026-10-16",
-        "2026-10-21", "2026-10-22", "2026-10-28",
+        "2026-10-13",
+        "2026-10-14",
+        "2026-10-16",
+        "2026-10-21",
+        "2026-10-22",
+        "2026-10-28",
     ]
     results: List[FillClusterEvidence] = []
 
     try:
         conn = sqlite3.connect(db_path)
         for fd in fill_dates:
-            row = conn.execute("""
+            row = conn.execute(
+                """
                 SELECT COUNT(*), MIN(trade_date), MIN(locked_at)
                 FROM forward_signals
                 WHERE execution_date=? AND model_version='v8.0'
                 AND is_valid=1
-            """, (fd,)).fetchone()
+            """,
+                (fd,),
+            ).fetchone()
             count = row[0] or 0
             trade_date = row[1] or ""
             first_locked = row[2]
 
-            locked_before = (
-                first_locked is not None
-                and first_locked[:10] < fd
-            )
+            locked_before = first_locked is not None and first_locked[:10] < fd
 
             classification, reason = classify_fill_cluster(
                 execution_date=fd,
@@ -265,16 +275,18 @@ def build_fill_cluster_evidence(db_path: str) -> List[FillClusterEvidence]:
                 signal_count=count,
                 v3_decision_frozen=False,  # V3 not activated
             )
-            results.append(FillClusterEvidence(
-                execution_date=fd,
-                trade_date=trade_date,
-                signal_count_v8=count,
-                first_locked_at=first_locked,
-                locked_before_execution=locked_before,
-                v3_decision_frozen=False,
-                classification=classification,
-                classification_reason=reason,
-            ))
+            results.append(
+                FillClusterEvidence(
+                    execution_date=fd,
+                    trade_date=trade_date,
+                    signal_count_v8=count,
+                    first_locked_at=first_locked,
+                    locked_before_execution=locked_before,
+                    v3_decision_frozen=False,
+                    classification=classification,
+                    classification_reason=reason,
+                )
+            )
         conn.close()
     except Exception:
         pass
@@ -284,13 +296,14 @@ def build_fill_cluster_evidence(db_path: str) -> List[FillClusterEvidence]:
 
 # ── PART E: Collection Protocol ────────────────────────────────────────────────
 
+
 @dataclass
 class ProspectiveClusterSpec:
     """Specification for a single prospective cluster."""
 
-    target_execution_date: str     # expected fill/execution date
-    pre_registration_deadline: str # must register BEFORE market open on this date
-    min_td_gap_from_prev: int      # minimum trading-day gap from previous cluster
+    target_execution_date: str  # expected fill/execution date
+    pre_registration_deadline: str  # must register BEFORE market open on this date
+    min_td_gap_from_prev: int  # minimum trading-day gap from previous cluster
     expected_stock_count_min: int  # minimum stocks for this date to count
     collection_verdict: ProspectiveCollectionVerdict
     notes: str = ""
@@ -466,10 +479,16 @@ class ProspectiveRecorderPrototype:
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
-                    payload.fill_date, payload.signal_id, payload.stock_id,
-                    payload.model_version, payload.locked_at, payload.trade_signal,
-                    payload.v3_decision_snapshot, payload.classification,
-                    payload.registered_at, payload.research_fingerprint,
+                    payload.fill_date,
+                    payload.signal_id,
+                    payload.stock_id,
+                    payload.model_version,
+                    payload.locked_at,
+                    payload.trade_signal,
+                    payload.v3_decision_snapshot,
+                    payload.classification,
+                    payload.registered_at,
+                    payload.research_fingerprint,
                 ),
             )
             self._conn.commit()
@@ -491,10 +510,16 @@ class ProspectiveRecorderPrototype:
         valid = invalid = 0
         for r in rows:
             payload = ImmutableDecisionPayload(
-                fill_date=r[0], signal_id=r[1], stock_id=r[2],
-                model_version=r[3], locked_at=r[4], trade_signal=r[5],
-                v3_decision_snapshot=r[6], classification=r[7],
-                registered_at=r[8], research_fingerprint=r[9],
+                fill_date=r[0],
+                signal_id=r[1],
+                stock_id=r[2],
+                model_version=r[3],
+                locked_at=r[4],
+                trade_signal=r[5],
+                v3_decision_snapshot=r[6],
+                classification=r[7],
+                registered_at=r[8],
+                research_fingerprint=r[9],
             )
             if payload.verify():
                 valid += 1
@@ -524,13 +549,14 @@ class ProspectiveRecorderPrototype:
 
 # ── PART G: Backfill Authorization Readiness ──────────────────────────────────
 
+
 @dataclass
 class BackfillReadinessRecord:
     date: str
     tier: str
     current_stock_count: int
     target_stock_count: int
-    source_verified: bool          # TWSE single-stock API confirmed available (S50)
+    source_verified: bool  # TWSE single-stock API confirmed available (S50)
     auth01_verdict: Auth01ReadinessVerdict
     notes: str = ""
 
@@ -548,13 +574,15 @@ class BackfillAuthorizationReadiness:
 
     def pending_dates(self) -> List[str]:
         return [
-            r.date for r in self.dates
+            r.date
+            for r in self.dates
             if r.auth01_verdict == Auth01ReadinessVerdict.PENDING_AUTHORIZATION
         ]
 
     def ready_dates(self) -> List[str]:
         return [
-            r.date for r in self.dates
+            r.date
+            for r in self.dates
             if r.auth01_verdict == Auth01ReadinessVerdict.READY
         ]
 
@@ -582,19 +610,21 @@ def build_backfill_authorization_readiness(
             conn.close()
         except Exception:
             cnt = 0
-        records.append(BackfillReadinessRecord(
-            date=d,
-            tier="TIER_1_PROXY",
-            current_stock_count=cnt,
-            target_stock_count=600,
-            source_verified=True,  # S50: TWSE single-stock confirmed
-            auth01_verdict=Auth01ReadinessVerdict.PENDING_AUTHORIZATION,
-            notes=(
-                "TWSE single-stock API can provide ~600 stocks. "
-                "Requires AUTH01 to execute recovery (~600 API calls). "
-                "Currently: 0050 only (1 stock)."
-            ),
-        ))
+        records.append(
+            BackfillReadinessRecord(
+                date=d,
+                tier="TIER_1_PROXY",
+                current_stock_count=cnt,
+                target_stock_count=600,
+                source_verified=True,  # S50: TWSE single-stock confirmed
+                auth01_verdict=Auth01ReadinessVerdict.PENDING_AUTHORIZATION,
+                notes=(
+                    "TWSE single-stock API can provide ~600 stocks. "
+                    "Requires AUTH01 to execute recovery (~600 API calls). "
+                    "Currently: 0050 only (1 stock)."
+                ),
+            )
+        )
 
     # Nov 06: BLOCKED_QG — quality gate failed, 0 rows
     try:
@@ -605,19 +635,21 @@ def build_backfill_authorization_readiness(
         conn.close()
     except Exception:
         cnt6 = 0
-    records.append(BackfillReadinessRecord(
-        date="2026-11-06",
-        tier="BLOCKED_QG",
-        current_stock_count=cnt6,
-        target_stock_count=600,
-        source_verified=True,  # S50: TSMC C=2135 confirmed
-        auth01_verdict=Auth01ReadinessVerdict.PENDING_AUTHORIZATION,
-        notes=(
-            "Quality gate previously failed for bulk approach. "
-            "TWSE single-stock API confirmed available (S50 B2: TSMC C=2135). "
-            "Individual stock recovery (~600 calls) pending AUTH01."
-        ),
-    ))
+    records.append(
+        BackfillReadinessRecord(
+            date="2026-11-06",
+            tier="BLOCKED_QG",
+            current_stock_count=cnt6,
+            target_stock_count=600,
+            source_verified=True,  # S50: TSMC C=2135 confirmed
+            auth01_verdict=Auth01ReadinessVerdict.PENDING_AUTHORIZATION,
+            notes=(
+                "Quality gate previously failed for bulk approach. "
+                "TWSE single-stock API confirmed available (S50 B2: TSMC C=2135). "
+                "Individual stock recovery (~600 calls) pending AUTH01."
+            ),
+        )
+    )
 
     # Nov 09: BLOCKED_STALE_DATA — TWSE stale, 0 rows
     try:
@@ -628,27 +660,32 @@ def build_backfill_authorization_readiness(
         conn.close()
     except Exception:
         cnt9 = 0
-    records.append(BackfillReadinessRecord(
-        date="2026-11-09",
-        tier="BLOCKED_STALE_DATA",
-        current_stock_count=cnt9,
-        target_stock_count=600,
-        source_verified=True,  # S50: TSMC C=2235 confirmed
-        auth01_verdict=Auth01ReadinessVerdict.PENDING_AUTHORIZATION,
-        notes=(
-            "TWSE bulk returned stale Nov 06 data for Nov 09 target. "
-            "TWSE single-stock API confirmed available (S50 B2: TSMC C=2235). "
-            "Individual stock recovery (~600 calls) pending AUTH01."
-        ),
-    ))
+    records.append(
+        BackfillReadinessRecord(
+            date="2026-11-09",
+            tier="BLOCKED_STALE_DATA",
+            current_stock_count=cnt9,
+            target_stock_count=600,
+            source_verified=True,  # S50: TSMC C=2235 confirmed
+            auth01_verdict=Auth01ReadinessVerdict.PENDING_AUTHORIZATION,
+            notes=(
+                "TWSE bulk returned stale Nov 06 data for Nov 09 target. "
+                "TWSE single-stock API confirmed available (S50 B2: TSMC C=2235). "
+                "Individual stock recovery (~600 calls) pending AUTH01."
+            ),
+        )
+    )
 
     # Nov 04/05: already well-covered (> 5000 stocks)
-    for d_pair, tier in [("2026-11-04", "TIER_6957_BACKFILL"),
-                          ("2026-11-05", "TIER_6957_BACKFILL")]:
+    for d_pair, tier in [
+        ("2026-11-04", "TIER_6957_BACKFILL"),
+        ("2026-11-05", "TIER_6957_BACKFILL"),
+    ]:
         try:
             conn = sqlite3.connect(db_path)
             cnt = conn.execute(
-                "SELECT COUNT(DISTINCT stock_id) FROM daily_prices WHERE date=?", (d_pair,)
+                "SELECT COUNT(DISTINCT stock_id) FROM daily_prices WHERE date=?",
+                (d_pair,),
             ).fetchone()[0]
             conn.close()
         except Exception:
@@ -658,22 +695,28 @@ def build_backfill_authorization_readiness(
             if cnt >= 5000
             else Auth01ReadinessVerdict.PENDING_AUTHORIZATION
         )
-        records.append(BackfillReadinessRecord(
-            date=d_pair,
-            tier=tier,
-            current_stock_count=cnt,
-            target_stock_count=5000,
-            source_verified=True,
-            auth01_verdict=verdict,
-            notes=(
-                f"{cnt} stocks in DB ({'✓ above' if cnt >= 5000 else '✗ below'} 5000 threshold). "
-                "No auth required for already-covered dates."
-                if cnt >= 5000
-                else "Below threshold — may need additional backfill."
-            ),
-        ))
+        records.append(
+            BackfillReadinessRecord(
+                date=d_pair,
+                tier=tier,
+                current_stock_count=cnt,
+                target_stock_count=5000,
+                source_verified=True,
+                auth01_verdict=verdict,
+                notes=(
+                    f"{cnt} stocks in DB ({'✓ above' if cnt >= 5000 else '✗ below'} 5000 threshold). "
+                    "No auth required for already-covered dates."
+                    if cnt >= 5000
+                    else "Below threshold — may need additional backfill."
+                ),
+            )
+        )
 
-    pending = [r for r in records if r.auth01_verdict == Auth01ReadinessVerdict.PENDING_AUTHORIZATION]
+    pending = [
+        r
+        for r in records
+        if r.auth01_verdict == Auth01ReadinessVerdict.PENDING_AUTHORIZATION
+    ]
     overall = "PENDING" if pending else "NOT_REQUIRED"
 
     return BackfillAuthorizationReadiness(

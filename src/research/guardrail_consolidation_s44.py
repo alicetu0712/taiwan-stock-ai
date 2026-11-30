@@ -10,6 +10,7 @@ Updated with S44 finding: full v8.0 signal range is Oct 09-28 (not Oct 09-16).
 This adds 2 more incomplete fill clusters (fill Oct 22, Oct 28) to the picture,
 but does NOT change the strict cluster count or guardrail verdicts.
 """
+
 from __future__ import annotations
 
 import sqlite3
@@ -60,7 +61,8 @@ class GuardrailConsolidationReport:
 
 _GUARDRAILS = [
     ConsolidatedGuardrail(
-        "G01", "Trading Calendar Integrity",
+        "G01",
+        "Trading Calendar Integrity",
         GuardrailType.ENGINEERING_FIXABLE,
         GuardrailVerdictS44.FAIL,
         GuardrailVerdictS44.CONDITIONAL,
@@ -75,7 +77,8 @@ _GUARDRAILS = [
         "Next session that updates TradingCalendarIntegrityAuditor",
     ),
     ConsolidatedGuardrail(
-        "G02", "Metric Label Integrity",
+        "G02",
+        "Metric Label Integrity",
         GuardrailType.ENGINEERING_FIXABLE,
         GuardrailVerdictS44.PASS,
         GuardrailVerdictS44.PASS,
@@ -86,7 +89,8 @@ _GUARDRAILS = [
         "N/A",
     ),
     ConsolidatedGuardrail(
-        "G03", "Cluster Count Adequacy (≥10)",
+        "G03",
+        "Cluster Count Adequacy (≥10)",
         GuardrailType.DATA_LIMITED,
         GuardrailVerdictS44.FAIL,
         GuardrailVerdictS44.FAIL,
@@ -101,7 +105,8 @@ _GUARDRAILS = [
         "~Jan 2027 for 10+ strict clusters",
     ),
     ConsolidatedGuardrail(
-        "G04", "Holding Period Non-Overlap",
+        "G04",
+        "Holding Period Non-Overlap",
         GuardrailType.DESIGN_CONSTRAINT,
         GuardrailVerdictS44.FAIL,
         GuardrailVerdictS44.FAIL,
@@ -116,7 +121,8 @@ _GUARDRAILS = [
         "20D windows are non-overlapping if clusters spaced ≥4 weeks apart (~Jan 2027)",
     ),
     ConsolidatedGuardrail(
-        "G05", "Signal Independence",
+        "G05",
+        "Signal Independence",
         GuardrailType.ENGINEERING_FIXABLE,
         GuardrailVerdictS44.PASS,
         GuardrailVerdictS44.PASS,
@@ -127,7 +133,8 @@ _GUARDRAILS = [
         "N/A",
     ),
     ConsolidatedGuardrail(
-        "G06", "Outcome Contamination (20D vs 5D)",
+        "G06",
+        "Outcome Contamination (20D vs 5D)",
         GuardrailType.ENGINEERING_FIXABLE,
         GuardrailVerdictS44.PASS,
         GuardrailVerdictS44.PASS,
@@ -138,7 +145,8 @@ _GUARDRAILS = [
         "N/A",
     ),
     ConsolidatedGuardrail(
-        "G07", "Benchmark Consistency",
+        "G07",
+        "Benchmark Consistency",
         GuardrailType.ENGINEERING_FIXABLE,
         GuardrailVerdictS44.PASS,
         GuardrailVerdictS44.PASS,
@@ -149,7 +157,8 @@ _GUARDRAILS = [
         "N/A",
     ),
     ConsolidatedGuardrail(
-        "G08", "Multiple Comparison Correction",
+        "G08",
+        "Multiple Comparison Correction",
         GuardrailType.ENGINEERING_FIXABLE,
         GuardrailVerdictS44.CONDITIONAL,
         GuardrailVerdictS44.CONDITIONAL,
@@ -163,7 +172,8 @@ _GUARDRAILS = [
         "Next research report revision",
     ),
     ConsolidatedGuardrail(
-        "G09", "No Look-Ahead Leakage",
+        "G09",
+        "No Look-Ahead Leakage",
         GuardrailType.ENGINEERING_FIXABLE,
         GuardrailVerdictS44.PASS,
         GuardrailVerdictS44.PASS,
@@ -174,7 +184,8 @@ _GUARDRAILS = [
         "N/A",
     ),
     ConsolidatedGuardrail(
-        "G10", "Sample Universe Stability (ETF)",
+        "G10",
+        "Sample Universe Stability (ETF)",
         GuardrailType.ENGINEERING_FIXABLE,
         GuardrailVerdictS44.CONDITIONAL,
         GuardrailVerdictS44.CONDITIONAL,
@@ -190,7 +201,9 @@ _GUARDRAILS = [
 ]
 
 
-def build_guardrail_consolidation_report(conn: sqlite3.Connection) -> GuardrailConsolidationReport:
+def build_guardrail_consolidation_report(
+    conn: sqlite3.Connection,
+) -> GuardrailConsolidationReport:
     # Verify current DB state matches S44 scope
     full_v8_dates = conn.execute(
         "SELECT DISTINCT trade_date FROM forward_signals "
@@ -208,17 +221,25 @@ def build_guardrail_consolidation_report(conn: sqlite3.Connection) -> GuardrailC
 
     guardrails = tuple(_GUARDRAILS)
     n_pass = sum(1 for g in guardrails if g.s44_verdict == GuardrailVerdictS44.PASS)
-    n_cond = sum(1 for g in guardrails if g.s44_verdict == GuardrailVerdictS44.CONDITIONAL)
+    n_cond = sum(
+        1 for g in guardrails if g.s44_verdict == GuardrailVerdictS44.CONDITIONAL
+    )
     n_fail = sum(1 for g in guardrails if g.s44_verdict == GuardrailVerdictS44.FAIL)
 
-    n_eng = sum(1 for g in guardrails if g.guardrail_type == GuardrailType.ENGINEERING_FIXABLE)
-    n_data = sum(1 for g in guardrails if g.guardrail_type == GuardrailType.DATA_LIMITED)
-    n_design = sum(1 for g in guardrails if g.guardrail_type == GuardrailType.DESIGN_CONSTRAINT)
+    n_eng = sum(
+        1 for g in guardrails if g.guardrail_type == GuardrailType.ENGINEERING_FIXABLE
+    )
+    n_data = sum(
+        1 for g in guardrails if g.guardrail_type == GuardrailType.DATA_LIMITED
+    )
+    n_design = sum(
+        1 for g in guardrails if g.guardrail_type == GuardrailType.DESIGN_CONSTRAINT
+    )
 
     overall = (
-        GuardrailVerdictS44.FAIL if n_fail > 0 else
-        GuardrailVerdictS44.CONDITIONAL if n_cond > 0 else
-        GuardrailVerdictS44.PASS
+        GuardrailVerdictS44.FAIL
+        if n_fail > 0
+        else GuardrailVerdictS44.CONDITIONAL if n_cond > 0 else GuardrailVerdictS44.PASS
     )
 
     return GuardrailConsolidationReport(

@@ -23,12 +23,21 @@ from typing import List, Optional, Tuple
 
 SCRIPT_PATH = "scripts/backfill_daily_prices.py"
 _EXCLUDE_KEYWORDS = [
-    "ETF", "ETN", "REIT", "REITs", "特別股", "受益憑證",
-    "DR", "DEPOSITARY", "WARRANT", "WARRANTS",
+    "ETF",
+    "ETN",
+    "REIT",
+    "REITs",
+    "特別股",
+    "受益憑證",
+    "DR",
+    "DEPOSITARY",
+    "WARRANT",
+    "WARRANTS",
 ]
 
 
 # ── Enums ──────────────────────────────────────────────────────────────────────
+
 
 class RCId(str, Enum):
     RC1 = "RC61-01-TPEX-ERROR"
@@ -87,6 +96,7 @@ class DQVerdict(str, Enum):
 
 # ── Release Candidate Spec ─────────────────────────────────────────────────────
 
+
 @dataclass
 class ReleaseCandidateSpec:
     rc_id: str
@@ -95,7 +105,7 @@ class ReleaseCandidateSpec:
     target_line: int
     original_text: str
     patched_text: str
-    rollback_text: str            # = original_text (the reverse)
+    rollback_text: str  # = original_text (the reverse)
     changed_functions: List[str]
     behavioral_change: str
     side_effects: str
@@ -122,7 +132,7 @@ def get_all_rcs() -> List[ReleaseCandidateSpec]:
                 "        if tpex_api_date and tpex_api_date != target_d:\n"
                 '            msg = f"{target_d}: TPEx api_date={tpex_api_date} != target — API returned wrong date"\n'
                 '            print(f"  [WARN] {msg}")\n'
-                "            summary[\"errors\"].append(msg)"
+                '            summary["errors"].append(msg)'
             ),
             rollback_text=(
                 "        if tpex_api_date and tpex_api_date != target_d:\n"
@@ -234,6 +244,7 @@ def get_all_rcs() -> List[ReleaseCandidateSpec]:
 
 # ── Diff Applicability Verification ───────────────────────────────────────────
 
+
 @dataclass
 class DiffApplicability:
     rc_id: str
@@ -244,7 +255,9 @@ class DiffApplicability:
     notes: str
 
 
-def verify_diff_applicable(rc: ReleaseCandidateSpec, script_path: str = SCRIPT_PATH) -> DiffApplicability:
+def verify_diff_applicable(
+    rc: ReleaseCandidateSpec, script_path: str = SCRIPT_PATH
+) -> DiffApplicability:
     """Check that rc.original_text is present exactly once in the script."""
     with open(script_path) as f:
         content = f.read()
@@ -264,6 +277,7 @@ def verify_diff_applicable(rc: ReleaseCandidateSpec, script_path: str = SCRIPT_P
 
 
 # ── Patch Application (Temp Copy) ─────────────────────────────────────────────
+
 
 def script_sha256(path: str) -> str:
     with open(path, "rb") as f:
@@ -287,12 +301,12 @@ def apply_combination_to_temp(
     rcs_by_id = {rc.rc_id: rc for rc in get_all_rcs()}
     for rc_id in rc_ids:
         rc = rcs_by_id[rc_id]
-        assert rc.original_text in content, (
-            f"RC {rc_id}: original_text not found in script. Already patched?"
-        )
-        assert rc.patched_text not in content, (
-            f"RC {rc_id}: patched_text already present! Duplicate apply detected."
-        )
+        assert (
+            rc.original_text in content
+        ), f"RC {rc_id}: original_text not found in script. Already patched?"
+        assert (
+            rc.patched_text not in content
+        ), f"RC {rc_id}: patched_text already present! Duplicate apply detected."
         content = content.replace(rc.original_text, rc.patched_text, 1)
 
     # Write to temp file
@@ -327,6 +341,7 @@ def verify_rollback_in_memory(rc_ids: List[str], base_path: str = SCRIPT_PATH) -
 
 # ── Behavior Simulation: RC-2 Eligibility ────────────────────────────────────
 
+
 def simulate_is_excluded_before(name: str, stock_id: str) -> bool:
     """Exact replica of current (buggy) _is_excluded logic."""
     name_up = str(name).upper()
@@ -354,10 +369,10 @@ class EligibilityTestCase:
     stock_id: str
     name: str
     security_type: str
-    before_excluded: bool    # result of buggy function
-    after_excluded: bool     # result of patched function
-    is_regression: bool      # True if after_excluded wrongly excludes an ordinary stock
-    expected_after: bool     # what we WANT (ordinary stock → False, warrant/ETF → True)
+    before_excluded: bool  # result of buggy function
+    after_excluded: bool  # result of patched function
+    is_regression: bool  # True if after_excluded wrongly excludes an ordinary stock
+    expected_after: bool  # what we WANT (ordinary stock → False, warrant/ETF → True)
     verdict: str
 
 
@@ -365,45 +380,46 @@ def run_eligibility_test_cases() -> List[EligibilityTestCase]:
     """RC-2 acceptance: false exclusion audit across all security types."""
     cases = [
         # (stock_id, name, sec_type, expected_after)
-        ("2330", "台積電",       "TWSE_ORDINARY",      False),
-        ("1101", "台泥",         "TWSE_ORDINARY",      False),
-        ("6423", "億而得-創",    "TWSE_INNOVATION",    False),
-        ("6166", "凌華",         "TPEX_ORDINARY",      False),
-        ("3673", "TPK",          "TPEX_ORDINARY",      False),
-        ("700022", "台積電購01", "WARRANT_6DIG_7XXX",  True),
-        ("701593", "元大購01",   "WARRANT_6DIG_7XXX",  True),
-        ("006201", "元大富櫃50", "ETF_6DIG_006",       True),
-        ("00858", "永豐ESG",     "ETF_5DIG_00X",       True),
-        ("00877", "國泰永續高股息","ETF_5DIG_00X",     True),
+        ("2330", "台積電", "TWSE_ORDINARY", False),
+        ("1101", "台泥", "TWSE_ORDINARY", False),
+        ("6423", "億而得-創", "TWSE_INNOVATION", False),
+        ("6166", "凌華", "TPEX_ORDINARY", False),
+        ("3673", "TPK", "TPEX_ORDINARY", False),
+        ("700022", "台積電購01", "WARRANT_6DIG_7XXX", True),
+        ("701593", "元大購01", "WARRANT_6DIG_7XXX", True),
+        ("006201", "元大富櫃50", "ETF_6DIG_006", True),
+        ("00858", "永豐ESG", "ETF_5DIG_00X", True),
+        ("00877", "國泰永續高股息", "ETF_5DIG_00X", True),
         # Keyword-excluded (name check, unaffected by patch)
-        ("2330", "台積電ETF",    "ETF_BY_NAME",        True),
-        ("1234", "某ETN",        "ETN_BY_NAME",        True),
-        ("5678", "某特別股",     "PREFERRED_BY_NAME",  True),
+        ("2330", "台積電ETF", "ETF_BY_NAME", True),
+        ("1234", "某ETN", "ETN_BY_NAME", True),
+        ("5678", "某特別股", "PREFERRED_BY_NAME", True),
         # Alphanumeric codes already excluded by old logic (no change)
-        ("ABC12", "某股票",      "NONSTANDARD_ALPHA",  True),
+        ("ABC12", "某股票", "NONSTANDARD_ALPHA", True),
     ]
     results = []
     for sid, name, stype, exp_after in cases:
         b_excl = simulate_is_excluded_before(name, sid)
         a_excl = simulate_is_excluded_after(name, sid)
         # Regression = after-patch incorrectly excludes an ordinary stock
-        is_reg = (a_excl is True and "ORDINARY" in stype)
-        results.append(EligibilityTestCase(
-            stock_id=sid,
-            name=name,
-            security_type=stype,
-            before_excluded=b_excl,
-            after_excluded=a_excl,
-            is_regression=is_reg,
-            expected_after=exp_after,
-            verdict=(
-                "PASS" if (a_excl == exp_after and not is_reg) else "FAIL"
-            ),
-        ))
+        is_reg = a_excl is True and "ORDINARY" in stype
+        results.append(
+            EligibilityTestCase(
+                stock_id=sid,
+                name=name,
+                security_type=stype,
+                before_excluded=b_excl,
+                after_excluded=a_excl,
+                is_regression=is_reg,
+                expected_after=exp_after,
+                verdict=("PASS" if (a_excl == exp_after and not is_reg) else "FAIL"),
+            )
+        )
     return results
 
 
 # ── Behavior Simulation: RC-3 TradingShares ───────────────────────────────────
+
 
 def _strip_num_sim(s: str) -> Optional[float]:
     """Replica of _strip_num() from backfill script."""
@@ -460,64 +476,108 @@ def run_volume_test_cases() -> List[VolumeTestCase]:
     cases = []
 
     def tc(tid, desc, row, is_tpex, exp_before, exp_after):
-        v_before = simulate_tpex_volume_before(row) if is_tpex else simulate_twse_volume(row)
-        v_after = simulate_tpex_volume_after(row) if is_tpex else simulate_twse_volume(row)
+        v_before = (
+            simulate_tpex_volume_before(row) if is_tpex else simulate_twse_volume(row)
+        )
+        v_after = (
+            simulate_tpex_volume_after(row) if is_tpex else simulate_twse_volume(row)
+        )
         amt = simulate_tpex_amount(row)
         # For TWSE: before = after (unchanged)
         actual_before = v_before
         actual_after = v_after
-        ok_before = (actual_before == exp_before) or (actual_before is None and exp_before is None)
-        ok_after = (actual_after == exp_after) or (actual_after is None and exp_after is None)
-        cases.append(VolumeTestCase(
-            test_id=tid,
-            description=desc,
-            row=row,
-            is_tpex=is_tpex,
-            volume_before=actual_before,
-            volume_after=actual_after,
-            amount_unchanged=amt,
-            expected_behavior=f"before={exp_before}, after={exp_after}",
-            verdict="PASS" if (ok_before and ok_after) else "FAIL",
-        ))
+        ok_before = (actual_before == exp_before) or (
+            actual_before is None and exp_before is None
+        )
+        ok_after = (actual_after == exp_after) or (
+            actual_after is None and exp_after is None
+        )
+        cases.append(
+            VolumeTestCase(
+                test_id=tid,
+                description=desc,
+                row=row,
+                is_tpex=is_tpex,
+                volume_before=actual_before,
+                volume_after=actual_after,
+                amount_unchanged=amt,
+                expected_behavior=f"before={exp_before}, after={exp_after}",
+                verdict="PASS" if (ok_before and ok_after) else "FAIL",
+            )
+        )
 
     # TPEx cases
-    tc("V01", "TPEx: TradingShares present (S58 2317/Nov06 raw)",
-       {"TradingShares": "89094382", "TradeValue": "21856270000", "Open": "241"},
-       True, None, 89094.382)
+    tc(
+        "V01",
+        "TPEx: TradingShares present (S58 2317/Nov06 raw)",
+        {"TradingShares": "89094382", "TradeValue": "21856270000", "Open": "241"},
+        True,
+        None,
+        89094.382,
+    )
 
-    tc("V02", "TPEx: TradingShares missing (TradeVolume only — old bug)",
-       {"TradeVolume": "89094382", "Open": "241"},
-       True, 89094.382, None)   # before: reads TradeVolume(found); after: reads TradingShares(missing)
+    tc(
+        "V02",
+        "TPEx: TradingShares missing (TradeVolume only — old bug)",
+        {"TradeVolume": "89094382", "Open": "241"},
+        True,
+        89094.382,
+        None,
+    )  # before: reads TradeVolume(found); after: reads TradingShares(missing)
 
-    tc("V03", "TPEx: both fields absent → NULL both",
-       {"Open": "241"},
-       True, None, None)
+    tc("V03", "TPEx: both fields absent → NULL both", {"Open": "241"}, True, None, None)
 
-    tc("V04", "TPEx: TradingShares=0 → 0.0 not NULL",
-       {"TradingShares": "0", "Open": "241"},
-       True, None, 0.0)
+    tc(
+        "V04",
+        "TPEx: TradingShares=0 → 0.0 not NULL",
+        {"TradingShares": "0", "Open": "241"},
+        True,
+        None,
+        0.0,
+    )
 
-    tc("V05", "TPEx: TradingShares=-- → NULL",
-       {"TradingShares": "--", "Open": "241"},
-       True, None, None)
+    tc(
+        "V05",
+        "TPEx: TradingShares=-- → NULL",
+        {"TradingShares": "--", "Open": "241"},
+        True,
+        None,
+        None,
+    )
 
-    tc("V06", "TPEx: TradingShares comma-formatted",
-       {"TradingShares": "1,234,567", "Open": "241"},
-       True, None, 1234.567)
+    tc(
+        "V06",
+        "TPEx: TradingShares comma-formatted",
+        {"TradingShares": "1,234,567", "Open": "241"},
+        True,
+        None,
+        1234.567,
+    )
 
     # TWSE cases (unchanged)
-    tc("V07", "TWSE: TradeVolume present (unchanged by RC-3)",
-       {"TradeVolume": "25000000", "OpeningPrice": "2415"},
-       False, 25000.0, 25000.0)
+    tc(
+        "V07",
+        "TWSE: TradeVolume present (unchanged by RC-3)",
+        {"TradeVolume": "25000000", "OpeningPrice": "2415"},
+        False,
+        25000.0,
+        25000.0,
+    )
 
-    tc("V08", "TWSE: TradeVolume absent → NULL (unchanged)",
-       {"OpeningPrice": "2415"},
-       False, None, None)
+    tc(
+        "V08",
+        "TWSE: TradeVolume absent → NULL (unchanged)",
+        {"OpeningPrice": "2415"},
+        False,
+        None,
+        None,
+    )
 
     return cases
 
 
 # ── Behavior Simulation: RC-1 Error Handling ─────────────────────────────────
+
 
 @dataclass
 class ErrorHandlingTestCase:
@@ -525,9 +585,9 @@ class ErrorHandlingTestCase:
     description: str
     tpex_api_date: Optional[str]
     target_d: str
-    errors_before: List[str]   # summary["errors"] after before-patch logic
-    errors_after: List[str]    # summary["errors"] after after-patch logic
-    expected_in_errors: bool   # should mismatch appear in errors?
+    errors_before: List[str]  # summary["errors"] after before-patch logic
+    errors_after: List[str]  # summary["errors"] after after-patch logic
+    expected_in_errors: bool  # should mismatch appear in errors?
     verdict: str
 
 
@@ -558,14 +618,28 @@ def simulate_error_handling_after(
 def run_error_handling_test_cases() -> List[ErrorHandlingTestCase]:
     """RC-1 acceptance: error reporting tests."""
     scenarios = [
-        ("E01", "TPEx date mismatch: should appear in errors after patch",
-         "2026-10-29", "2026-11-05", True),
-        ("E02", "No mismatch (api_date == target): no error",
-         "2026-11-05", "2026-11-05", False),
-        ("E03", "api_date is None: no error",
-         None, "2026-11-05", False),
-        ("E04", "Stale response (past date): should appear in errors",
-         "2026-10-01", "2026-11-05", True),
+        (
+            "E01",
+            "TPEx date mismatch: should appear in errors after patch",
+            "2026-10-29",
+            "2026-11-05",
+            True,
+        ),
+        (
+            "E02",
+            "No mismatch (api_date == target): no error",
+            "2026-11-05",
+            "2026-11-05",
+            False,
+        ),
+        ("E03", "api_date is None: no error", None, "2026-11-05", False),
+        (
+            "E04",
+            "Stale response (past date): should appear in errors",
+            "2026-10-01",
+            "2026-11-05",
+            True,
+        ),
     ]
     results = []
     for tid, desc, api_date, target, exp in scenarios:
@@ -573,17 +647,19 @@ def run_error_handling_test_cases() -> List[ErrorHandlingTestCase]:
         e_after = simulate_error_handling_after(api_date, target)
         in_errors_after = len(e_after) > 0
         # Verdict: after patch should match expectation
-        ok = (in_errors_after == exp)
-        results.append(ErrorHandlingTestCase(
-            test_id=tid,
-            description=desc,
-            tpex_api_date=api_date,
-            target_d=target,
-            errors_before=e_before,
-            errors_after=e_after,
-            expected_in_errors=exp,
-            verdict="PASS" if ok else "FAIL",
-        ))
+        ok = in_errors_after == exp
+        results.append(
+            ErrorHandlingTestCase(
+                test_id=tid,
+                description=desc,
+                tpex_api_date=api_date,
+                target_d=target,
+                errors_before=e_before,
+                errors_after=e_after,
+                expected_in_errors=exp,
+                verdict="PASS" if ok else "FAIL",
+            )
+        )
     return results
 
 
@@ -662,27 +738,30 @@ def run_combination_matrix(
         for rc_id in reversed(ids):
             rc = rcs_by_id[rc_id]
             reverted = reverted.replace(rc.patched_text, rc.original_text, 1)
-        rollback_ok = (reverted == original)
+        rollback_ok = reverted == original
 
         # Production file untouched (we only used strings, not file writes)
         production_ok = True
 
         ok = all_applied and no_conflict and rollback_ok and production_ok
-        results.append(CombinationResult(
-            combination_id=combo_id,
-            rc_ids=ids,
-            all_applied=all_applied,
-            no_conflict=no_conflict,
-            rollback_verified=rollback_ok,
-            production_untouched=production_ok,
-            verdict="PASS" if ok else "FAIL",
-            notes="; ".join(notes_list) if notes_list else "OK",
-        ))
+        results.append(
+            CombinationResult(
+                combination_id=combo_id,
+                rc_ids=ids,
+                all_applied=all_applied,
+                no_conflict=no_conflict,
+                rollback_verified=rollback_ok,
+                production_untouched=production_ok,
+                verdict="PASS" if ok else "FAIL",
+                notes="; ".join(notes_list) if notes_list else "OK",
+            )
+        )
 
     return results
 
 
 # ── Rollback Rehearsal ────────────────────────────────────────────────────────
+
 
 @dataclass
 class RollbackResult:
@@ -710,13 +789,17 @@ def run_rollback_rehearsal(base_path: str = SCRIPT_PATH) -> List[RollbackResult]
     rcs_by_id = {rc.rc_id: rc for rc in get_all_rcs()}
 
     rehearsal_cases = [
-        ("R01", "RC-1 only rollback",         [RCId.RC1.value]),
-        ("R02", "RC-2 only rollback",         [RCId.RC2.value]),
-        ("R03", "RC-3 only rollback",         [RCId.RC3.value]),
-        ("R04", "RC-1 + RC-2 rollback",       [RCId.RC1.value, RCId.RC2.value]),
-        ("R05", "RC-1 + RC-3 rollback",       [RCId.RC1.value, RCId.RC3.value]),
-        ("R06", "RC-2 + RC-3 rollback",       [RCId.RC2.value, RCId.RC3.value]),
-        ("R07", "All 3 combined rollback",    [RCId.RC1.value, RCId.RC2.value, RCId.RC3.value]),
+        ("R01", "RC-1 only rollback", [RCId.RC1.value]),
+        ("R02", "RC-2 only rollback", [RCId.RC2.value]),
+        ("R03", "RC-3 only rollback", [RCId.RC3.value]),
+        ("R04", "RC-1 + RC-2 rollback", [RCId.RC1.value, RCId.RC2.value]),
+        ("R05", "RC-1 + RC-3 rollback", [RCId.RC1.value, RCId.RC3.value]),
+        ("R06", "RC-2 + RC-3 rollback", [RCId.RC2.value, RCId.RC3.value]),
+        (
+            "R07",
+            "All 3 combined rollback",
+            [RCId.RC1.value, RCId.RC2.value, RCId.RC3.value],
+        ),
     ]
 
     for rid, desc, rc_ids in rehearsal_cases:
@@ -735,29 +818,33 @@ def run_rollback_rehearsal(base_path: str = SCRIPT_PATH) -> List[RollbackResult]
         after_rollback_hash = hashlib.sha256(reverted.encode()).hexdigest()
 
         # Check no residual patched text
-        residual = any(
-            rcs_by_id[rc_id].patched_text in reverted
-            for rc_id in rc_ids
-        )
-        hashes_match = (after_rollback_hash == base_hash)
+        residual = any(rcs_by_id[rc_id].patched_text in reverted for rc_id in rc_ids)
+        hashes_match = after_rollback_hash == base_hash
         ok = hashes_match and not residual
 
-        results.append(RollbackResult(
-            test_id=rid,
-            description=desc,
-            rc_ids_applied=rc_ids,
-            base_hash=base_hash[:16],
-            after_apply_hash=after_apply_hash[:16],
-            after_rollback_hash=after_rollback_hash[:16],
-            hashes_match=hashes_match,
-            residual_patched_text_found=residual,
-            verdict=RollbackVerdict.ROLLBACK_VERIFIED if ok else RollbackVerdict.ROLLBACK_FAILED,
-        ))
+        results.append(
+            RollbackResult(
+                test_id=rid,
+                description=desc,
+                rc_ids_applied=rc_ids,
+                base_hash=base_hash[:16],
+                after_apply_hash=after_apply_hash[:16],
+                after_rollback_hash=after_rollback_hash[:16],
+                hashes_match=hashes_match,
+                residual_patched_text_found=residual,
+                verdict=(
+                    RollbackVerdict.ROLLBACK_VERIFIED
+                    if ok
+                    else RollbackVerdict.ROLLBACK_FAILED
+                ),
+            )
+        )
 
     return results
 
 
 # ── Rollback Limitations ───────────────────────────────────────────────────────
+
 
 @dataclass
 class RollbackLimitations:
@@ -793,6 +880,7 @@ def get_rollback_limitations() -> RollbackLimitations:
 
 
 # ── DQ Acceptance Metrics ─────────────────────────────────────────────────────
+
 
 @dataclass
 class DQMetricEntry:
@@ -868,6 +956,7 @@ def get_dq_acceptance_metrics() -> List[DQMetricEntry]:
 
 
 # ── Authorization Packages ────────────────────────────────────────────────────
+
 
 @dataclass
 class AuthorizationPackage:
@@ -1072,6 +1161,7 @@ def get_authorization_packages() -> List[AuthorizationPackage]:
 
 # ── Main Release Gate Report ───────────────────────────────────────────────────
 
+
 @dataclass
 class ReleaseGateReport:
     # Preflight
@@ -1133,7 +1223,9 @@ def build_release_gate_report(db_path: str = "data/platform.db") -> ReleaseGateR
     pkgs = get_authorization_packages()
 
     all_combos_pass = all(r.verdict == "PASS" for r in combo_results)
-    all_rollback_pass = all(r.verdict == RollbackVerdict.ROLLBACK_VERIFIED for r in rollback_results)
+    all_rollback_pass = all(
+        r.verdict == RollbackVerdict.ROLLBACK_VERIFIED for r in rollback_results
+    )
 
     return ReleaseGateReport(
         script_sha256=script_sha256(SCRIPT_PATH)[:16],
@@ -1151,19 +1243,23 @@ def build_release_gate_report(db_path: str = "data/platform.db") -> ReleaseGateR
             "All 7 combinations apply and rollback cleanly."
         ),
         integration_verdict=(
-            IntegrationVerdict.INTEGRATION_PASS if all_combos_pass
+            IntegrationVerdict.INTEGRATION_PASS
+            if all_combos_pass
             else IntegrationVerdict.INTEGRATION_PARTIAL
         ),
         combination_results=combo_results,
         rollback_verdict=(
-            RollbackVerdict.ROLLBACK_VERIFIED if all_rollback_pass
+            RollbackVerdict.ROLLBACK_VERIFIED
+            if all_rollback_pass
             else RollbackVerdict.ROLLBACK_PARTIAL
         ),
         rollback_results=rollback_results,
         dq_verdict=DQVerdict.DQ_ACCEPTANCE_READY,
         dq_metrics=get_dq_acceptance_metrics(),
         authorization_packages=pkgs,
-        all_not_authorized=all(p.authorization_status == "NOT_AUTHORIZED" for p in pkgs),
+        all_not_authorized=all(
+            p.authorization_status == "NOT_AUTHORIZED" for p in pkgs
+        ),
         production_unchanged=(max_date == "2026-11-05"),
         pp03_excluded=True,
         genuine_prospective_n=0,
