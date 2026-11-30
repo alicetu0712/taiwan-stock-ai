@@ -4,8 +4,11 @@ TC01–TC40: 40 test categories per PART J specification.
 """
 
 import sqlite3
-
 import sys
+import tempfile as _real_tempfile
+
+import pytest
+
 sys.path.insert(0, "src")
 
 from research.auth01_impact_simulation_s56 import (
@@ -42,6 +45,30 @@ from research.canonical_baseline_v2_s55 import (
     get_canonical_v2_verdict,
     CanonicalV2Verdict,
 )
+
+
+# ── Proxy / Fixture helpers ───────────────────────────────────────────────────
+
+
+class _ScopedTempfileProxy:
+    """Redirect NamedTemporaryFile to guard-registered tmp_path."""
+
+    def __init__(self, tmp_path):
+        self._d = str(tmp_path)
+
+    def NamedTemporaryFile(self, *args, **kwargs):
+        kwargs["dir"] = self._d
+        return _real_tempfile.NamedTemporaryFile(*args, **kwargs)
+
+    def __getattr__(self, name):
+        return getattr(_real_tempfile, name)
+
+
+@pytest.fixture
+def _s56_tmp(monkeypatch, tmp_path):
+    import research.auth01_impact_simulation_s56 as _mod
+
+    monkeypatch.setattr(_mod, "tempfile", _ScopedTempfileProxy(tmp_path))
 
 
 # ── Fixtures ──────────────────────────────────────────────────────────────────
@@ -251,7 +278,7 @@ def test_TC10_conflict_on_existing_data():
 
 # ── TC11: Insert-only Dry-run ─────────────────────────────────────────────────
 
-def test_TC11_dry_run_insert_only():
+def test_TC11_dry_run_insert_only(_s56_tmp):
     conn = _make_test_conn()
     results = run_coverage_dry_run(conn)
     assert results["test1_initial_insert"] is True
@@ -261,7 +288,7 @@ def test_TC11_dry_run_insert_only():
 
 # ── TC12: Idempotency ─────────────────────────────────────────────────────────
 
-def test_TC12_idempotent_reinsert():
+def test_TC12_idempotent_reinsert(_s56_tmp):
     conn = _make_test_conn()
     results = run_coverage_dry_run(conn)
     assert results["test2_idempotency"] is True  # 0 new rows on second insert
@@ -270,7 +297,7 @@ def test_TC12_idempotent_reinsert():
 
 # ── TC13: Transaction Rollback ────────────────────────────────────────────────
 
-def test_TC13_rollback():
+def test_TC13_rollback(_s56_tmp):
     conn = _make_test_conn()
     results = run_coverage_dry_run(conn)
     assert results["test4_rollback"] is True
@@ -650,7 +677,7 @@ def test_TC40c_patch_not_deployed():
 
 # ── Verdict tests ─────────────────────────────────────────────────────────────
 
-def test_verdict_auth01_partial():
+def test_verdict_auth01_partial(_s56_tmp):
     conn = _make_test_conn()
     report = build_auth01_impact_report(conn)
     assert report.verdict == Auth01Verdict.AUTH01_PARTIAL
@@ -668,3 +695,23 @@ def test_verdict_all_scenarios_pass():
     assert len(scenarios) == 15
     failing = [s for s in scenarios if not s.pass_]
     assert len(failing) == 0, f"Failing scenarios: {[s.scenario for s in failing]}"
+
+
+# ── Safety Controls ───────────────────────────────────────────────────────────
+
+
+def test_SC56_guard_and_proxy_isolation(monkeypatch, tmp_path, ci_guard_identity):
+    import research.auth01_impact_simulation_s56 as _mod
+
+    assert sqlite3.connect is ci_guard_identity
+    proxy = _ScopedTempfileProxy(tmp_path)
+    with proxy.NamedTemporaryFile(suffix=".db") as f:
+        assert str(tmp_path) in f.name
+    import tempfile as _global_tf
+
+    assert _global_tf.NamedTemporaryFile is not proxy.NamedTemporaryFile
+    monkeypatch.setattr(_mod, "tempfile", proxy)
+    conn = _make_test_conn()
+    results = run_coverage_dry_run(conn)
+    conn.close()
+    assert isinstance(results, dict)

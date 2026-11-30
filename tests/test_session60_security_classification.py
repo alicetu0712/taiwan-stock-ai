@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import os
 import sqlite3
+import tempfile as _real_tempfile
 
 import pytest
 
@@ -56,6 +57,47 @@ from src.research.patch_release_gate_s60 import (
 )
 
 PROD_DB = "data/platform.db"
+
+
+# ── Proxy / Fixture helpers ───────────────────────────────────────────────────
+
+
+class _ScopedTempfileProxy:
+    """Redirect NamedTemporaryFile to guard-registered tmp_path."""
+
+    def __init__(self, tmp_path):
+        self._d = str(tmp_path)
+
+    def NamedTemporaryFile(self, *args, **kwargs):
+        kwargs["dir"] = self._d
+        return _real_tempfile.NamedTemporaryFile(*args, **kwargs)
+
+    def __getattr__(self, name):
+        return getattr(_real_tempfile, name)
+
+
+@pytest.fixture
+def _s60_tmp(monkeypatch, tmp_path):
+    import src.research.tpex_security_classification_s60 as _mod
+
+    monkeypatch.setattr(_mod, "tempfile", _ScopedTempfileProxy(tmp_path))
+
+
+@pytest.fixture
+def _s60_isolated_db(monkeypatch, tmp_path):
+    import src.research.tpex_security_classification_s60 as _mod
+
+    monkeypatch.setattr(_mod, "tempfile", _ScopedTempfileProxy(tmp_path))
+    db_path = str(tmp_path / "s60_isolated.db")
+    conn = sqlite3.connect(db_path)
+    conn.execute(
+        "CREATE TABLE daily_prices "
+        "(id INTEGER PRIMARY KEY, stock_id TEXT, date TEXT, volume REAL)"
+    )
+    conn.execute("CREATE TABLE stocks (stock_id TEXT PRIMARY KEY)")
+    conn.commit()
+    conn.close()
+    return db_path
 
 
 # ── TC01-TC04: NULL Population Counts ─────────────────────────────────────────
@@ -228,20 +270,20 @@ class TestWarrantPatchQG:
         patch = build_warrant_exclusion_patch()
         assert "4-digit" in patch.securities_NOT_affected[0]
 
-    def test_tc26_qg_numerator_increases_after_patch(self):
+    def test_tc26_qg_numerator_increases_after_patch(self, _s60_tmp):
         results = run_qg_exclusion_simulation()
         before = next(r for r in results if "before" in r.test_name)
         after = next(r for r in results if "after" in r.test_name)
         # Denominator shrinks; numerator (ordinary with volume) stays same or grows
         assert after.universe_after <= before.universe_before
 
-    def test_tc27_qg_denominator_shrinks_after_patch(self):
+    def test_tc27_qg_denominator_shrinks_after_patch(self, _s60_tmp):
         results = run_qg_exclusion_simulation()
         after = next(r for r in results if "after" in r.test_name)
         before = next(r for r in results if "before" in r.test_name)
         assert after.universe_after < before.universe_before
 
-    def test_tc28_coverage_improvement_is_reclassification(self):
+    def test_tc28_coverage_improvement_is_reclassification(self, _s60_tmp):
         results = run_qg_exclusion_simulation()
         after = next(r for r in results if "after" in r.test_name)
         assert "reclassification" in after.note.lower() or "NOT new data" in after.note
@@ -318,7 +360,7 @@ class TestPatchIndependenceAndRepair:
         assert repair.tpex_ordinary_repair_possible is False
         assert repair.verdict == HistoricalRepairVerdict.VOLUME_REPAIR_BLOCKED
 
-    def test_tc40_no_production_write_in_any_function(self):
+    def test_tc40_no_production_write_in_any_function(self, _s60_tmp):
         mtime_before = os.path.getmtime(PROD_DB)
         _ = build_set_reconciliation()
         _ = run_qg_exclusion_simulation()
@@ -374,7 +416,7 @@ class TestGuardrailsAndCorrections:
         except ImportError:
             pytest.skip("v3_entry_timing not importable")
 
-    def test_tc47_qg_simulation_coverage_increase_is_reclassification(self):
+    def test_tc47_qg_simulation_coverage_increase_is_reclassification(self, _s60_tmp):
         results = run_qg_exclusion_simulation()
         before = next(r for r in results if "before" in r.test_name)
         after = next(r for r in results if "after" in r.test_name)
@@ -391,8 +433,8 @@ class TestGuardrailsAndCorrections:
 # ── Verdict / Report Tests ─────────────────────────────────────────────────────
 
 class TestFinalVerdicts:
-    def test_security_classification_report_verdict(self):
-        report = build_security_classification_report(PROD_DB)
+    def test_security_classification_report_verdict(self, _s60_isolated_db):
+        report = build_security_classification_report(_s60_isolated_db)
         assert report.null_volume_verdict == SetReconciliationVerdict.NULL_VOLUME_FULLY_RECONCILED
         assert report.warrant_patch_verdict == WarrantPatchVerdict.WARRANT_PATCH_READY_FOR_AUTHORIZATION
 
@@ -449,3 +491,23 @@ class TestFinalVerdicts:
         set_d = next(s for s in sets if s.set_id == "SET-D")
         assert "DIFFERENT ROOT CAUSE" in set_d.root_cause
         assert "Innovation Board" in set_d.root_cause or "6423" in set_d.stock_id_pattern
+
+
+# ── Safety Controls ───────────────────────────────────────────────────────────
+
+
+def test_SC60_guard_and_proxy_isolation(monkeypatch, tmp_path, ci_guard_identity):
+    import src.research.tpex_security_classification_s60 as _mod
+
+    assert sqlite3.connect is ci_guard_identity
+    proxy = _ScopedTempfileProxy(tmp_path)
+    with proxy.NamedTemporaryFile(suffix=".db", delete=False) as f:
+        fname = f.name
+    os.unlink(fname)
+    assert str(tmp_path) in fname
+    import tempfile as _global_tf
+
+    assert _global_tf.NamedTemporaryFile is not proxy.NamedTemporaryFile
+    monkeypatch.setattr(_mod, "tempfile", proxy)
+    results = run_qg_exclusion_simulation()
+    assert isinstance(results, list)

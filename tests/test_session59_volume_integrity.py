@@ -17,6 +17,7 @@ Session 59 — TPEx Volume Integrity & TWSE Monthly Recovery Tests
 from __future__ import annotations
 
 import sqlite3
+import tempfile as _real_tempfile
 
 import pytest
 
@@ -45,9 +46,30 @@ from src.research.twse_monthly_recovery_s59 import (
 )
 
 
-# ── Fixtures ───────────────────────────────────────────────────────────────────
+# ── Proxy / Fixture helpers ───────────────────────────────────────────────────
 
 PROD_DB = "data/platform.db"
+
+
+class _ScopedTempfileProxy:
+    """Redirect NamedTemporaryFile to guard-registered tmp_path."""
+
+    def __init__(self, tmp_path):
+        self._d = str(tmp_path)
+
+    def NamedTemporaryFile(self, *args, **kwargs):
+        kwargs["dir"] = self._d
+        return _real_tempfile.NamedTemporaryFile(*args, **kwargs)
+
+    def __getattr__(self, name):
+        return getattr(_real_tempfile, name)
+
+
+@pytest.fixture
+def _s59_tmp(monkeypatch, tmp_path):
+    import src.research.tpex_volume_integrity_s59 as _mod
+
+    monkeypatch.setattr(_mod, "tempfile", _ScopedTempfileProxy(tmp_path))
 
 
 # ── TC01-TC04: TPEx NULL Volume Inventory ─────────────────────────────────────
@@ -137,7 +159,7 @@ class TestParserBehaviours:
         assert pp02 is not None
         assert "TradingShares" in pp02.patched
 
-    def test_tc15_repair_simulation_no_production_write(self):
+    def test_tc15_repair_simulation_no_production_write(self, _s59_tmp):
         import os
         mtime_before = os.path.getmtime(PROD_DB)
         results = run_repair_simulation()
@@ -188,7 +210,7 @@ class TestExclusionAndEquivalence:
         # ETF exclusion risk is documented in side_effects
         assert "ETF" in pp01.side_effects or "00" in pp01.side_effects
 
-    def test_tc22_repair_simulation_completes_without_error(self):
+    def test_tc22_repair_simulation_completes_without_error(self, _s59_tmp):
         results = run_repair_simulation()
         # All RS tests must pass (isolated DB only, no production writes)
         assert isinstance(results, list)
@@ -211,7 +233,7 @@ class TestExclusionAndEquivalence:
 # ── TC25-TC28: Isolated Historical Repair ─────────────────────────────────────
 
 class TestIsolatedRepair:
-    def test_tc25_repair_simulation_runs_on_isolated_db(self):
+    def test_tc25_repair_simulation_runs_on_isolated_db(self, _s59_tmp):
         results = run_repair_simulation()
         assert len(results) >= 1
         assert all(r.passed for r in results), (
@@ -219,12 +241,12 @@ class TestIsolatedRepair:
             + str([(r.test_name, r.notes) for r in results if not r.passed])
         )
 
-    def test_tc26_repair_idempotent_on_isolated_db(self):
+    def test_tc26_repair_idempotent_on_isolated_db(self, _s59_tmp):
         results = run_repair_simulation()
         idempotent_tests = [r for r in results if r.idempotent]
         assert len(idempotent_tests) >= 1
 
-    def test_tc27_repair_rollback_on_error(self):
+    def test_tc27_repair_rollback_on_error(self, _s59_tmp):
         results = run_repair_simulation()
         rollback_tests = [r for r in results if r.rollback_tested]
         assert len(rollback_tests) >= 1
@@ -329,7 +351,7 @@ class TestProductionSafety:
         mtime_after = os.path.getmtime(PROD_DB)
         assert mtime == mtime_after
 
-    def test_tpex_integrity_report_verdict_preserved(self):
+    def test_tpex_integrity_report_verdict_preserved(self, _s59_tmp):
         """Main report contains both root cause and repair verdicts."""
         report = build_tpex_volume_integrity_report(live_db=False)
         assert report.root_cause_verdict == VolumeRootCauseVerdict.TPEX_VOLUME_ROOT_CAUSE_CONFIRMED
@@ -356,3 +378,25 @@ class TestProductionSafety:
             )
         except ImportError:
             pytest.skip("v3_entry_timing not importable — hash check skipped")
+
+
+# ── Safety Controls ───────────────────────────────────────────────────────────
+
+
+def test_SC59_guard_and_proxy_isolation(monkeypatch, tmp_path, ci_guard_identity):
+    import os
+
+    import src.research.tpex_volume_integrity_s59 as _mod
+
+    assert sqlite3.connect is ci_guard_identity
+    proxy = _ScopedTempfileProxy(tmp_path)
+    with proxy.NamedTemporaryFile(suffix=".db", delete=False) as f:
+        fname = f.name
+    os.unlink(fname)
+    assert str(tmp_path) in fname
+    import tempfile as _global_tf
+
+    assert _global_tf.NamedTemporaryFile is not proxy.NamedTemporaryFile
+    monkeypatch.setattr(_mod, "tempfile", proxy)
+    results = run_repair_simulation()
+    assert isinstance(results, list)
