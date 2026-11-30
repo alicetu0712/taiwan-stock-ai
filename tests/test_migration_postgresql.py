@@ -29,14 +29,9 @@ import pathlib
 import shutil
 from datetime import date
 
+import embedded_postgres
 import psycopg2
 import pytest
-
-SCRATCHPAD = pathlib.Path(
-    "/private/tmp/claude-501/-Users-alicetu-Desktop-Antigravity/"
-    "76f0371a-ec6d-4a27-aa4b-4493440b6938/scratchpad"
-)
-PGDATA_MIGRATION = SCRATCHPAD / "pgdata_migration_test"
 
 # ── SQL for OLD schema (pre-B1) ───────────────────────────────────────────────
 _OLD_SCHEMA_SQL = """
@@ -91,49 +86,69 @@ LEGACY_ROWS = [
 # ── Fixtures ──────────────────────────────────────────────────────────────────
 
 @pytest.fixture(scope="module")
-def pg_server():
+def pg_server(tmp_path_factory):
     """Start an isolated embedded PostgreSQL instance for migration tests."""
-    if PGDATA_MIGRATION.exists():
-        shutil.rmtree(PGDATA_MIGRATION)
+    pgdata = tmp_path_factory.mktemp("pgdata_migration")
 
-    from embedded_postgres import get_server
-    srv = get_server(PGDATA_MIGRATION)
+    # Safety: reject symlinks before creating the server
+    assert not pgdata.is_symlink(), f"PGDATA {pgdata} is a symlink — rejected"
+
+    srv = embedded_postgres.get_server(pgdata, cleanup_mode="delete")
     srv.ensure_pgdata_inited()
     srv.ensure_postgres_running()
+
+    # Identity verification: postmaster.pid pgdata must match fixture-managed path
+    pm = srv.get_postmaster_info()
+    assert pm.pgdata.resolve() == pgdata.resolve(), (
+        f"Server pgdata mismatch: expected {pgdata.resolve()}, got {pm.pgdata.resolve()}"
+    )
+    # Confirm server is strictly within pytest-managed temp root
+    base_temp = tmp_path_factory.getbasetemp().resolve()
+    assert pgdata.resolve().is_relative_to(base_temp), (
+        f"pgdata {pgdata.resolve()} is outside pytest temp root {base_temp}"
+    )
+
     base_uri = srv.get_uri()
 
     yield base_uri, srv
 
-    # embedded_postgres cleanup: terminate the server process
+    # Explicit cleanup: srv.cleanup() stops the server and removes PGDATA
+    # (cleanup_mode='delete' on srv also runs at atexit as a failsafe)
     try:
-        if hasattr(srv, "stop"):
-            srv.stop()
-        elif hasattr(srv, "terminate"):
-            srv.terminate()
-        elif hasattr(srv, "_server"):
-            srv._server.terminate()
+        srv.cleanup()
     except Exception:
-        pass
-    if PGDATA_MIGRATION.exists():
-        shutil.rmtree(PGDATA_MIGRATION)
+        # Fallback: filesystem removal if server cleanup fails
+        if pgdata.exists():
+            shutil.rmtree(str(pgdata))
 
 
 @pytest.fixture(scope="module")
 def pg_conn(pg_server):
     """Create migration test database and return psycopg2 connection factory."""
-    base_uri, _ = pg_server
+    base_uri, srv = pg_server
     conn0 = psycopg2.connect(base_uri)
     conn0.autocommit = True
     cur = conn0.cursor()
+
+    # Verify server identity: data_directory must match fixture-managed PGDATA
+    cur.execute("SHOW data_directory;")
+    actual_data_dir = pathlib.Path(cur.fetchone()[0]).resolve()
+    expected_pgdata = srv.pgdata.resolve()
+    assert actual_data_dir == expected_pgdata, (
+        f"Server data_directory mismatch: "
+        f"expected {expected_pgdata}, got {actual_data_dir}"
+    )
+
     cur.execute("DROP DATABASE IF EXISTS migration_test;")
     cur.execute("CREATE DATABASE migration_test;")
-    socket_dir = base_uri.split("host=")[1] if "host=" in base_uri else ""
-    test_uri = f"postgresql://postgres:@/migration_test?host={socket_dir}"
 
     cur.execute("SELECT version();")
     pg_version = cur.fetchone()[0]
     cur.close()
     conn0.close()
+
+    # Use API-provided URI for the test database — no manual DSN construction
+    test_uri = srv.get_uri(database="migration_test")
 
     print(f"\n  PostgreSQL: {pg_version}")
     print(f"  DB: migration_test")
