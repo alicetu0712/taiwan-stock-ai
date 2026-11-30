@@ -160,8 +160,26 @@ def mock_conn():
 
 
 @pytest.fixture(scope="module")
-def coverage_matrix(mock_conn):
-    return build_daily_coverage_matrix(mock_conn, ANALYSIS_DATE)
+def coverage_matrix(conn):
+    return build_daily_coverage_matrix(conn, ANALYSIS_DATE)
+
+
+# NC03 observer: set once during functional_coverage_matrix construction.
+# Not a scope guard — holds a reference for the test module lifetime.
+_functional_construction_conn = None
+
+
+def _build_functional_coverage_matrix_with_observer(conn, analysis_date):
+    """Shared construction helper used by functional_coverage_matrix.
+    Captures the connection object so NC03 can verify identity using `is`."""
+    global _functional_construction_conn
+    _functional_construction_conn = conn
+    return build_daily_coverage_matrix(conn, analysis_date)
+
+
+@pytest.fixture(scope="module")
+def functional_coverage_matrix(mock_conn):
+    return _build_functional_coverage_matrix_with_observer(mock_conn, ANALYSIS_DATE)
 
 
 @pytest.fixture(scope="module")
@@ -538,8 +556,8 @@ class TestTC13_RootCauseManualBackfill:
 # ---------------------------------------------------------------------------
 
 class TestTC14_CoverageMatrix15Dimensions:
-    def test_tc14_record_has_all_dimensions(self, coverage_matrix):
-        r = coverage_matrix.records[0]
+    def test_tc14_record_has_all_dimensions(self, functional_coverage_matrix):
+        r = functional_coverage_matrix.records[0]
         # Check all 15 dimensions exist
         assert hasattr(r, "date_str")
         assert hasattr(r, "is_trading_day")
@@ -613,16 +631,16 @@ class TestTC17_CompleteDaysCount:
 # ---------------------------------------------------------------------------
 
 class TestTC18_TotalTradingDays:
-    def test_tc18_total_trading_days(self, coverage_matrix):
-        assert coverage_matrix.total_trading_days == 20
+    def test_tc18_total_trading_days(self, functional_coverage_matrix):
+        assert functional_coverage_matrix.total_trading_days == 20
 
-    def test_tc18_tier_counts_sum_to_total(self, coverage_matrix):
+    def test_tc18_tier_counts_sum_to_total(self, functional_coverage_matrix):
         assert (
-            coverage_matrix.tier_1_proxy_days
-            + coverage_matrix.tier_655_fill_days
-            + coverage_matrix.tier_6957_backfill_days
-            + coverage_matrix.missing_days
-        ) == coverage_matrix.total_trading_days
+            functional_coverage_matrix.tier_1_proxy_days
+            + functional_coverage_matrix.tier_655_fill_days
+            + functional_coverage_matrix.tier_6957_backfill_days
+            + functional_coverage_matrix.missing_days
+        ) == functional_coverage_matrix.total_trading_days
 
 
 # ---------------------------------------------------------------------------
@@ -646,14 +664,14 @@ class TestTC19_TSMCAbsentOnProxy:
 # ---------------------------------------------------------------------------
 
 class TestTC20_AffectsActiveCluster:
-    def test_tc20_window_dates_flagged(self, coverage_matrix):
+    def test_tc20_window_dates_flagged(self, functional_coverage_matrix):
         # Oct 27 is in the Oct 16, Oct 21, Oct 22 windows
-        oct27 = next(r for r in coverage_matrix.records if r.date_str == "2026-10-27")
+        oct27 = next(r for r in functional_coverage_matrix.records if r.date_str == "2026-10-27")
         assert oct27.affects_active_cluster
 
-    def test_tc20_fill_dates_not_flagged(self, coverage_matrix):
+    def test_tc20_fill_dates_not_flagged(self, functional_coverage_matrix):
         # Fill dates themselves are NOT in a window (window is AFTER fill)
-        oct13 = next(r for r in coverage_matrix.records if r.date_str == "2026-10-13")
+        oct13 = next(r for r in functional_coverage_matrix.records if r.date_str == "2026-10-13")
         # Oct 13 is a fill date; it starts the window but is not inside any window
         # (unless it falls inside another cluster's window)
         # Oct 13 is in Oct 12's window? No — Oct 12 isn't a fill date.
@@ -987,139 +1005,296 @@ class TestTC34_G04Fail:
 
 class TestCoverageMatrixMockIntegrity:
 
-    def test_nc01_fixture_data_integrity(self, mock_conn, coverage_matrix):
-        """NC01: verify exact tier partition, corrected distinct-stock counts,
-        and benchmark/TSMC presence from the committed mock_conn seed."""
+    def test_nc01_fixture_data_integrity(self, mock_conn, functional_coverage_matrix):
+        """NC01: verify exact tier partition, all distinct-stock counts, total row
+        counts, and benchmark/TSMC presence from the committed mock_conn seed.
+        Expected values are derived independently from the seed specification."""
         from src.research.pipeline_reliability_s48 import _TRADING_DAYS_OCT8_NOV9
 
         # Exact date population and record count
-        dates_in_matrix = {r.date_str for r in coverage_matrix.records}
+        dates_in_matrix = {r.date_str for r in functional_coverage_matrix.records}
         assert dates_in_matrix == _TRADING_DAYS_OCT8_NOV9
-        assert len(coverage_matrix.records) == 20
-        assert len(dates_in_matrix) == 20  # no duplicates
+        assert len(functional_coverage_matrix.records) == 20
+        assert len(dates_in_matrix) == 20  # no duplicate record dates
 
         # Tier partition: 9 proxy + 7 fill + 2 backfill + 2 missing = 20
-        proxy = [r for r in coverage_matrix.records
+        proxy = [r for r in functional_coverage_matrix.records
                  if r.coverage_tier == PipelineTier.TIER_1_PROXY]
-        fill = [r for r in coverage_matrix.records
+        fill = [r for r in functional_coverage_matrix.records
                 if r.coverage_tier == PipelineTier.TIER_655_FILL]
-        backfill = [r for r in coverage_matrix.records
+        backfill = [r for r in functional_coverage_matrix.records
                     if r.coverage_tier == PipelineTier.TIER_6957_BACKFILL]
-        missing = [r for r in coverage_matrix.records
+        missing = [r for r in functional_coverage_matrix.records
                    if r.coverage_tier == PipelineTier.TIER_ZERO_MISSING]
         assert len(proxy) == 9
         assert len(fill) == 7
         assert len(backfill) == 2
         assert len(missing) == 2
-        assert proxy and fill and backfill  # cardinality: all positive populations non-empty
+        assert proxy and fill and backfill  # all positive-case populations non-empty
 
-        # Corrected distinct-stock counts from committed seed expressions.
-        # fill seed: ["0050","2330"] + range(1,654) → "0050" duplicated (50 < 654) → DISTINCT=654
+        # Exact distinct stock counts — derived from seed expressions, not from the report.
+        # proxy seed: single '0050' insert per date → DISTINCT = 1
+        proxy_distinct = mock_conn.execute(
+            "SELECT COUNT(DISTINCT stock_id) FROM daily_prices WHERE date='2026-10-08'"
+        ).fetchone()[0]
+        assert proxy_distinct == 1
+
+        # fill seed: ["0050","2330"] + range(1,654) → "0050" duplicated (50 < 654) → DISTINCT = 654
         fill_distinct = mock_conn.execute(
             "SELECT COUNT(DISTINCT stock_id) FROM daily_prices WHERE date='2026-10-13'"
         ).fetchone()[0]
         assert fill_distinct == 654
         assert 400 <= fill_distinct <= 800  # confirms TIER_655_FILL threshold
 
-        # backfill seed: ["0050","2330"] + range(1,6956) → both duplicated → DISTINCT=6955
+        # backfill seed: ["0050","2330"] + range(1,6956) → both duplicated → DISTINCT = 6955
         backfill_distinct = mock_conn.execute(
             "SELECT COUNT(DISTINCT stock_id) FROM daily_prices WHERE date='2026-11-04'"
         ).fetchone()[0]
         assert backfill_distinct == 6955
         assert backfill_distinct >= 5000  # confirms TIER_6957_BACKFILL threshold
 
-        # Benchmark (0050) present on every non-missing date
-        for r in coverage_matrix.records:
+        # missing dates: 0 rows in mock seed → DISTINCT = 0
+        missing_distinct = mock_conn.execute(
+            "SELECT COUNT(DISTINCT stock_id) FROM daily_prices WHERE date='2026-11-06'"
+        ).fetchone()[0]
+        assert missing_distinct == 0
+
+        # Actual DB counts must agree with corresponding report stock_count fields
+        for r in functional_coverage_matrix.records:
+            db_count = mock_conn.execute(
+                "SELECT COUNT(DISTINCT stock_id) FROM daily_prices WHERE date=?",
+                (r.date_str,),
+            ).fetchone()[0]
+            assert db_count == r.stock_count, (
+                f"DB distinct count {db_count} does not match report "
+                f"stock_count {r.stock_count} for {r.date_str}"
+            )
+
+        # Total inserted rows = 18508; distinct date-stock_id combinations = 18497
+        total_rows = mock_conn.execute(
+            "SELECT COUNT(*) FROM daily_prices"
+        ).fetchone()[0]
+        assert total_rows == 18508
+
+        distinct_combos = mock_conn.execute(
+            "SELECT COUNT(*) FROM (SELECT DISTINCT date, stock_id FROM daily_prices)"
+        ).fetchone()[0]
+        assert distinct_combos == 18497
+
+        # Benchmark (0050) present on non-missing dates; absent on missing dates
+        for r in functional_coverage_matrix.records:
             if r.coverage_status != CoverageStatus.DATA_MISSING:
                 assert r.benchmark_present, f"Expected 0050 on {r.date_str}"
+            else:
+                assert not r.benchmark_present, f"Unexpected 0050 on missing {r.date_str}"
 
-        # TSMC (2330) absent on proxy dates, present on fill dates
-        for r in coverage_matrix.records:
-            if r.coverage_tier == PipelineTier.TIER_1_PROXY:
-                assert not r.tsmc_present, f"Unexpected 2330 on proxy {r.date_str}"
-            elif r.coverage_tier == PipelineTier.TIER_655_FILL:
-                assert r.tsmc_present, f"Expected 2330 on fill {r.date_str}"
+        # TSMC (2330) absent on proxy and missing dates; present on fill and backfill
+        for r in functional_coverage_matrix.records:
+            if r.coverage_tier in (PipelineTier.TIER_1_PROXY, PipelineTier.TIER_ZERO_MISSING):
+                assert not r.tsmc_present, (
+                    f"Unexpected 2330 on {r.coverage_tier} {r.date_str}"
+                )
+            elif r.coverage_tier in (PipelineTier.TIER_655_FILL, PipelineTier.TIER_6957_BACKFILL):
+                assert r.tsmc_present, (
+                    f"Expected 2330 on {r.coverage_tier} {r.date_str}"
+                )
 
-    def test_nc02_coverage_sensitivity(self, mock_conn):
+        # Per-date categorized verification derived from the committed seed spec.
+        # Expected values come from the seed specification, not from the report.
+        _SEED_CATEGORIES = [
+            # (dates, expected_tier, expected_distinct, exp_benchmark, exp_tsmc)
+            (
+                frozenset([
+                    "2026-10-08", "2026-10-15", "2026-10-19", "2026-10-20",
+                    "2026-10-27", "2026-10-29", "2026-10-30", "2026-11-02", "2026-11-03"
+                ]),
+                PipelineTier.TIER_1_PROXY, 1, True, False,
+            ),
+            (
+                frozenset([
+                    "2026-10-12", "2026-10-13", "2026-10-14", "2026-10-16",
+                    "2026-10-21", "2026-10-22", "2026-10-28"
+                ]),
+                PipelineTier.TIER_655_FILL, 654, True, True,
+            ),
+            (
+                frozenset(["2026-11-04", "2026-11-05"]),
+                PipelineTier.TIER_6957_BACKFILL, 6955, True, True,
+            ),
+            (
+                frozenset(["2026-11-06", "2026-11-09"]),
+                PipelineTier.TIER_ZERO_MISSING, 0, False, False,
+            ),
+        ]
+        record_map = {r.date_str: r for r in functional_coverage_matrix.records}
+        for dates, exp_tier, exp_distinct, exp_benchmark, exp_tsmc in _SEED_CATEGORIES:
+            for d in sorted(dates):
+                sql_count = mock_conn.execute(
+                    "SELECT COUNT(DISTINCT stock_id) FROM daily_prices WHERE date=?", (d,)
+                ).fetchone()[0]
+                assert sql_count == exp_distinct, (
+                    f"{d}: seed spec distinct={exp_distinct}, SQL returned {sql_count}"
+                )
+                rec = record_map[d]
+                assert rec.coverage_tier == exp_tier, (
+                    f"{d}: expected tier {exp_tier}, got {rec.coverage_tier}"
+                )
+                assert rec.stock_count == sql_count, (
+                    f"{d}: report stock_count={rec.stock_count} != SQL distinct={sql_count}"
+                )
+                assert rec.benchmark_present == exp_benchmark, (
+                    f"{d}: expected benchmark_present={exp_benchmark}, "
+                    f"got {rec.benchmark_present}"
+                )
+                assert rec.tsmc_present == exp_tsmc, (
+                    f"{d}: expected tsmc_present={exp_tsmc}, got {rec.tsmc_present}"
+                )
+
+    def test_nc02_coverage_sensitivity(self, mock_conn, functional_coverage_matrix):
         """NC02: verify that build_daily_coverage_matrix responds to actual data
-        changes — removing a proxy row changes classification to TIER_ZERO_MISSING,
-        and restoration reverts the classification.
-
-        Uses an independently owned :memory: connection seeded from mock_conn to
-        avoid Python 3.11 sqlite3 implicit-transaction interference with SAVEPOINT
-        control statements (Python may issue BEGIN before DML inside a SAVEPOINT
-        context, which SQLite rejects as a nested transaction)."""
+        changes. Uses an independently owned :memory: connection seeded from
+        mock_conn. Guaranteed cleanup via try/finally."""
         local_conn = sqlite3.connect(":memory:")
-        local_conn.execute("""
-            CREATE TABLE daily_prices (
-                id INTEGER PRIMARY KEY, date TEXT NOT NULL, stock_id TEXT NOT NULL,
-                open REAL, high REAL, low REAL, close REAL, volume INTEGER
+        try:
+            # Capture shared state before any operations
+            mock_fingerprint_before = mock_conn.execute(
+                "SELECT date, COUNT(*), COUNT(DISTINCT stock_id) "
+                "FROM daily_prices GROUP BY date ORDER BY date"
+            ).fetchall()
+            fc_records_before = [
+                (r.date_str, r.coverage_tier, r.stock_count)
+                for r in functional_coverage_matrix.records
+            ]
+
+            local_conn.execute("""
+                CREATE TABLE daily_prices (
+                    id INTEGER PRIMARY KEY, date TEXT NOT NULL, stock_id TEXT NOT NULL,
+                    open REAL, high REAL, low REAL, close REAL, volume INTEGER
+                )
+            """)
+            rows = mock_conn.execute(
+                "SELECT date, stock_id, open, high, low, close, volume FROM daily_prices"
+            ).fetchall()
+            local_conn.executemany(
+                "INSERT INTO daily_prices (date, stock_id, open, high, low, close, volume) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                rows,
             )
-        """)
-        rows = mock_conn.execute(
-            "SELECT date, stock_id, open, high, low, close, volume FROM daily_prices"
-        ).fetchall()
-        local_conn.executemany(
-            "INSERT INTO daily_prices (date, stock_id, open, high, low, close, volume) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?)",
-            rows,
-        )
-        local_conn.commit()
+            local_conn.commit()
 
-        # Baseline: Oct 08 proxy row exists → TIER_1_PROXY
-        baseline = build_daily_coverage_matrix(local_conn, ANALYSIS_DATE)
-        oct08 = next(r for r in baseline.records if r.date_str == "2026-10-08")
-        assert oct08.coverage_tier == PipelineTier.TIER_1_PROXY
-        assert baseline.tier_1_proxy_days == 9
+            # Preserve actual Oct 08 row contents before deletion
+            oct08_rows = local_conn.execute(
+                "SELECT stock_id, open, high, low, close, volume "
+                "FROM daily_prices WHERE date='2026-10-08'"
+            ).fetchall()
+            assert len(oct08_rows) > 0, "Expected Oct 08 proxy data in local_conn"
 
-        # Remove Oct 08 row → function must detect TIER_ZERO_MISSING
-        local_conn.execute("DELETE FROM daily_prices WHERE date='2026-10-08'")
-        local_conn.commit()
-        modified = build_daily_coverage_matrix(local_conn, ANALYSIS_DATE)
-        oct08_mod = next(r for r in modified.records if r.date_str == "2026-10-08")
-        assert oct08_mod.coverage_tier == PipelineTier.TIER_ZERO_MISSING
-        assert oct08_mod.coverage_status == CoverageStatus.DATA_MISSING
-        assert modified.tier_1_proxy_days == 8  # one fewer proxy date
-        assert modified.missing_days == 3        # one more missing date
+            # Baseline: Oct 08 proxy row exists → TIER_1_PROXY
+            baseline = build_daily_coverage_matrix(local_conn, ANALYSIS_DATE)
+            oct08 = next(r for r in baseline.records if r.date_str == "2026-10-08")
+            assert oct08.coverage_tier == PipelineTier.TIER_1_PROXY
+            assert baseline.tier_1_proxy_days == 9
 
-        # Restore Oct 08 row → classification must revert to TIER_1_PROXY
-        local_conn.execute(
-            "INSERT INTO daily_prices (date, stock_id, open, high, low, close, volume) "
-            "VALUES ('2026-10-08', '0050', 100, 101, 99, 100, 1000000)"
-        )
-        local_conn.commit()
-        restored = build_daily_coverage_matrix(local_conn, ANALYSIS_DATE)
-        oct08_rest = next(r for r in restored.records if r.date_str == "2026-10-08")
-        assert oct08_rest.coverage_tier == PipelineTier.TIER_1_PROXY
-        assert restored.tier_1_proxy_days == 9  # restored
-        assert restored.missing_days == 2        # restored
+            # Remove Oct 08 row → function must detect TIER_ZERO_MISSING
+            local_conn.execute("DELETE FROM daily_prices WHERE date='2026-10-08'")
+            local_conn.commit()
+            modified = build_daily_coverage_matrix(local_conn, ANALYSIS_DATE)
+            oct08_mod = next(r for r in modified.records if r.date_str == "2026-10-08")
+            assert oct08_mod.coverage_tier == PipelineTier.TIER_ZERO_MISSING
+            assert oct08_mod.coverage_status == CoverageStatus.DATA_MISSING
+            assert modified.tier_1_proxy_days == 8  # one fewer proxy date
+            assert modified.missing_days == 3        # one more missing date
 
-        local_conn.close()
+            # Restore using actual saved Oct 08 contents (not hardcoded values)
+            local_conn.executemany(
+                "INSERT INTO daily_prices "
+                "(date, stock_id, open, high, low, close, volume) "
+                "VALUES ('2026-10-08', ?, ?, ?, ?, ?, ?)",
+                oct08_rows,
+            )
+            local_conn.commit()
+            restored = build_daily_coverage_matrix(local_conn, ANALYSIS_DATE)
+            oct08_rest = next(r for r in restored.records if r.date_str == "2026-10-08")
+            assert oct08_rest.coverage_tier == PipelineTier.TIER_1_PROXY
+            assert restored.tier_1_proxy_days == 9  # restored
+            assert restored.missing_days == 2        # restored
 
-    def test_nc03_connection_guard_identity(self, mock_conn):
-        """NC03: verify mock_conn is in-memory and the Isolation Guard is active.
+            # Verify local_conn Oct 08 data after restoration matches original
+            local_restored_oct08 = local_conn.execute(
+                "SELECT stock_id, open, high, low, close, volume "
+                "FROM daily_prices WHERE date='2026-10-08' ORDER BY rowid"
+            ).fetchall()
+            assert local_restored_oct08 == oct08_rows, (
+                "local_conn Oct 08 data after restoration does not match original"
+            )
 
-        Limitation: confirms mock_conn has an empty filename (in-memory) and that
-        sqlite3.connect is the Python guard function. Does NOT verify that every SQL
-        statement issued through mock_conn is free of external side effects, nor does
-        it exhaustively verify all guard-blocked paths — those are covered by the
-        guard's own test suite."""
+            # Full content verification: mock_conn data unchanged (not merely row count)
+            mock_fingerprint_after = mock_conn.execute(
+                "SELECT date, COUNT(*), COUNT(DISTINCT stock_id) "
+                "FROM daily_prices GROUP BY date ORDER BY date"
+            ).fetchall()
+            assert mock_fingerprint_after == mock_fingerprint_before, (
+                "mock_conn daily_prices data was mutated by NC02 operations"
+            )
+
+            # Verify cached report's relevant fields unchanged (not merely count)
+            fc_records_after = [
+                (r.date_str, r.coverage_tier, r.stock_count)
+                for r in functional_coverage_matrix.records
+            ]
+            assert fc_records_after == fc_records_before, (
+                "Shared functional_coverage_matrix records were mutated"
+            )
+
+        finally:
+            local_conn.close()
+
+    def test_nc03_connection_guard_identity(self, mock_conn, ci_guard_identity):
+        """NC03: verify shared construction helper identity and Guard state.
+
+        Uses ci_guard_identity (function-scoped) to obtain the approved Guard
+        reference without sys.modules lookup or direct conftest import.
+        Explicitly invokes _build_functional_coverage_matrix_with_observer to
+        observe connection identity and guard state at the actual builder call.
+
+        Limitation: the original module-scoped functional_coverage_matrix construction
+        cannot be retroactively observed under module-scoped caching.
+        This test verifies the SHARED CONSTRUCTION HELPER PATH directly — it does
+        NOT claim to observe the original cached fixture invocation.
+        _functional_construction_conn is set by the helper during this invocation;
+        its pre-NC03 value (set by the module-scoped fixture) is a separate event
+        not observed here."""
         import inspect
 
-        # mock_conn must be an in-memory database (empty filename in PRAGMA database_list)
-        db_list = mock_conn.execute("PRAGMA database_list").fetchone()
-        assert db_list[2] == "", (
-            f"Expected in-memory database (empty filename), got {db_list[2]!r}"
+        # 1. Guard identity BEFORE builder execution
+        # ci_guard_identity is function-scoped and re-verified on each invocation.
+        # autouse _block_production_sqlite_paths verified guard at test start.
+        guard_ref = ci_guard_identity  # returns _guarded_connect after identity check
+        assert sqlite3.connect is guard_ref
+        assert inspect.isfunction(guard_ref)
+
+        # 2. Snapshot guard immediately before construction helper invocation
+        guard_before_call = sqlite3.connect
+
+        # 3. Explicit invocation of the shared construction helper under observation
+        # Sets _functional_construction_conn = mock_conn within the helper body
+        _build_functional_coverage_matrix_with_observer(mock_conn, ANALYSIS_DATE)
+
+        # 4. Snapshot guard immediately after construction helper invocation
+        guard_after_call = sqlite3.connect
+
+        # 5. Connection object identity using `is`
+        assert _functional_construction_conn is mock_conn, (
+            "Shared construction helper did not receive mock_conn as the connection argument"
         )
+
+        # 6. In-memory database identity
+        db_list = mock_conn.execute("PRAGMA database_list").fetchone()
+        assert db_list[2] == "", f"Expected in-memory database, got {db_list[2]!r}"
         assert isinstance(mock_conn, sqlite3.Connection)
 
-        # The Isolation Guard replaces the C-extension sqlite3.connect with a Python
-        # function (_guarded_connect). inspect.isfunction returns False for C extension
-        # functions and True for Python-defined functions. Verify qualname specifically.
-        assert inspect.isfunction(sqlite3.connect), (
-            "Expected sqlite3.connect to be a Python guard function; "
-            "guard may be inactive or the original C function is exposed"
-        )
-        assert sqlite3.connect.__qualname__ == "_guarded_connect", (
-            f"Expected qualname '_guarded_connect', got {sqlite3.connect.__qualname__!r}"
-        )
+        # 7. Guard identity at all observation points (before, after, current)
+        assert guard_before_call is guard_ref, "Guard replaced before builder call"
+        assert guard_after_call is guard_ref, "Guard replaced after builder call"
+        assert sqlite3.connect is guard_ref  # post-execution, matches ci_guard_identity
+        assert guard_before_call is guard_after_call is sqlite3.connect  # all identical
