@@ -95,6 +95,37 @@ def _s60_isolated_db(monkeypatch, tmp_path):
         "(id INTEGER PRIMARY KEY, stock_id TEXT, date TEXT, volume REAL)"
     )
     conn.execute("CREATE TABLE stocks (stock_id TEXT PRIMARY KEY)")
+    # Category A: 4-digit + in stocks + volume NOT NULL (ordinary TWSE, volume present)
+    conn.execute(
+        "INSERT INTO daily_prices(stock_id,date,volume) VALUES ('1101','2026-01-01',1000.0)"
+    )
+    conn.execute(
+        "INSERT INTO daily_prices(stock_id,date,volume) VALUES ('2330','2026-01-01',5000.0)"
+    )
+    # Category B: 4-digit + in stocks + volume NULL (ordinary TWSE null → twse_null)
+    conn.execute(
+        "INSERT INTO daily_prices(stock_id,date,volume) VALUES ('6423','2026-01-01',NULL)"
+    )
+    # Category C: 4-digit + NOT in stocks + volume NOT NULL (ordinary TPEx, volume present)
+    conn.execute(
+        "INSERT INTO daily_prices(stock_id,date,volume) VALUES ('2454','2026-01-01',3000.0)"
+    )
+    # Category D: 4-digit + NOT in stocks + volume NULL (ordinary TPEx null → tpex_null)
+    conn.execute(
+        "INSERT INTO daily_prices(stock_id,date,volume) VALUES ('1240','2026-01-01',NULL)"
+    )
+    # Category E: 5-digit ETF (excluded by LENGTH(stock_id)=4 source filter)
+    conn.execute(
+        "INSERT INTO daily_prices(stock_id,date,volume) VALUES ('00878','2026-01-01',500.0)"
+    )
+    # Category E: 6-digit warrant (excluded by LENGTH(stock_id)=4 source filter)
+    conn.execute(
+        "INSERT INTO daily_prices(stock_id,date,volume) VALUES ('700022','2026-01-01',NULL)"
+    )
+    # stocks: TWSE ordinary stocks (Categories A and B only)
+    conn.execute("INSERT INTO stocks(stock_id) VALUES ('1101')")
+    conn.execute("INSERT INTO stocks(stock_id) VALUES ('2330')")
+    conn.execute("INSERT INTO stocks(stock_id) VALUES ('6423')")
     conn.commit()
     conn.close()
     return db_path
@@ -435,8 +466,24 @@ class TestGuardrailsAndCorrections:
 class TestFinalVerdicts:
     def test_security_classification_report_verdict(self, _s60_isolated_db):
         report = build_security_classification_report(_s60_isolated_db)
+        # Original verdict assertions (hardcoded source constants, unchanged)
         assert report.null_volume_verdict == SetReconciliationVerdict.NULL_VOLUME_FULLY_RECONCILED
         assert report.warrant_patch_verdict == WarrantPatchVerdict.WARRANT_PATCH_READY_FOR_AUTHORIZATION
+        # Representative ordinary-null analysis: values derived from fixture design,
+        # not from calling the function under test.
+        # Fixture: 7 rows — 5 four-digit-numeric (total_4digit=5), 2 excluded.
+        # TWSE (in stocks): 1101, 2330, 6423 → twse_total=3; 6423 has NULL → twse_null=1.
+        # TPEx (not in stocks): 2454, 1240 → tpex_total_4digit=2; 1240 has NULL → tpex_null=1.
+        ana = report.ordinary_null_analysis
+        assert ana.total_ordinary_rows == 5
+        assert ana.twse_ordinary_null == 1
+        assert ana.tpex_ordinary_null == 1
+        assert ana.ordinary_null_volume == 2
+        # round(1/3*100, 4) = 33.3333; round(1/2*100, 4) = 50.0; round(2/5*100, 4) = 40.0
+        assert ana.twse_null_rate_pct == 33.3333
+        assert ana.tpex_null_rate_pct == 50.0
+        assert ana.combined_ordinary_null_rate_pct == 40.0
+        assert ana.after_parser_fix_null_estimate == 1
 
     def test_patch_release_gate_report_verdicts(self):
         report = build_patch_release_gate_report(PROD_DB)
@@ -496,18 +543,60 @@ class TestFinalVerdicts:
 # ── Safety Controls ───────────────────────────────────────────────────────────
 
 
-def test_SC60_guard_and_proxy_isolation(monkeypatch, tmp_path, ci_guard_identity):
+def test_SC60_guard_and_proxy_isolation(tmp_path, ci_guard_identity):
+    from pathlib import Path
+
     import src.research.tpex_security_classification_s60 as _mod
 
+    # A: Capture original global NamedTemporaryFile identity before patching
+    _orig_ntf = _real_tempfile.NamedTemporaryFile
+    # B: Capture original source-module tempfile binding
+    _orig_mod_tempfile = _mod.tempfile
+    # Verify module identity: same object used by the top-level import
+    assert _mod.run_qg_exclusion_simulation is run_qg_exclusion_simulation
+    # C: Guard identity before patch
     assert sqlite3.connect is ci_guard_identity
-    proxy = _ScopedTempfileProxy(tmp_path)
-    with proxy.NamedTemporaryFile(suffix=".db", delete=False) as f:
-        fname = f.name
-    os.unlink(fname)
-    assert str(tmp_path) in fname
-    import tempfile as _global_tf
 
-    assert _global_tf.NamedTemporaryFile is not proxy.NamedTemporaryFile
-    monkeypatch.setattr(_mod, "tempfile", proxy)
-    results = run_qg_exclusion_simulation()
-    assert isinstance(results, list)
+    class _RecordingProxy:
+        def __init__(self, tp):
+            self._d = str(tp)
+            self.created_paths = []
+
+        def NamedTemporaryFile(self, *args, **kwargs):
+            kwargs["dir"] = self._d
+            f = _orig_ntf(*args, **kwargs)
+            self.created_paths.append(f.name)
+            return f
+
+        def __getattr__(self, name):
+            return getattr(_real_tempfile, name)
+
+    proxy = _RecordingProxy(tmp_path)
+
+    # J: Explicit monkeypatch context — restores module binding on exit
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(_mod, "tempfile", proxy)
+        # H: Global NamedTemporaryFile unchanged during scoped patch
+        assert _real_tempfile.NamedTemporaryFile is _orig_ntf
+        # I: Guard active during simulation
+        assert sqlite3.connect is ci_guard_identity
+        # D: Observe actual NTF calls made by the production function
+        results = run_qg_exclusion_simulation()
+        assert isinstance(results, list)
+        # G: Simulation exercised expected DB creation path
+        assert len(proxy.created_paths) >= 1
+
+    # K: Same-process restoration verified after context exit
+    assert _mod.tempfile is _orig_mod_tempfile
+    # H: Global NamedTemporaryFile unchanged after context exit
+    assert _real_tempfile.NamedTemporaryFile is _orig_ntf
+    # I: Guard unchanged after context exit
+    assert sqlite3.connect is ci_guard_identity
+
+    # E/F: Recorded paths strictly contained within registered tmp_path
+    tmp_resolved = tmp_path.resolve()
+    for p in proxy.created_paths:
+        resolved = Path(p).resolve()
+        assert resolved.is_relative_to(tmp_resolved), (
+            f"Temp DB {str(resolved)!r} not under tmp_path {str(tmp_resolved)!r}"
+        )

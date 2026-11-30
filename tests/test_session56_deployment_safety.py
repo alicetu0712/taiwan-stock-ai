@@ -700,18 +700,62 @@ def test_verdict_all_scenarios_pass():
 # ── Safety Controls ───────────────────────────────────────────────────────────
 
 
-def test_SC56_guard_and_proxy_isolation(monkeypatch, tmp_path, ci_guard_identity):
+def test_SC56_guard_and_proxy_isolation(tmp_path, ci_guard_identity):
+    from pathlib import Path
+
     import research.auth01_impact_simulation_s56 as _mod
 
+    # A: Capture original global NamedTemporaryFile identity before patching
+    _orig_ntf = _real_tempfile.NamedTemporaryFile
+    # B: Capture original source-module tempfile binding
+    _orig_mod_tempfile = _mod.tempfile
+    # Verify module identity: same object used by the top-level import
+    assert _mod.run_coverage_dry_run is run_coverage_dry_run
+    # C: Guard identity before patch
     assert sqlite3.connect is ci_guard_identity
-    proxy = _ScopedTempfileProxy(tmp_path)
-    with proxy.NamedTemporaryFile(suffix=".db") as f:
-        assert str(tmp_path) in f.name
-    import tempfile as _global_tf
 
-    assert _global_tf.NamedTemporaryFile is not proxy.NamedTemporaryFile
-    monkeypatch.setattr(_mod, "tempfile", proxy)
-    conn = _make_test_conn()
-    results = run_coverage_dry_run(conn)
-    conn.close()
-    assert isinstance(results, dict)
+    class _RecordingProxy:
+        def __init__(self, tp):
+            self._d = str(tp)
+            self.created_paths = []
+
+        def NamedTemporaryFile(self, *args, **kwargs):
+            kwargs["dir"] = self._d
+            f = _orig_ntf(*args, **kwargs)
+            self.created_paths.append(f.name)
+            return f
+
+        def __getattr__(self, name):
+            return getattr(_real_tempfile, name)
+
+    proxy = _RecordingProxy(tmp_path)
+
+    # J: Explicit monkeypatch context — restores module binding on exit
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(_mod, "tempfile", proxy)
+        # H: Global NamedTemporaryFile unchanged during scoped patch
+        assert _real_tempfile.NamedTemporaryFile is _orig_ntf
+        # I: Guard active during simulation
+        assert sqlite3.connect is ci_guard_identity
+        # D: Observe actual NTF calls made by the production function
+        conn = _make_test_conn()
+        results = run_coverage_dry_run(conn)
+        conn.close()
+        assert isinstance(results, dict)
+        # G: Simulation exercised expected DB creation path
+        assert len(proxy.created_paths) >= 1
+
+    # K: Same-process restoration verified after context exit
+    assert _mod.tempfile is _orig_mod_tempfile
+    # H: Global NamedTemporaryFile unchanged after context exit
+    assert _real_tempfile.NamedTemporaryFile is _orig_ntf
+    # I: Guard unchanged after context exit
+    assert sqlite3.connect is ci_guard_identity
+
+    # E/F: Recorded paths strictly contained within registered tmp_path
+    tmp_resolved = tmp_path.resolve()
+    for p in proxy.created_paths:
+        resolved = Path(p).resolve()
+        assert resolved.is_relative_to(tmp_resolved), (
+            f"Temp DB {str(resolved)!r} not under tmp_path {str(tmp_resolved)!r}"
+        )
