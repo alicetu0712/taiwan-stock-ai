@@ -54,7 +54,12 @@ DB_PATH = os.path.join(
 
 @pytest.fixture(scope="module")
 def conn():
-    c = sqlite3.connect(DB_PATH)
+    try:
+        c = sqlite3.connect(DB_PATH)
+    except AssertionError as exc:
+        if "ISOLATION GUARD" in str(exc):
+            pytest.skip("production DB not available (isolation guard active)")
+        raise
     yield c
     c.close()
 
