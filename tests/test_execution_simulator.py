@@ -37,12 +37,12 @@ import pytest
 from src.research.execution_simulator import (
     ENTRY_CONFIRMED_NEXT_OPEN,
     ENTRY_DIRECT_NEXT_OPEN,
-    EXPIRY_DAYS,
     EXIT_AMBIGUOUS_STOP,
     EXIT_GAP_STOP,
     EXIT_HOLD_EXPIRY,
     EXIT_STOP,
     EXIT_TARGET,
+    EXPIRY_DAYS,
     FEES_PCT,
     HOLD_DAYS,
     MA20_TRIGGER_BUFFER,
@@ -52,7 +52,6 @@ from src.research.execution_simulator import (
     STOP_BUFFER,
     EntryTimingExecutionSimulator,
 )
-
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 

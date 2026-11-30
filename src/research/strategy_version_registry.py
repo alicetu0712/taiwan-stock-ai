@@ -18,7 +18,6 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Dict, List, Optional
 
-
 REGISTRY_VERSION = "v1.0"
 SOURCE_SESSION = "session39"
 

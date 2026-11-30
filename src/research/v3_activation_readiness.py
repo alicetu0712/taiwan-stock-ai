@@ -33,6 +33,11 @@ from enum import Enum
 from pathlib import Path
 from typing import Dict, List, Optional
 
+from src.research.full_market_freshness_gate import (
+    MIN_COVERED_STOCKS as FM_MIN_COVERED_STOCKS,
+)
+from src.research.v3_backtest_engine import PARAMETER_HASH as BT_PARAMETER_HASH
+from src.research.v3_comparison_engine import PARAMETER_HASH as CP_PARAMETER_HASH
 from src.research.v3_prospective_shadow import (
     CAPTURE_WINDOW_HOURS,
     FREEZE_EFFECTIVE_FROM,
@@ -51,11 +56,6 @@ from src.research.v3_prospective_shadow import (
     check_stock_ohlc_gate,
     compute_freeze_manifest,
     verify_freeze_manifest,
-)
-from src.research.v3_backtest_engine import PARAMETER_HASH as BT_PARAMETER_HASH
-from src.research.v3_comparison_engine import PARAMETER_HASH as CP_PARAMETER_HASH
-from src.research.full_market_freshness_gate import (
-    MIN_COVERED_STOCKS as FM_MIN_COVERED_STOCKS,
 )
 
 AR_VERSION = "v3_activation_readiness_v1"

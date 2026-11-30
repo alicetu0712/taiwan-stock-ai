@@ -21,8 +21,6 @@ No production files modified. No live DB. No live network. No deployment execute
 
 from __future__ import annotations
 
-
-
 from src.research.deployment_readiness_s62 import (
     PRODUCTION_SCRIPT_SHA256,
     DeploymentState,
@@ -41,14 +39,13 @@ from src.research.deployment_readiness_s62 import (
 )
 from src.research.release_candidate_harness_s61 import (
     SCRIPT_PATH,
-    get_authorization_packages,
     get_all_rcs,
+    get_authorization_packages,
     run_combination_matrix,
     run_rollback_rehearsal,
     script_sha256,
     verify_rollback_in_memory,
 )
-
 
 # ── TC01-TC06: Entry-point Inventory ─────────────────────────────────────────
 

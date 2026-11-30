@@ -11,7 +11,6 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Dict, FrozenSet, Iterator, Mapping, Optional, Sequence
 
-
 SC_VERSION = "v1.0"
 SOURCE_DATE = "2026-11-08"
 

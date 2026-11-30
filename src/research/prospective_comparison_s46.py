@@ -12,7 +12,6 @@ from datetime import date
 from enum import Enum
 from typing import List, Optional, Tuple
 
-
 # ── Enums ─────────────────────────────────────────────────────────────────────
 
 class RecoveryFeasibility(str, Enum):

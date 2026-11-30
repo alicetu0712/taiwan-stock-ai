@@ -14,7 +14,6 @@ import sys
 
 import pytest
 
-
 DB_PATH = "data/platform.db"
 
 
@@ -32,7 +31,9 @@ class TestExecutionDateIntegrity:
     @pytest.fixture(scope="class")
     def report(self, conn):
         sys.path.insert(0, "src")
-        from research.execution_date_auditor import build_execution_date_integrity_report
+        from research.execution_date_auditor import (
+            build_execution_date_integrity_report,
+        )
         return build_execution_date_integrity_report(conn)
 
     def test_ed01_report_type(self, report):
@@ -170,6 +171,7 @@ class TestFillDateContract:
     def test_fc02_v60_dates_excluded(self, report):
         sys.path.insert(0, "src")
         from research.fill_date_contract import PairingVerdict
+
         # Oct 09, 10, 11 should be in excluded_signal_dates
         for d in ("2026-10-09", "2026-10-10", "2026-10-11"):
             assert d in report.excluded_signal_dates
@@ -177,6 +179,7 @@ class TestFillDateContract:
     def test_fc03_v80_strict_dates_included(self, report):
         sys.path.insert(0, "src")
         from research.fill_date_contract import PairingVerdict
+
         # Oct 12, 13, 14 should be in strict (not Oct 16 which is conditional)
         for d in ("2026-10-12", "2026-10-13", "2026-10-14"):
             assert d in report.strict_signal_dates
@@ -184,6 +187,7 @@ class TestFillDateContract:
     def test_fc04_oct16_conditional_due_to_incomplete_exit(self, report):
         sys.path.insert(0, "src")
         from research.fill_date_contract import PairingVerdict
+
         # Oct 16 signals fill Oct 21; exit requires 5 days which may be incomplete
         assert "2026-10-16" in report.conditional_signal_dates
 
@@ -230,7 +234,9 @@ class TestEvidenceExpansion:
 
     def test_ee01_report_type(self, report):
         sys.path.insert(0, "src")
-        from research.evidence_expansion_auditor import ComparableEvidenceExpansionReport
+        from research.evidence_expansion_auditor import (
+            ComparableEvidenceExpansionReport,
+        )
         assert isinstance(report, ComparableEvidenceExpansionReport)
 
     def test_ee02_no_new_eligible_window(self, report):
@@ -354,7 +360,10 @@ class TestSemanticValidation:
     # Category 9: Strict Pairing
     def test_sv09_strict_pairs_exclude_v60(self, conn):
         sys.path.insert(0, "src")
-        from research.fill_date_contract import build_fill_date_comparison_contract, PairingVerdict
+        from research.fill_date_contract import (
+            PairingVerdict,
+            build_fill_date_comparison_contract,
+        )
         contract = build_fill_date_comparison_contract(conn)
         # Strict signal dates must all have v8.0 model
         for sd in contract.strict_signal_dates:
@@ -491,7 +500,9 @@ class TestCorrected5DComparisonS43:
     @pytest.fixture(scope="class")
     def report(self, conn):
         sys.path.insert(0, "src")
-        from research.corrected_5d_comparison_s43 import build_corrected_5d_comparison_s43
+        from research.corrected_5d_comparison_s43 import (
+            build_corrected_5d_comparison_s43,
+        )
         return build_corrected_5d_comparison_s43(conn)
 
     def test_c5s01_report_type(self, report):
@@ -540,7 +551,9 @@ class TestGuardrailRemediationS43:
     @pytest.fixture(scope="class")
     def report(self, conn):
         sys.path.insert(0, "src")
-        from research.guardrail_remediation_s43 import build_guardrail_remediation_report
+        from research.guardrail_remediation_s43 import (
+            build_guardrail_remediation_report,
+        )
         return build_guardrail_remediation_report(conn)
 
     def test_gr01_report_type(self, report):
@@ -550,21 +563,30 @@ class TestGuardrailRemediationS43:
 
     def test_gr02_g01_partially_remediated(self, report):
         sys.path.insert(0, "src")
-        from research.guardrail_remediation_s43 import RemediationStatus, GuardrailStatus
+        from research.guardrail_remediation_s43 import (
+            GuardrailStatus,
+            RemediationStatus,
+        )
         g01 = next(r for r in report.records if r.guardrail_id == "G01")
         assert g01.remediation_status == RemediationStatus.PARTIALLY_REMEDIATED
         assert g01.s43_status == GuardrailStatus.CONDITIONAL
 
     def test_gr03_g03_not_remediable(self, report):
         sys.path.insert(0, "src")
-        from research.guardrail_remediation_s43 import RemediationStatus, GuardrailStatus
+        from research.guardrail_remediation_s43 import (
+            GuardrailStatus,
+            RemediationStatus,
+        )
         g03 = next(r for r in report.records if r.guardrail_id == "G03")
         assert g03.remediation_status == RemediationStatus.NOT_REMEDIABLE
         assert g03.s43_status == GuardrailStatus.FAIL
 
     def test_gr04_g04_not_remediable(self, report):
         sys.path.insert(0, "src")
-        from research.guardrail_remediation_s43 import RemediationStatus, GuardrailStatus
+        from research.guardrail_remediation_s43 import (
+            GuardrailStatus,
+            RemediationStatus,
+        )
         g04 = next(r for r in report.records if r.guardrail_id == "G04")
         assert g04.remediation_status == RemediationStatus.NOT_REMEDIABLE
         assert g04.s43_status == GuardrailStatus.FAIL
@@ -637,7 +659,9 @@ class TestEvidenceQualityReport:
 
     def test_eq01_report_type(self, report):
         sys.path.insert(0, "src")
-        from research.evidence_quality_report_s43 import ExecutionDateEvidenceQualityReport
+        from research.evidence_quality_report_s43 import (
+            ExecutionDateEvidenceQualityReport,
+        )
         assert isinstance(report, ExecutionDateEvidenceQualityReport)
 
     def test_eq02_10_dimensions_covered(self, report):

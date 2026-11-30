@@ -22,14 +22,23 @@ import sqlite3
 from datetime import date, timedelta
 from typing import List, Optional
 
+from src.research.v3_comparison_engine import (
+    STRATEGY_A,
+    STRATEGY_B,
+    STRATEGY_C,
+    STRATEGY_D,
+    ComparisonResult,
+    ComparisonRow,
+    DataReadinessReport,
+)
 from src.research.v3_walk_forward import (
     AttributionLabel,
     FinalPerformanceVerdict,
     LeakageStatus,
     NextStageVerdict,
     StatPowerStatus,
-    WFVerdict,
     V3WalkForwardEngine,
+    WFVerdict,
     build_exposure_audit,
     build_walk_forward_protocol,
     compute_cost_sensitivity,
@@ -38,16 +47,6 @@ from src.research.v3_walk_forward import (
     date_block_bootstrap,
     stock_cluster_bootstrap,
 )
-from src.research.v3_comparison_engine import (
-    STRATEGY_A,
-    STRATEGY_B,
-    STRATEGY_C,
-    STRATEGY_D,
-    ComparisonRow,
-    ComparisonResult,
-    DataReadinessReport,
-)
-
 
 # ── Test helpers ───────────────────────────────────────────────────────────────
 

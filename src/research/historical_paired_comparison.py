@@ -169,7 +169,7 @@ def _build_v3_pairs_from_engine(conn: sqlite3.Connection) -> List[PairedComparis
     try:
         import sys
         sys.path.insert(0, ".")
-        from src.research.v3_comparison_engine import V3ComparisonEngine, PARAMETER_HASH
+        from src.research.v3_comparison_engine import PARAMETER_HASH, V3ComparisonEngine
     except ImportError:
         return []
 

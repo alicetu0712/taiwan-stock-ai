@@ -82,11 +82,12 @@ class TestSA02_DowngradeLogic:
     def test_sa02_inconclusive_verdict_when_ci_includes_zero(self):
         import sys
         sys.path.insert(0, "src")
+        from collections import defaultdict
+
         from research.statistical_significance_audit import (
             SignificanceVerdict,
             _run_clustered_test,
         )
-        from collections import defaultdict
 
         strat = defaultdict(dict)
         # 7 dates with opposite sign alternating → CI definitely includes zero
@@ -104,8 +105,9 @@ class TestSA02_DowngradeLogic:
     def test_sa02_downgraded_flag(self):
         import sys
         sys.path.insert(0, "src")
-        from research.statistical_significance_audit import _run_clustered_test
         from collections import defaultdict
+
+        from research.statistical_significance_audit import _run_clustered_test
 
         strat = defaultdict(dict)
         dates = [f"2026-10-{d:02d}" for d in range(9, 16)]
@@ -125,8 +127,9 @@ class TestSA03_MicroClusterWarning:
     def test_sa03_micro_cluster_identified(self):
         import sys
         sys.path.insert(0, "src")
-        from research.statistical_significance_audit import _run_clustered_test
         from collections import defaultdict
+
+        from research.statistical_significance_audit import _run_clustered_test
 
         strat = defaultdict(dict)
         # Date 1 has n=4 (micro), others n=20
@@ -147,8 +150,9 @@ class TestSA03_MicroClusterWarning:
     def test_sa03_non_micro_dates_not_flagged(self):
         import sys
         sys.path.insert(0, "src")
-        from research.statistical_significance_audit import _run_clustered_test
         from collections import defaultdict
+
+        from research.statistical_significance_audit import _run_clustered_test
 
         strat = defaultdict(dict)
         for d in range(9, 16):
@@ -168,8 +172,9 @@ class TestSA04_LodoSignStability:
     def test_sa04_stable_sign_all_positive_dates(self):
         import sys
         sys.path.insert(0, "src")
-        from research.statistical_significance_audit import _run_lodo
         from collections import defaultdict
+
+        from research.statistical_significance_audit import _run_lodo
 
         strat = defaultdict(dict)
         dates = [f"2026-10-{d:02d}" for d in range(9, 16)]
@@ -184,8 +189,9 @@ class TestSA04_LodoSignStability:
     def test_sa04_sign_change_detected_when_one_date_flips(self):
         import sys
         sys.path.insert(0, "src")
-        from research.statistical_significance_audit import _run_lodo
         from collections import defaultdict
+
+        from research.statistical_significance_audit import _run_lodo
 
         strat = defaultdict(dict)
         dates = [f"2026-10-{d:02d}" for d in range(9, 16)]
@@ -213,7 +219,9 @@ class TestSA05_AuditReportIntegration:
         import sys
         sys.path.insert(0, "src")
         conn = sqlite3.connect("data/platform.db")
-        from research.statistical_significance_audit import build_session41_significance_audit
+        from research.statistical_significance_audit import (
+            build_session41_significance_audit,
+        )
         report = build_session41_significance_audit(conn)
         conn.close()
         assert report.s40_verdicts_downgraded == 3
@@ -222,7 +230,9 @@ class TestSA05_AuditReportIntegration:
         import sys
         sys.path.insert(0, "src")
         conn = sqlite3.connect("data/platform.db")
-        from research.statistical_significance_audit import build_session41_significance_audit
+        from research.statistical_significance_audit import (
+            build_session41_significance_audit,
+        )
         report = build_session41_significance_audit(conn)
         conn.close()
         assert report.effective_n == 7
@@ -231,7 +241,9 @@ class TestSA05_AuditReportIntegration:
         import sys
         sys.path.insert(0, "src")
         conn = sqlite3.connect("data/platform.db")
-        from research.statistical_significance_audit import build_session41_significance_audit
+        from research.statistical_significance_audit import (
+            build_session41_significance_audit,
+        )
         report = build_session41_significance_audit(conn)
         conn.close()
         assert all(c.ci_includes_zero for c in report.comparisons)
@@ -240,7 +252,9 @@ class TestSA05_AuditReportIntegration:
         import sys
         sys.path.insert(0, "src")
         conn = sqlite3.connect("data/platform.db")
-        from research.statistical_significance_audit import build_session41_significance_audit
+        from research.statistical_significance_audit import (
+            build_session41_significance_audit,
+        )
         report = build_session41_significance_audit(conn)
         conn.close()
         # DIRECTIONALLY_STABLE: no sign changes in LODO
@@ -250,7 +264,9 @@ class TestSA05_AuditReportIntegration:
         import sys
         sys.path.insert(0, "src")
         conn = sqlite3.connect("data/platform.db")
-        from research.statistical_significance_audit import build_session41_significance_audit
+        from research.statistical_significance_audit import (
+            build_session41_significance_audit,
+        )
         report = build_session41_significance_audit(conn)
         conn.close()
         assert "2026-10-12" in report.documentation_discrepancy_note
@@ -259,7 +275,9 @@ class TestSA05_AuditReportIntegration:
         import sys
         sys.path.insert(0, "src")
         conn = sqlite3.connect("data/platform.db")
-        from research.statistical_significance_audit import build_session41_significance_audit
+        from research.statistical_significance_audit import (
+            build_session41_significance_audit,
+        )
         report = build_session41_significance_audit(conn)
         conn.close()
         # Oct 10 and Oct 11 have n=4 each
@@ -296,7 +314,10 @@ class TestRP01_AllMetricsReproduced:
         import sys
         sys.path.insert(0, "src")
         conn = sqlite3.connect("data/platform.db")
-        from research.session40_reproduction import build_session40_reproduction_report, ReproductionStatus
+        from research.session40_reproduction import (
+            ReproductionStatus,
+            build_session40_reproduction_report,
+        )
         rpt = build_session40_reproduction_report(conn)
         conn.close()
         entry = next(e for e in rpt.entries if e.metric_name == "D_v3_vs_A_direct_delta")
@@ -316,7 +337,10 @@ class TestRP01_AllMetricsReproduced:
         import sys
         sys.path.insert(0, "src")
         conn = sqlite3.connect("data/platform.db")
-        from research.session40_reproduction import build_session40_reproduction_report, ReproductionStatus
+        from research.session40_reproduction import (
+            ReproductionStatus,
+            build_session40_reproduction_report,
+        )
         rpt = build_session40_reproduction_report(conn)
         conn.close()
         mean_entries = [e for e in rpt.entries if e.metric_name.endswith("_mean_net")]
@@ -419,7 +443,10 @@ class TestAC01_SubgroupDecisions:
         import sys
         sys.path.insert(0, "src")
         conn = sqlite3.connect("data/platform.db")
-        from research.avoid_chasing_analysis import build_avoid_chasing_report, CausalVerdict
+        from research.avoid_chasing_analysis import (
+            CausalVerdict,
+            build_avoid_chasing_report,
+        )
         rpt = build_avoid_chasing_report(conn)
         conn.close()
         assert rpt.causal_verdict == CausalVerdict.DESCRIPTIVE_ASSOCIATION_ONLY
@@ -454,7 +481,10 @@ class TestRB01_LodoStability:
         import sys
         sys.path.insert(0, "src")
         conn = sqlite3.connect("data/platform.db")
-        from research.robustness_sensitivity import build_robustness_report, RobustnessVerdict
+        from research.robustness_sensitivity import (
+            RobustnessVerdict,
+            build_robustness_report,
+        )
         rpt = build_robustness_report(conn)
         conn.close()
         assert rpt.overall_verdict == RobustnessVerdict.DIRECTIONALLY_STABLE
@@ -597,7 +627,10 @@ class TestES01_EvidenceStrength:
         import sys
         sys.path.insert(0, "src")
         conn = sqlite3.connect("data/platform.db")
-        from research.evidence_strength_report import build_evidence_strength_report, RankingVerdict
+        from research.evidence_strength_report import (
+            RankingVerdict,
+            build_evidence_strength_report,
+        )
         rpt = build_evidence_strength_report(conn)
         conn.close()
         assert rpt.ranking_verdict == RankingVerdict.RANKING_CONDITIONAL
@@ -649,7 +682,10 @@ class TestES01_EvidenceStrength:
         import sys
         sys.path.insert(0, "src")
         conn = sqlite3.connect("data/platform.db")
-        from research.evidence_strength_report import build_evidence_strength_report, EvidenceLevel
+        from research.evidence_strength_report import (
+            EvidenceLevel,
+            build_evidence_strength_report,
+        )
         rpt = build_evidence_strength_report(conn)
         conn.close()
         in_sample = next((d for d in rpt.dimensions if d.dimension == "in_sample_5d"), None)
@@ -660,7 +696,10 @@ class TestES01_EvidenceStrength:
         import sys
         sys.path.insert(0, "src")
         conn = sqlite3.connect("data/platform.db")
-        from research.evidence_strength_report import build_evidence_strength_report, RankingVerdict
+        from research.evidence_strength_report import (
+            RankingVerdict,
+            build_evidence_strength_report,
+        )
         rpt = build_evidence_strength_report(conn)
         conn.close()
         assert rpt.ranking_verdict != RankingVerdict.RANKING_SUPPORTED

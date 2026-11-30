@@ -14,7 +14,6 @@ import ast
 from datetime import date, timedelta
 from unittest.mock import MagicMock, patch
 
-
 # ── L1: Contract Unit Tests ───────────────────────────────────────────────────
 
 

@@ -13,7 +13,6 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import List, Optional
 
-
 REPORT_VERSION = "v1.0"
 SOURCE_SESSION = "session39"
 

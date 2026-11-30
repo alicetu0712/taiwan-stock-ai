@@ -65,6 +65,7 @@ from src.research.execution_simulator import (
     SimulatedTrade,
 )
 from src.research.v3_entry_strategy import (
+    _REGIME_PARAMS,
     AVOID_CHASING,
     DIRECT_ENTRY,
     INSUFFICIENT_DATA,
@@ -78,7 +79,6 @@ from src.research.v3_entry_strategy import (
     WAIT_MA60_SUPPORT,
     V3EntryDecision,
     V3EntryTimingAnalyzer,
-    _REGIME_PARAMS,
 )
 
 logger = logging.getLogger(__name__)

@@ -39,7 +39,6 @@ from src.research.v3_entry_strategy import (
     WAIT_MA60_SUPPORT,
 )
 
-
 # ── Fixtures ───────────────────────────────────────────────────────────────────
 
 def _make_conn() -> sqlite3.Connection:
@@ -157,8 +156,8 @@ def test_bt01_direct_entry_fills_at_d1_open():
 def test_bt02_wait_ma20_no_trigger():
     """BT-02: WAIT_MA20_PULLBACK with no LOW ≤ trigger → no fill (EXPIRED)."""
     conn = _make_conn()
-    from src.research.v3_entry_strategy import V3EntryDecision
     from src.research.execution_simulator import NO_FILL_EXPIRED
+    from src.research.v3_entry_strategy import V3EntryDecision
 
     signal_date = date(2026, 10, 1)
     post_start = signal_date + timedelta(days=1)
@@ -321,8 +320,8 @@ def test_bt05_wait_breakout_trigger():
 def test_bt06_avoid_chasing_no_fill():
     """BT-06: AVOID_CHASING decision → trade is not filled."""
     conn = _make_conn()
-    from src.research.v3_entry_strategy import V3EntryDecision
     from src.research.execution_simulator import NO_FILL_SKIP_LABEL
+    from src.research.v3_entry_strategy import V3EntryDecision
 
     signal_date = date(2026, 10, 1)
     engine = V3BacktestEngine(conn)
@@ -347,8 +346,8 @@ def test_bt06_avoid_chasing_no_fill():
 def test_bt07_no_entry_no_fill():
     """BT-07: NO_ENTRY decision → trade is not filled."""
     conn = _make_conn()
-    from src.research.v3_entry_strategy import V3EntryDecision
     from src.research.execution_simulator import NO_FILL_SKIP_LABEL
+    from src.research.v3_entry_strategy import V3EntryDecision
 
     signal_date = date(2026, 10, 1)
     engine = V3BacktestEngine(conn)
@@ -371,8 +370,8 @@ def test_bt07_no_entry_no_fill():
 def test_bt08_stop_hit_during_hold():
     """BT-08: Price drops below stop during hold → exit at stop price."""
     conn = _make_conn()
-    from src.research.v3_entry_strategy import V3EntryDecision
     from src.research.execution_simulator import EXIT_STOP
+    from src.research.v3_entry_strategy import V3EntryDecision
 
     signal_date = date(2026, 10, 1)
     post_dates = [signal_date + timedelta(days=i + 1) for i in range(25)]
@@ -413,8 +412,8 @@ def test_bt08_stop_hit_during_hold():
 def test_bt09_sa3_ambiguous_stop_first():
     """BT-09: Same-day stop+target hit → conservative stop-first (SA-3)."""
     conn = _make_conn()
-    from src.research.v3_entry_strategy import V3EntryDecision
     from src.research.execution_simulator import EXIT_AMBIGUOUS_STOP
+    from src.research.v3_entry_strategy import V3EntryDecision
 
     signal_date = date(2026, 10, 1)
     stop = 95.0
@@ -462,8 +461,8 @@ def test_bt09_sa3_ambiguous_stop_first():
 def test_bt10_hold_expiry_exit():
     """BT-10: Neither stop nor target hit in HOLD_DAYS → exit at D+HOLD_DAYS close."""
     conn = _make_conn()
-    from src.research.v3_entry_strategy import V3EntryDecision
     from src.research.execution_simulator import EXIT_HOLD_EXPIRY
+    from src.research.v3_entry_strategy import V3EntryDecision
 
     signal_date = date(2026, 10, 1)
     post_dates = [signal_date + timedelta(days=i + 1) for i in range(HOLD_DAYS + 5)]

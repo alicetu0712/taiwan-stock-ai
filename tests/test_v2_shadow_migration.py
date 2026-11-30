@@ -26,6 +26,7 @@ import pytest
 sys.path.insert(0, str(__file__).replace("tests/test_v2_shadow_migration.py", ""))
 
 from pathlib import Path
+
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 
@@ -111,6 +112,7 @@ class TestMigrateColumns:
     def test_VM01_detects_missing_columns_in_stale_schema(self):
         """Stale schema (no research_version/is_legacy) → missing columns detected."""
         from sqlalchemy import inspect
+
         from scripts.migrate_entry_timing_v2 import _REQUIRED_COLUMNS
 
         engine = _make_stale_sqlite_engine()
@@ -124,6 +126,7 @@ class TestMigrateColumns:
     def test_VM02_migrate_columns_adds_missing_in_place(self):
         """_migrate_columns() adds research_version and is_legacy to stale table."""
         from sqlalchemy import inspect
+
         from scripts.migrate_entry_timing_v2 import _migrate_columns
 
         engine = _make_stale_sqlite_engine()
@@ -139,6 +142,7 @@ class TestMigrateColumns:
     def test_VM03_dry_run_reports_changes_but_does_not_apply(self):
         """dry_run=True: reports missing columns but does NOT alter table."""
         from sqlalchemy import inspect
+
         from scripts.migrate_entry_timing_v2 import _migrate_columns
 
         engine = _make_stale_sqlite_engine()
@@ -154,6 +158,7 @@ class TestMigrateColumns:
     def test_VM04_no_changes_when_schema_is_current(self):
         """Up-to-date schema → _migrate_columns returns 0, no DDL."""
         from sqlalchemy import inspect
+
         from scripts.migrate_entry_timing_v2 import _migrate_columns
 
         engine = _make_fresh_sqlite_engine()
@@ -164,6 +169,7 @@ class TestMigrateColumns:
     def test_VM05_no_changes_when_table_absent(self):
         """If v2_shadow_signals does not exist yet, _migrate_columns returns 0."""
         from sqlalchemy import create_engine, inspect
+
         from scripts.migrate_entry_timing_v2 import _migrate_columns
 
         engine = create_engine("sqlite:///:memory:", future=True)
@@ -187,9 +193,10 @@ class TestLoadV2SignalsErrorClassification:
     def test_VM06_programming_error_returns_schema_sentinel(self):
         """ProgrammingError (missing column in PostgreSQL) → _V2_SIGNALS_SCHEMA_ERROR."""
         from sqlalchemy.exc import ProgrammingError
+
         from dashboard._pages.entry_timing_research import (
-            _load_v2_signals,
             _V2_SIGNALS_SCHEMA_ERROR,
+            _load_v2_signals,
         )
 
         self._clear_cache()
@@ -206,9 +213,10 @@ class TestLoadV2SignalsErrorClassification:
     def test_VM07_operational_error_sqlite_no_such_column_returns_schema_sentinel(self):
         """SQLite OperationalError 'no such column' → _V2_SIGNALS_SCHEMA_ERROR."""
         from sqlalchemy.exc import OperationalError
+
         from dashboard._pages.entry_timing_research import (
-            _load_v2_signals,
             _V2_SIGNALS_SCHEMA_ERROR,
+            _load_v2_signals,
         )
 
         self._clear_cache()
@@ -225,9 +233,10 @@ class TestLoadV2SignalsErrorClassification:
     def test_VM07b_operational_error_connection_refused_returns_connection_sentinel(self):
         """OperationalError 'connection refused' → _V2_SIGNALS_CONNECTION_ERROR, NOT schema error."""
         from sqlalchemy.exc import OperationalError
+
         from dashboard._pages.entry_timing_research import (
-            _load_v2_signals,
             _V2_SIGNALS_CONNECTION_ERROR,
+            _load_v2_signals,
         )
 
         self._clear_cache()
@@ -257,8 +266,8 @@ class TestLoadV2SignalsErrorClassification:
     def test_VM09_connection_error_returns_connection_sentinel(self):
         """Non-schema Exception (e.g. connection refused) → returns [_V2_SIGNALS_CONNECTION_ERROR]."""
         from dashboard._pages.entry_timing_research import (
-            _load_v2_signals,
             _V2_SIGNALS_CONNECTION_ERROR,
+            _load_v2_signals,
         )
 
         self._clear_cache()
@@ -315,6 +324,7 @@ class TestMigrateConstraints:
     def test_VM11_no_op_on_sqlite(self):
         """_migrate_constraints is a no-op on SQLite (dialect != postgresql)."""
         from sqlalchemy import inspect
+
         from scripts.migrate_entry_timing_v2 import _migrate_constraints
 
         engine = _make_stale_sqlite_engine()
@@ -366,6 +376,7 @@ class TestMigrateConstraints:
     def test_VM14_no_changes_when_already_upgraded(self):
         """If new constraint already exists, _migrate_constraints returns 0."""
         from sqlalchemy import inspect
+
         from scripts.migrate_entry_timing_v2 import _migrate_constraints
 
         # Fresh engine with correct schema (3-col constraint)
@@ -377,7 +388,10 @@ class TestMigrateConstraints:
 
     def test_VM15_migration_plan_completeness(self):
         """Full migration plan: dry-run output must mention all 3 required changes."""
-        from scripts.migrate_entry_timing_v2 import _REQUIRED_COLUMNS, _CONSTRAINT_UPGRADES
+        from scripts.migrate_entry_timing_v2 import (
+            _CONSTRAINT_UPGRADES,
+            _REQUIRED_COLUMNS,
+        )
 
         # Verify all required items are defined
         col_names = {col for col, _, _ in _REQUIRED_COLUMNS}
@@ -398,7 +412,10 @@ class TestEntryTimingSkipCheck:
     def test_VM16_skip_check_filters_by_research_version(self):
         """Skip-check in EntryTimingResearchService must include research_version filter."""
         import inspect as pyinspect
-        from src.research.entry_timing_research_service import EntryTimingResearchService
+
+        from src.research.entry_timing_research_service import (
+            EntryTimingResearchService,
+        )
 
         source = pyinspect.getsource(EntryTimingResearchService.run_for_date)
         # Must filter by research_version == 'v2_research_v1' in skip-check
@@ -541,6 +558,7 @@ class TestIsolationScenarios:
     def test_VM21_scenario_a_migration_creates_columns_on_empty_table(self):
         """Scenario A: empty stale table → migration adds required columns."""
         from sqlalchemy import inspect
+
         from scripts.migrate_entry_timing_v2 import _migrate_columns
 
         engine = _make_stale_sqlite_engine()
@@ -556,6 +574,7 @@ class TestIsolationScenarios:
     def test_VM22_scenario_a_post_migration_accepts_v1_rows(self):
         """Scenario A: after migration, INSERT v2_research_v1 rows succeeds."""
         from sqlalchemy import inspect, text
+
         from scripts.migrate_entry_timing_v2 import _migrate_columns
 
         engine = _make_stale_sqlite_engine()
@@ -579,6 +598,7 @@ class TestIsolationScenarios:
     def test_VM23_scenario_b_migration_preserves_existing_rows(self):
         """Scenario B: migration does not destroy rows that existed before column addition."""
         from sqlalchemy import inspect, text
+
         from scripts.migrate_entry_timing_v2 import _migrate_columns
 
         engine = _make_stale_sqlite_engine()
@@ -606,6 +626,7 @@ class TestIsolationScenarios:
     def test_VM24_scenario_c_partial_migration_adds_only_missing(self):
         """Scenario C: if only research_version is missing (is_legacy present), only add research_version."""
         from sqlalchemy import create_engine, inspect, text
+
         from scripts.migrate_entry_timing_v2 import _migrate_columns
 
         engine = create_engine("sqlite:///:memory:", future=True)
@@ -635,6 +656,7 @@ class TestIsolationScenarios:
         """Scenario D: running skip-check twice for same stock/date produces 1 row, not 2."""
         from sqlalchemy import text
         from sqlalchemy.orm import sessionmaker
+
         from src.research.models import V2ShadowSignal
 
         engine = self._fresh_engine()
@@ -677,8 +699,9 @@ class TestIsolationScenarios:
     def test_VM26_scenario_e_repeated_recalculation_idempotent(self):
         """Scenario E: recalculation run twice → still 1 v2 row, no duplicates."""
         from sqlalchemy import text
-        from sqlalchemy.orm import sessionmaker
         from sqlalchemy.exc import IntegrityError
+        from sqlalchemy.orm import sessionmaker
+
         from src.research.models import V2ShadowSignal
 
         engine = self._fresh_engine()
@@ -735,6 +758,7 @@ class TestIsolationScenarios:
         Test verifies that is_legacy remains absent if its ALTER TABLE would fail.
         """
         from sqlalchemy import inspect, text
+
         from scripts.migrate_entry_timing_v2 import _REQUIRED_COLUMNS
 
         engine = _make_stale_sqlite_engine()
@@ -763,8 +787,8 @@ class TestIsolationScenarios:
         The dashboard must not misread a schema error as 'no data yet'.
         """
         from dashboard._pages.entry_timing_research import (
-            _V2_SIGNALS_SCHEMA_ERROR,
             _V2_SIGNALS_CONNECTION_ERROR,
+            _V2_SIGNALS_SCHEMA_ERROR,
         )
 
         # They must be different sentinels
@@ -789,6 +813,7 @@ class TestIsolationScenarios:
     def test_VM30_scenario_h_research_service_does_not_import_production_models(self):
         """Scenario H: ShadowRecalculationService writes only to V2ShadowSignal."""
         import inspect as pyinspect
+
         from src.research.shadow_recalculation_service import ShadowRecalculationService
 
         source = pyinspect.getsource(ShadowRecalculationService)
@@ -816,6 +841,7 @@ class TestAtomicExecution:
     def test_VM31_pending_columns_stale_schema_returns_both_missing(self):
         """Stale schema → _pending_columns() returns [research_version, is_legacy]."""
         from sqlalchemy import inspect
+
         from scripts.migrate_entry_timing_v2 import _pending_columns
 
         engine = _make_stale_sqlite_engine()
@@ -830,6 +856,7 @@ class TestAtomicExecution:
     def test_VM31b_pending_columns_fresh_schema_returns_empty(self):
         """Up-to-date schema → _pending_columns() returns []."""
         from sqlalchemy import inspect
+
         from scripts.migrate_entry_timing_v2 import _pending_columns
 
         engine = _make_fresh_sqlite_engine()
@@ -840,6 +867,7 @@ class TestAtomicExecution:
     def test_VM31c_pending_constraints_sqlite_returns_empty(self):
         """SQLite dialect → _pending_constraints() always returns [] (no-op)."""
         from sqlalchemy import inspect
+
         from scripts.migrate_entry_timing_v2 import _pending_constraints
 
         engine = _make_stale_sqlite_engine()
@@ -888,7 +916,11 @@ class TestAtomicExecution:
     def test_VM32_planning_functions_idempotent_after_migration(self):
         """After simulated migration (columns added), both planning functions return []."""
         from sqlalchemy import inspect, text
-        from scripts.migrate_entry_timing_v2 import _pending_columns, _pending_constraints
+
+        from scripts.migrate_entry_timing_v2 import (
+            _pending_columns,
+            _pending_constraints,
+        )
 
         engine = _make_stale_sqlite_engine()
 

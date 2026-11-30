@@ -11,7 +11,6 @@ from datetime import date
 from enum import Enum
 from typing import List, Optional
 
-
 # ── Enums ─────────────────────────────────────────────────────────────────────
 
 class RootCauseStage(str, Enum):

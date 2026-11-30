@@ -10,6 +10,16 @@ from typing import FrozenSet
 
 import pytest
 
+from src.research.etf_contamination_audit import (
+    ContaminationSummary,
+    ETFContaminationAudit,
+    build_clean_universe_comparison,
+)
+from src.research.research_quality_gate import (
+    GateVerdict,
+    QualityGateReport,
+    run_session38_quality_gate,
+)
 from src.research.security_classification import (
     MasterAuditResult,
     OfficialUniverse,
@@ -17,24 +27,13 @@ from src.research.security_classification import (
     SecurityType,
     SignalAuditResult,
 )
-from src.research.etf_contamination_audit import (
-    ContaminationSummary,
-    ETFContaminationAudit,
-    build_clean_universe_comparison,
-)
 from src.research.universe_alignment_auditor import (
     AlignmentStatus,
     PhaseUniverse,
     UniverseAlignmentAuditor,
-    build_session38_training_phase,
     build_session38_forward_phase,
+    build_session38_training_phase,
 )
-from src.research.research_quality_gate import (
-    GateVerdict,
-    QualityGateReport,
-    run_session38_quality_gate,
-)
-
 
 # ---------------------------------------------------------------------------
 # Fixtures

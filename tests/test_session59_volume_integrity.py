@@ -45,7 +45,6 @@ from src.research.twse_monthly_recovery_s59 import (
     build_twenty_d_readiness_report,
 )
 
-
 # ── Proxy / Fixture helpers ───────────────────────────────────────────────────
 
 PROD_DB = "data/platform.db"

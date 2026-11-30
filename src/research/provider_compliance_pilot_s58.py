@@ -15,12 +15,11 @@ Key Findings (S58):
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from enum import Enum
 from typing import List, Optional
-import hashlib
-
 
 # ── Enums ──────────────────────────────────────────────────────────────────────
 

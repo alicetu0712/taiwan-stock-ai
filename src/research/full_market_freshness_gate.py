@@ -23,7 +23,6 @@ from datetime import date
 from enum import Enum
 from typing import Optional
 
-
 MIN_COVERED_STOCKS = 5_000   # minimum non-0050 stocks required for FULL_MARKET_FRESH
 # Calibrated against observed universe: TWSE+TPEx full day ≈ 6,956 non-0050 stocks (Nov 2026).
 # TWSE-only ≈ 1,976 stocks — below this threshold → correctly shows PARTIAL_MARKET_UPDATE.

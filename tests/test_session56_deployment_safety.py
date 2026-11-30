@@ -12,13 +12,13 @@ import pytest
 sys.path.insert(0, "src")
 
 from research.auth01_impact_simulation_s56 import (
+    _AUTH01_DATES,
+    REFERENCE_ORDINARY_UNIVERSE,
     Auth01Verdict,
     CoverageVerdict,
     OHLCVCompleteness,
     QGScenario,
     RecordAction,
-    REFERENCE_ORDINARY_UNIVERSE,
-    _AUTH01_DATES,
     build_auth01_decision_package,
     build_auth01_impact_report,
     build_coverage_matrix,
@@ -28,24 +28,23 @@ from research.auth01_impact_simulation_s56 import (
     run_coverage_dry_run,
     run_source_integrity_checks,
 )
+from research.canonical_baseline_v2_s55 import (
+    CanonicalV2Verdict,
+    build_canonical_baseline_v2,
+    get_canonical_v2_verdict,
+)
 from research.tpex_patch_deployment_s56 import (
+    PATCH_AFTER,
+    PATCH_BEFORE,
+    PATCH_FILE,
     BehavioralEquivalenceStatus,
     PatchDeploymentVerdict,
     PatchScenario,
-    PATCH_BEFORE,
-    PATCH_AFTER,
-    PATCH_FILE,
+    _simulate_pipeline,
     build_patch_deployment_report,
     inspect_patch_diff,
     run_scenario_simulation,
-    _simulate_pipeline,
 )
-from research.canonical_baseline_v2_s55 import (
-    build_canonical_baseline_v2,
-    get_canonical_v2_verdict,
-    CanonicalV2Verdict,
-)
-
 
 # ── Proxy / Fixture helpers ───────────────────────────────────────────────────
 

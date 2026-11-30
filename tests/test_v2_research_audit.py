@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import inspect as _inspect
 from datetime import date, timedelta
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -33,7 +34,6 @@ from src.analyzers.entry_timing import (
 )
 from src.research.hybrid_trading_calendar import TradingCalendar
 from src.research.models import ResearchBase, V2ShadowSignal
-
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -98,9 +98,11 @@ class TestCallGraphEquivalence:
 
     def test_RA01_both_import_same_class(self):
         """Both services must import the SAME EntryTimingAnalyzer class."""
-        from src.analyzers.entry_timing import EntryTimingAnalyzer as A1
         # Dynamically import analyzer as used by each service
         import importlib
+
+        from src.analyzers.entry_timing import EntryTimingAnalyzer as A1
+
         # Both services do: from src.analyzers.entry_timing import EntryTimingAnalyzer
         mod = importlib.import_module("src.analyzers.entry_timing")
         A2 = getattr(mod, "EntryTimingAnalyzer")
@@ -416,9 +418,10 @@ class TestResearchIdentity:
         """
         from sqlalchemy import create_engine
         from sqlalchemy.orm import sessionmaker
+
         from src.database import DailyPrice, init_db
-        from src.research.shadow_recalculation_service import ShadowRecalculationService
         from src.research.models import ResearchBase
+        from src.research.shadow_recalculation_service import ShadowRecalculationService
 
         # Set up isolated test DBs
         prod_eng = create_engine("sqlite:///:memory:")
@@ -446,8 +449,9 @@ class TestResearchIdentity:
             ps.commit()
 
         # Create V1 row using same analyzer (simulating what Approval B did)
-        from src.analyzers.entry_timing import EntryTimingAnalyzer
         import pandas as pd
+
+        from src.analyzers.entry_timing import EntryTimingAnalyzer
 
         with ProdS() as ps:
             rows = ps.query(DailyPrice).filter(
@@ -506,12 +510,14 @@ class TestResearchIdentity:
         If V1 had old (stale) data but V2 has fresh data, label_changes > 0.
         This shows the recalc pipeline is functional, not stuck.
         """
+        from datetime import datetime
+
         from sqlalchemy import create_engine
         from sqlalchemy.orm import sessionmaker
+
         from src.database import DailyPrice, init_db
-        from src.research.shadow_recalculation_service import ShadowRecalculationService
         from src.research.models import ResearchBase
-        from datetime import datetime
+        from src.research.shadow_recalculation_service import ShadowRecalculationService
 
         prod_eng = create_engine("sqlite:///:memory:")
         init_db(prod_eng)

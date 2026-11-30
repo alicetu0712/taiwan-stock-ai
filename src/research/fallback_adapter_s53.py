@@ -29,7 +29,6 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import List, Optional
 
-
 # ── Enums ─────────────────────────────────────────────────────────────────────
 
 class FallbackSourceVerdict(str, Enum):

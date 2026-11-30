@@ -24,7 +24,6 @@ from src.research.security_classification import (
     SecurityType,
 )
 
-
 BUILDER_VERSION = "v1.0"
 SOURCE_SESSION = "session39"
 

@@ -21,9 +21,9 @@ Session 46 — Data Freshness Recovery & Prospective Evidence Validation
   SV — Semantic Validation
     SV01–SV03: enum coverage, module imports, fingerprint delta
 """
+import math
 import sqlite3
 import sys
-import math
 from datetime import date
 
 import pytest

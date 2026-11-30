@@ -106,7 +106,10 @@ class TestTC01_SchedulerEvidence:
         assert d.root_cause_confidence == ForensicsConfidence.DIRECTLY_CONFIRMED
 
     def test_nov09_cron_trigger_confirmed(self, forensics_report):
-        from src.research.pipeline_forensics_s52 import ForensicsConfidence, PipelineStage
+        from src.research.pipeline_forensics_s52 import (
+            ForensicsConfidence,
+            PipelineStage,
+        )
         d = forensics_report.get_date("2026-11-09")
         s = d.get_stage(PipelineStage.SCHEDULER_TRIGGER)
         assert s is not None
@@ -114,7 +117,10 @@ class TestTC01_SchedulerEvidence:
         assert s.confidence == ForensicsConfidence.DIRECTLY_CONFIRMED
 
     def test_nov10_cron_trigger_confirmed(self, forensics_report):
-        from src.research.pipeline_forensics_s52 import ForensicsConfidence, PipelineStage
+        from src.research.pipeline_forensics_s52 import (
+            ForensicsConfidence,
+            PipelineStage,
+        )
         d = forensics_report.get_date("2026-11-10")
         assert d is not None
         s = d.get_stage(PipelineStage.SCHEDULER_TRIGGER)
@@ -374,7 +380,10 @@ class TestTC13_InputCutoff:
         assert "execution_date" in pre.input_cutoff_rule or "future" in pre.input_cutoff_rule.lower()
 
     def test_extended_payload_has_input_cutoff_field(self):
-        from src.research.provenance_audit_s52 import ExtendedDecisionPayload, DecisionClassification
+        from src.research.provenance_audit_s52 import (
+            DecisionClassification,
+            ExtendedDecisionPayload,
+        )
         ep = ExtendedDecisionPayload(
             fill_date="2026-10-13",
             signal_id=999,
@@ -399,7 +408,10 @@ class TestTC13_InputCutoff:
 
 class TestTC14_CodeHash:
     def test_extended_payload_has_code_commit_hash(self):
-        from src.research.provenance_audit_s52 import ExtendedDecisionPayload, DecisionClassification
+        from src.research.provenance_audit_s52 import (
+            DecisionClassification,
+            ExtendedDecisionPayload,
+        )
         ep = ExtendedDecisionPayload(
             fill_date="2026-10-13",
             signal_id=200,
@@ -444,7 +456,10 @@ class TestTC15_ParameterHash:
 
 class TestTC16_PayloadFingerprint:
     def test_fingerprint_deterministic(self):
-        from src.research.prospective_recorder_s51 import ImmutableDecisionPayload, DecisionClassification
+        from src.research.prospective_recorder_s51 import (
+            DecisionClassification,
+            ImmutableDecisionPayload,
+        )
         p1 = ImmutableDecisionPayload(
             fill_date="2026-10-13",
             signal_id=300,
@@ -471,7 +486,10 @@ class TestTC16_PayloadFingerprint:
         assert fp1 == p2.research_fingerprint
 
     def test_fingerprint_changes_on_field_change(self):
-        from src.research.prospective_recorder_s51 import ImmutableDecisionPayload, DecisionClassification
+        from src.research.prospective_recorder_s51 import (
+            DecisionClassification,
+            ImmutableDecisionPayload,
+        )
         p1 = ImmutableDecisionPayload(
             fill_date="2026-10-13",
             signal_id=301,
@@ -503,7 +521,10 @@ class TestTC16_PayloadFingerprint:
 
 class TestTC17_AppendOnly:
     def test_append_only_insert(self, recorder):
-        from src.research.prospective_recorder_s51 import ImmutableDecisionPayload, DecisionClassification
+        from src.research.prospective_recorder_s51 import (
+            DecisionClassification,
+            ImmutableDecisionPayload,
+        )
         p = ImmutableDecisionPayload(
             fill_date="2026-10-13",
             signal_id=400,
@@ -530,7 +551,11 @@ class TestTC17_AppendOnly:
 
 class TestTC18_RepeatedRegistration:
     def test_duplicate_returns_false(self, tmp_path):
-        from src.research.prospective_recorder_s51 import ProspectiveRecorderPrototype, ImmutableDecisionPayload, DecisionClassification
+        from src.research.prospective_recorder_s51 import (
+            DecisionClassification,
+            ImmutableDecisionPayload,
+            ProspectiveRecorderPrototype,
+        )
         with ProspectiveRecorderPrototype(db_path=str(tmp_path / "tc18_a.db")) as r:
             p = ImmutableDecisionPayload(
                 fill_date="2026-10-14",
@@ -551,7 +576,11 @@ class TestTC18_RepeatedRegistration:
             assert r3 is False
 
     def test_count_does_not_increase_on_duplicate(self, tmp_path):
-        from src.research.prospective_recorder_s51 import ProspectiveRecorderPrototype, ImmutableDecisionPayload, DecisionClassification
+        from src.research.prospective_recorder_s51 import (
+            DecisionClassification,
+            ImmutableDecisionPayload,
+            ProspectiveRecorderPrototype,
+        )
         with ProspectiveRecorderPrototype(db_path=str(tmp_path / "tc18_b.db")) as r:
             p = ImmutableDecisionPayload(
                 fill_date="2026-10-16",
@@ -576,7 +605,11 @@ class TestTC18_RepeatedRegistration:
 
 class TestTC19_DuplicateRejection:
     def test_different_signal_id_accepted(self, tmp_path):
-        from src.research.prospective_recorder_s51 import ProspectiveRecorderPrototype, ImmutableDecisionPayload, DecisionClassification
+        from src.research.prospective_recorder_s51 import (
+            DecisionClassification,
+            ImmutableDecisionPayload,
+            ProspectiveRecorderPrototype,
+        )
         with ProspectiveRecorderPrototype(db_path=str(tmp_path / "tc19.db")) as r:
             now = datetime.now(timezone.utc).isoformat()
             p1 = ImmutableDecisionPayload(
@@ -619,7 +652,11 @@ class TestTC20_MutationDetection:
         assert rit04.passed is True
 
     def test_verify_all_no_invalid_on_fresh_records(self, tmp_path):
-        from src.research.prospective_recorder_s51 import ProspectiveRecorderPrototype, ImmutableDecisionPayload, DecisionClassification
+        from src.research.prospective_recorder_s51 import (
+            DecisionClassification,
+            ImmutableDecisionPayload,
+            ProspectiveRecorderPrototype,
+        )
         with ProspectiveRecorderPrototype(db_path=str(tmp_path / "tc20.db")) as r:
             now = datetime.now(timezone.utc).isoformat()
             for i in range(5):
@@ -652,7 +689,10 @@ class TestTC21_TimestampTampering:
 
     def test_registered_at_is_in_fingerprint(self):
         """registered_at IS included in the fingerprint — changing it IS detected by verify()."""
-        from src.research.prospective_recorder_s51 import ImmutableDecisionPayload, DecisionClassification
+        from src.research.prospective_recorder_s51 import (
+            DecisionClassification,
+            ImmutableDecisionPayload,
+        )
         p1 = ImmutableDecisionPayload(
             fill_date="2026-10-28",
             signal_id=800,
@@ -741,6 +781,7 @@ class TestTC26_LegacyS46_5D:
     def test_s46_dates_are_wrong(self):
         """S46 had erroneous 5TD dates — verify they differ from corrected values."""
         from src.research.calendar_contract_s50 import get_corrected_exit
+
         # S46 had 2026-10-21 for Oct 13 (corrected: 2026-10-20)
         corrected = get_corrected_exit("2026-10-13", "5TD")
         assert corrected == "2026-10-20"
@@ -759,6 +800,7 @@ class TestTC27_LegacyS46_20D:
     def test_s46_20d_erroneous(self):
         """S46 had wrong 20D dates by 2-7 days."""
         from src.research.calendar_contract_s50 import get_corrected_exit
+
         # S46 had 2026-11-14 for Oct 13 (corrected: 2026-11-12, Δ=-2d)
         corrected = get_corrected_exit("2026-10-13", "20TD")
         assert corrected == "2026-11-12"
@@ -933,7 +975,10 @@ class TestTC35_G04:
         assert "structural" in pre.g04_at_registration.lower()
 
     def test_weekly_5td_still_fails(self):
-        from src.research.calendar_contract_s50 import build_g04_dependence_study, G04WeeklySpacingVerdict
+        from src.research.calendar_contract_s50 import (
+            G04WeeklySpacingVerdict,
+            build_g04_dependence_study,
+        )
         g04 = build_g04_dependence_study()
         s5 = next((s for s in g04.weekly_spacing_scenarios if s.min_td_gap == 5), None)
         if s5 is not None:
@@ -1067,6 +1112,7 @@ class TestRecorderIntegrityAcceptance:
 
     def test_all_15_rit_checks_pass(self, recorder_integrity):
         from src.research.provenance_audit_s52 import RecorderIntegrityStatus
+
         # 1. Overall verdict
         assert recorder_integrity.verdict == RecorderIntegrityStatus.RECORDER_INTEGRITY_VERIFIED, (
             "Expected RECORDER_INTEGRITY_VERIFIED, got "
@@ -1122,8 +1168,8 @@ class TestRecorderIntegrityAcceptance:
 
     def test_owned_run_dir_cleaned_after_exception(self, tmp_path, monkeypatch):
         """run_recorder_integrity_tests() cleans up _run_dir even when an exception occurs."""
-        from src.research.provenance_audit_s52 import run_recorder_integrity_tests
         import src.research.provenance_audit_s52 as _audit
+        from src.research.provenance_audit_s52 import run_recorder_integrity_tests
 
         # Create a fresh parent under tmp_path (guard-compatible: under basetemp)
         parent = str(tmp_path / "exception_lifecycle")

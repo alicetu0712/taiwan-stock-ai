@@ -1319,8 +1319,9 @@ def _render_ohlc_continuity_panel(db_path: str) -> None:
 
 def _render_hybrid_forward_shadow_status() -> None:
     """Display forward shadow operational health from hybrid_forward_decision/outcome tables."""
-    import sqlite3
     import os
+    import sqlite3
+
     import pandas as pd
 
     st.markdown("### 🔮 Hybrid 前瞻影子（True OOS）")
@@ -1511,7 +1512,8 @@ def _render_hybrid_forward_shadow_status() -> None:
 
         # ── G1. Operational Health ─────────────────────────────────────────────
         from src.research.hybrid_forward_db import (
-            get_operational_summary, get_matured_performance
+            get_matured_performance,
+            get_operational_summary,
         )
         summary = get_operational_summary(conn)
 

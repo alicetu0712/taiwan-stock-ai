@@ -39,12 +39,12 @@ from pathlib import Path
 
 import pytest
 
+import tests.conftest as _cf
 
 # ---------------------------------------------------------------------------
 # Module-level constants derived from conftest internals
 # ---------------------------------------------------------------------------
 
-import tests.conftest as _cf
 
 _COV_DIR = _cf._COVERAGE_DATA_DIR
 _REPO_ROOT = _cf._REPO_ROOT

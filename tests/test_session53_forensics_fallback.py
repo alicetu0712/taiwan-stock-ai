@@ -60,28 +60,27 @@ from pathlib import Path
 
 import pytest
 
-
 from src.research.coverage_qg_forensics_s53 import (
-    CANONICAL_FILL_DATES,
-    CANONICAL_20TD_EXITS,
     CANONICAL_5TD_EXITS,
+    CANONICAL_20TD_EXITS,
+    CANONICAL_FILL_DATES,
     PROVENANCE_SUMMARY,
+    ClusterPlanVerdict,
+    CollectionBlockerStatus,
+    CollectionVerdict,
+    PipelineStage,
     QGCheckStatus,
     QGConfidence,
     QGFailureSource,
     QGSubCheck,
-    CollectionBlockerStatus,
-    CollectionVerdict,
-    ClusterPlanVerdict,
     build_all_qg_failure_matrices,
-    build_collection_blockers,
+    build_calendar_integrity_s53,
     build_cluster_collection_plan,
+    build_collection_blockers,
     build_coverage_qg_forensics_report,
     build_nov06_pipeline_trace,
     build_nov09_pipeline_trace,
-    build_calendar_integrity_s53,
     get_collection_verdict,
-    PipelineStage,
 )
 from src.research.fallback_adapter_s53 import (
     Auth01Verdict,
@@ -89,15 +88,15 @@ from src.research.fallback_adapter_s53 import (
     FailureSimulationResult,
     FallbackSourceVerdict,
     SourceAvailability,
+    build_20d_readiness_matrix,
     build_auth01_manifest,
     build_failure_scenarios,
     build_fallback_and_auth01_report,
     build_fallback_feasibility_matrix,
-    build_20d_readiness_matrix,
-    build_twse_single_stock_spec,
+    build_tpex_bulk_historical_spec,
     build_tpex_single_stock_spec,
     build_twse_bulk_historical_spec,
-    build_tpex_bulk_historical_spec,
+    build_twse_single_stock_spec,
     get_auth01_overall_verdict,
     verify_idempotency_in_temp_db,
 )
@@ -105,8 +104,9 @@ from src.research.fallback_adapter_s53 import (
 
 @pytest.fixture
 def idempotency_tmp(tmp_path, monkeypatch):
-    import src.research.fallback_adapter_s53 as _fa_module
     import tempfile as _tempfile
+
+    import src.research.fallback_adapter_s53 as _fa_module
 
     _orig_ntf = _tempfile.NamedTemporaryFile
 
@@ -127,9 +127,10 @@ def idempotency_tmp(tmp_path, monkeypatch):
 
 @pytest.fixture
 def sqlite3_observer(tmp_path, monkeypatch, ci_guard_identity):
-    import src.research.fallback_adapter_s53 as _fa_module
-    import tempfile as _real_tempfile
     import sqlite3 as _real_sqlite3
+    import tempfile as _real_tempfile
+
+    import src.research.fallback_adapter_s53 as _fa_module
 
     created_ntf_paths: list = []
     connections: list = []
@@ -489,8 +490,9 @@ class TestTC08_PartialUniverseDetection:
 
     def test_partial_universe_via_qg_code(self):
         """Verify QG-6 fires when fewer than min_stocks rows returned."""
-        from src.research.dailyprice_quality_gate import run_quality_gate
         import pandas as pd
+
+        from src.research.dailyprice_quality_gate import run_quality_gate
         df = pd.DataFrame([{
             "stock_id": "0050", "date": "2026-10-29",
             "open": 150.0, "high": 155.0, "low": 149.0, "close": 152.0, "volume": 1000.0
@@ -526,8 +528,9 @@ class TestTC09_CoverageGate:
         assert "_MIN_COVERED_STOCKS = 5_000" in content or "_MIN_COVERED_STOCKS = 5000" in content
 
     def test_coverage_gate_passes_with_enough_stocks(self):
-        from src.research.dailyprice_quality_gate import run_quality_gate
         import pandas as pd
+
+        from src.research.dailyprice_quality_gate import run_quality_gate
         rows = []
         for i in range(350):
             sid = f"{1000 + i:04d}"
@@ -634,8 +637,9 @@ class TestTC12_TPExSourceAssessment:
 class TestTC13_HistoricalDateValidation:
     def test_qg5_validates_every_row(self):
         """QG-5 checks every row's date field, not just the api_date."""
-        from src.research.dailyprice_quality_gate import run_quality_gate
         import pandas as pd
+
+        from src.research.dailyprice_quality_gate import run_quality_gate
         df = pd.DataFrame([{
             "stock_id": "0050", "date": "2026-11-09",  # wrong date for Nov06 target
             "open": 100.0, "high": 105.0, "low": 99.0, "close": 102.0, "volume": 1000.0
@@ -646,8 +650,9 @@ class TestTC13_HistoricalDateValidation:
         assert result.passed is False
 
     def test_qg5_passes_when_date_matches(self):
-        from src.research.dailyprice_quality_gate import run_quality_gate
         import pandas as pd
+
+        from src.research.dailyprice_quality_gate import run_quality_gate
         rows = [{"stock_id": f"{1000+i:04d}", "date": "2026-10-29",
                  "open": 100.0, "high": 105.0, "low": 99.0, "close": 102.0, "volume": 1000.0}
                 for i in range(350)]
@@ -687,8 +692,9 @@ class TestTC14_WrongStockID:
         assert ws.result == FailureSimulationResult.PARTIAL_RECOVERY
 
     def test_qg4_catches_duplicates(self):
-        from src.research.dailyprice_quality_gate import run_quality_gate
         import pandas as pd
+
+        from src.research.dailyprice_quality_gate import run_quality_gate
         df = pd.DataFrame([
             {"stock_id": "2330", "date": "2026-10-29", "open": 100.0, "high": 105.0,
              "low": 99.0, "close": 102.0, "volume": 1000.0},
@@ -707,8 +713,9 @@ class TestTC14_WrongStockID:
 
 class TestTC15_InvalidOHLC:
     def test_qg1_catches_low_above_high(self):
-        from src.research.dailyprice_quality_gate import run_quality_gate
         import pandas as pd
+
+        from src.research.dailyprice_quality_gate import run_quality_gate
         df = pd.DataFrame([{
             "stock_id": "2330", "date": "2026-10-29",
             "open": 100.0, "high": 95.0,  # high < open → inconsistent
@@ -720,8 +727,9 @@ class TestTC15_InvalidOHLC:
         assert len(qg1_errors) >= 1
 
     def test_qg2_catches_negative_close(self):
-        from src.research.dailyprice_quality_gate import run_quality_gate
         import pandas as pd
+
+        from src.research.dailyprice_quality_gate import run_quality_gate
         df = pd.DataFrame([{
             "stock_id": "2330", "date": "2026-10-29",
             "open": 100.0, "high": 110.0, "low": 90.0, "close": -1.0, "volume": 1000.0
@@ -758,8 +766,9 @@ class TestTC16_DuplicateResponse:
         assert dup.result == FailureSimulationResult.HANDLED_CORRECTLY
 
     def test_qg4_error_detail_contains_count(self):
-        from src.research.dailyprice_quality_gate import run_quality_gate
         import pandas as pd
+
+        from src.research.dailyprice_quality_gate import run_quality_gate
         df = pd.DataFrame([
             {"stock_id": "2330", "date": "2026-10-29", "open": 100.0, "high": 105.0,
              "low": 99.0, "close": 102.0, "volume": 1000.0},
@@ -1183,6 +1192,7 @@ class TestTC29_InputSnapshot:
 
     def test_extended_payload_has_input_cutoff(self):
         import dataclasses
+
         from src.research.provenance_audit_s52 import ExtendedDecisionPayload
         field_names = {f.name for f in dataclasses.fields(ExtendedDecisionPayload)}
         assert "input_cutoff" in field_names
@@ -1200,10 +1210,13 @@ class TestTC29_InputSnapshot:
 class TestTC30_ImmutableFingerprint:
     def test_fingerprint_registered_at_included_in_immutable(self):
         """registered_at IS in ImmutableDecisionPayload fingerprint (S52 confirmed)."""
-        from src.research.prospective_recorder_s51 import (
-            ImmutableDecisionPayload, DecisionClassification, _compute_fingerprint,
-        )
         import dataclasses
+
+        from src.research.prospective_recorder_s51 import (
+            DecisionClassification,
+            ImmutableDecisionPayload,
+            _compute_fingerprint,
+        )
         p1 = ImmutableDecisionPayload(
             fill_date="2026-10-13", signal_id=1, stock_id="2330",
             model_version="v8.0", locked_at="2026-10-12T10:00:00Z",
@@ -1226,9 +1239,10 @@ class TestTC30_ImmutableFingerprint:
 
     def test_fingerprint_mutation_detected(self):
         """Any _IMMUTABLE_FIELDS change must change the ExtendedDecisionPayload fingerprint."""
-        from src.research.provenance_audit_s52 import ExtendedDecisionPayload
-        from src.research.prospective_recorder_s51 import DecisionClassification
         import dataclasses
+
+        from src.research.prospective_recorder_s51 import DecisionClassification
+        from src.research.provenance_audit_s52 import ExtendedDecisionPayload
         p1 = ExtendedDecisionPayload(
             fill_date="2026-10-13", signal_id=1, stock_id="2330",
             model_version="v8.0", locked_at="2026-10-12T10:00:00Z",

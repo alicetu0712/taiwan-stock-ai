@@ -29,10 +29,10 @@ from typing import Dict, List, Optional
 
 from src.research.effectiveness_analyzer import EnrichedSignal
 from src.research.hybrid_entry_strategy import (
+    RULE_VERSION,
     HybridAction,
     HybridDecisionService,
     HybridStrategyConfig,
-    RULE_VERSION,
 )
 
 # ── Constants ─────────────────────────────────────────────────────────────────

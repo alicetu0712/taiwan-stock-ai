@@ -5,10 +5,10 @@ ForwardSignals reconciliation, and backtest eligibility.
 
 All tests use temporary SQLite fixtures. No writes to production DB.
 """
-import sqlite3
 import os
-import pytest
+import sqlite3
 
+import pytest
 
 # ---------------------------------------------------------------------------
 # Fixtures

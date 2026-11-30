@@ -24,19 +24,6 @@ import tempfile as _real_tempfile
 
 import pytest
 
-from src.research.tpex_security_classification_s60 import (
-    SecurityType,
-    SetReconciliationVerdict,
-    WarrantPatchVerdict,
-    build_classification_rules,
-    build_null_volume_sets,
-    build_ordinary_stock_null_analysis,
-    build_security_classification_report,
-    build_set_reconciliation,
-    build_twenty_five_row_investigation,
-    build_warrant_exclusion_patch,
-    run_qg_exclusion_simulation,
-)
 from src.research.patch_release_gate_s60 import (
     ErrorPatchVerdict,
     HistoricalRepairVerdict,
@@ -50,10 +37,23 @@ from src.research.patch_release_gate_s60 import (
     build_patch_release_gate_report,
     build_stock_month_manifest,
     build_t2_request_budget,
-    build_twse_pit_universe,
     build_twenty_d_clusters,
+    build_twse_pit_universe,
     build_volume_unit_contract,
     verify_patch_independence,
+)
+from src.research.tpex_security_classification_s60 import (
+    SecurityType,
+    SetReconciliationVerdict,
+    WarrantPatchVerdict,
+    build_classification_rules,
+    build_null_volume_sets,
+    build_ordinary_stock_null_analysis,
+    build_security_classification_report,
+    build_set_reconciliation,
+    build_twenty_five_row_investigation,
+    build_warrant_exclusion_patch,
+    run_qg_exclusion_simulation,
 )
 
 PROD_DB = "data/platform.db"

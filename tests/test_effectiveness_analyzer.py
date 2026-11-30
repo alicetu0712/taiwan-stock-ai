@@ -35,10 +35,10 @@ from typing import List, Optional
 import pytest
 
 from src.research.effectiveness_analyzer import (
-    MIN_GROUP_SAMPLE,
     INSUFFICIENT_SAMPLE_N,
-    SLOPE_RISING_THRESHOLD,
+    MIN_GROUP_SAMPLE,
     SLOPE_FALLING_THRESHOLD,
+    SLOPE_RISING_THRESHOLD,
     EnrichedSignal,
     classify_ma20_gap_bucket,
     classify_ma_slope,
@@ -50,7 +50,6 @@ from src.research.effectiveness_analyzer import (
     run_sensitivity_matrix,
     run_walk_forward,
 )
-
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -279,6 +278,7 @@ class TestDataIntegrityAudit:
 
     def test_EA11_concentration_warning(self):
         from datetime import timedelta
+
         # Build 5 signals all with stock_id="DOM" (50% of total)
         dominant = []
         for i in range(5):
@@ -380,6 +380,7 @@ class TestWalkForward:
 
     def test_EA16_time_filter(self):
         from datetime import timedelta
+
         # Signals in January and March
         jan_signals = [
             _make_signal(signal_date=date(2026, 1, i + 1), stock_id=f"JAN{i}")

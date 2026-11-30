@@ -18,8 +18,8 @@ Coverage:
 
 from __future__ import annotations
 
-import sys
 import os
+import sys
 from datetime import date, timedelta
 from typing import List, Optional
 
@@ -27,30 +27,29 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from src.research.hybrid_entry_strategy import (
-    HybridAction,
-    HybridDecision,
-    HybridDecisionService,
-    HybridForwardShadow,
-    HybridStrategyConfig,
-    RULE_VERSION,
-    RULE_FROZEN_AT,
-    RULE_FROZEN_COMMIT,
-    MA20_RISING_THRESHOLD,
-    MA20_FALLING_THRESHOLD,
-    hybrid_action_to_simulation_params,
-)
+from src.research.effectiveness_analyzer import EnrichedSignal
 from src.research.hybrid_backtest import (
+    IN_SAMPLE_WARNING,
     HybridSignalResult,
     annotate_hybrid,
     compute_action_distribution,
     compute_hybrid_subgroup_analysis,
     compute_three_strategy_comparison,
     run_hybrid_analysis,
-    IN_SAMPLE_WARNING,
 )
-from src.research.effectiveness_analyzer import EnrichedSignal
-
+from src.research.hybrid_entry_strategy import (
+    MA20_FALLING_THRESHOLD,
+    MA20_RISING_THRESHOLD,
+    RULE_FROZEN_AT,
+    RULE_FROZEN_COMMIT,
+    RULE_VERSION,
+    HybridAction,
+    HybridDecision,
+    HybridDecisionService,
+    HybridForwardShadow,
+    HybridStrategyConfig,
+    hybrid_action_to_simulation_params,
+)
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 

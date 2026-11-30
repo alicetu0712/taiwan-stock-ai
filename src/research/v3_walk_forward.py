@@ -42,7 +42,9 @@ import numpy as np
 from src.research.v3_comparison_engine import (
     FEES_PCT,
     HORIZON_5D,
-    PARAMETER_HASH as COMPARISON_HASH,
+)
+from src.research.v3_comparison_engine import PARAMETER_HASH as COMPARISON_HASH
+from src.research.v3_comparison_engine import (
     STRATEGY_A,
     STRATEGY_D,
     ComparisonResult,

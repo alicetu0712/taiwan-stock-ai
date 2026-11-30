@@ -14,16 +14,10 @@ from typing import FrozenSet, List
 
 import pytest
 
-from src.research.security_classification import OfficialUniverse
 from src.research.clean_research_universe import (
     CleanResearchUniverseBuilder,
     DatasetLabel,
     SignalRecord,
-)
-from src.research.strategy_version_registry import (
-    StrategyVersionRegistry,
-    VersionStatus,
-    assess_version_pair,
 )
 from src.research.comparison_readiness_report import (
     ComparabilityVerdict,
@@ -34,7 +28,12 @@ from src.research.comparison_readiness_report import (
     build_session39_readiness_report,
     run_historical_eligibility_gate,
 )
-
+from src.research.security_classification import OfficialUniverse
+from src.research.strategy_version_registry import (
+    StrategyVersionRegistry,
+    VersionStatus,
+    assess_version_pair,
+)
 
 # ---------------------------------------------------------------------------
 # Fixtures

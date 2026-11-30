@@ -17,7 +17,6 @@ import sys
 
 import pytest
 
-
 DB_PATH = "data/platform.db"
 
 
@@ -36,7 +35,9 @@ class TestResearchModuleInventory:
     @pytest.fixture(scope="class")
     def report(self):
         sys.path.insert(0, "src")
-        from research.research_module_inventory_s44 import build_research_module_inventory
+        from research.research_module_inventory_s44 import (
+            build_research_module_inventory,
+        )
         return build_research_module_inventory()
 
     def test_mi01_report_type(self, report):
@@ -182,7 +183,9 @@ class TestReproducibilityManifest:
 
     def test_rm01_manifest_type(self, manifest):
         sys.path.insert(0, "src")
-        from research.reproducibility_manifest_s44 import ResearchReproducibilityManifest
+        from research.reproducibility_manifest_s44 import (
+            ResearchReproducibilityManifest,
+        )
         assert isinstance(manifest, ResearchReproducibilityManifest)
 
     def test_rm02_parameter_hash_frozen(self, manifest):
@@ -216,12 +219,16 @@ class TestMaturityReconciliation20D:
     @pytest.fixture(scope="class")
     def report(self, conn):
         sys.path.insert(0, "src")
-        from research.maturity_reconciliation_20d_s44 import build_20d_maturity_reconciliation
+        from research.maturity_reconciliation_20d_s44 import (
+            build_20d_maturity_reconciliation,
+        )
         return build_20d_maturity_reconciliation(conn)
 
     def test_mr01_report_type(self, report):
         sys.path.insert(0, "src")
-        from research.maturity_reconciliation_20d_s44 import TwentyDayMaturityReconciliation
+        from research.maturity_reconciliation_20d_s44 import (
+            TwentyDayMaturityReconciliation,
+        )
         assert isinstance(report, TwentyDayMaturityReconciliation)
 
     def test_mr02_no_mature_clusters(self, report):
@@ -294,7 +301,9 @@ class TestGuardrailConsolidation:
     @pytest.fixture(scope="class")
     def report(self, conn):
         sys.path.insert(0, "src")
-        from research.guardrail_consolidation_s44 import build_guardrail_consolidation_report
+        from research.guardrail_consolidation_s44 import (
+            build_guardrail_consolidation_report,
+        )
         return build_guardrail_consolidation_report(conn)
 
     def test_gc01_report_type(self, report):
@@ -465,7 +474,10 @@ class TestSemanticValidation:
         # fill Oct 13: 7 TDs available < 20 → NOT_YET_MATURE
         # If calendar days were used (28 calendar days), result would differ
         sys.path.insert(0, "src")
-        from research.maturity_reconciliation_20d_s44 import build_20d_maturity_reconciliation, OutcomeMaturity20D
+        from research.maturity_reconciliation_20d_s44 import (
+            OutcomeMaturity20D,
+            build_20d_maturity_reconciliation,
+        )
         report = build_20d_maturity_reconciliation(conn)
         oct13 = next((r for r in report.maturity_records if r.fill_date == "2026-10-13"), None)
         assert oct13 is not None
@@ -504,8 +516,12 @@ class TestSemanticValidation:
     # Category 16: G01 Calendar Integrity — CONDITIONAL (not FAIL) after S43
     def test_sv16_g01_conditional_after_remediation(self):
         sys.path.insert(0, "src")
-        from research.guardrail_consolidation_s44 import build_guardrail_consolidation_report, GuardrailVerdictS44
         import sqlite3
+
+        from research.guardrail_consolidation_s44 import (
+            GuardrailVerdictS44,
+            build_guardrail_consolidation_report,
+        )
         conn2 = sqlite3.connect(DB_PATH)
         report = build_guardrail_consolidation_report(conn2)
         g01 = next(g for g in report.guardrails if g.guardrail_id == "G01")
@@ -515,8 +531,12 @@ class TestSemanticValidation:
     # Category 17: G03 Insufficient Clusters
     def test_sv17_g03_still_fail(self):
         sys.path.insert(0, "src")
-        from research.guardrail_consolidation_s44 import build_guardrail_consolidation_report, GuardrailVerdictS44
         import sqlite3
+
+        from research.guardrail_consolidation_s44 import (
+            GuardrailVerdictS44,
+            build_guardrail_consolidation_report,
+        )
         conn2 = sqlite3.connect(DB_PATH)
         report = build_guardrail_consolidation_report(conn2)
         g03 = next(g for g in report.guardrails if g.guardrail_id == "G03")
@@ -526,8 +546,12 @@ class TestSemanticValidation:
     # Category 18: G04 Outcome Maturity Overlap
     def test_sv18_g04_still_fail(self):
         sys.path.insert(0, "src")
-        from research.guardrail_consolidation_s44 import build_guardrail_consolidation_report, GuardrailVerdictS44
         import sqlite3
+
+        from research.guardrail_consolidation_s44 import (
+            GuardrailVerdictS44,
+            build_guardrail_consolidation_report,
+        )
         conn2 = sqlite3.connect(DB_PATH)
         report = build_guardrail_consolidation_report(conn2)
         g04 = next(g for g in report.guardrails if g.guardrail_id == "G04")
@@ -556,5 +580,6 @@ class TestSemanticValidation:
     def test_sv22_hybrid_strategy_frozen(self):
         sys.path.insert(0, "src")
         import research.hybrid_entry_strategy as hes
+
         # Module should be importable and not modified
         assert hes is not None

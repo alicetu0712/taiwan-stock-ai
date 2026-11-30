@@ -15,7 +15,6 @@ import sys
 
 import pytest
 
-
 DB_PATH = "data/platform.db"
 
 
@@ -33,7 +32,9 @@ class TestTradingCalendarIntegrity:
     @pytest.fixture(scope="class")
     def report(self, conn):
         sys.path.insert(0, "src")
-        from research.trading_calendar_integrity import build_trading_calendar_integrity_report
+        from research.trading_calendar_integrity import (
+            build_trading_calendar_integrity_report,
+        )
         return build_trading_calendar_integrity_report(conn)
 
     def test_tc01_report_type(self, report):
@@ -103,7 +104,9 @@ class TestObservationUnitAudit:
     @pytest.fixture(scope="class")
     def report(self, conn):
         sys.path.insert(0, "src")
-        from research.observation_unit_auditor import build_observation_unit_audit_report
+        from research.observation_unit_auditor import (
+            build_observation_unit_audit_report,
+        )
         return build_observation_unit_audit_report(conn)
 
     def test_ua01_report_type(self, report):
@@ -156,7 +159,9 @@ class TestBenchmarkIntegrity:
     @pytest.fixture(scope="class")
     def report(self, conn):
         sys.path.insert(0, "src")
-        from research.benchmark_integrity_auditor import build_benchmark_integrity_report
+        from research.benchmark_integrity_auditor import (
+            build_benchmark_integrity_report,
+        )
         return build_benchmark_integrity_report(conn)
 
     def test_bi01_report_type(self, report):
@@ -260,7 +265,11 @@ class TestCorrected5DComparison:
 
     def test_c5_14_cluster_test_known_values(self):
         sys.path.insert(0, "src")
-        from research.corrected_5d_comparison import _run_cluster_test, CorrectedComparisonVerdict
+        from research.corrected_5d_comparison import (
+            CorrectedComparisonVerdict,
+            _run_cluster_test,
+        )
+
         # Pre-computed cluster deltas from S42 Bash analysis
         deltas = [0.0262, 0.0120, 0.0276, -0.0152, 0.0099]
         grand, ci_lo, ci_hi, t_stat, p_val, incl_zero, verdict = _run_cluster_test(deltas)
@@ -342,11 +351,17 @@ class TestCrossModuleVerdicts:
     @pytest.fixture(scope="class")
     def reports(self, conn):
         sys.path.insert(0, "src")
-        from research.trading_calendar_integrity import build_trading_calendar_integrity_report
-        from research.observation_unit_auditor import build_observation_unit_audit_report
-        from research.benchmark_integrity_auditor import build_benchmark_integrity_report
+        from research.benchmark_integrity_auditor import (
+            build_benchmark_integrity_report,
+        )
         from research.corrected_5d_comparison import build_corrected_5d_comparison
+        from research.observation_unit_auditor import (
+            build_observation_unit_audit_report,
+        )
         from research.statistical_guardrails import build_statistical_guardrails_report
+        from research.trading_calendar_integrity import (
+            build_trading_calendar_integrity_report,
+        )
         return {
             "tc": build_trading_calendar_integrity_report(conn),
             "ua": build_observation_unit_audit_report(conn),

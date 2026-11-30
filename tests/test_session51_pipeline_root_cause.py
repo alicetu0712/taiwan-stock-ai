@@ -19,8 +19,6 @@ from typing import List
 
 import pytest
 
-# ── Module imports ─────────────────────────────────────────────────────────────
-
 from src.research.pipeline_root_cause_s51 import (
     CalendarCallSite,
     CalendarCallSiteStatus,
@@ -35,6 +33,8 @@ from src.research.pipeline_root_cause_s51 import (
     get_tier_stock_counts,
 )
 from src.research.prospective_recorder_s51 import (
+    RULE_FREEZE_DATE,
+    V3_PARAMETER_HASH,
     Auth01ReadinessVerdict,
     BackfillAuthorizationReadiness,
     BackfillReadinessRecord,
@@ -44,13 +44,14 @@ from src.research.prospective_recorder_s51 import (
     ProspectiveClusterCollectionPlan,
     ProspectiveCollectionVerdict,
     ProspectiveRecorderPrototype,
-    RULE_FREEZE_DATE,
-    V3_PARAMETER_HASH,
     build_backfill_authorization_readiness,
     build_fill_cluster_evidence,
     build_prospective_collection_plan,
     classify_fill_cluster,
 )
+
+# ── Module imports ─────────────────────────────────────────────────────────────
+
 
 # ── Fixtures ───────────────────────────────────────────────────────────────────
 
@@ -419,6 +420,7 @@ class TestTC14_S46Isolation:
 
     def test_s51_root_cause_does_not_import_s46(self):
         import inspect
+
         import src.research.pipeline_root_cause_s51 as m51
         src_text = inspect.getsource(m51)
         # Must not IMPORT from s46; docstring mentions are allowed
@@ -430,6 +432,7 @@ class TestTC14_S46Isolation:
 
     def test_s51_recorder_does_not_import_s46(self):
         import inspect
+
         import src.research.prospective_recorder_s51 as m51r
         src_text = inspect.getsource(m51r)
         assert "from src.research.prospective_comparison_s46" not in src_text
@@ -440,15 +443,18 @@ class TestTC14_S46Isolation:
     def test_s46_erroneous_5td_still_wrong(self):
         # Verify S46 erroneous dates are still different from corrected values
         # (do NOT fix them — S46 is frozen research evidence)
-        from src.research.prospective_comparison_s46 import _CALENDAR_5TD
         from src.research.calendar_contract_s50 import get_corrected_exit
+        from src.research.prospective_comparison_s46 import _CALENDAR_5TD
+
         # S46 had Oct 13 → Oct 21 (wrong; correct is Oct 20)
         assert _CALENDAR_5TD.get("2026-10-13") != get_corrected_exit("2026-10-13", "5TD")
 
 
 class TestTC15_CalendarSSOTIntegrity:
     def test_ssot_fingerprint_stable(self):
-        from src.research.calendar_contract_s50 import build_research_trading_calendar_contract
+        from src.research.calendar_contract_s50 import (
+            build_research_trading_calendar_contract,
+        )
         contract = build_research_trading_calendar_contract()
         fp = contract.fingerprint
         assert len(fp) >= 8
@@ -988,7 +994,10 @@ class TestTC36_G04StillFails:
             assert s5.g04_verdict.value in ("G04_FAIL", "FAIL")
 
     def test_g04_current_verdict_fail(self):
-        from src.research.calendar_contract_s50 import build_g04_dependence_study, G04WeeklySpacingVerdict
+        from src.research.calendar_contract_s50 import (
+            G04WeeklySpacingVerdict,
+            build_g04_dependence_study,
+        )
         g04 = build_g04_dependence_study()
         assert g04.g04_current_verdict == G04WeeklySpacingVerdict.G04_FAIL
 
@@ -1078,6 +1087,7 @@ class TestTC40_SessionS51OverallVerdict:
 
     def test_all_research_modules_no_production_writes(self):
         import inspect
+
         import src.research.pipeline_root_cause_s51 as m1
         import src.research.prospective_recorder_s51 as m2
         for m in [m1, m2]:

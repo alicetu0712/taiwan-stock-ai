@@ -30,7 +30,6 @@ from src.database import DailyPrice, ForwardSignal, Stock, init_db
 from src.research.backtest_full import _stats, run_full_backtest
 from src.research.models import ResearchBase, V2ShadowSignal
 
-
 # ── Setup ─────────────────────────────────────────────────────────────────────
 
 @pytest.fixture(scope="module")

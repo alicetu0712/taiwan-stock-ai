@@ -22,7 +22,6 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Dict, List, Optional
 
-
 # ── Constants ─────────────────────────────────────────────────────────────────
 
 SLOPE_RISING_THRESHOLD = 0.3    # MA slope % threshold to call "rising"

@@ -26,7 +26,6 @@ import sqlite3
 from dataclasses import dataclass
 from enum import Enum
 
-
 # ---------------------------------------------------------------------------
 # Enums — Root Cause Classification
 # ---------------------------------------------------------------------------
@@ -374,8 +373,8 @@ def _build_baseline_version(
     n = len(deltas)
     mean = sum(deltas) / n
     try:
-        from scipy import stats
         import numpy as np
+        from scipy import stats
         arr = np.array(deltas)
         se = float(arr.std(ddof=1) / n ** 0.5)
         t_crit = float(stats.t.ppf(0.975, df=n - 1)) if n > 1 else 0.0

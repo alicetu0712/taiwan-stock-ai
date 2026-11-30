@@ -16,7 +16,6 @@ from src.research.security_classification import (
     SignalAuditResult,
 )
 
-
 AUDIT_VERSION = "v1.0"
 SOURCE_SESSION = "session38"
 

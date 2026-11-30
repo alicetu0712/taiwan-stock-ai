@@ -48,36 +48,35 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from src.research.pipeline_reliability_s48 import (
-    PipelineTier,
-    PipelineRootCause,
-    RootCauseConfidence,
-    CoverageStatus,
-    BackfillReadiness,
-    PIPELINE_STAGES,
-    build_daily_coverage_matrix,
-    build_backfill_dry_run_plan,
-    get_pipeline_stage_analysis,
-    _FILL_DATES,
-    _BACKFILL_CANDIDATES,
-    _ROOT_CAUSE_MAP,
-)
 from src.research.calendar_contract_s48 import (
-    MaturityStatus20D,
-    Readiness5D,
-    CalendarContractStatus,
-    GuardrailStatus,
-    build_calendar_contract_correction,
-    build_20d_maturity_matrix,
-    build_strict_readiness_matrix_5d,
-    build_guardrail_summary,
-    get_s46_errors_summary,
     _CORRECT_5TD,
     _CORRECT_20TD,
     _S46_5TD,
     _S46_20TD,
+    CalendarContractStatus,
+    GuardrailStatus,
+    MaturityStatus20D,
+    Readiness5D,
+    build_20d_maturity_matrix,
+    build_calendar_contract_correction,
+    build_guardrail_summary,
+    build_strict_readiness_matrix_5d,
+    get_s46_errors_summary,
 )
-
+from src.research.pipeline_reliability_s48 import (
+    _BACKFILL_CANDIDATES,
+    _FILL_DATES,
+    _ROOT_CAUSE_MAP,
+    PIPELINE_STAGES,
+    BackfillReadiness,
+    CoverageStatus,
+    PipelineRootCause,
+    PipelineTier,
+    RootCauseConfidence,
+    build_backfill_dry_run_plan,
+    build_daily_coverage_matrix,
+    get_pipeline_stage_analysis,
+)
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -222,6 +221,7 @@ class TestTC01_SafetyNoProductionWrites:
 
     def test_tc01_no_insert_in_pipeline_module(self):
         import inspect
+
         import src.research.pipeline_reliability_s48 as m
         src = inspect.getsource(m)
         assert "INSERT INTO daily_prices" not in src
@@ -229,6 +229,7 @@ class TestTC01_SafetyNoProductionWrites:
 
     def test_tc01_no_insert_in_calendar_module(self):
         import inspect
+
         import src.research.calendar_contract_s48 as m
         src = inspect.getsource(m)
         assert "INSERT INTO" not in src
@@ -241,22 +242,25 @@ class TestTC01_SafetyNoProductionWrites:
 class TestTC02_FrozenBaseline:
     def test_tc02_v3_hash_unchanged(self):
         V3_HASH = "be43e8ca977d9fdd"
-        import src.research.v3_prospective_shadow as ps
         import inspect
+
+        import src.research.v3_prospective_shadow as ps
         src = inspect.getsource(ps)
         assert V3_HASH in src
 
     def test_tc02_grand_mean_unchanged(self):
-        from src.research.canonical_5d_baseline_s44 import build_canonical_5d_baseline
         import sqlite3
+
+        from src.research.canonical_5d_baseline_s44 import build_canonical_5d_baseline
         con = sqlite3.connect(REAL_DB_PATH)
         result = build_canonical_5d_baseline(con)
         con.close()
         assert abs(result.result_vs_a_direct.grand_mean_delta - 0.0081) < 0.001
 
     def test_tc02_strict_cluster_count_unchanged(self):
-        from src.research.canonical_5d_baseline_s44 import build_canonical_5d_baseline
         import sqlite3
+
+        from src.research.canonical_5d_baseline_s44 import build_canonical_5d_baseline
         con = sqlite3.connect(REAL_DB_PATH)
         result = build_canonical_5d_baseline(con)
         con.close()

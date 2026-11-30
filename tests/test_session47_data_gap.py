@@ -16,14 +16,14 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from src.research.canonical_5d_baseline_s44 import build_canonical_5d_baseline
 from src.research.cluster_eligibility_expansion_s47 import (
+    _CORRECT_5TD,
+    _CORRECT_20TD,
+    _HOLD_WINDOWS_5D,
+    _S46_5TD,
+    _S46_20TD,
     ClusterEligibilityVerdict,
     ComparisonVerdict,
     MaturityStatus,
-    _CORRECT_20TD,
-    _CORRECT_5TD,
-    _HOLD_WINDOWS_5D,
-    _S46_20TD,
-    _S46_5TD,
     build_20d_maturity_matrix_s47,
     build_g04_overlap_analysis,
     build_strict_cluster_eligibility_s47,

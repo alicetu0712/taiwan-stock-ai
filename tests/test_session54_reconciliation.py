@@ -57,6 +57,7 @@ import os
 import sqlite3
 
 from src.research.baseline_fingerprint_reconciliation_s54 import (
+    _KNOWN_PAYLOADS,
     CANONICAL_20TD_EXITS,
     CANONICAL_FILL_DATES,
     FROZEN_BASELINE_METRICS,
@@ -68,13 +69,12 @@ from src.research.baseline_fingerprint_reconciliation_s54 import (
     FingerprintPayloadSpec,
     GuardrailsVerdict,
     TwentyDVerdict,
-    _KNOWN_PAYLOADS,
     _compute_fp_from_payload,
+    build_20d_readiness_matrix,
     build_baseline_reconciliation_report,
     build_calendar_verdict,
     build_fingerprint_reconciliation_matrix,
     build_prospective_readiness_matrix,
-    build_20d_readiness_matrix,
     get_20d_verdict,
     get_guardrails_verdict,
     get_prospective_collection_verdict,
@@ -82,9 +82,9 @@ from src.research.baseline_fingerprint_reconciliation_s54 import (
 )
 from src.research.pipeline_error_propagation_s54 import (
     BackfillVerdict,
-    EvidenceConfidence,
     ErrorPropagationVerdict,
     ErrorSeverity,
+    EvidenceConfidence,
     PipelineErrorCode,
     Provider,
     RootCauseVerdict,

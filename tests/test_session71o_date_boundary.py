@@ -20,10 +20,10 @@ N-FINDING-01 context:
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
 from typing import Optional
-from dataclasses import dataclass
 from unittest.mock import patch
 
 import pytest
@@ -33,14 +33,13 @@ TAIPEI_TZ = pytz.timezone("Asia/Taipei")
 
 from scripts.hybrid_shadow_cron_integrated import (
     FileLock,
-    SameDayStateGuard,
-    RunStatus,
     GuardStatus,
-    run_cron_pipeline,
+    RunStatus,
+    SameDayStateGuard,
     check_execution_window,
+    run_cron_pipeline,
 )
 from src.research.full_market_freshness_gate import FreshnessStatus
-
 
 # ---------------------------------------------------------------------------
 # Shared helpers
@@ -255,8 +254,10 @@ class TestProductionIsolation:
 
     def test_O13_production_state_untouched(self, tmp_path):
         """O-13: All O-tests use tmp_path; production state file is never touched."""
-        from scripts.hybrid_shadow_cron_integrated import STATE_FILE as PROD_STATE_FILE
         import os
+
+        from scripts.hybrid_shadow_cron_integrated import STATE_FILE as PROD_STATE_FILE
+
         # Record mtime before
         mtime_before = os.path.getmtime(str(PROD_STATE_FILE)) \
             if PROD_STATE_FILE.exists() else None

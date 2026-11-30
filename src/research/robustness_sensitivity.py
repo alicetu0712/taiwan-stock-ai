@@ -55,9 +55,10 @@ class RobustnessSensitivityReport:
 
 
 def build_robustness_report(conn: sqlite3.Connection) -> RobustnessSensitivityReport:
-    from research.v3_comparison_engine import V3ComparisonEngine
     import numpy as np
     from scipy import stats
+
+    from research.v3_comparison_engine import V3ComparisonEngine
 
     engine = V3ComparisonEngine(conn)
     result = engine.run_comparison(horizon_days=5)

@@ -88,7 +88,6 @@ from src.research.tpex_patch_verification_s55 import (
     run_isolated_patch_simulation,
 )
 
-
 # ── DB helpers ────────────────────────────────────────────────────────────────
 
 def _prod_db() -> str:
@@ -702,13 +701,17 @@ class TestTC33SchedulerInsufficientEvidence:
 
 class TestTC34ProspectiveBlockerMatrix:
     def test_at_least_5_items_blocked(self):
-        from src.research.baseline_fingerprint_reconciliation_s54 import build_prospective_readiness_matrix
+        from src.research.baseline_fingerprint_reconciliation_s54 import (
+            build_prospective_readiness_matrix,
+        )
         items = build_prospective_readiness_matrix()
         blocked = [i for i in items if not i.ready]
         assert len(blocked) >= 5
 
     def test_v3_not_activated_is_blocked(self):
-        from src.research.baseline_fingerprint_reconciliation_s54 import build_prospective_readiness_matrix
+        from src.research.baseline_fingerprint_reconciliation_s54 import (
+            build_prospective_readiness_matrix,
+        )
         items = build_prospective_readiness_matrix()
         pr06 = next(i for i in items if i.item_id == "PR-06")
         assert pr06.ready is False
@@ -736,12 +739,16 @@ class TestTC35MockVsGenuineEvidence:
 
 class TestTC36CalendarSSOT:
     def test_canonical_fill_dates_unchanged(self):
-        from src.research.baseline_fingerprint_reconciliation_s54 import CANONICAL_FILL_DATES
+        from src.research.baseline_fingerprint_reconciliation_s54 import (
+            CANONICAL_FILL_DATES,
+        )
         expected = ["2026-10-13", "2026-10-14", "2026-10-16", "2026-10-21", "2026-10-22", "2026-10-28"]
         assert CANONICAL_FILL_DATES == expected
 
     def test_oct27_not_a_fill_date(self):
-        from src.research.baseline_fingerprint_reconciliation_s54 import CANONICAL_FILL_DATES
+        from src.research.baseline_fingerprint_reconciliation_s54 import (
+            CANONICAL_FILL_DATES,
+        )
         assert "2026-10-27" not in CANONICAL_FILL_DATES
 
 
@@ -749,17 +756,23 @@ class TestTC36CalendarSSOT:
 
 class TestTC37TwentyDMaturity:
     def test_oct13_maturity_nov12(self):
-        from src.research.baseline_fingerprint_reconciliation_s54 import CANONICAL_20TD_EXITS
+        from src.research.baseline_fingerprint_reconciliation_s54 import (
+            CANONICAL_20TD_EXITS,
+        )
         assert CANONICAL_20TD_EXITS["2026-10-13"] == "2026-11-12"
 
     def test_oct28_maturity_nov25(self):
-        from src.research.baseline_fingerprint_reconciliation_s54 import CANONICAL_20TD_EXITS
+        from src.research.baseline_fingerprint_reconciliation_s54 import (
+            CANONICAL_20TD_EXITS,
+        )
         assert CANONICAL_20TD_EXITS["2026-10-28"] == "2026-11-25"
 
     def test_nov12_not_hard_deadline(self):
         """Nov12 is earliest maturity date, not permanent data-loss deadline."""
         # This is a documentation verification — confirmed by calendar_20d_readiness_session54.md
-        from src.research.baseline_fingerprint_reconciliation_s54 import CANONICAL_20TD_EXITS
+        from src.research.baseline_fingerprint_reconciliation_s54 import (
+            CANONICAL_20TD_EXITS,
+        )
         assert CANONICAL_20TD_EXITS["2026-10-13"] == "2026-11-12"
 
 
@@ -767,13 +780,17 @@ class TestTC37TwentyDMaturity:
 
 class TestTC38Auth02NotAuthorized:
     def test_auth02_not_authorized(self):
-        from src.research.baseline_fingerprint_reconciliation_s54 import GUARDRAIL_STATUS
+        from src.research.baseline_fingerprint_reconciliation_s54 import (
+            GUARDRAIL_STATUS,
+        )
         assert GUARDRAIL_STATUS["ACTIVATION"] == "BLOCKED"
 
     def test_twenty_d_not_ready(self):
         conn = _prod_conn()
         from src.research.baseline_fingerprint_reconciliation_s54 import (
-            build_20d_readiness_matrix, get_20d_verdict, TwentyDVerdict
+            TwentyDVerdict,
+            build_20d_readiness_matrix,
+            get_20d_verdict,
         )
         items = build_20d_readiness_matrix(conn)
         conn.close()
@@ -784,15 +801,21 @@ class TestTC38Auth02NotAuthorized:
 
 class TestTC39G03G04Status:
     def test_g03_fail(self):
-        from src.research.baseline_fingerprint_reconciliation_s54 import GUARDRAIL_STATUS
+        from src.research.baseline_fingerprint_reconciliation_s54 import (
+            GUARDRAIL_STATUS,
+        )
         assert GUARDRAIL_STATUS["G03_PROSPECTIVE_N"] == "FAIL"
 
     def test_g04_structural_fail(self):
-        from src.research.baseline_fingerprint_reconciliation_s54 import GUARDRAIL_STATUS
+        from src.research.baseline_fingerprint_reconciliation_s54 import (
+            GUARDRAIL_STATUS,
+        )
         assert GUARDRAIL_STATUS["G04_CLUSTER_INDEPENDENCE"] == "STRUCTURAL_FAIL"
 
     def test_activation_blocked(self):
-        from src.research.baseline_fingerprint_reconciliation_s54 import GUARDRAIL_STATUS
+        from src.research.baseline_fingerprint_reconciliation_s54 import (
+            GUARDRAIL_STATUS,
+        )
         assert GUARDRAIL_STATUS["ACTIVATION"] == "BLOCKED"
 
 
@@ -800,7 +823,9 @@ class TestTC39G03G04Status:
 
 class TestTC40ProductionFingerprintIntegrity:
     def test_baseline_not_modified(self):
-        from src.research.baseline_fingerprint_reconciliation_s54 import verify_baseline_not_modified
+        from src.research.baseline_fingerprint_reconciliation_s54 import (
+            verify_baseline_not_modified,
+        )
         conn = _prod_conn()
         result = verify_baseline_not_modified(conn)
         conn.close()

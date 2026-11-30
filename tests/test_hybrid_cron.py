@@ -20,14 +20,14 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from datetime import date, datetime
-from pathlib import Path
-from unittest.mock import patch
 
 # ---------------------------------------------------------------------------
 # Bring scripts/ onto sys.path
 # ---------------------------------------------------------------------------
 import sys
+from datetime import date, datetime
+from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 sys.path.insert(0, str(Path(__file__).parent.parent / "scripts"))
@@ -499,6 +499,7 @@ def test_HC29_calendar_1023_1026_are_holidays():
 
 import pytest
 
+
 @pytest.mark.skipif(
     not (Path(__file__).parent.parent / "data" / "platform.db").exists(),
     reason="data/platform.db not found",
@@ -506,6 +507,7 @@ import pytest
 def test_HC30_ohlc_gate_pass_after_recovery():
     """After calendar fix + 0050 backfill, market gate must return PASS for 2026-11-05."""
     import sqlite3 as _sqlite3
+
     from src.research.ohlc_continuity_gate import GateResult, OHLCContinuityGate
     db = Path(__file__).parent.parent / "data" / "platform.db"
     conn = _sqlite3.connect(str(db))

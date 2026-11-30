@@ -22,7 +22,6 @@ import sqlite3
 from datetime import date, timedelta
 from typing import Optional
 
-
 from src.research.v3_comparison_engine import (
     FEES_PCT,
     HORIZON_5D,
@@ -37,7 +36,6 @@ from src.research.v3_comparison_engine import (
     _reconstruct_stop_target,
     _sign_test_p,
 )
-
 
 # ── Test helpers ───────────────────────────────────────────────────────────────
 

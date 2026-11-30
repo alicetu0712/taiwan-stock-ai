@@ -45,10 +45,10 @@ from typing import Dict, List, Optional, Tuple
 import pandas as pd
 
 from src.research.execution_simulator import (
+    _WAIT_PULLBACK_LABEL,
     STOP_BUFFER,
     EntryTimingExecutionSimulator,
     SimulatedTrade,
-    _WAIT_PULLBACK_LABEL,
 )
 
 logger = logging.getLogger(__name__)

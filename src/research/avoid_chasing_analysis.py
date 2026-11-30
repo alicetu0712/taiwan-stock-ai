@@ -48,8 +48,9 @@ class AvoidChasingReport:
 
 
 def build_avoid_chasing_report(conn: sqlite3.Connection) -> AvoidChasingReport:
-    from research.v3_comparison_engine import V3ComparisonEngine
     import numpy as np
+
+    from research.v3_comparison_engine import V3ComparisonEngine
 
     engine = V3ComparisonEngine(conn)
     result = engine.run_comparison(horizon_days=5)

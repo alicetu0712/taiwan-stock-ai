@@ -265,12 +265,8 @@ def main() -> None:
         try:
             from sqlalchemy import func
 
-            from src.database import (
-                MODEL_VERSION as _MV,
-                DailyPrice,
-                Recommendation,
-                get_session,
-            )
+            from src.database import MODEL_VERSION as _MV
+            from src.database import DailyPrice, Recommendation, get_session
 
             s = get_session()
             cnt = s.query(func.count(DailyPrice.id)).scalar()

@@ -16,7 +16,6 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from unittest.mock import patch
 
-
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from scripts.hybrid_shadow_preflight import (
@@ -44,7 +43,6 @@ from scripts.hybrid_shadow_preflight import (
     check_wal_orphan,
     run_preflight,
 )
-
 
 # ---------------------------------------------------------------------------
 # PF01–PF05  Environment
@@ -308,8 +306,9 @@ def test_CM01_no_missed_when_last_run_today(tmp_path):
     """No missed sessions when last run was today."""
     import sys
     sys.path.insert(0, str(Path(__file__).parent.parent))
-    from scripts.hybrid_shadow_cron import _detect_missed_runs
     from unittest.mock import patch
+
+    from scripts.hybrid_shadow_cron import _detect_missed_runs
 
     today = date.today()
     with (
@@ -328,8 +327,9 @@ def test_CM01_no_missed_when_last_run_today(tmp_path):
 
 def test_CM02_missed_sessions_between_dates():
     """Detect missed sessions when last run was before today."""
-    from scripts.hybrid_shadow_cron import _detect_missed_runs
     from unittest.mock import patch
+
+    from scripts.hybrid_shadow_cron import _detect_missed_runs
 
     last_run = date(2026, 11, 3)   # Monday
     today_ = date(2026, 11, 5)     # Wednesday (11-04 Tue is a trading day)
@@ -352,8 +352,9 @@ def test_CM02_missed_sessions_between_dates():
 
 def test_CM03_no_missed_when_no_state():
     """When no state and no DB record, missed run detection returns no alert."""
-    from scripts.hybrid_shadow_cron import _detect_missed_runs
     from unittest.mock import patch
+
+    from scripts.hybrid_shadow_cron import _detect_missed_runs
 
     with patch("scripts.hybrid_shadow_cron.sqlite3.connect") as mock_conn:
         mock_conn.return_value.execute.return_value.fetchone.return_value = (None,)
@@ -366,8 +367,9 @@ def test_CM03_no_missed_when_no_state():
 
 def test_CM04_missed_run_does_not_modify_decisions(tmp_path):
     """Missed run detection is read-only — does not write or modify decisions."""
-    from scripts.hybrid_shadow_cron import _detect_missed_runs
     from unittest.mock import patch
+
+    from scripts.hybrid_shadow_cron import _detect_missed_runs
 
     with (
         patch("scripts.hybrid_shadow_cron.date") as mock_date,
@@ -387,6 +389,7 @@ def test_CM04_missed_run_does_not_modify_decisions(tmp_path):
 def test_CM05_check_missed_flag_does_not_install_cron():
     """--check-missed must not add extra cron entries (count must not increase)."""
     import subprocess
+
     # Count entries before
     before = subprocess.run(["crontab", "-l"], capture_output=True, text=True)
     count_before = before.stdout.count("hybrid_shadow_cron")

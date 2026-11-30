@@ -14,7 +14,6 @@ Session 57 — OHLCV Source & Coverage Recovery Tests
 
 from __future__ import annotations
 
-
 from src.research.market_coverage_recovery_s57 import (
     AuthorizationStatus,
     GapClassification,
@@ -43,7 +42,6 @@ from src.research.market_ohlcv_source_verification_s57 import (
     get_tpex_source_verdict,
     get_twse_source_verdict,
 )
-
 
 # ══════════════════════════════════════════════════════════════════════════════
 # TC01 — Module Imports

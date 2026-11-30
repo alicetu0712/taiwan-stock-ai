@@ -38,7 +38,6 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Dict, List, Optional
 
-
 # ── Error Code Enum ───────────────────────────────────────────────────────────
 
 class PipelineErrorCode(str, Enum):

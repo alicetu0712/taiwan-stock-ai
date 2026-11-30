@@ -38,12 +38,11 @@ TAIPEI_TZ = pytz.timezone("Asia/Taipei")
 # Import from the ISOLATED integrated wrapper (not production hybrid_shadow_cron.py)
 from scripts.hybrid_shadow_cron_integrated import (
     FileLock,
-    SameDayStateGuard,
     RunStatus,
+    SameDayStateGuard,
     run_cron_pipeline,
 )
 from src.research.full_market_freshness_gate import FreshnessStatus
-
 
 # ---------------------------------------------------------------------------
 # Mock helpers
@@ -544,6 +543,7 @@ class TestEdgeCases:
     def test_IT28_no_production_state_file_touched(self, tmp_path):
         """IT-28: Tests use tmp_path state file; production state file unchanged."""
         from scripts.hybrid_shadow_cron_integrated import STATE_FILE as PROD_STATE
+
         # Run pipeline with tmp state override
         result = _run_pipeline_at(tmp_path, hour=16)
         assert result["status"] == "SUCCESS"

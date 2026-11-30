@@ -109,8 +109,10 @@ class TestBlockerMatrix:
     def setup_method(self):
         import sys; sys.path.insert(0, ".")
         from src.research.research_blocker_matrix import (
+            BlockerCategory,
+            BlockerSeverity,
+            BlockerStatus,
             build_session40_blocker_matrix,
-            BlockerCategory, BlockerStatus, BlockerSeverity,
         )
         self.matrix = build_session40_blocker_matrix()
         self.BC = BlockerCategory
@@ -169,7 +171,9 @@ class TestEligibleWindowDiscovery:
     def setup_method(self):
         import sys; sys.path.insert(0, ".")
         from src.research.eligible_window_discovery import (
-            run_session40_window_discovery, WindowVerdict, CheckVerdict,
+            CheckVerdict,
+            WindowVerdict,
+            run_session40_window_discovery,
         )
         self.run = run_session40_window_discovery
         self.WV = WindowVerdict
@@ -273,8 +277,8 @@ class TestVersionDefinitionRecovery:
     def setup_method(self):
         import sys; sys.path.insert(0, ".")
         from src.research.version_definition_recovery import (
-            build_session40_version_definitions,
             VersionDefinitionStatus,
+            build_session40_version_definitions,
         )
         self.report = build_session40_version_definitions()
         self.VDS = VersionDefinitionStatus
@@ -335,8 +339,10 @@ class TestHistoricalPairedComparison:
     def setup_method(self):
         import sys; sys.path.insert(0, ".")
         from src.research.historical_paired_comparison import (
+            ComparabilityVerdict,
+            RankingVerdict,
+            StatisticalConfidence,
             build_session40_comparison_report,
-            ComparabilityVerdict, RankingVerdict, StatisticalConfidence,
         )
         self.build = build_session40_comparison_report
         self.CV = ComparabilityVerdict
@@ -523,12 +529,16 @@ class TestHistoricalPairedComparison:
             "open REAL, high REAL, low REAL, close REAL, volume REAL)"
         )
         # Should not raise any production-DB-related error
-        from src.research.historical_paired_comparison import build_session40_comparison_report
+        from src.research.historical_paired_comparison import (
+            build_session40_comparison_report,
+        )
         report = build_session40_comparison_report(conn)
         assert report is not None
 
     def test_pc10_v1v2_has_n_above_1000_if_artifact_loaded(self):
-        from src.research.historical_paired_comparison import build_session40_comparison_report
+        from src.research.historical_paired_comparison import (
+            build_session40_comparison_report,
+        )
         artifact_path = "data/effectiveness_analysis.json"
         if not os.path.exists(artifact_path):
             pytest.skip("effectiveness_analysis.json not available")
@@ -559,8 +569,8 @@ class TestV3MarketAvoidanceAttribution:
     def setup_method(self):
         import sys; sys.path.insert(0, ".")
         from src.research.v3_market_avoidance_attribution import (
-            build_session40_attribution,
             AttributionStatus,
+            build_session40_attribution,
         )
         self.build = build_session40_attribution
         self.AS = AttributionStatus
@@ -584,7 +594,10 @@ class TestV3MarketAvoidanceAttribution:
         return conn
 
     def test_at01_attribution_handles_no_signal_data(self):
-        from src.research.v3_market_avoidance_attribution import MarketAvoidanceAttribution
+        from src.research.v3_market_avoidance_attribution import (
+            MarketAvoidanceAttribution,
+        )
+
         # Build directly with known-zero values (simulates empty DB result)
         attr = MarketAvoidanceAttribution(
             total_alpha_ppt=0.0, n_signals=0, n_v3_filled=0, n_v3_skipped=0,
@@ -636,7 +649,9 @@ class TestV3MarketAvoidanceAttribution:
 
     def test_at06_exposure_reduction_estimate_method(self):
         """Test exposure_reduction_estimate_ppt calculation logic."""
-        from src.research.v3_market_avoidance_attribution import MarketAvoidanceAttribution
+        from src.research.v3_market_avoidance_attribution import (
+            MarketAvoidanceAttribution,
+        )
         attr = MarketAvoidanceAttribution(
             total_alpha_ppt=3.66,
             n_signals=274,
@@ -684,7 +699,9 @@ class TestV3MarketAvoidanceAttribution:
             "0050 should have declined during Oct 2026 5D windows"
 
     def test_at10_stock_selection_estimate_returns_none(self):
-        from src.research.v3_market_avoidance_attribution import MarketAvoidanceAttribution
+        from src.research.v3_market_avoidance_attribution import (
+            MarketAvoidanceAttribution,
+        )
         attr = MarketAvoidanceAttribution(
             total_alpha_ppt=3.66,
             n_signals=274,

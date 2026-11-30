@@ -36,11 +36,11 @@ from scripts.scheduler_safety_guards import (
     RunStatus,
     SameDayStateGuard,
     WindowCheckResult,
+    _pid_is_alive,
     assert_no_neon_write,
     check_execution_window,
     make_run_id,
     verify_rc2_hash,
-    _pid_is_alive,
 )
 
 TAIPEI_TZ = pytz.timezone("Asia/Taipei")
@@ -438,7 +438,9 @@ class TestRC2HashSentinel:
     def test_hash_match_on_exact_content(self, tmp_path):
         """verify_rc2_hash returns True when content matches expected SHA-256."""
         import hashlib
+
         from scripts.scheduler_safety_guards import RC2_EXPECTED_SHA256
+
         # Build a file whose content produces the expected hash
         # (conceptual test — the real file would match)
         f = tmp_path / "backfill_daily_prices.py"

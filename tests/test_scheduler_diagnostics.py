@@ -43,7 +43,6 @@ from src.research.scheduler_diagnostics import (
     classify_failure,
 )
 
-
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
@@ -967,7 +966,10 @@ def test_SD68_audit_btm_uses_python_parsing_not_shell_grep():
 
 def test_SD69_run_diagnostics_returns_report_with_execution_evidence(tmp_path):
     """run_diagnostics() returns a SchedulerDiagnosticsReport with execution_evidence."""
-    from src.research.scheduler_diagnostics import run_diagnostics, SchedulerDiagnosticsReport
+    from src.research.scheduler_diagnostics import (
+        SchedulerDiagnosticsReport,
+        run_diagnostics,
+    )
 
     def mock_run(cmd, timeout=10):
         if cmd[0] == "pgrep":

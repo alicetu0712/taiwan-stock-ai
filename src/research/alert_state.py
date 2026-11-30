@@ -15,7 +15,6 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Optional
 
-
 ALERT_STATE_FILE = Path(__file__).parent.parent.parent / "data" / ".alert_state.json"
 
 ALERT_TYPES = {

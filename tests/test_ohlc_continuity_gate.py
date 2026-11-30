@@ -11,12 +11,12 @@ Coverage:
 from __future__ import annotations
 
 import sqlite3
+import sys
 from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
 
-import sys
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from src.core.trading_calendar import TaiwanTradingCalendar

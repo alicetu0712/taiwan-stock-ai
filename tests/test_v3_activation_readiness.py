@@ -40,7 +40,6 @@ from src.research.v3_prospective_shadow import (
     check_outcome_maturity,
 )
 
-
 # ── Helpers ────────────────────────────────────────────────────────────────────
 
 def _make_full_market_db(trade_date: str = "2026-11-06") -> sqlite3.Connection:
@@ -211,6 +210,7 @@ def test_AR08_stale_data_capture_window():
 def test_AR09_cron_trigger_source_cannot_distinguish_external():
     """AR-09: trigger_source='cron_scheduled' set by isatty() — not proof of OS scheduler."""
     from src.research.v3_activation_readiness import build_cron_acceptance_report
+
     # Build with no cron log and no prospective writes
     with patch("src.research.v3_activation_readiness._STATE_FILE") as mock_state:
         mock_state.exists.return_value = True
@@ -341,7 +341,10 @@ def test_AR13_failed_retry_all_blocked():
 
 def test_AR14_fm11_post_backfill_state_is_full_market():
     """AR-14: Real DB 2026-11-05 is FULL_MARKET_FRESH after backfill (FM11 fix)."""
-    from src.research.full_market_freshness_gate import FreshnessStatus, check_market_freshness
+    from src.research.full_market_freshness_gate import (
+        FreshnessStatus,
+        check_market_freshness,
+    )
     conn = sqlite3.connect("data/platform.db")
     r = check_market_freshness(conn, date(2026, 11, 5), is_trading_day=True)
     conn.close()

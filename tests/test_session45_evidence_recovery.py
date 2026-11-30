@@ -32,7 +32,6 @@ import sys
 
 import pytest
 
-
 DB_PATH = "data/platform.db"
 
 

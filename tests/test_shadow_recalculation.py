@@ -30,7 +30,6 @@ from src.research.shadow_recalculation_service import (
     ShadowRecalculationService,
 )
 
-
 # ── Fixtures ─────────────────────────────────────────────────────────────────
 
 @pytest.fixture(scope="module")

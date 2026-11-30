@@ -53,6 +53,7 @@ def _apply_schema(conn: sqlite3.Connection) -> None:
     Does not read from or write to any application data.
     """
     from sqlalchemy.schema import CreateTable
+
     from src.database import Base
 
     temp_engine = create_engine("sqlite:///:memory:", echo=False)

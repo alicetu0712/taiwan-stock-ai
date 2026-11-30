@@ -22,9 +22,9 @@ from typing import List
 from src.research.release_candidate_harness_s61 import (
     SCRIPT_PATH,
     get_all_rcs,
+    get_authorization_packages,
     run_combination_matrix,
     run_rollback_rehearsal,
-    get_authorization_packages,
     script_sha256,
 )
 

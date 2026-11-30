@@ -15,7 +15,6 @@ import sys
 from datetime import date
 from pathlib import Path
 
-
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from src.research.full_market_freshness_gate import (
@@ -23,7 +22,6 @@ from src.research.full_market_freshness_gate import (
     FreshnessStatus,
     check_market_freshness,
 )
-
 
 # ---------------------------------------------------------------------------
 # Helpers

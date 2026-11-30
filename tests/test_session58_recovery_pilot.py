@@ -21,13 +21,13 @@ from src.research.provider_compliance_pilot_s58 import (
     T2ComplianceVerdict,
     T2PilotVerdict,
     TPExAlternativeVerdict,
-    build_provider_terms_entries,
-    build_request_budgets,
     build_pilot_records,
-    build_tpex_alternative_sources,
+    build_provider_terms_entries,
     build_recovery_estimate_corrections,
+    build_request_budgets,
     build_t2_compliance_report,
     build_t2_pilot_report,
+    build_tpex_alternative_sources,
     compute_pilot_summary,
 )
 from src.research.recovery_readiness_s58 import (
@@ -42,7 +42,6 @@ from src.research.recovery_readiness_s58 import (
     get_correction_status,
     run_coverage_simulation,
 )
-
 
 # ══════════════════════════════════════════════════════════════════════════════
 # TC01 — Module Imports & Build
@@ -634,6 +633,7 @@ def test_TC24a_production_db_read_only_simulation():
 def test_TC24b_no_production_writes_in_modules():
     # Verify no INSERT/UPDATE in research modules
     import inspect
+
     from src.research import provider_compliance_pilot_s58, recovery_readiness_s58
     for module in [provider_compliance_pilot_s58, recovery_readiness_s58]:
         source = inspect.getsource(module)

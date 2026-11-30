@@ -15,22 +15,11 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from src.research.source_verification_s49 import (
-    BackfillAuthorizationPackage,
-    BackfillConflictRisk,
-    BackfillReadiness,
-    ClusterImpact,
-    SourceAvailability,
-    SourceVerificationMatrix,
-    SourceVerificationRecord,
-    TempSQLiteIdempotencyResult,
-    build_backfill_authorization_package,
-    build_source_verification_matrix,
-    compute_post_backfill_proxy_counts,
-    get_strict_promotion_summary_after_backfill,
-    simulate_idempotency_in_temp_sqlite,
-)
 from src.research.pipeline_recovery_s49 import (
+    _CORRECT_5TD,
+    _CORRECT_20TD,
+    _S46_5TD,
+    _S46_20TD,
     Authorization20DPackage,
     AuthorizationReadiness20D,
     CalendarContractIntegration,
@@ -46,10 +35,21 @@ from src.research.pipeline_recovery_s49 import (
     build_strict_recovery_readiness,
     get_corrected_calendar_exit,
     run_pipeline_recovery_validation,
-    _CORRECT_5TD,
-    _CORRECT_20TD,
-    _S46_5TD,
-    _S46_20TD,
+)
+from src.research.source_verification_s49 import (
+    BackfillAuthorizationPackage,
+    BackfillConflictRisk,
+    BackfillReadiness,
+    ClusterImpact,
+    SourceAvailability,
+    SourceVerificationMatrix,
+    SourceVerificationRecord,
+    TempSQLiteIdempotencyResult,
+    build_backfill_authorization_package,
+    build_source_verification_matrix,
+    compute_post_backfill_proxy_counts,
+    get_strict_promotion_summary_after_backfill,
+    simulate_idempotency_in_temp_sqlite,
 )
 
 REAL_DB_PATH = "data/platform.db"

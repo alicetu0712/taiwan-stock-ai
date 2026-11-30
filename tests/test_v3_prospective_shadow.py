@@ -21,7 +21,6 @@ from __future__ import annotations
 import sqlite3
 from datetime import UTC, datetime
 
-
 from src.research.v3_prospective_shadow import (
     FREEZE_EFFECTIVE_FROM,
     MIN_COVERED_STOCKS,
@@ -36,6 +35,7 @@ from src.research.v3_prospective_shadow import (
     V3FreezeManifest,
     V3OutcomeRecord,
     V3ProspectiveShadowRepository,
+    _make_synthetic_decision,
     build_evidence_report,
     check_0050_gate,
     check_capture_window_gate,
@@ -50,9 +50,7 @@ from src.research.v3_prospective_shadow import (
     init_schema,
     run_synthetic_dry_run,
     verify_freeze_manifest,
-    _make_synthetic_decision,
 )
-
 
 # ── Helpers ────────────────────────────────────────────────────────────────────
 

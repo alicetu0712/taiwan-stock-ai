@@ -42,16 +42,16 @@ from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 from src.research.v3_backtest_engine import (
+    _REGIME_PARAMS,
     EXPIRY_DAYS,
     FEES_PCT,
     HOLD_DAYS,
     MIN_BARS_FULL,
     MIN_RR_RATIO,
-    PARAMETER_HASH as V3_PARAMETER_HASH,
-    RESEARCH_VERSION as V3_RESEARCH_VERSION,
-    STOP_BUFFER,
-    _REGIME_PARAMS,
 )
+from src.research.v3_backtest_engine import PARAMETER_HASH as V3_PARAMETER_HASH
+from src.research.v3_backtest_engine import RESEARCH_VERSION as V3_RESEARCH_VERSION
+from src.research.v3_backtest_engine import STOP_BUFFER
 
 logger = logging.getLogger(__name__)
 

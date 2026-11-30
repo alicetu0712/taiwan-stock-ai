@@ -18,6 +18,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
 from typing import Optional
@@ -25,7 +26,6 @@ from unittest.mock import patch
 
 import pytest
 import pytz
-from dataclasses import dataclass
 
 # ---------------------------------------------------------------------------
 # Helpers — shared with integration tests
@@ -129,6 +129,7 @@ def _run_pipeline_today(tmp_path, hour=17, execute=True, bf=None, sh=None, fr=No
     both values in sync.
     """
     from datetime import date as _date
+
     from scripts.hybrid_shadow_cron_integrated import run_cron_pipeline
 
     bf = bf or _backfill_ok_runner()
@@ -375,7 +376,11 @@ class TestCommitOutcomeAndCrashRecovery:
 
     def test_L11_running_live_pid_treated_as_concurrent(self, tmp_path):
         """L-11: State=RUNNING + live PID (own PID) → CONCURRENT_RUN (not WRITE_OUTCOME_UNKNOWN)."""
-        from scripts.scheduler_safety_guards import GuardStatus, RunStatus, SameDayStateGuard
+        from scripts.scheduler_safety_guards import (
+            GuardStatus,
+            RunStatus,
+            SameDayStateGuard,
+        )
 
         state_file = tmp_path / ".cron_state.json"
         live_pid = os.getpid()   # test process itself — definitely alive
@@ -400,6 +405,7 @@ class TestCommitOutcomeAndCrashRecovery:
         """L-12: State is written atomically via os.replace (tmp→target); partial read impossible
         at the Python level. Verified by confirming _save_state uses tmp file + rename."""
         import inspect
+
         from scripts.hybrid_shadow_cron_integrated import _save_state
         src = inspect.getsource(_save_state)
         assert "os.replace" in src, (
@@ -427,11 +433,12 @@ class TestRC2QGIsolation:
         # The QG is in hybrid_shadow_cron.py's check_market_freshness.
         # We verify it by confirming the integrated wrapper's freshness_checker is a passthrough
         # (injected in tests) and that the guard never touches QG-1~QG-7.
-        from scripts.scheduler_safety_guards import GuardStatus
+        import inspect
+
         # If guards fire, they return before any QG call.
         # Verify: guard module has no reference to QG internals.
         import scripts.scheduler_safety_guards as ssg
-        import inspect
+        from scripts.scheduler_safety_guards import GuardStatus
         src = inspect.getsource(ssg)
         # Guard module must not import or call QG functions
         for qg_fn in ("check_market_freshness", "run_qg_", "quality_gate"):
@@ -441,8 +448,9 @@ class TestRC2QGIsolation:
 
     def test_L15_no_provider_http_calls_in_guard_module(self):
         """L-15: Safety guard module makes no HTTP calls to TWSE/TPEx providers."""
-        import scripts.scheduler_safety_guards as ssg
         import inspect
+
+        import scripts.scheduler_safety_guards as ssg
         src = inspect.getsource(ssg)
         for provider_url in ("twse.com.tw", "tpex.org.tw", "requests.get", "requests.post",
                              "urllib.request", "httpx"):
@@ -455,8 +463,9 @@ class TestRC2QGIsolation:
         """L-16: Safety guard module makes no direct DB writes.
         Note: 'neon.tech' appears in assert_no_neon_write() as a URL pattern to BLOCK
         (not to connect to), so we check for actual write call patterns only."""
-        import scripts.scheduler_safety_guards as ssg
         import inspect
+
+        import scripts.scheduler_safety_guards as ssg
         src = inspect.getsource(ssg)
         # These are actual write operations — must NOT appear in guard module
         # (DATABASE_URL may appear as a comment; check for actual connection calls)

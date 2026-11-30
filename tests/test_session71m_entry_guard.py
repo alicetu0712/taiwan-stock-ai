@@ -29,7 +29,6 @@ sys.path.insert(0, str(SCRIPTS_DIR.parent))
 
 from scripts.scheduler_safety_guards import BackfillEntryGuard
 
-
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
@@ -106,11 +105,13 @@ class TestEntryAuthorization:
 
     def test_M02_integrated_wrapper_authorized(self, tmp_path):
         """M-02: When lock is held (simulating wrapper), guarded backfill is authorized."""
+        from dataclasses import dataclass
+        from datetime import datetime
+
+        import pytz
+
         from scripts.hybrid_shadow_cron_integrated import run_cron_pipeline
         from src.research.full_market_freshness_gate import FreshnessStatus
-        from dataclasses import dataclass
-        import pytz
-        from datetime import datetime
 
         TAIPEI_TZ = pytz.timezone("Asia/Taipei")
 
@@ -254,8 +255,9 @@ class TestWritePathAndConcurrency:
 
     def test_M08_direct_module_run_backfill_blocked(self, tmp_path):
         """M-08: run_backfill(execute=True) in guarded module without auth → guard_blocked."""
-        from scripts.backfill_daily_prices_guarded import run_backfill
         from datetime import date
+
+        from scripts.backfill_daily_prices_guarded import run_backfill
 
         lock_file = tmp_path / "test.cron.lock"
         lock_file.touch()
@@ -277,8 +279,9 @@ class TestWritePathAndConcurrency:
     def test_M08b_run_backfill_authorized_with_lock(self, tmp_path):
         """M-08b: run_backfill(execute=True) with lock held + env → guard passes (not guard_blocked)."""
         import sqlite3 as _sqlite3
-        from scripts.backfill_daily_prices_guarded import run_backfill
         from datetime import date
+
+        from scripts.backfill_daily_prices_guarded import run_backfill
 
         # Create a real SQLite file so _verify_sqlite() passes
         db_path = str(tmp_path / "test.db")
@@ -315,11 +318,13 @@ class TestWritePathAndConcurrency:
     def test_M09_concurrent_wrapper_single_writer(self, tmp_path):
         """M-09: Lock prevents second wrapper from starting (single writer)."""
         # This test verifies the wrapper's FileLock mechanism using IT-16 pattern
-        from scripts.hybrid_shadow_cron_integrated import run_cron_pipeline
         from dataclasses import dataclass
-        from src.research.full_market_freshness_gate import FreshnessStatus
-        import pytz
         from datetime import datetime
+
+        import pytz
+
+        from scripts.hybrid_shadow_cron_integrated import run_cron_pipeline
+        from src.research.full_market_freshness_gate import FreshnessStatus
 
         TAIPEI_TZ = pytz.timezone("Asia/Taipei")
 
@@ -425,8 +430,13 @@ class TestLockAndStateSafety:
 
     def test_M13_unknown_commit_no_auto_retry(self, tmp_path):
         """M-13: State=RUNNING + dead PID → WRITE_OUTCOME_UNKNOWN → no auto-retry."""
-        from scripts.scheduler_safety_guards import GuardStatus, RunStatus, SameDayStateGuard
         import json
+
+        from scripts.scheduler_safety_guards import (
+            GuardStatus,
+            RunStatus,
+            SameDayStateGuard,
+        )
 
         state_file = tmp_path / ".cron_state.json"
         state_file.write_text(json.dumps({
@@ -442,7 +452,12 @@ class TestLockAndStateSafety:
     def test_M14_post_write_failure_no_duplicate_write(self, tmp_path):
         """M-14: write_committed=True in state → second run guard-blocked (no duplicate write)."""
         import json
-        from scripts.scheduler_safety_guards import GuardStatus, RunStatus, SameDayStateGuard
+
+        from scripts.scheduler_safety_guards import (
+            GuardStatus,
+            RunStatus,
+            SameDayStateGuard,
+        )
 
         state_file = tmp_path / ".cron_state.json"
         state_file.write_text(json.dumps({
@@ -540,20 +555,26 @@ class TestPreservationAndIsolation:
 
     def test_M20_no_provider_http_in_guard_module(self):
         """M-20: scheduler_safety_guards.py has no TWSE/TPEx HTTP calls."""
-        import inspect, scripts.scheduler_safety_guards as ssg
+        import inspect
+
+        import scripts.scheduler_safety_guards as ssg
         src = inspect.getsource(ssg)
         for url_kw in ("twse.com.tw", "tpex.org.tw", "requests.get", "requests.post", "httpx"):
             assert url_kw not in src, f"Guard module must not contain HTTP call: '{url_kw}'"
 
     def test_M21_no_production_sqlite_in_guard_module(self):
         """M-21: scheduler_safety_guards.py has no sqlite3.connect calls."""
-        import inspect, scripts.scheduler_safety_guards as ssg
+        import inspect
+
+        import scripts.scheduler_safety_guards as ssg
         src = inspect.getsource(ssg)
         assert "sqlite3.connect" not in src, "Guard module must not connect to SQLite"
 
     def test_M22_no_neon_write_in_guard_module(self):
         """M-22: scheduler_safety_guards.py has no Neon/PostgreSQL write calls."""
-        import inspect, scripts.scheduler_safety_guards as ssg
+        import inspect
+
+        import scripts.scheduler_safety_guards as ssg
         src = inspect.getsource(ssg)
         for neon_kw in ("psycopg2", "asyncpg", "postgres://", "INSERT INTO"):
             assert neon_kw not in src, f"Guard module must not write to Neon: '{neon_kw}'"
