@@ -305,7 +305,7 @@ def run_pipeline_recovery_validation() -> PipelineRecoveryValidation:
         has_tsmc = c.execute(
             "SELECT COUNT(*) FROM daily_prices WHERE date='2026-10-29' AND stock_id='2330'"
         ).fetchone()[0]
-        actual = f"total={n}, has_tsmc={has_tsmc>0}"
+        actual = f"total={n}, has_tsmc={has_tsmc > 0}"
         # 1 existing (0050) + 654 new + TSMC = 656 total; duplicate 0050 skipped
         verdict = (
             RecoveryVerdict.PASS if n == 656 and has_tsmc > 0 else RecoveryVerdict.FAIL

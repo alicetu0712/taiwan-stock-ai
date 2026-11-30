@@ -102,11 +102,6 @@ def _render_trading_reference(
     # 注意：two values can differ; latest_date may be None if execution_log has no success
     from dashboard.components import data_freshness_banner
 
-    try:
-        from src.database import MODEL_VERSION as _MV
-    except Exception:
-        _MV = "v8.0"
-
     _sig_lag = days_old  # calendar days since selected_date
     _price_as_of = latest_date  # may differ from selected_date
     _price_lag = (today - latest_date).days if latest_date else -1

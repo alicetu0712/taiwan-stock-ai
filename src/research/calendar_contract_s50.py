@@ -385,8 +385,6 @@ def build_research_trading_calendar_contract() -> ResearchTradingCalendarContrac
         corrected = _CORRECT_20TD[f]
         was_error = True  # all 6 were wrong in S46
         n_20td_errors += 1
-        from datetime import date
-
         d_s46 = date.fromisoformat(s46)
         d_cor = date.fromisoformat(corrected)
         delta = (d_cor - d_s46).days

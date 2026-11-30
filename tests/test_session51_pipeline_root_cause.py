@@ -827,7 +827,6 @@ class TestTC28_RecorderFingerprintVerification:
 
     def test_mutation_detection(self):
         p = self._make_payload()
-        _original_fingerprint = p.research_fingerprint
         # Mutate a field
         p.trade_signal = "wait"
         # Fingerprint should no longer match

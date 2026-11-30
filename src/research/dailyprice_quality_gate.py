@@ -72,8 +72,8 @@ class QualityGateResult:
         return (
             f"[QualityGate {status}] {self.target_date} {self.market}: "
             f"{self.pass_rows}/{self.total_rows} rows OK, "
-            f"{len([i for i in self.issues if i.severity=='error'])} errors, "
-            f"{len([i for i in self.issues if i.severity=='warning'])} warnings"
+            f"{len([i for i in self.issues if i.severity == 'error'])} errors, "
+            f"{len([i for i in self.issues if i.severity == 'warning'])} warnings"
         )
 
 

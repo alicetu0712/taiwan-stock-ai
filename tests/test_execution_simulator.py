@@ -139,9 +139,7 @@ class TestV1Entry:
 class TestWaitForPullback:
     def test_ES03_pullback_trigger_sa1(self):
         """Fill when LOW ≤ MA20_est × 1.03. MA20_est = stop / 0.97."""
-        stop = 92.23  # MA20 = 95.08, threshold = 97.93
-        ma20_est = stop / 0.97
-        _threshold = ma20_est * 1.03  # ≈97.9
+        stop = 92.23  # MA20 = 95.08, trigger threshold = stop/0.97*1.03 ≈ 97.9
 
         # Day 1: low = 100 (above threshold), no trigger
         # Day 2: low = 97.0 (below threshold), trigger
@@ -195,16 +193,10 @@ class TestWaitForPullback:
         assert t.no_fill_reason == NO_FILL_EXPIRED
 
     def test_ES20_pullback_trigger_on_second_day(self):
-        """Trigger on day 2, not day 1 (first day has low above threshold)."""
-        stop = 90.0
-        ma20_est = stop / 0.97
-        _threshold = ma20_est * 1.03  # ≈95.56
+        """Trigger on day 2, not day 1 (first day has low above threshold).
 
-        # 96.5 > 95.56 triggers too. Need a higher threshold to avoid day-1 trigger.
-        stop2 = 85.0
-        ma20_est2 = stop2 / 0.97  # ≈87.6
-        _threshold2 = ma20_est2 * 1.03  # ≈90.2
-
+        stop2=85 → threshold=85/0.97*1.03≈90.2; day1 low=95>90.2 no trigger.
+        """
         # Day 1 low = 95.0 > 90.2 → no trigger
         # Day 2 low = 89.0 < 90.2 → trigger
         rows2 = [

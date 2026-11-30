@@ -1245,7 +1245,7 @@ def _render_hybrid_analysis() -> None:
                                 else "—"
                             ),
                             "95% CI": (
-                                f"[{ci.get('lo','—')}, {ci.get('hi','—')}]"
+                                f"[{ci.get('lo', '—')}, {ci.get('hi', '—')}]"
                                 if ci
                                 else "—"
                             ),
