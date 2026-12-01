@@ -32,7 +32,6 @@ from __future__ import annotations
 from datetime import date
 from typing import List, Optional
 
-
 from src.research.effectiveness_analyzer import (
     INSUFFICIENT_SAMPLE_N,
     MIN_GROUP_SAMPLE,

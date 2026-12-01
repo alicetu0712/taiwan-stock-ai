@@ -679,8 +679,12 @@ def pytest_configure(config):
 
 
 @pytest.hookimpl(hookwrapper=True)
-def pytest_pyfunc_call(pyfuncitem):
+def pytest_runtest_makereport(item, call):
     """Convert production-DB Guard blocks in test bodies from FAIL to SKIP.
+
+    Uses pytest_runtest_makereport (not pytest_pyfunc_call) to modify the
+    report object directly — avoids PluggyTeardownRaisedWarning that occurs
+    when pytest.skip() is raised from inside a hookwrapper post-yield section.
 
     When a test method directly calls sqlite3.connect(DB_PATH) and the
     Guard blocks it (asserting ISOLATION GUARD), the test FAILs with an
@@ -691,10 +695,14 @@ def pytest_pyfunc_call(pyfuncitem):
     fixture scope), tests using :memory: DB, or any non-Guard AssertionErrors.
     """
     outcome = yield
-    if outcome.excinfo is not None:
-        exc_type, exc_val, _ = outcome.excinfo
-        if (
-            exc_type is AssertionError
-            and "ISOLATION GUARD: production SQLite path blocked" in str(exc_val)
+    if call.when == "call":
+        rep = outcome.get_result()
+        if rep.failed and "ISOLATION GUARD: production SQLite path blocked" in str(
+            rep.longrepr
         ):
-            pytest.skip("production DB not available (isolation guard active)")
+            rep.outcome = "skipped"
+            rep.longrepr = (
+                str(item.fspath),
+                item.location[1],
+                "Skipped: production DB not available (isolation guard active)",
+            )

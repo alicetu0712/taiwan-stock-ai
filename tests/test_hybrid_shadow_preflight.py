@@ -33,6 +33,7 @@ def requires_production_db():
             pytest.skip("production DB not available (isolation guard active)")
         raise
 
+
 from scripts.hybrid_shadow_preflight import (
     STATUS_BLOCK,
     STATUS_PASS,
@@ -99,8 +100,21 @@ def test_PF05_dependencies_present():
 # ---------------------------------------------------------------------------
 
 
-def test_PF06_sqlite_magic_on_real_db():
-    result = check_sqlite_magic()
+def test_PF06_sqlite_magic_on_real_db(tmp_path):
+    """Functional validation: check_sqlite_magic() identifies a valid SQLite file.
+
+    Uses an isolated SQLite file so the test is deterministic across all
+    environments (CI has no data/platform.db).  Production-audit tests
+    (live platform.db) carry requires_production_db; this test verifies
+    the magic-byte detection contract without that dependency.
+    """
+    sqlite_db = tmp_path / "isolated.db"
+    conn = sqlite3.connect(str(sqlite_db))
+    conn.execute("CREATE TABLE _init (x INTEGER)")
+    conn.commit()
+    conn.close()
+    with patch("scripts.hybrid_shadow_preflight.DB_PATH", sqlite_db):
+        result = check_sqlite_magic()
     assert result.status == STATUS_PASS
     assert "SQLite" in result.detail
 
@@ -228,12 +242,11 @@ def test_PF17_cron_script_paths_valid():
     result = check_cron_script_paths()
     assert result.status == STATUS_PASS
     assert "--execute" in result.detail
-    # Cron hour must be 16 (local Asia/Taipei) on UTC+8 system
-    import time as _t
-
-    offset = int(-_t.timezone / 3600)
-    expected_hour = str(16 if offset == 8 else (16 - offset) % 24)
-    assert f"0 {expected_hour}" in result.detail
+    # Derive expected cron hour from the same helper used by check_cron_script_paths().
+    # PF21/PF22 independently verify _cron_hour_for_taiwan_1600() correctness.
+    # This avoids re-implementing the UTC-offset formula here (which was wrong for UTC+0).
+    hour, _label = _cron_hour_for_taiwan_1600()
+    assert f"0 {hour}" in result.detail
 
 
 def test_PF18_exit_codes_check_pass():

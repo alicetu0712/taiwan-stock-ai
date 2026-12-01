@@ -23,6 +23,7 @@ import tempfile
 from unittest.mock import MagicMock, patch
 
 import pytest
+
 from scripts.backfill_daily_prices import EXCLUDE_KEYWORDS, _is_excluded
 
 # ── Constants ─────────────────────────────────────────────────────────────────

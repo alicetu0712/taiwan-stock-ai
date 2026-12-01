@@ -21,6 +21,8 @@ No production files modified. No live DB. No live network. No deployment execute
 
 from __future__ import annotations
 
+import pytest
+
 from src.research.deployment_readiness_s62 import (
     PRODUCTION_SCRIPT_SHA256,
     DeploymentState,
@@ -46,8 +48,6 @@ from src.research.release_candidate_harness_s61 import (
     script_sha256,
     verify_rollback_in_memory,
 )
-
-import pytest
 
 # Skip RC-2-specific pre-deployment checks once RC-2 patch has been applied.
 _RC2_ORIGINAL_TEXT = "    if len(sid) > 4 and not sid.isdigit():"
