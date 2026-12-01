@@ -17,7 +17,21 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).parent.parent))
+
+
+@pytest.fixture()
+def requires_production_db():
+    """Skip when production DB is blocked by the isolation guard."""
+    try:
+        c = sqlite3.connect("data/platform.db")
+        c.close()
+    except AssertionError as exc:
+        if "ISOLATION GUARD" in str(exc):
+            pytest.skip("production DB not available (isolation guard active)")
+        raise
 
 from scripts.hybrid_shadow_preflight import (
     STATUS_BLOCK,
@@ -103,7 +117,7 @@ def test_PF08_no_neon_writes_in_cron_path():
     assert "Neon write isolation confirmed" in result.detail
 
 
-def test_PF09_research_tables_exist():
+def test_PF09_research_tables_exist(requires_production_db):
     result = check_research_tables_exist()
     assert result.status == STATUS_PASS
     assert (
@@ -128,7 +142,7 @@ def test_PF10_sqlite_magic_fails_on_non_sqlite(tmp_path):
 # ---------------------------------------------------------------------------
 
 
-def test_PF11_dailyprice_freshness_on_real_db():
+def test_PF11_dailyprice_freshness_on_real_db(requires_production_db):
     # Freeze reference date to last known-good data date.
     # check_dailyprice_freshness() uses date.today() to compute gap; without a
     # fixed clock the test becomes non-deterministic (same pattern as PF13).
@@ -154,7 +168,7 @@ def test_PF12_dailyprice_freshness_blocked_when_no_data(tmp_path):
     assert "No 0050" in result.detail
 
 
-def test_PF13_ohlc_gate_pass_on_real_db():
+def test_PF13_ohlc_gate_pass_on_real_db(requires_production_db):
     # Uses last confirmed data date (2026-11-05) to avoid live dependency before cron (16:00 Taiwan).
     with patch("scripts.hybrid_shadow_preflight.date") as mock_date:
         mock_date.today.return_value = date(2026, 11, 5)
@@ -184,14 +198,14 @@ def test_PF13_ohlc_gate_live_health():
     assert result.status == STATUS_PASS, f"Live gate FAIL: {result.detail}"
 
 
-def test_PF14_db_integrity_on_real_db():
+def test_PF14_db_integrity_on_real_db(requires_production_db):
     result = check_db_integrity()
     assert result.status == STATUS_PASS
     assert "integrity_check=ok" in result.detail
     assert "fk_violations=0" in result.detail
 
 
-def test_PF15_wal_orphan_detects_platform2_wal():
+def test_PF15_wal_orphan_detects_platform2_wal(requires_production_db):
     """The orphan 'platform 2.db-wal' should trigger a WARNING."""
     result = check_wal_orphan()
     # We know this file exists
@@ -236,7 +250,7 @@ def test_PF19_no_duplicate_cron_when_clean():
     ), f"Expected PASS (0 or 1 entries), got {result.status}: {result.detail}"
 
 
-def test_PF20_run_preflight_overall_conditional():
+def test_PF20_run_preflight_overall_conditional(requires_production_db):
     """Full preflight should return CONDITIONAL (warnings present, no blocks)."""
     # Uses 2026-11-05 as today to avoid live data dependency before cron (16:00 Taiwan).
     with patch("scripts.hybrid_shadow_preflight.date") as mock_date:

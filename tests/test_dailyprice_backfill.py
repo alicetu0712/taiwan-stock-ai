@@ -271,6 +271,10 @@ def test_BF18_execute_writes_rows(tmp_path):
         patch("scripts.backfill_daily_prices.fetch_twse_historical") as mock_twse,
         patch("scripts.backfill_daily_prices.fetch_tpex_historical") as mock_tpex,
         patch("scripts.backfill_daily_prices.time.sleep"),
+        patch.dict(
+            "os.environ",
+            {"BACKFILL_ALLOW_DIRECT": "1", "BACKFILL_MAINTENANCE_REASON": "CI test isolation"},
+        ),
     ):
         mock_twse.return_value = (valid_df, target_date)
         mock_tpex.return_value = (pd.DataFrame(), None)
@@ -356,6 +360,10 @@ def test_BF20_full_backfill_two_dates(tmp_path):
             "scripts.backfill_daily_prices.fetch_tpex_historical", side_effect=mock_tpex
         ),
         patch("scripts.backfill_daily_prices.time.sleep"),
+        patch.dict(
+            "os.environ",
+            {"BACKFILL_ALLOW_DIRECT": "1", "BACKFILL_MAINTENANCE_REASON": "CI test isolation"},
+        ),
     ):
         summary = run_backfill(
             start=dates_to_fill[0],

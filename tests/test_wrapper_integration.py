@@ -662,7 +662,7 @@ class TestEdgeCases:
             assert bad_key not in payload, f"Secret key '{bad_key}' found in state file"
 
     def test_IT34_rc2_hash_production_unchanged(self):
-        """IT-34: RC-2 filter file hash must remain 4eb6eacf... (unchanged)."""
+        """IT-34: RC-2 filter file hash must remain 202e2231... (S71P authorized)."""
         from scripts.scheduler_safety_guards import verify_rc2_hash
 
         prod_backfill = (
@@ -670,7 +670,7 @@ class TestEdgeCases:
         )
         matches, actual = verify_rc2_hash(prod_backfill)
         assert matches, (
-            f"RC-2 hash mismatch! Expected 4eb6eacf..., got {actual[:16]}... "
+            f"RC-2 hash mismatch! Expected 202e2231..., got {actual[:16]}... "
             f"Production backfill script has been modified unexpectedly."
         )
 

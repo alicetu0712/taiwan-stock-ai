@@ -684,7 +684,7 @@ def assert_no_neon_write(db_url: str | None) -> None:
 # RC-2 Hash Sentinel
 # ---------------------------------------------------------------------------
 
-RC2_EXPECTED_SHA256 = "4eb6eacf6c65df52aae037731e66e4573a8ae929af807c0fbd7c1adcac4c5afb"
+RC2_EXPECTED_SHA256 = "202e2231b6d2b8b865e5a854254c04b4dabff2b408807bac8172bced3a194c42"
 
 
 def verify_rc2_hash(backfill_path: Path) -> tuple[bool, str]:

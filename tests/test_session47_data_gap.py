@@ -797,7 +797,7 @@ class TestTC29_FrozenStrategyHash:
 class TestTC30_CrontabHash:
     def test_tc30_crontab_hash_unchanged(self):
         result = subprocess.run(["crontab", "-l"], capture_output=True, text=True)
-        if result.returncode != 0:
+        if result.returncode != 0 or not result.stdout.strip():
             pytest.skip("No crontab accessible")
         h = hashlib.md5(result.stdout.encode()).hexdigest()
         assert h == "3acaf480cb5dcdd44f40dd9d464955a1"
@@ -805,7 +805,7 @@ class TestTC30_CrontabHash:
     def test_tc30_crontab_not_modified_by_session47(self):
         # Verify the crontab still points to hybrid_shadow_cron.py
         result = subprocess.run(["crontab", "-l"], capture_output=True, text=True)
-        if result.returncode != 0:
+        if result.returncode != 0 or not result.stdout.strip():
             pytest.skip("No crontab accessible")
         assert "hybrid_shadow_cron.py" in result.stdout
 
