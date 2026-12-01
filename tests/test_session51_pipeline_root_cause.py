@@ -64,13 +64,26 @@ def conn():
     c.close()
 
 
+def _guard_check_db():
+    """Raise pytest.skip if production DB is blocked by isolation guard."""
+    try:
+        c = sqlite3.connect(DB_PATH)
+        c.close()
+    except AssertionError as exc:
+        if "ISOLATION GUARD" in str(exc):
+            pytest.skip("production DB not available (isolation guard active)")
+        raise
+
+
 @pytest.fixture(scope="module")
 def matrix():
+    _guard_check_db()
     return build_pipeline_root_cause_matrix(DB_PATH)
 
 
 @pytest.fixture(scope="module")
 def fill_cluster_evidence():
+    _guard_check_db()
     return build_fill_cluster_evidence(DB_PATH)
 
 
@@ -81,7 +94,14 @@ def collection_plan():
 
 @pytest.fixture(scope="module")
 def auth_readiness():
+    _guard_check_db()
     return build_backfill_authorization_readiness(DB_PATH)
+
+
+@pytest.fixture
+def requires_production_db():
+    """Skip when production DB is blocked by the isolation guard."""
+    _guard_check_db()
 
 
 @pytest.fixture
@@ -325,7 +345,7 @@ class TestTC09_TierDiagnosisVerdicts:
 
 
 class TestTC10_RealDBVerification:
-    def test_tier_stock_counts(self):
+    def test_tier_stock_counts(self, requires_production_db):
         counts = get_tier_stock_counts(DB_PATH)
         assert counts.get("TIER_655_FILL", 0) >= 400  # ~654 non-0050 for Oct 13
         assert counts.get("TIER_1_PROXY", 0) == 0  # 0050 not counted (stock_id!='0050')
@@ -333,17 +353,17 @@ class TestTC10_RealDBVerification:
         assert counts.get("BLOCKED_QG", 0) == 0
         assert counts.get("BLOCKED_STALE_DATA", 0) == 0
 
-    def test_shadow_run_summary_has_nov04_entries(self):
+    def test_shadow_run_summary_has_nov04_entries(self, requires_production_db):
         runs = get_shadow_run_summary(DB_PATH)
         trade_dates = [r["trade_date"] for r in runs]
         assert "2026-11-04" in trade_dates
 
-    def test_shadow_run_summary_has_success_status(self):
+    def test_shadow_run_summary_has_success_status(self, requires_production_db):
         runs = get_shadow_run_summary(DB_PATH)
         statuses = {r["status"] for r in runs}
         assert "SUCCESS" in statuses
 
-    def test_shadow_run_nov04_inserted_21(self):
+    def test_shadow_run_nov04_inserted_21(self, requires_production_db):
         runs = get_shadow_run_summary(DB_PATH)
         nov04_success = [
             r

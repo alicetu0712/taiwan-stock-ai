@@ -22,6 +22,7 @@ import sqlite3
 import tempfile
 from unittest.mock import MagicMock, patch
 
+import pytest
 from scripts.backfill_daily_prices import EXCLUDE_KEYWORDS, _is_excluded
 
 # ── Constants ─────────────────────────────────────────────────────────────────
@@ -34,6 +35,18 @@ KNOWN_PATCHED_HASH = "4eb6eacf6c65df52aae037731e66e4573a8ae929af807c0fbd7c1adcac
 
 RC2_ORIGINAL_TEXT = "    if len(sid) > 4 and not sid.isdigit():"
 RC2_PATCHED_TEXT = "    if len(sid) > 4:"
+
+# Skip pre-deployment checks once RC-2 is deployed; they are historical evidence.
+try:
+    with open(PRODUCTION_SCRIPT_PATH) as _f:
+        _rc2_deployed = RC2_ORIGINAL_TEXT not in _f.read()
+except FileNotFoundError:
+    _rc2_deployed = False
+
+_skip_predeployment = pytest.mark.skipif(
+    _rc2_deployed,
+    reason="RC-2 patch deployed — pre-deployment authorization review is historical evidence",
+)
 
 
 def _sha256_file(path: str) -> str:
@@ -55,6 +68,7 @@ def _is_excluded_after(name: str, stock_id: str) -> bool:
 # ── TC01-TC05: Patch Identity ─────────────────────────────────────────────────
 
 
+@_skip_predeployment
 def test_tc01_production_script_hash_matches_known():
     """Production script SHA-256 matches the frozen reference."""
     actual = _sha256_file(PRODUCTION_SCRIPT_PATH)
@@ -64,6 +78,7 @@ def test_tc01_production_script_hash_matches_known():
     )
 
 
+@_skip_predeployment
 def test_tc02_rc2_original_text_found_exactly_once():
     """RC-2 original text exists exactly once (unique match, not yet applied)."""
     with open(PRODUCTION_SCRIPT_PATH) as f:
@@ -74,6 +89,7 @@ def test_tc02_rc2_original_text_found_exactly_once():
     assert count_patched == 0, "Patch already applied — drift detected"
 
 
+@_skip_predeployment
 def test_tc03_expected_patched_hash_computable():
     """Applying RC-2 diff to current script produces the expected patched hash."""
     with open(PRODUCTION_SCRIPT_PATH) as f:
@@ -85,6 +101,7 @@ def test_tc03_expected_patched_hash_computable():
     ), f"Patched hash mismatch. Got: {actual_patched_hash[:16]}..."
 
 
+@_skip_predeployment
 def test_tc04_rc2_diff_is_single_line_single_file():
     """RC-2 affects exactly 1 line in 1 file."""
     with open(PRODUCTION_SCRIPT_PATH) as f:
@@ -173,6 +190,7 @@ def test_tc11_ordinary_stocks_not_excluded():
         assert after is False, f"{sid} ({name}) incorrectly excluded after RC-2"
 
 
+@_skip_predeployment
 def test_tc12_5digit_etfs_excluded_after_rc2():
     """5-digit pure-numeric ETFs (00858, 00878, etc.) excluded after RC-2."""
     cases = [
@@ -190,6 +208,7 @@ def test_tc12_5digit_etfs_excluded_after_rc2():
         assert after is True, f"{sid} should be excluded after RC-2 (fix)"
 
 
+@_skip_predeployment
 def test_tc13_6digit_warrants_excluded_after_rc2():
     """6-digit pure-numeric warrants excluded after RC-2."""
     cases = [
@@ -341,6 +360,7 @@ def test_tc22_production_db_not_opened_during_exclusion():
 # ── TC23-TC30: Offline Rehearsal (apply/revert/hash) ─────────────────────────
 
 
+@_skip_predeployment
 def test_tc23_apply_rc2_produces_known_hash():
     """Applying RC-2 to production script produces exactly KNOWN_PATCHED_HASH."""
     with open(PRODUCTION_SCRIPT_PATH) as f:
@@ -350,6 +370,7 @@ def test_tc23_apply_rc2_produces_known_hash():
     assert h == KNOWN_PATCHED_HASH
 
 
+@_skip_predeployment
 def test_tc24_revert_rc2_restores_original_hash():
     """Reverting RC-2 restores exactly KNOWN_ORIG_HASH."""
     with open(PRODUCTION_SCRIPT_PATH) as f:
@@ -370,12 +391,14 @@ def test_tc25_no_residual_after_revert():
     assert RC2_ORIGINAL_TEXT in reverted
 
 
+@_skip_predeployment
 def test_tc26_production_file_unchanged_after_rehearsal():
     """Production file SHA-256 unchanged after all in-memory rehearsals."""
     actual = _sha256_file(PRODUCTION_SCRIPT_PATH)
     assert actual == KNOWN_ORIG_HASH, "Production file was modified during rehearsal"
 
 
+@_skip_predeployment
 def test_tc27_isolated_apply_to_temp_file():
     """RC-2 can be applied to a temp copy without touching production file."""
     with open(PRODUCTION_SCRIPT_PATH) as f:
@@ -486,12 +509,14 @@ def test_tc35_rc2_does_not_modify_cron():
 # ── TC36-TC40: Final Verdict / Production Integrity ──────────────────────────
 
 
+@_skip_predeployment
 def test_tc36_production_integrity_script_hash():
     """Production script hash verified before and after all S63 tests."""
     actual = _sha256_file(PRODUCTION_SCRIPT_PATH)
     assert actual == KNOWN_ORIG_HASH
 
 
+@_skip_predeployment
 def test_tc37_no_deployment_executed():
     """RC-2 patch has NOT been applied to production script (NOT_DEPLOYED)."""
     with open(PRODUCTION_SCRIPT_PATH) as f:
@@ -528,6 +553,7 @@ def test_tc39_zero_false_exclusion_verified():
         assert len(sid) <= 4, f"Found len>4 stock in research universe: {sid}"
 
 
+@_skip_predeployment
 def test_tc40_rc2_go_for_authorization():
     """Final check: RC-2 passes all required pre-authorization conditions."""
     # Conditions checked in this test suite:

@@ -19,8 +19,20 @@ DB_PATH = "data/platform.db"
 # ---------------------------------------------------------------------------
 
 
+def _guard_check_db():
+    """Raise pytest.skip if production DB is blocked by isolation guard."""
+    try:
+        c = sqlite3.connect(DB_PATH)
+        c.close()
+    except AssertionError as exc:
+        if "ISOLATION GUARD" in str(exc):
+            pytest.skip("production DB not available (isolation guard active)")
+        raise
+
+
 @pytest.fixture(scope="module")
 def db():
+    _guard_check_db()
     return sqlite3.connect(f"file:{DB_PATH}?mode=ro", uri=True)
 
 
@@ -28,6 +40,7 @@ def db():
 def forensics_report():
     from src.research.pipeline_forensics_s52 import build_pipeline_forensics_report
 
+    _guard_check_db()
     return build_pipeline_forensics_report(DB_PATH)
 
 
@@ -35,6 +48,7 @@ def forensics_report():
 def provenance_report():
     from src.research.provenance_audit_s52 import build_provenance_audit_report
 
+    _guard_check_db()
     return build_provenance_audit_report(DB_PATH)
 
 
@@ -42,6 +56,7 @@ def provenance_report():
 def six_cluster():
     from src.research.provenance_audit_s52 import build_six_cluster_provenance
 
+    _guard_check_db()
     return build_six_cluster_provenance(DB_PATH)
 
 

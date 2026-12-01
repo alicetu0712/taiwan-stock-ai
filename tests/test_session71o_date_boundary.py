@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Optional
 from unittest.mock import patch
 
@@ -204,11 +204,7 @@ class TestSameDayStateGuard:
         from scripts.scheduler_safety_guards import SameDayStateGuard as SSG
 
         state_path = tmp_path / ".cron_state.json"
-        yesterday = (
-            date.today().replace(day=date.today().day - 1)
-            if date.today().day > 1
-            else date.today()
-        )
+        yesterday = date.today() - timedelta(days=1)
         state_path.write_text(
             json.dumps(
                 {
