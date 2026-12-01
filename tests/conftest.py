@@ -678,6 +678,23 @@ def pytest_configure(config):
     )
 
 
+# Explicit allowlist: only these test-file prefixes may convert Guard blocks to SKIP.
+# Any Guard hit in a test file NOT listed here remains a hard FAIL so unexpected
+# production-DB access in ordinary functional tests surfaces immediately.
+_GUARD_SKIP_ALLOWED_PREFIXES: frozenset = frozenset(
+    {
+        "test_session",                   # historical research session tests (S40–S75+)
+        "test_ohlc_continuity",           # OHLC gate audit (CG16-CG20 real-DB checks)
+        "test_universe_integrity",        # universe audit (UV tests with real-DB)
+        "test_hybrid_shadow_preflight",   # PF13 live health check
+        "test_full_market_freshness_gate",  # FM11-FM13 real-DB integration
+        "test_hybrid_cron",               # cron pipeline integration (HC17-HC38 real-DB)
+        "test_v3_activation_readiness",   # activation readiness (AR14/AR16/AR36-38 real-DB)
+        "test_wrapper_integration",       # wrapper integration (IT37 production row count)
+    }
+)
+
+
 @pytest.hookimpl(hookwrapper=True)
 def pytest_runtest_makereport(item, call):
     """Convert production-DB Guard blocks in test bodies from FAIL to SKIP.
@@ -686,10 +703,10 @@ def pytest_runtest_makereport(item, call):
     report object directly — avoids PluggyTeardownRaisedWarning that occurs
     when pytest.skip() is raised from inside a hookwrapper post-yield section.
 
-    When a test method directly calls sqlite3.connect(DB_PATH) and the
-    Guard blocks it (asserting ISOLATION GUARD), the test FAILs with an
-    AssertionError instead of skipping cleanly. This hook converts those
-    failures into SKIPs so CI only surfaces real application defects.
+    Scope: ONLY converts Guard blocks in test files whose names match
+    _GUARD_SKIP_ALLOWED_PREFIXES.  Guard hits in any other file remain hard
+    FAILs so unexpected production-DB access in ordinary functional tests
+    surfaces immediately rather than being silently hidden.
 
     Does NOT affect: fixture-setup errors (those remain as ERROR/SKIP per
     fixture scope), tests using :memory: DB, or any non-Guard AssertionErrors.
@@ -700,9 +717,14 @@ def pytest_runtest_makereport(item, call):
         if rep.failed and "ISOLATION GUARD: production SQLite path blocked" in str(
             rep.longrepr
         ):
-            rep.outcome = "skipped"
-            rep.longrepr = (
-                str(item.fspath),
-                item.location[1],
-                "Skipped: production DB not available (isolation guard active)",
-            )
+            test_file = Path(item.fspath).name
+            if any(
+                test_file.startswith(prefix)
+                for prefix in _GUARD_SKIP_ALLOWED_PREFIXES
+            ):
+                rep.outcome = "skipped"
+                rep.longrepr = (
+                    str(item.fspath),
+                    item.location[1],
+                    "Skipped: production DB not available (isolation guard active)",
+                )
