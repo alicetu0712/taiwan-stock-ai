@@ -250,6 +250,7 @@ def _process_signal(
                 low_map,
                 b_dates,
                 b_close_map,
+                trading_calendar=trading_calendar,
             )
 
         if changed:
@@ -346,6 +347,7 @@ def _fill_horizons(
     low_map,
     b_dates,
     b_close_map,
+    trading_calendar=None,
 ) -> bool:
     """Fill 20D and 60D bundles if not yet matured. Honors immutability guards."""
     from src.engines.outcome_evaluation import (
@@ -378,6 +380,7 @@ def _fill_horizons(
             benchmark_dates=b_dates,
             benchmark_close_map=b_close_map,
             round_trip_cost=ROUND_TRIP_COST,
+            trading_calendar=trading_calendar,
         )
 
         if bundle.data_quality == ODQ_INCOMPLETE_HORIZON:
@@ -581,7 +584,35 @@ def _load_cancel_events(session, signals: list) -> dict:
 
 
 def _load_trading_calendar(session) -> list:
-    """Return sorted list of all known TW trading dates (from DailyPrice for 0050)."""
+    """
+    Return sorted list of TW trading dates.
+
+    Uses TaiwanTradingCalendar as primary authoritative source when available,
+    covering a wide-enough window (3 years back, 1 year forward) for all supported
+    horizons.  Falls back to 0050 DailyPrice dates when the calendar class is
+    unavailable (e.g. in test environments that mock the import).
+    """
+    try:
+        from src.core.trading_calendar import TaiwanTradingCalendar
+        from datetime import date, timedelta
+
+        cal = TaiwanTradingCalendar()
+        # Cover 3 years back and 1 year forward from today to support 60D outcomes
+        today = date.today()
+        start = date(today.year - 3, 1, 1)
+        end = date(today.year + 1, 12, 31)
+        result = []
+        d = start
+        while d <= end:
+            if cal.is_trading_day(d):
+                result.append(d)
+            d += timedelta(days=1)
+        if result:
+            return result
+    except Exception:
+        pass
+
+    # Fallback: 0050 daily price dates (may be incomplete if cron missed sessions)
     from src.database import DailyPrice
 
     rows = (

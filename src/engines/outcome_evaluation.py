@@ -372,6 +372,7 @@ def compute_horizon_bundle(
     benchmark_dates: list,  # sorted 0050 dates
     benchmark_close_map: dict,  # {date: float} — 0050 closes
     round_trip_cost: float,
+    trading_calendar: Optional[list] = None,  # authoritative exchange calendar
 ) -> HorizonBundle:
     """
     foe_v1 §12–§27: Compute return, alpha, MAE/MFE, and stop/T1 for a single horizon.
@@ -379,6 +380,11 @@ def compute_horizon_bundle(
     Return: nth close / entry_price (from entry_date, not mae_mfe_start_date).
     MAE/MFE: scan from mae_mfe_start_date through exit_date (inclusive).
     Stop/T1: scan from mae_mfe_start_date through exit_date using Daily H/L.
+
+    trading_calendar: when supplied, the nth exit date is taken from this authoritative
+    list rather than from stock_dates.  Both stock and benchmark use the same exit date,
+    eliminating the calendar-mismatch defect that arises when stock_dates is sparse.
+    When None, existing stock_dates-based behaviour is preserved (backward compatible).
 
     Invariant (only when both 20D and 60D bundles computed with same start):
       MAE60 <= MAE20,  MFE60 >= MFE20
@@ -401,69 +407,128 @@ def compute_horizon_bundle(
         logger.debug("compute_horizon: entry_date %s not in stock_dates", entry_date)
         return empty
 
-    # Locate exit_date (nth trading day AFTER entry_date)
-    exit_idx = entry_idx + n_days
-    if exit_idx >= len(stock_dates):
-        return HorizonBundle(
-            n_days=n_days,
-            return_pct=None,
-            alpha_pct=None,
-            mae_pct=None,
-            mfe_pct=None,
-            target_stop_outcome=None,
-            target_hit_date=None,
-            stop_hit_date=None,
-            data_quality=ODQ_INCOMPLETE_HORIZON,
-        )
-    exit_date = stock_dates[exit_idx]
-    exit_close = close_map.get(exit_date)
-    if exit_close is None:
-        return HorizonBundle(
-            n_days=n_days,
-            return_pct=None,
-            alpha_pct=None,
-            mae_pct=None,
-            mfe_pct=None,
-            target_stop_outcome=None,
-            target_hit_date=None,
-            stop_hit_date=None,
-            data_quality=ODQ_INCOMPLETE_HORIZON,
-        )
-
-    # Stock return
-    stock_ret = round((exit_close / entry_price - 1) * 100 - round_trip_cost, 4)
-
-    # Benchmark return (exact-date match only, §58)
-    alpha = None
-    data_quality = ODQ_COMPLETE
-    if benchmark_entry_price is None or benchmark_entry_date is None:
-        data_quality = ODQ_BENCHMARK_MISSING
-    else:
-        bmark_entry_idx = bisect.bisect_left(benchmark_dates, benchmark_entry_date)
+    if trading_calendar is not None:
+        # ── Calendar-aligned exit (authoritative) ──────────────────────────
+        tc_entry_idx = bisect.bisect_left(trading_calendar, entry_date)
         if (
-            bmark_entry_idx >= len(benchmark_dates)
-            or benchmark_dates[bmark_entry_idx] != benchmark_entry_date
+            tc_entry_idx >= len(trading_calendar)
+            or trading_calendar[tc_entry_idx] != entry_date
         ):
+            # entry_date absent from authoritative calendar → invalid execution date
+            logger.debug(
+                "compute_horizon: entry_date %s not in trading_calendar", entry_date
+            )
+            return empty
+
+        tc_exit_idx = tc_entry_idx + n_days
+        if tc_exit_idx >= len(trading_calendar):
+            return HorizonBundle(
+                n_days=n_days,
+                return_pct=None,
+                alpha_pct=None,
+                mae_pct=None,
+                mfe_pct=None,
+                target_stop_outcome=None,
+                target_hit_date=None,
+                stop_hit_date=None,
+                data_quality=ODQ_INCOMPLETE_HORIZON,
+            )
+        exit_date = trading_calendar[tc_exit_idx]
+
+        # Stock price on authoritative exit date
+        exit_close = close_map.get(exit_date)
+        if exit_close is None:
+            # Stock has no price on the authoritative exit date — horizon incomplete
+            return HorizonBundle(
+                n_days=n_days,
+                return_pct=None,
+                alpha_pct=None,
+                mae_pct=None,
+                mfe_pct=None,
+                target_stop_outcome=None,
+                target_hit_date=None,
+                stop_hit_date=None,
+                data_quality=ODQ_INCOMPLETE_HORIZON,
+            )
+
+        stock_ret = round((exit_close / entry_price - 1) * 100 - round_trip_cost, 4)
+
+        # Benchmark uses the same exit_date — no separate calendar walk
+        alpha = None
+        data_quality = ODQ_COMPLETE
+        if benchmark_entry_price is None or benchmark_entry_date is None:
             data_quality = ODQ_BENCHMARK_MISSING
         else:
-            bmark_exit_idx = bmark_entry_idx + n_days
-            if bmark_exit_idx >= len(benchmark_dates):
+            bmark_exit_close = benchmark_close_map.get(exit_date)
+            if bmark_exit_close is None:
                 data_quality = ODQ_BENCHMARK_MISSING
             else:
-                bmark_exit_close = benchmark_close_map.get(
-                    benchmark_dates[bmark_exit_idx]
+                bmark_ret = round(
+                    (bmark_exit_close / benchmark_entry_price - 1) * 100, 4
                 )
-                if bmark_exit_close is None:
+                alpha = round(stock_ret - bmark_ret, 4)
+
+    else:
+        # ── Legacy: exit date determined by stock_dates (backward compatible) ──
+        exit_idx = entry_idx + n_days
+        if exit_idx >= len(stock_dates):
+            return HorizonBundle(
+                n_days=n_days,
+                return_pct=None,
+                alpha_pct=None,
+                mae_pct=None,
+                mfe_pct=None,
+                target_stop_outcome=None,
+                target_hit_date=None,
+                stop_hit_date=None,
+                data_quality=ODQ_INCOMPLETE_HORIZON,
+            )
+        exit_date = stock_dates[exit_idx]
+        exit_close = close_map.get(exit_date)
+        if exit_close is None:
+            return HorizonBundle(
+                n_days=n_days,
+                return_pct=None,
+                alpha_pct=None,
+                mae_pct=None,
+                mfe_pct=None,
+                target_stop_outcome=None,
+                target_hit_date=None,
+                stop_hit_date=None,
+                data_quality=ODQ_INCOMPLETE_HORIZON,
+            )
+
+        stock_ret = round((exit_close / entry_price - 1) * 100 - round_trip_cost, 4)
+
+        alpha = None
+        data_quality = ODQ_COMPLETE
+        if benchmark_entry_price is None or benchmark_entry_date is None:
+            data_quality = ODQ_BENCHMARK_MISSING
+        else:
+            bmark_entry_idx = bisect.bisect_left(benchmark_dates, benchmark_entry_date)
+            if (
+                bmark_entry_idx >= len(benchmark_dates)
+                or benchmark_dates[bmark_entry_idx] != benchmark_entry_date
+            ):
+                data_quality = ODQ_BENCHMARK_MISSING
+            else:
+                bmark_exit_idx = bmark_entry_idx + n_days
+                if bmark_exit_idx >= len(benchmark_dates):
                     data_quality = ODQ_BENCHMARK_MISSING
                 else:
-                    # P0-2: benchmark return is raw — round_trip_cost is a stock-side cost only
-                    # Alpha = (stock_raw - cost) - benchmark_raw
-                    bmark_ret = round(
-                        (bmark_exit_close / benchmark_entry_price - 1) * 100, 4
+                    bmark_exit_close = benchmark_close_map.get(
+                        benchmark_dates[bmark_exit_idx]
                     )
-                    alpha = round(stock_ret - bmark_ret, 4)
+                    if bmark_exit_close is None:
+                        data_quality = ODQ_BENCHMARK_MISSING
+                    else:
+                        bmark_ret = round(
+                            (bmark_exit_close / benchmark_entry_price - 1) * 100, 4
+                        )
+                        alpha = round(stock_ret - bmark_ret, 4)
 
     # MAE/MFE scan window: mae_mfe_start_date → exit_date (inclusive)
+    # Uses stock_dates regardless of which path determined exit_date
     mae, mfe, used_close_fallback = _scan_mae_mfe(
         entry_price, mae_mfe_start_date, exit_date, stock_dates, high_map, low_map
     )
