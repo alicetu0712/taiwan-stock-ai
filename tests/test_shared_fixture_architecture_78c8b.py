@@ -39,9 +39,8 @@ class TestSharedFixtureArchitecture:
 
     def test_sf02_guard_identity_validation_rejects_mismatch(self):
         """SF02: _guard_identity_check raises AssertionError for a non-guard callable."""
-        _not_the_guard = (
-            lambda *a, **k: None
-        )  # noqa: E731  # distinct non-guard callable
+        def _not_the_guard(*a, **k):
+            return None
         with pytest.raises(AssertionError, match="GUARD FAILURE"):
             _cf._guard_identity_check(_not_the_guard)
         # Global sqlite3.connect must be unchanged (no patch was used)
