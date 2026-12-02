@@ -73,6 +73,24 @@ _skip_rc2_predeployment = pytest.mark.skipif(
     reason="RC-2 patch deployed — pre-deployment checks are historical evidence",
 )
 
+# Skip RC-1 applicability checks once its intent has been incorporated.
+# RC61-01-TPEX-ERROR targeted the one-liner print in the TPEx mismatch block.
+# Workstream B (AUTH-78C11-C) replaced that block with the api_date=None guard
+# and also added TPEx mismatch to summary["errors"], absorbing RC61-01's intent.
+_RC1_ORIGINAL_MARKER = (
+    'print(f"  [WARN] {target_d}: TPEx api_date={tpex_api_date} != target")'
+)
+try:
+    with open("scripts/backfill_daily_prices.py") as _f:
+        _rc1_incorporated = _RC1_ORIGINAL_MARKER not in _f.read()
+except FileNotFoundError:
+    _rc1_incorporated = False
+
+_skip_rc1_predeployment = pytest.mark.skipif(
+    _rc1_incorporated,
+    reason="RC-1 intent incorporated via Workstream B — pre-deployment checks are historical evidence",
+)
+
 
 # ── TC01-TC06: RC-1 Error Reporting Acceptance ─────────────────────────────────
 
@@ -103,6 +121,7 @@ class TestRC1ErrorReporting:
         assert len(errors) == 1
         assert "API returned wrong date" in errors[0]
 
+    @_skip_rc1_predeployment
     def test_tc06_exact_diff_in_script(self):
         rcs = {rc.rc_id: rc for rc in get_all_rcs()}
         rc1 = rcs["RC61-01-TPEX-ERROR"]
@@ -257,6 +276,7 @@ class TestSevenCombinations:
                 return
         pytest.fail(f"Combination {combo_ids} not found in results")
 
+    @_skip_rc1_predeployment
     def test_tc25_rc1_only(self):
         self._run_and_check([RCId.RC1])
 
@@ -271,6 +291,7 @@ class TestSevenCombinations:
     def test_tc28_rc1_rc2(self):
         self._run_and_check([RCId.RC1, RCId.RC2])
 
+    @_skip_rc1_predeployment
     def test_tc29_rc1_rc3(self):
         self._run_and_check([RCId.RC1, RCId.RC3])
 

@@ -62,6 +62,20 @@ _skip_rc2_predeployment = pytest.mark.skipif(
     reason="RC-2 patch deployed — pre-deployment checks are historical evidence",
 )
 
+_RC1_ORIGINAL_MARKER = (
+    'print(f"  [WARN] {target_d}: TPEx api_date={tpex_api_date} != target")'
+)
+try:
+    with open("scripts/backfill_daily_prices.py") as _f:
+        _rc1_incorporated = _RC1_ORIGINAL_MARKER not in _f.read()
+except FileNotFoundError:
+    _rc1_incorporated = False
+
+_skip_rc1_predeployment = pytest.mark.skipif(
+    _rc1_incorporated,
+    reason="RC-1 intent incorporated via Workstream B — pre-deployment checks are historical evidence",
+)
+
 # ── TC01-TC06: Entry-point Inventory ─────────────────────────────────────────
 
 
@@ -341,6 +355,7 @@ def test_tc30_rc1_rc2_combination_zero_write():
     assert r.rollback_verified
 
 
+@_skip_rc1_predeployment
 def test_tc31_rc1_rc3_combination_zero_write():
     """RC-1+RC-3 combination: zero write, no conflict, rollback verified."""
     combo_results = run_combination_matrix()

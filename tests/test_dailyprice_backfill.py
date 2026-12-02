@@ -463,3 +463,139 @@ def test_BF23_find_missing_legacy_mode_respects_min_zero(tmp_path):
     )
     conn.close()
     assert date(2026, 11, 5) not in missing  # 0050 present = not missing in legacy mode
+
+
+# ── BF25–BF28: api_date=None blocking (ingestion defect guard) ────────────────
+
+
+def test_BF25_twse_api_date_none_blocks_data(tmp_path):
+    """TWSE returning api_date=None must be blocked — data discarded, error logged.
+
+    Regression guard for the Oct 12/13 duplication bug: when TWSE OpenAPI returns
+    the most-recent day instead of the requested day, api_date parses as None and
+    fallback_date silently becomes target_d, causing wrong OHLCV stored under target_d.
+    """
+    db = _make_sqlite(tmp_path, dates_for_0050=["2026-10-28"])
+    target_date = date(2026, 10, 29)
+    twse_df = _make_valid_df(350, target_date)
+
+    with (
+        patch("scripts.backfill_daily_prices.fetch_twse_historical") as mock_twse,
+        patch("scripts.backfill_daily_prices.fetch_tpex_historical") as mock_tpex,
+        patch("scripts.backfill_daily_prices.time.sleep"),
+    ):
+        mock_twse.return_value = (twse_df, None)  # api_date unparseable
+        mock_tpex.return_value = (pd.DataFrame(), None)
+        summary = run_backfill(start=target_date, end=target_date, execute=False, db_path=db)
+
+    assert any("TWSE api_date not parseable" in e for e in summary["errors"])
+    assert summary["dates_processed"] == 0  # blocked; date not counted as processed
+
+
+def test_BF26_tpex_api_date_none_blocks_tpex_data(tmp_path):
+    """TPEx api_date=None blocks TPEx data independently; valid TWSE still processed."""
+    db = _make_sqlite(tmp_path, dates_for_0050=["2026-10-28"])
+    target_date = date(2026, 10, 29)
+    twse_df = _make_valid_df(350, target_date)
+    tpex_rows = pd.DataFrame(
+        [
+            {
+                "stock_id": f"6{i:03d}",
+                "date": target_date,
+                "open": 50.0,
+                "high": 52.0,
+                "low": 49.0,
+                "close": 51.0,
+                "volume": 300.0,
+                "amount": 15.0,
+                "change_pct": 1.0,
+            }
+            for i in range(60)
+        ]
+    )
+
+    with (
+        patch("scripts.backfill_daily_prices.fetch_twse_historical") as mock_twse,
+        patch("scripts.backfill_daily_prices.fetch_tpex_historical") as mock_tpex,
+        patch("scripts.backfill_daily_prices.time.sleep"),
+    ):
+        mock_twse.return_value = (twse_df, target_date)  # TWSE OK
+        mock_tpex.return_value = (tpex_rows, None)  # TPEx api_date unparseable
+        summary = run_backfill(start=target_date, end=target_date, execute=False, db_path=db)
+
+    assert any("TPEx api_date not parseable" in e for e in summary["errors"])
+    assert summary["dates_processed"] == 1  # TWSE side still processed
+
+
+def test_BF27_both_api_date_none_skips_date(tmp_path):
+    """When both TWSE and TPEx have api_date=None, the date is skipped entirely."""
+    db = _make_sqlite(tmp_path, dates_for_0050=["2026-10-28"])
+    target_date = date(2026, 10, 29)
+    twse_df = _make_valid_df(350, target_date)
+    tpex_rows = pd.DataFrame(
+        [
+            {
+                "stock_id": "6001",
+                "date": target_date,
+                "open": 50.0,
+                "high": 52.0,
+                "low": 49.0,
+                "close": 51.0,
+                "volume": 300.0,
+                "amount": 15.0,
+                "change_pct": 1.0,
+            }
+        ]
+    )
+
+    with (
+        patch("scripts.backfill_daily_prices.fetch_twse_historical") as mock_twse,
+        patch("scripts.backfill_daily_prices.fetch_tpex_historical") as mock_tpex,
+        patch("scripts.backfill_daily_prices.time.sleep"),
+    ):
+        mock_twse.return_value = (twse_df, None)
+        mock_tpex.return_value = (tpex_rows, None)
+        summary = run_backfill(start=target_date, end=target_date, execute=False, db_path=db)
+
+    assert summary["dates_processed"] == 0
+    assert any("TWSE api_date not parseable" in e for e in summary["errors"])
+    assert any("TPEx api_date not parseable" in e for e in summary["errors"])
+
+
+def test_BF28_tpex_api_date_mismatch_logs_error(tmp_path):
+    """TPEx api_date mismatch must be recorded in summary['errors'].
+
+    Regression guard: previously the mismatch only printed a warning and was
+    silently dropped from summary['errors'], making it invisible to callers.
+    """
+    db = _make_sqlite(tmp_path, dates_for_0050=["2026-10-28"])
+    target_date = date(2026, 10, 29)
+    wrong_date = date(2026, 10, 28)
+    tpex_rows = pd.DataFrame(
+        [
+            {
+                "stock_id": "6001",
+                "date": wrong_date,  # will fail QG-5
+                "open": 50.0,
+                "high": 52.0,
+                "low": 49.0,
+                "close": 51.0,
+                "volume": 300.0,
+                "amount": 15.0,
+                "change_pct": 1.0,
+            }
+        ]
+    )
+
+    with (
+        patch("scripts.backfill_daily_prices.fetch_twse_historical") as mock_twse,
+        patch("scripts.backfill_daily_prices.fetch_tpex_historical") as mock_tpex,
+        patch("scripts.backfill_daily_prices.time.sleep"),
+    ):
+        mock_twse.return_value = (pd.DataFrame(), None)
+        mock_tpex.return_value = (tpex_rows, wrong_date)
+        summary = run_backfill(start=target_date, end=target_date, execute=False, db_path=db)
+
+    assert any(
+        "TPEx api_date" in e and "!=" in e for e in summary["errors"]
+    ), f"Expected TPEx mismatch error in summary['errors'], got: {summary['errors']}"
