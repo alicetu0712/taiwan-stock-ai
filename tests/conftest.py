@@ -683,14 +683,14 @@ def pytest_configure(config):
 # production-DB access in ordinary functional tests surfaces immediately.
 _GUARD_SKIP_ALLOWED_PREFIXES: frozenset = frozenset(
     {
-        "test_session",                   # historical research session tests (S40–S75+)
-        "test_ohlc_continuity",           # OHLC gate audit (CG16-CG20 real-DB checks)
-        "test_universe_integrity",        # universe audit (UV tests with real-DB)
-        "test_hybrid_shadow_preflight",   # PF13 live health check
+        "test_session",  # historical research session tests (S40–S75+)
+        "test_ohlc_continuity",  # OHLC gate audit (CG16-CG20 real-DB checks)
+        "test_universe_integrity",  # universe audit (UV tests with real-DB)
+        "test_hybrid_shadow_preflight",  # PF13 live health check
         "test_full_market_freshness_gate",  # FM11-FM13 real-DB integration
-        "test_hybrid_cron",               # cron pipeline integration (HC17-HC38 real-DB)
-        "test_v3_activation_readiness",   # activation readiness (AR14/AR16/AR36-38 real-DB)
-        "test_wrapper_integration",       # wrapper integration (IT37 production row count)
+        "test_hybrid_cron",  # cron pipeline integration (HC17-HC38 real-DB)
+        "test_v3_activation_readiness",  # activation readiness (AR14/AR16/AR36-38 real-DB)
+        "test_wrapper_integration",  # wrapper integration (IT37 production row count)
     }
 )
 
@@ -719,8 +719,7 @@ def pytest_runtest_makereport(item, call):
         ):
             test_file = Path(item.fspath).name
             if any(
-                test_file.startswith(prefix)
-                for prefix in _GUARD_SKIP_ALLOWED_PREFIXES
+                test_file.startswith(prefix) for prefix in _GUARD_SKIP_ALLOWED_PREFIXES
             ):
                 rep.outcome = "skipped"
                 rep.longrepr = (

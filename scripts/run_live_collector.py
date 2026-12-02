@@ -35,21 +35,25 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-DEFAULT_INTERVAL = 120   # 2 分鐘
+DEFAULT_INTERVAL = 120  # 2 分鐘
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="盤中 Live Execution 背景收集器")
     parser.add_argument(
-        "--loop", action="store_true",
+        "--loop",
+        action="store_true",
         help="持續執行（每 --interval 秒一次）直到手動中止",
     )
     parser.add_argument(
-        "--interval", type=int, default=DEFAULT_INTERVAL,
+        "--interval",
+        type=int,
+        default=DEFAULT_INTERVAL,
         help=f"loop 模式的間隔秒數（預設 {DEFAULT_INTERVAL}）",
     )
     parser.add_argument(
-        "--force", action="store_true",
+        "--force",
+        action="store_true",
         help="忽略交易時間窗口限制（測試 / 補跑用）",
     )
     args = parser.parse_args()

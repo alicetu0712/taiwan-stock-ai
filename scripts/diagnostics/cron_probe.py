@@ -15,6 +15,7 @@ Usage:
     python3 scripts/diagnostics/cron_probe.py --execute
     python3 scripts/diagnostics/cron_probe.py --execute --output-dir /tmp/probe
 """
+
 from __future__ import annotations
 
 import argparse
@@ -70,8 +71,12 @@ def main(argv: list[str] | None = None) -> int:
         description="Isolated cron probe — no trading code, no DB, no network"
     )
     mode = parser.add_mutually_exclusive_group(required=True)
-    mode.add_argument("--dry-run", action="store_true", help="Print probe record to stdout only")
-    mode.add_argument("--execute", action="store_true", help="Write probe record to output-dir")
+    mode.add_argument(
+        "--dry-run", action="store_true", help="Print probe record to stdout only"
+    )
+    mode.add_argument(
+        "--execute", action="store_true", help="Write probe record to output-dir"
+    )
     parser.add_argument(
         "--output-dir",
         type=Path,

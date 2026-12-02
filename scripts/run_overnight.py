@@ -32,8 +32,10 @@ def main():
     import argparse
 
     parser = argparse.ArgumentParser(description="盤前 Overnight Context 收集")
-    parser.add_argument("--date",  type=str, default=None, help="execution_date YYYY-MM-DD")
-    parser.add_argument("--force", action="store_true",    help="非交易日也執行（測試用）")
+    parser.add_argument(
+        "--date", type=str, default=None, help="execution_date YYYY-MM-DD"
+    )
+    parser.add_argument("--force", action="store_true", help="非交易日也執行（測試用）")
     args = parser.parse_args()
 
     logging.basicConfig(
@@ -47,7 +49,10 @@ def main():
         try:
             execution_date = date.fromisoformat(args.date)
         except ValueError:
-            print(f"ERROR: invalid --date '{args.date}', expected YYYY-MM-DD", file=sys.stderr)
+            print(
+                f"ERROR: invalid --date '{args.date}', expected YYYY-MM-DD",
+                file=sys.stderr,
+            )
             sys.exit(2)
     else:
         execution_date = datetime.now(TW).date()
@@ -56,7 +61,7 @@ def main():
 
     # ── Trading day guard ─────────────────────────────────────────
     if not args.force:
-        from src.core.trading_calendar import _calendar, MarketStatus
+        from src.core.trading_calendar import MarketStatus, _calendar
 
         if not _calendar.is_trading_day(execution_date):
             status = _calendar.market_status(execution_date)
@@ -68,7 +73,9 @@ def main():
                     file=sys.stderr,
                 )
                 sys.exit(2)
-            print(f"{execution_date} 非台股交易日（{status.value}）。使用 --force 可強制執行。")
+            print(
+                f"{execution_date} 非台股交易日（{status.value}）。使用 --force 可強制執行。"
+            )
             sys.exit(0)
 
     # ── Collect overnight context ─────────────────────────────────
@@ -79,7 +86,9 @@ def main():
 
     ctx = ensure_overnight_context(execution_date)
     if ctx is None:
-        logger.error(f"[overnight] ensure_overnight_context returned None for {execution_date}")
+        logger.error(
+            f"[overnight] ensure_overnight_context returned None for {execution_date}"
+        )
         sys.exit(1)
 
     logger.info(

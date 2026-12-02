@@ -38,9 +38,8 @@ import sqlite3
 import sys
 import time
 from datetime import date, timedelta
-from typing import List, Optional, Tuple
-
 from pathlib import Path
+from typing import List, Optional, Tuple
 
 import pandas as pd
 import requests
@@ -54,19 +53,33 @@ from src.research.dailyprice_quality_gate import run_quality_gate
 
 # ── Constants ─────────────────────────────────────────────────────────────────
 
-TWSE_HIST_URL = "https://www.twse.com.tw/exchangeReport/STOCK_DAY_ALL?response=json&date={yyyymmdd}"
+TWSE_HIST_URL = (
+    "https://www.twse.com.tw/exchangeReport/STOCK_DAY_ALL?response=json&date={yyyymmdd}"
+)
 TWSE_LATEST_URL = "https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL"
-TPEX_HIST_URL = "https://www.tpex.org.tw/openapi/v1/tpex_mainboard_daily_close_quotes?d={roc_date}"
+TPEX_HIST_URL = (
+    "https://www.tpex.org.tw/openapi/v1/tpex_mainboard_daily_close_quotes?d={roc_date}"
+)
 TPEX_LATEST_URL = "https://www.tpex.org.tw/openapi/v1/tpex_mainboard_daily_close_quotes"
 
-HTTP_HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; TaiwanStockResearch/6.0 Backfill)"}
+HTTP_HEADERS = {
+    "User-Agent": "Mozilla/5.0 (compatible; TaiwanStockResearch/6.0 Backfill)"
+}
 HTTP_TIMEOUT = 30
 HTTP_RETRY = 3
 HTTP_PAUSE = 2.0  # seconds between requests (rate limiting)
 
 EXCLUDE_KEYWORDS = [
-    "ETF", "ETN", "REIT", "REITs", "特別股", "受益憑證",
-    "DR", "DEPOSITARY", "WARRANT", "WARRANTS",
+    "ETF",
+    "ETN",
+    "REIT",
+    "REITs",
+    "特別股",
+    "受益憑證",
+    "DR",
+    "DEPOSITARY",
+    "WARRANT",
+    "WARRANTS",
 ]
 _CALENDAR = TaiwanTradingCalendar()
 
@@ -87,6 +100,7 @@ def _get_cron_lock_path(db_path=None, _override=None):
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
+
 
 def _to_roc_date(d: date) -> str:
     """Convert Gregorian date to ROC date string RRR/MM/DD (e.g. 2026-10-29 → 115/10/29)."""
@@ -124,19 +138,24 @@ def _is_excluded(name: str, stock_id: str) -> bool:
 def _get(url: str) -> Optional[object]:
     for attempt in range(HTTP_RETRY):
         try:
-            resp = requests.get(url, headers=HTTP_HEADERS, timeout=HTTP_TIMEOUT, verify=False)
+            resp = requests.get(
+                url, headers=HTTP_HEADERS, timeout=HTTP_TIMEOUT, verify=False
+            )
             resp.raise_for_status()
             return resp.json()
         except Exception as e:
             print(f"  [attempt {attempt+1}/{HTTP_RETRY}] GET {url} → {e}")
             if attempt < HTTP_RETRY - 1:
-                time.sleep(2 ** attempt)
+                time.sleep(2**attempt)
     return None
 
 
 # ── TWSE historical fetch ─────────────────────────────────────────────────────
 
-def _parse_twse_openapi_list(data: list, fallback_date: date) -> Tuple[pd.DataFrame, Optional[date]]:
+
+def _parse_twse_openapi_list(
+    data: list, fallback_date: date
+) -> Tuple[pd.DataFrame, Optional[date]]:
     """Parse TWSE OpenAPI v1 list-of-dicts response (STOCK_DAY_ALL new format)."""
     api_date: Optional[date] = None
     records = []
@@ -150,7 +169,9 @@ def _parse_twse_openapi_list(data: list, fallback_date: date) -> Tuple[pd.DataFr
             roc_str = str(row.get("Date", "")).strip()
             if len(roc_str) == 7:
                 try:
-                    api_date = date(int(roc_str[:3]) + 1911, int(roc_str[3:5]), int(roc_str[5:7]))
+                    api_date = date(
+                        int(roc_str[:3]) + 1911, int(roc_str[3:5]), int(roc_str[5:7])
+                    )
                 except Exception:
                     pass
         try:
@@ -164,18 +185,20 @@ def _parse_twse_openapi_list(data: list, fallback_date: date) -> Tuple[pd.DataFr
             continue
         if o is None and h is None and lo is None and c is None:
             continue
-        records.append({
-            "stock_id": sid,
-            "name": name,
-            "date": api_date or fallback_date,
-            "open": o,
-            "high": h,
-            "low": lo,
-            "close": c,
-            "volume": (vol_raw / 1_000) if vol_raw is not None else None,
-            "amount": (amt_raw / 1_000_000) if amt_raw is not None else None,
-            "change_pct": None,
-        })
+        records.append(
+            {
+                "stock_id": sid,
+                "name": name,
+                "date": api_date or fallback_date,
+                "open": o,
+                "high": h,
+                "low": lo,
+                "close": c,
+                "volume": (vol_raw / 1_000) if vol_raw is not None else None,
+                "amount": (amt_raw / 1_000_000) if amt_raw is not None else None,
+                "change_pct": None,
+            }
+        )
     df = pd.DataFrame(records)
     return df, api_date
 
@@ -214,7 +237,9 @@ def fetch_twse_historical(d: date) -> Tuple[pd.DataFrame, Optional[date]]:
         rows = data.get("data", [])
         raw_date_str = data.get("date", "")
         try:
-            api_date = date(int(raw_date_str[:4]), int(raw_date_str[4:6]), int(raw_date_str[6:8]))
+            api_date = date(
+                int(raw_date_str[:4]), int(raw_date_str[4:6]), int(raw_date_str[6:8])
+            )
         except Exception:
             api_date = None
     elif isinstance(data, list):
@@ -243,24 +268,34 @@ def fetch_twse_historical(d: date) -> Tuple[pd.DataFrame, Optional[date]]:
             c = _strip_num(row[8])
             # Compute change_pct from change_amount (row[10]) and reference price
             change_amt = _strip_num(row[10]) if len(row) > 10 else None
-            prev_close = (c - change_amt) if (c is not None and change_amt is not None) else None
-            chg_pct = (change_amt / prev_close * 100) if (prev_close and prev_close != 0) else None
+            prev_close = (
+                (c - change_amt) if (c is not None and change_amt is not None) else None
+            )
+            chg_pct = (
+                (change_amt / prev_close * 100)
+                if (prev_close and prev_close != 0)
+                else None
+            )
         except Exception:
             continue
         if o is None and h is None and lo is None and c is None:
             continue
-        records.append({
-            "stock_id": sid,
-            "name": name,
-            "date": api_date or d,
-            "open": o,
-            "high": h,
-            "low": lo,
-            "close": c,
-            "volume": (vol_raw / 1_000) if vol_raw is not None else None,  # 千股
-            "amount": (amt_raw / 1_000_000) if amt_raw is not None else None,  # 百萬元
-            "change_pct": chg_pct,
-        })
+        records.append(
+            {
+                "stock_id": sid,
+                "name": name,
+                "date": api_date or d,
+                "open": o,
+                "high": h,
+                "low": lo,
+                "close": c,
+                "volume": (vol_raw / 1_000) if vol_raw is not None else None,  # 千股
+                "amount": (
+                    (amt_raw / 1_000_000) if amt_raw is not None else None
+                ),  # 百萬元
+                "change_pct": chg_pct,
+            }
+        )
 
     df = pd.DataFrame(records)
     print(f"  TWSE: {len(df)} stocks parsed (api_date={api_date})")
@@ -268,6 +303,7 @@ def fetch_twse_historical(d: date) -> Tuple[pd.DataFrame, Optional[date]]:
 
 
 # ── TPEx historical fetch ─────────────────────────────────────────────────────
+
 
 def fetch_tpex_historical(d: date) -> Tuple[pd.DataFrame, Optional[date]]:
     """
@@ -298,7 +334,9 @@ def fetch_tpex_historical(d: date) -> Tuple[pd.DataFrame, Optional[date]]:
             roc_str = str(row.get("Date", "")).strip()
             if len(roc_str) == 7:
                 try:
-                    api_date = date(int(roc_str[:3]) + 1911, int(roc_str[3:5]), int(roc_str[5:7]))
+                    api_date = date(
+                        int(roc_str[:3]) + 1911, int(roc_str[3:5]), int(roc_str[5:7])
+                    )
                 except Exception:
                     pass
         try:
@@ -313,18 +351,20 @@ def fetch_tpex_historical(d: date) -> Tuple[pd.DataFrame, Optional[date]]:
             continue
         if o is None and h is None and lo is None and c is None:
             continue
-        records.append({
-            "stock_id": sid,
-            "name": name,
-            "date": api_date or d,
-            "open": o,
-            "high": h,
-            "low": lo,
-            "close": c,
-            "volume": (vol_raw / 1_000) if vol_raw is not None else None,
-            "amount": (amt_raw / 1_000_000) if amt_raw is not None else None,
-            "change_pct": chg_pct,
-        })
+        records.append(
+            {
+                "stock_id": sid,
+                "name": name,
+                "date": api_date or d,
+                "open": o,
+                "high": h,
+                "low": lo,
+                "close": c,
+                "volume": (vol_raw / 1_000) if vol_raw is not None else None,
+                "amount": (amt_raw / 1_000_000) if amt_raw is not None else None,
+                "change_pct": chg_pct,
+            }
+        )
 
     df = pd.DataFrame(records)
     print(f"  TPEx: {len(df)} stocks parsed (api_date={api_date})")
@@ -332,6 +372,7 @@ def fetch_tpex_historical(d: date) -> Tuple[pd.DataFrame, Optional[date]]:
 
 
 # ── Safety checks ──────────────────────────────────────────────────────────────
+
 
 def _verify_sqlite(db_path: str) -> None:
     """Abort if db_path is not a local SQLite file."""
@@ -366,10 +407,13 @@ def _find_missing_dates(
     min_covered_stocks: override threshold (default: _MIN_COVERED_STOCKS = 1,000).
                         Pass 0 or None-like to disable coverage check (0050-only mode).
     """
-    threshold = _MIN_COVERED_STOCKS if min_covered_stocks is None else min_covered_stocks
+    threshold = (
+        _MIN_COVERED_STOCKS if min_covered_stocks is None else min_covered_stocks
+    )
 
     existing_0050 = {
-        r[0] for r in conn.execute(
+        r[0]
+        for r in conn.execute(
             "SELECT date FROM daily_prices WHERE stock_id='0050' AND date >= ? AND date <= ?",
             (str(start), str(end)),
         ).fetchall()
@@ -404,6 +448,7 @@ def _find_missing_dates(
 
 
 # ── Write helpers ──────────────────────────────────────────────────────────────
+
 
 def _write_df_to_sqlite(conn: sqlite3.Connection, df: pd.DataFrame) -> Tuple[int, int]:
     """
@@ -440,6 +485,7 @@ def _write_df_to_sqlite(conn: sqlite3.Connection, df: pd.DataFrame) -> Tuple[int
 
 # ── Main backfill logic ────────────────────────────────────────────────────────
 
+
 def run_backfill(
     start: date,
     end: date,
@@ -471,8 +517,11 @@ def run_backfill(
             print(f"[BACKFILL_GUARD] BLOCKED: {reason}", file=sys.stderr)
             print("[BACKFILL_GUARD] No data was read or written.", file=sys.stderr)
             return {
-                "dates_processed": 0, "total_inserted": 0, "total_skipped": 0,
-                "errors": [f"GUARD_BLOCKED: {reason}"], "qg_results": [],
+                "dates_processed": 0,
+                "total_inserted": 0,
+                "total_skipped": 0,
+                "errors": [f"GUARD_BLOCKED: {reason}"],
+                "qg_results": [],
                 "guard_blocked": True,
             }
 
@@ -496,12 +545,21 @@ def run_backfill(
         print("No missing trading days found — already up to date.")
         if execute:
             conn.close()
-        return {"dates_processed": 0, "total_inserted": 0, "total_skipped": 0, "errors": []}
+        return {
+            "dates_processed": 0,
+            "total_inserted": 0,
+            "total_skipped": 0,
+            "errors": [],
+        }
 
-    print(f"Missing trading days ({len(missing_dates)}): {[str(d) for d in missing_dates]}\n")
+    print(
+        f"Missing trading days ({len(missing_dates)}): {[str(d) for d in missing_dates]}\n"
+    )
 
     if not execute:
-        print("[DRY-RUN] Would fetch the above dates. Re-run with --execute to write.\n")
+        print(
+            "[DRY-RUN] Would fetch the above dates. Re-run with --execute to write.\n"
+        )
 
     summary = {
         "dates_processed": 0,
@@ -539,8 +597,16 @@ def run_backfill(
             print(f"  [WARN] {target_d}: TPEx api_date={tpex_api_date} != target")
 
         # Run quality gate (TWSE requires 0050 benchmark; TPEx uses lower price bounds)
-        qg_twse = run_quality_gate(twse_df, target_d, "TWSE", require_benchmark=True) if not twse_df.empty else None
-        qg_tpex = run_quality_gate(tpex_df, target_d, "TPEx", require_benchmark=False) if not tpex_df.empty else None
+        qg_twse = (
+            run_quality_gate(twse_df, target_d, "TWSE", require_benchmark=True)
+            if not twse_df.empty
+            else None
+        )
+        qg_tpex = (
+            run_quality_gate(tpex_df, target_d, "TPEx", require_benchmark=False)
+            if not tpex_df.empty
+            else None
+        )
 
         qg_ok = True
         for qg in [qg_twse, qg_tpex]:
@@ -564,7 +630,9 @@ def run_backfill(
         if not execute:
             twse_rows = len(twse_df)
             tpex_rows = len(tpex_df)
-            print(f"  [DRY-RUN] Would insert ≤{twse_rows + tpex_rows} rows (after idempotency check)")
+            print(
+                f"  [DRY-RUN] Would insert ≤{twse_rows + tpex_rows} rows (after idempotency check)"
+            )
             continue
 
         # Write TWSE
@@ -641,20 +709,22 @@ def main() -> None:
         description="Backfill DailyPrice for local research SQLite. Dry-run by default."
     )
     parser.add_argument(
-        "--start", default=str(default_start),
-        help=f"Start date YYYY-MM-DD (default: day after last stored date = {default_start})"
+        "--start",
+        default=str(default_start),
+        help=f"Start date YYYY-MM-DD (default: day after last stored date = {default_start})",
     )
     parser.add_argument(
-        "--end", default=str(date.today()),
-        help=f"End date YYYY-MM-DD (default: today = {date.today()})"
+        "--end",
+        default=str(date.today()),
+        help=f"End date YYYY-MM-DD (default: today = {date.today()})",
     )
     parser.add_argument(
-        "--execute", action="store_true",
-        help="Actually write to DB. Without this flag, dry-run only."
+        "--execute",
+        action="store_true",
+        help="Actually write to DB. Without this flag, dry-run only.",
     )
     parser.add_argument(
-        "--db", default=None,
-        help=f"Override DB path (default: {DB_PATH})"
+        "--db", default=None, help=f"Override DB path (default: {DB_PATH})"
     )
     args = parser.parse_args()
 
@@ -662,7 +732,9 @@ def main() -> None:
     end = date.fromisoformat(args.end)
 
     if start > end:
-        print(f"[INFO] start={start} > end={end}: DB already current, nothing to backfill")
+        print(
+            f"[INFO] start={start} > end={end}: DB already current, nothing to backfill"
+        )
         sys.exit(0)
 
     # S71M Entry Guard at CLI (defense-in-depth: also checked in run_backfill)

@@ -48,11 +48,11 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from config import DB_PATH
 from src.core.trading_calendar import TaiwanTradingCalendar
+from src.research.alert_state import AlertStateManager
 from src.research.full_market_freshness_gate import (
     FreshnessStatus,
     check_market_freshness,
 )
-from src.research.alert_state import AlertStateManager
 
 # ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -65,7 +65,7 @@ BACKUP_DIR = Path(__file__).parent.parent / "data" / "backups"
 LOG_DIR = Path(__file__).parent.parent / "logs"
 STATE_FILE = Path(__file__).parent.parent / "data" / ".cron_state.json"
 
-BACKUP_KEEP_N = 7           # number of backups to retain
+BACKUP_KEEP_N = 7  # number of backups to retain
 MIN_BACKUP_SIZE_BYTES = 100_000  # safety: refuse backup if DB seems empty
 
 SCRIPTS_DIR = Path(__file__).parent
@@ -80,14 +80,17 @@ CALENDAR = TaiwanTradingCalendar()
 # Max total wait = RETRY_MAX * RETRY_INTERVAL_MINUTES = 3 * 30 = 90 minutes.
 RETRY_MAX = 3
 RETRY_INTERVAL_MINUTES = 30
-_RETRYABLE_STATUSES = frozenset({
-    FreshnessStatus.BENCHMARK_ONLY_UPDATED,
-    FreshnessStatus.PARTIAL_MARKET_UPDATE,
-    FreshnessStatus.PROVIDER_NOT_READY,
-})
+_RETRYABLE_STATUSES = frozenset(
+    {
+        FreshnessStatus.BENCHMARK_ONLY_UPDATED,
+        FreshnessStatus.PARTIAL_MARKET_UPDATE,
+        FreshnessStatus.PROVIDER_NOT_READY,
+    }
+)
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
+
 
 def _now_taipei() -> datetime:
     return datetime.now(TAIWAN_TZ)
@@ -140,12 +143,15 @@ def _alert(trade_date: date, alert_type: str, message: str) -> None:
     try:
         mgr = AlertStateManager()
         is_new = mgr.record(trade_date, alert_type, message)
-        _log(f"[alert] {'NEW' if is_new else 'DUP'} {alert_type} on {trade_date}: {message}")
+        _log(
+            f"[alert] {'NEW' if is_new else 'DUP'} {alert_type} on {trade_date}: {message}"
+        )
     except Exception as exc:
         _log(f"[alert] ERROR recording {alert_type}: {exc}")
 
 
 # ── File lock ─────────────────────────────────────────────────────────────────
+
 
 class FileLock:
     """Non-blocking exclusive file lock using fcntl.flock (macOS/Linux)."""
@@ -178,6 +184,7 @@ class FileLock:
 
 
 # ── Backup ────────────────────────────────────────────────────────────────────
+
 
 def create_backup(db_path: str, today: date) -> Optional[Path]:
     """
@@ -226,10 +233,14 @@ def list_backups() -> list:
     if not BACKUP_DIR.exists():
         return []
     baks = sorted(BACKUP_DIR.glob("platform_*.db.bak"))
-    return [{"name": b.name, "size": b.stat().st_size, "mtime": b.stat().st_mtime} for b in baks]
+    return [
+        {"name": b.name, "size": b.stat().st_size, "mtime": b.stat().st_mtime}
+        for b in baks
+    ]
 
 
 # ── Sub-process runners ───────────────────────────────────────────────────────
+
 
 def _run_backfill(execute: bool) -> dict:
     """
@@ -241,7 +252,9 @@ def _run_backfill(execute: bool) -> dict:
         cmd.append("--execute")
 
     _log(f"[backfill] Running: {' '.join(cmd[-2:])}")
-    result = subprocess.run(cmd, capture_output=True, text=True, cwd=str(SCRIPTS_DIR.parent))
+    result = subprocess.run(
+        cmd, capture_output=True, text=True, cwd=str(SCRIPTS_DIR.parent)
+    )
     if result.returncode != 0:
         _log(f"[backfill] FAILED (exit={result.returncode})")
         if result.stderr:
@@ -253,7 +266,11 @@ def _run_backfill(execute: bool) -> dict:
             _log(f"[backfill] {line}")
         _log("[backfill] Done (exit=0) ✓")
 
-    return {"exit_code": result.returncode, "stdout": result.stdout, "stderr": result.stderr}
+    return {
+        "exit_code": result.returncode,
+        "stdout": result.stdout,
+        "stderr": result.stderr,
+    }
 
 
 def _run_shadow() -> dict:
@@ -263,7 +280,9 @@ def _run_shadow() -> dict:
     """
     cmd = [PYTHON, str(SCRIPTS_DIR / "run_hybrid_forward_shadow.py")]
     _log(f"[shadow] Running: {cmd[-1].split('/')[-1]}")
-    result = subprocess.run(cmd, capture_output=True, text=True, cwd=str(SCRIPTS_DIR.parent))
+    result = subprocess.run(
+        cmd, capture_output=True, text=True, cwd=str(SCRIPTS_DIR.parent)
+    )
     if result.returncode != 0:
         _log(f"[shadow] FAILED (exit={result.returncode})")
         if result.stderr:
@@ -273,10 +292,15 @@ def _run_shadow() -> dict:
         for line in lines[-10:]:
             _log(f"[shadow] {line}")
         _log("[shadow] Done (exit=0) ✓")
-    return {"exit_code": result.returncode, "stdout": result.stdout, "stderr": result.stderr}
+    return {
+        "exit_code": result.returncode,
+        "stdout": result.stdout,
+        "stderr": result.stderr,
+    }
 
 
 # ── Main pipeline ─────────────────────────────────────────────────────────────
+
 
 def run_cron_pipeline(execute: bool = False, skip_backup: bool = False) -> dict:
     """
@@ -342,7 +366,9 @@ def run_cron_pipeline(execute: bool = False, skip_backup: bool = False) -> dict:
                 f"< {DATA_READY_HOUR:02d}:{DATA_READY_MINUTE:02d} (TWSE/TPEx close at 13:30, data published ~15:30)"
             )
             if execute:
-                _log("[cron] WARN — running --execute before data ready; backfill QG-5 will block wrong-date writes")
+                _log(
+                    "[cron] WARN — running --execute before data ready; backfill QG-5 will block wrong-date writes"
+                )
             else:
                 result["status"] = "DATA_NOT_READY"
                 _save_state(result)
@@ -357,12 +383,18 @@ def run_cron_pipeline(execute: bool = False, skip_backup: bool = False) -> dict:
         if backfill_result["exit_code"] != 0:
             _log("[cron] Backfill FAILED — aborting pipeline")
             result["status"] = "BACKFILL_FAILED"
-            _alert(today, "STALE_DATA", f"backfill_daily_prices.py failed (exit={backfill_result['exit_code']}) on {today}")
+            _alert(
+                today,
+                "STALE_DATA",
+                f"backfill_daily_prices.py failed (exit={backfill_result['exit_code']}) on {today}",
+            )
             _save_state(result)
             return result
 
         if not execute:
-            _log("[cron] DRY-RUN complete — backfill checked, no writes. Add --execute to run for real.")
+            _log(
+                "[cron] DRY-RUN complete — backfill checked, no writes. Add --execute to run for real."
+            )
             result["status"] = "DRY_RUN_OK"
             _save_state(result)
             return result
@@ -408,19 +440,29 @@ def run_cron_pipeline(execute: bool = False, skip_backup: bool = False) -> dict:
 
             # Retries exhausted or non-retryable → fail-closed + record alert
             if freshness_status in (
-                FreshnessStatus.STALE, FreshnessStatus.PROVIDER_NOT_READY
+                FreshnessStatus.STALE,
+                FreshnessStatus.PROVIDER_NOT_READY,
             ):
-                retry_note = f" (after {_retry_attempt} retries)" if _retry_attempt > 0 else ""
+                retry_note = (
+                    f" (after {_retry_attempt} retries)" if _retry_attempt > 0 else ""
+                )
                 _log(
                     f"[cron] BLOCKED_STALE_DATA{retry_note} — "
                     f"0050 last_date={freshness_report.benchmark_date}, today={today}."
                 )
                 result["status"] = "BLOCKED_STALE_DATA"
-                _alert(today, "STALE_DATA", f"{freshness_status.value}: {freshness_report.detail}")
+                _alert(
+                    today,
+                    "STALE_DATA",
+                    f"{freshness_status.value}: {freshness_report.detail}",
+                )
             elif freshness_status in (
-                FreshnessStatus.BENCHMARK_ONLY_UPDATED, FreshnessStatus.PARTIAL_MARKET_UPDATE
+                FreshnessStatus.BENCHMARK_ONLY_UPDATED,
+                FreshnessStatus.PARTIAL_MARKET_UPDATE,
             ):
-                retry_note = f" (after {_retry_attempt} retries)" if _retry_attempt > 0 else ""
+                retry_note = (
+                    f" (after {_retry_attempt} retries)" if _retry_attempt > 0 else ""
+                )
                 _log(
                     f"[cron] BLOCKED_PARTIAL_MARKET{retry_note} — {today}: only "
                     f"{freshness_report.non_benchmark_count:,} non-0050 stocks "
@@ -428,13 +470,20 @@ def run_cron_pipeline(execute: bool = False, skip_backup: bool = False) -> dict:
                     f"{freshness_report.human_readable()}"
                 )
                 result["status"] = "BLOCKED_PARTIAL_MARKET"
-                _alert(today, "PARTIAL_MARKET",
-                       f"{freshness_status.value} after {_retry_attempt} retries: "
-                       f"{freshness_report.non_benchmark_count} stocks on {today}")
+                _alert(
+                    today,
+                    "PARTIAL_MARKET",
+                    f"{freshness_status.value} after {_retry_attempt} retries: "
+                    f"{freshness_report.non_benchmark_count} stocks on {today}",
+                )
             else:
-                _log(f"[cron] BLOCKED_STALE_DATA — freshness unknown: {freshness_report.detail}")
+                _log(
+                    f"[cron] BLOCKED_STALE_DATA — freshness unknown: {freshness_report.detail}"
+                )
                 result["status"] = "BLOCKED_STALE_DATA"
-                _alert(today, "STALE_DATA", f"UNKNOWN freshness: {freshness_report.detail}")
+                _alert(
+                    today, "STALE_DATA", f"UNKNOWN freshness: {freshness_report.detail}"
+                )
             _save_state(result)
             return result
 
@@ -447,7 +496,9 @@ def run_cron_pipeline(execute: bool = False, skip_backup: bool = False) -> dict:
             if backup_path is None:
                 _log("[cron] Backup FAILED — continuing anyway (shadow will still run)")
                 result["steps"]["backup"] = "failed"
-                _alert(today, "BACKUP_FAILURE", f"create_backup returned None on {today}")
+                _alert(
+                    today, "BACKUP_FAILURE", f"create_backup returned None on {today}"
+                )
             else:
                 result["steps"]["backup"] = str(backup_path.name)
 
@@ -464,8 +515,11 @@ def run_cron_pipeline(execute: bool = False, skip_backup: bool = False) -> dict:
         if shadow_result["exit_code"] != 0:
             _log("[cron] Shadow runner FAILED")
             result["status"] = "SHADOW_FAILED"
-            _alert(today, "SHADOW_FAILED",
-                   f"run_hybrid_forward_shadow.py exit={shadow_result['exit_code']} on {today}")
+            _alert(
+                today,
+                "SHADOW_FAILED",
+                f"run_hybrid_forward_shadow.py exit={shadow_result['exit_code']} on {today}",
+            )
         else:
             result["status"] = "SUCCESS"
             _log("[cron] Pipeline SUCCESS ✓")
@@ -479,6 +533,7 @@ def run_cron_pipeline(execute: bool = False, skip_backup: bool = False) -> dict:
 
 
 # ── Missed run detection ───────────────────────────────────────────────────────
+
 
 def _detect_missed_runs(state: dict) -> dict:
     """
@@ -560,15 +615,22 @@ def _print_missed_runs(state: dict) -> None:
         print("  Recovery options (do NOT auto-mark as PROSPECTIVE):")
         print("    1. Manually backfill DailyPrice for missed dates:")
         print("       python3 scripts/backfill_daily_prices.py --execute")
-        print("    2. Re-run shadow for each missed date (decisions = LATE_CAPTURE or RETROSPECTIVE):")
+        print(
+            "    2. Re-run shadow for each missed date (decisions = LATE_CAPTURE or RETROSPECTIVE):"
+        )
         for d in missed:
             print(f"       python3 scripts/run_hybrid_forward_shadow.py --date {d}")
-        print("    3. Decisions captured now for missed dates will be classified automatically:")
-        print("       LATE_CAPTURE  if trading_days_since_trade <= MAX_PROSPECTIVE_CAPTURE_DAYS (1)")
+        print(
+            "    3. Decisions captured now for missed dates will be classified automatically:"
+        )
+        print(
+            "       LATE_CAPTURE  if trading_days_since_trade <= MAX_PROSPECTIVE_CAPTURE_DAYS (1)"
+        )
         print("       RETROSPECTIVE if trade_date < RULE_FREEZE_DATE (2026-11-05)")
 
 
 # ── Status command ─────────────────────────────────────────────────────────────
+
 
 def print_status() -> None:
     """Print last cron run state and backup inventory."""
@@ -616,14 +678,22 @@ def print_status() -> None:
     proj_dir = str(Path(__file__).parent.parent.resolve())
     py = sys.executable
     import time as _time_mod
+
     offset_hrs = int(-_time_mod.timezone / 3600)
     cron_hour = 16 if offset_hrs == 8 else ((16 - offset_hrs) % 24)
-    tz_note = "local Asia/Taipei 16:00" if offset_hrs == 8 else f"UTC+{offset_hrs} local = Taiwan 16:00"
+    tz_note = (
+        "local Asia/Taipei 16:00"
+        if offset_hrs == 8
+        else f"UTC+{offset_hrs} local = Taiwan 16:00"
+    )
     print(f"  # {tz_note}; Mon–Fri")
-    print(f"  0 {cron_hour} * * 1-5  {py} {proj_dir}/scripts/hybrid_shadow_cron.py --execute >> {proj_dir}/logs/cron.log 2>&1")
+    print(
+        f"  0 {cron_hour} * * 1-5  {py} {proj_dir}/scripts/hybrid_shadow_cron.py --execute >> {proj_dir}/logs/cron.log 2>&1"
+    )
 
 
 # ── CLI ────────────────────────────────────────────────────────────────────────
+
 
 def _cli() -> None:
     parser = argparse.ArgumentParser(
@@ -670,8 +740,13 @@ def _cli() -> None:
     # BLOCKED_* statuses are expected/intentional; use exit_code=0 so cron doesn't alert.
     # FAILED_* and SHADOW_FAILED use exit_code=1 to trigger cron failure notifications.
     clean_statuses = {
-        "SUCCESS", "DRY_RUN_OK", "SKIPPED_NON_TRADING_DAY", "DATA_NOT_READY",
-        "BLOCKED_STALE_DATA", "BLOCKED_LOCK", "BLOCKED_PARTIAL_MARKET",
+        "SUCCESS",
+        "DRY_RUN_OK",
+        "SKIPPED_NON_TRADING_DAY",
+        "DATA_NOT_READY",
+        "BLOCKED_STALE_DATA",
+        "BLOCKED_LOCK",
+        "BLOCKED_PARTIAL_MARKET",
     }
     exit_code = 0 if result["status"] in clean_statuses else 1
 

@@ -88,7 +88,12 @@ class TestD1MACalculations:
         """Deviation = (close - MA20) / MA20 * 100.  With linear [1..65]: expect 17.12%."""
         ta = self._analyzer()
         _, _, ma_vals, deviation, _ = ta._analyze_ma(self._CLOSE)
-        expected_dev = round((65.0 - float(np.mean(self._CLOSE[-20:]))) / float(np.mean(self._CLOSE[-20:])) * 100, 2)
+        expected_dev = round(
+            (65.0 - float(np.mean(self._CLOSE[-20:])))
+            / float(np.mean(self._CLOSE[-20:]))
+            * 100,
+            2,
+        )
         assert deviation == pytest.approx(expected_dev, rel=1e-5)
 
     def test_D1_06_slope_direction_up_on_rising_data(self):
@@ -189,14 +194,24 @@ class TestD2DecisionLabel:
 
     def test_D2_04_strong_buy_above_chase_threshold_gives_wait_pullback(self):
         """strong_buy + ma20_gap > 5% (chase threshold) → WAIT_PULLBACK with override."""
-        r = {"trade_signal": "strong_buy", "setup_type": "breakout", "ma20_gap": 5.1, "vol_ratio": 1.5}
+        r = {
+            "trade_signal": "strong_buy",
+            "setup_type": "breakout",
+            "ma20_gap": 5.1,
+            "vol_ratio": 1.5,
+        }
         result = self._label(r)
         assert result["code"] == "wait_pullback"
         assert result["is_override"] is True
 
     def test_D2_05_strong_buy_below_chase_threshold_gives_strong_buy(self):
         """strong_buy + ma20_gap = 4.9 (< 5% threshold) → STRONG_BUY, no override."""
-        r = {"trade_signal": "strong_buy", "setup_type": "breakout", "ma20_gap": 4.9, "vol_ratio": 1.5}
+        r = {
+            "trade_signal": "strong_buy",
+            "setup_type": "breakout",
+            "ma20_gap": 4.9,
+            "vol_ratio": 1.5,
+        }
         result = self._label(r)
         assert result["code"] == "strong_buy"
         assert result["is_override"] is False
@@ -214,7 +229,12 @@ class TestD2DecisionLabel:
 
     def test_D2_08_chase_threshold_boundary_exact(self):
         """ma20_gap exactly equal to chase_gap_pct (5.0) must NOT trigger override."""
-        r = {"trade_signal": "strong_buy", "setup_type": "trending", "ma20_gap": 5.0, "vol_ratio": 0.0}
+        r = {
+            "trade_signal": "strong_buy",
+            "setup_type": "trending",
+            "ma20_gap": 5.0,
+            "vol_ratio": 0.0,
+        }
         result = self._label(r)
         # 5.0 > 5.0 is False — boundary is strict, so no override
         assert result["code"] == "strong_buy"
@@ -250,7 +270,14 @@ class TestD3RiskTechnical:
         return RiskAnalyzer()
 
     def _tech(self, **kwargs):
-        defaults = dict(rsi=None, close=None, ma20=None, resistance=None, ma_trend="neutral", risk_signals=[])
+        defaults = dict(
+            rsi=None,
+            close=None,
+            ma20=None,
+            resistance=None,
+            ma_trend="neutral",
+            risk_signals=[],
+        )
         defaults.update(kwargs)
         return SimpleNamespace(**defaults)
 
@@ -370,7 +397,9 @@ class TestD3RiskCompany:
 
     def test_D3_16_healthy_financials_no_deduction(self):
         ra = self._analyzer()
-        deduct, _ = ra._company_risk({"eps_trend": "up", "roe_trend": "up", "debt_ratio": 30.0})
+        deduct, _ = ra._company_risk(
+            {"eps_trend": "up", "roe_trend": "up", "debt_ratio": 30.0}
+        )
         assert deduct == 0
 
 
@@ -398,7 +427,7 @@ class TestD4ReturnBuckets:
     def test_D4_02_ma20_bracket_boundaries(self):
         from src.services.research_backtest_service import ma20_bracket
 
-        assert ma20_bracket(-10.0) == "< -10%"   # exactly -10 → first bucket
+        assert ma20_bracket(-10.0) == "< -10%"  # exactly -10 → first bucket
         assert ma20_bracket(-5.0) == "-10% to -5%"  # exactly -5 → second bucket
         assert ma20_bracket(0.0) == "-5% to 0%"
         assert ma20_bracket(5.0) == "0% to 5%"
@@ -412,7 +441,7 @@ class TestD4ReturnBuckets:
         assert ma60_bracket(-5.0) == "< -5%"
         assert ma60_bracket(-4.9) == "-5% to 0%"
         assert ma60_bracket(0.0) == "0% to 3%"
-        assert ma60_bracket(3.0) == "3% to 5%"   # exactly 3 is NOT < 3 → "3% to 5%"
+        assert ma60_bracket(3.0) == "3% to 5%"  # exactly 3 is NOT < 3 → "3% to 5%"
         assert ma60_bracket(5.0) == "> 5%"
         assert ma60_bracket(None) == "N/A"
 
@@ -692,9 +721,9 @@ class TestD5ExecutionGuidance:
 
         for risk in (RISK_GREEN, RISK_YELLOW, RISK_RED, RISK_UNKNOWN):
             result = self._guide("buy", LiveStatus.ABOVE_RANGE, risk)
-            assert result.guidance == ExecutionGuidance.DO_NOT_CHASE, (
-                f"Expected DO_NOT_CHASE for ABOVE_RANGE + {risk}, got {result.guidance}"
-            )
+            assert (
+                result.guidance == ExecutionGuidance.DO_NOT_CHASE
+            ), f"Expected DO_NOT_CHASE for ABOVE_RANGE + {risk}, got {result.guidance}"
 
     def test_D5_07_entry_reconfirmed_red_gives_proceed_with_caution(self):
         """ENTRY_RECONFIRMED + RED → PROCEED, caution=True (live strength not blocked by overnight)."""
@@ -737,9 +766,9 @@ class TestD5ExecutionGuidance:
 
         for risk in (RISK_GREEN, RISK_YELLOW, RISK_RED, RISK_UNKNOWN):
             result = self._guide("strong_buy", LiveStatus.RAPID_DROP, risk)
-            assert result.guidance == ExecutionGuidance.WAIT_STABILIZATION, (
-                f"Expected WAIT_STABILIZATION for RAPID_DROP + {risk}"
-            )
+            assert (
+                result.guidance == ExecutionGuidance.WAIT_STABILIZATION
+            ), f"Expected WAIT_STABILIZATION for RAPID_DROP + {risk}"
 
     def test_D5_11_unknown_risk_normalized(self):
         """An unrecognized risk string must be normalized to UNKNOWN behavior (not crash)."""
@@ -758,6 +787,6 @@ class TestD5ExecutionGuidance:
 
         for signal in ("buy", "strong_buy"):
             result = self._guide(signal, LiveStatus.IN_RANGE, RISK_GREEN)
-            assert result.guidance != ExecutionGuidance.NOT_APPLICABLE, (
-                f"signal={signal} should activate guidance"
-            )
+            assert (
+                result.guidance != ExecutionGuidance.NOT_APPLICABLE
+            ), f"signal={signal} should activate guidance"

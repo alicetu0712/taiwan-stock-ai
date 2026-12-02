@@ -100,7 +100,7 @@ def _run(db_url: str, dry_run: bool) -> None:
         print("ERROR: psycopg2 not installed. pip install psycopg2-binary")
         sys.exit(1)
 
-    print(f"\nResearch Versioning Migration")
+    print("\nResearch Versioning Migration")
     print(f"  DB  : {db_url[:70]}...")
     print(f"  Mode: {'DRY RUN (no changes)' if dry_run else 'APPLY'}")
     print()
@@ -156,7 +156,7 @@ def _run(db_url: str, dry_run: bool) -> None:
             "AND indexname = 'uq_v2ss_date_stock_version'"
         )
         idx_exists = cur.fetchone()[0] > 0
-        print(f"\nVerification:")
+        print("\nVerification:")
         print(f"  Rows with research_version='v2_research_v1': {legacy_count}")
         print(f"  New unique index exists: {idx_exists}")
         conn.close()
@@ -166,7 +166,9 @@ def _run(db_url: str, dry_run: bool) -> None:
 
 
 def main() -> None:
-    p = argparse.ArgumentParser(description="Research versioning migration (research DB only)")
+    p = argparse.ArgumentParser(
+        description="Research versioning migration (research DB only)"
+    )
     p.add_argument("--db-url", default=os.environ.get("RESEARCH_DB_URL", ""))
     p.add_argument("--dry-run", action="store_true", help="Print SQL without executing")
     p.add_argument("--confirm", action="store_true", help="Actually apply changes")

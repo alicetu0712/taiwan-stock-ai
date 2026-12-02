@@ -5,15 +5,16 @@ scripts/backfill_history.py — 批次回補歷史分析結果
   python3 scripts/backfill_history.py           # 全部補齊
   python3 scripts/backfill_history.py --limit 30 # 只補最近 30 天
 """
-import sys
-import subprocess
-import logging
+
 import argparse
+import logging
+import subprocess
+import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from src.database import init_db, get_session, DailyPrice, AnalysisResult
+from src.database import AnalysisResult, DailyPrice, get_session, init_db
 
 logging.basicConfig(
     level=logging.INFO,
@@ -25,27 +26,30 @@ logger = logging.getLogger("backfill")
 
 def main():
     parser = argparse.ArgumentParser(description="歷史分析回補")
-    parser.add_argument("--limit", type=int, default=0, help="最多回補幾天（0=全部，從最舊開始）")
+    parser.add_argument(
+        "--limit", type=int, default=0, help="最多回補幾天（0=全部，從最舊開始）"
+    )
     args = parser.parse_args()
 
     engine = init_db()
     s = get_session(engine)
     from sqlalchemy import func as sqlfunc
+
     # 只取有足夠股票資料的日期（>= 200 支）
     valid_dates = {
-        r[0] for r in
-        s.query(DailyPrice.date, sqlfunc.count(DailyPrice.stock_id).label("n"))
-         .group_by(DailyPrice.date)
-         .having(sqlfunc.count(DailyPrice.stock_id) >= 200)
-         .all()
+        r[0]
+        for r in s.query(DailyPrice.date, sqlfunc.count(DailyPrice.stock_id).label("n"))
+        .group_by(DailyPrice.date)
+        .having(sqlfunc.count(DailyPrice.stock_id) >= 200)
+        .all()
     }
     price_dates = sorted(valid_dates)
-    done_dates  = set(r[0] for r in s.query(AnalysisResult.date).distinct().all())
+    done_dates = set(r[0] for r in s.query(AnalysisResult.date).distinct().all())
     s.close()
 
     need = [d for d in price_dates if d not in done_dates]
     if args.limit > 0:
-        need = need[-args.limit:]   # 取最近 N 天
+        need = need[-args.limit :]  # 取最近 N 天
     total = len(need)
 
     logger.info("=" * 60)
@@ -62,7 +66,9 @@ def main():
         try:
             r = subprocess.run(
                 [sys.executable, main_py, "--date", date_str],
-                capture_output=True, text=True, timeout=180,
+                capture_output=True,
+                text=True,
+                timeout=180,
                 cwd=str(Path(__file__).parent.parent),
             )
             if r.returncode == 0:
@@ -78,7 +84,7 @@ def main():
                 logger.warning(f"         → 失敗：{err}")
         except subprocess.TimeoutExpired:
             fail.append(date_str)
-            logger.warning(f"         → 逾時（>180s）")
+            logger.warning("         → 逾時（>180s）")
         except Exception as e:
             fail.append(date_str)
             logger.warning(f"         → 例外：{e}")

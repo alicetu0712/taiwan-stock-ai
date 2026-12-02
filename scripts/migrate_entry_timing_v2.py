@@ -56,8 +56,8 @@ _REQUIRED_COLUMNS: list[tuple[str, str, str | None]] = [
 _CONSTRAINT_UPGRADES: list[tuple[str, str | None, str, str]] = [
     (
         "v2_shadow_signals",
-        "uq_v2ss_date_stock",           # old 2-col constraint (trade_date, stock_id)
-        "uq_v2ss_date_stock_version",   # new 3-col constraint name
+        "uq_v2ss_date_stock",  # old 2-col constraint (trade_date, stock_id)
+        "uq_v2ss_date_stock_version",  # new 3-col constraint name
         "ADD CONSTRAINT uq_v2ss_date_stock_version "
         "UNIQUE (trade_date, stock_id, research_version)",
     ),
@@ -68,13 +68,16 @@ _CONSTRAINT_UPGRADES: list[tuple[str, str | None, str, str]] = [
 # Inspection helpers (read-only, used by both main() and unit tests)
 # ---------------------------------------------------------------------------
 
+
 def _pending_columns(insp) -> list[tuple[str, str, str | None]]:
     """Return list of (col_name, alter_ddl, index_ddl) for columns not yet in the table."""
     table_name = "v2_shadow_signals"
     if table_name not in set(insp.get_table_names()):
         return []
     existing = {c["name"] for c in insp.get_columns(table_name)}
-    return [(col, ddl, idx) for col, ddl, idx in _REQUIRED_COLUMNS if col not in existing]
+    return [
+        (col, ddl, idx) for col, ddl, idx in _REQUIRED_COLUMNS if col not in existing
+    ]
 
 
 def _pending_constraints(engine, insp) -> list[tuple[str | None, str]]:
@@ -103,6 +106,7 @@ def _pending_constraints(engine, insp) -> list[tuple[str | None, str]]:
 # ---------------------------------------------------------------------------
 # Standalone helpers (kept for unit test backward compatibility)
 # ---------------------------------------------------------------------------
+
 
 def _migrate_columns(engine, insp, dry_run: bool) -> int:
     """Add missing columns. Each column in its own transaction.
@@ -152,8 +156,11 @@ def _migrate_constraints(engine, insp, dry_run: bool) -> int:
             continue
 
         from sqlalchemy import inspect as sa_inspect
+
         fresh_insp = sa_inspect(engine)
-        existing_constraints = {c["name"] for c in fresh_insp.get_unique_constraints(table_name)}
+        existing_constraints = {
+            c["name"] for c in fresh_insp.get_unique_constraints(table_name)
+        }
 
         if new_name in existing_constraints:
             continue
@@ -166,7 +173,9 @@ def _migrate_constraints(engine, insp, dry_run: bool) -> int:
         if not dry_run:
             with engine.begin() as conn:
                 if old_name and old_name in existing_constraints:
-                    conn.execute(text(f"ALTER TABLE {table_name} DROP CONSTRAINT {old_name}"))
+                    conn.execute(
+                        text(f"ALTER TABLE {table_name} DROP CONSTRAINT {old_name}")
+                    )
                 conn.execute(text(f"ALTER TABLE {table_name} {new_ddl}"))
 
         changes += 1
@@ -177,6 +186,7 @@ def _migrate_constraints(engine, insp, dry_run: bool) -> int:
 # ---------------------------------------------------------------------------
 # Main — fully atomic execution
 # ---------------------------------------------------------------------------
+
 
 def main(dry_run: bool = False) -> int:
     """Execute all pending schema changes in a single atomic PostgreSQL transaction.
@@ -189,9 +199,9 @@ def main(dry_run: bool = False) -> int:
 
     If any step raises, the entire transaction rolls back automatically.
     """
-    from config import DATABASE_URL
     from sqlalchemy import create_engine, inspect, text
 
+    from config import DATABASE_URL
     from src.research.models import ResearchBase, V2ShadowOutcome, V2ShadowSignal
 
     engine = create_engine(DATABASE_URL, echo=False, future=True)
@@ -206,7 +216,9 @@ def main(dry_run: bool = False) -> int:
     con_plan = _pending_constraints(engine, insp)
 
     if not pending_tables and not col_plan and not con_plan:
-        print("✓ V2 shadow tables already exist and schema is up to date — nothing to do.")
+        print(
+            "✓ V2 shadow tables already exist and schema is up to date — nothing to do."
+        )
         return 0
 
     # Print plan
@@ -250,7 +262,9 @@ def main(dry_run: bool = False) -> int:
             if t not in after:
                 print(f"ERROR: {t} still missing after create_all", file=sys.stderr)
                 return 1
-        print(f"\n✓ Created {len(pending_tables)} table(s): {', '.join(pending_tables)}")
+        print(
+            f"\n✓ Created {len(pending_tables)} table(s): {', '.join(pending_tables)}"
+        )
 
     if col_plan:
         print(f"✓ Added {len(col_plan)} missing column(s) to v2_shadow_signals")
@@ -261,7 +275,9 @@ def main(dry_run: bool = False) -> int:
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Create V2 shadow tables and migrate schema")
+    parser = argparse.ArgumentParser(
+        description="Create V2 shadow tables and migrate schema"
+    )
     parser.add_argument(
         "--dry-run",
         action="store_true",

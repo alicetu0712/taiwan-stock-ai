@@ -51,13 +51,6 @@ import pytz
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from config import DB_PATH
-from src.core.trading_calendar import TaiwanTradingCalendar
-from src.research.full_market_freshness_gate import (
-    FreshnessStatus,
-    check_market_freshness,
-)
-from src.research.alert_state import AlertStateManager
-
 from scripts.scheduler_safety_guards import (
     GuardStatus,
     RunState,
@@ -65,6 +58,12 @@ from scripts.scheduler_safety_guards import (
     SameDayStateGuard,
     check_execution_window,
     make_run_id,
+)
+from src.core.trading_calendar import TaiwanTradingCalendar
+from src.research.alert_state import AlertStateManager
+from src.research.full_market_freshness_gate import (
+    FreshnessStatus,
+    check_market_freshness,
 )
 
 # ── Constants ──────────────────────────────────────────────────────────────────
@@ -87,14 +86,17 @@ CALENDAR = TaiwanTradingCalendar()
 
 RETRY_MAX = 3
 RETRY_INTERVAL_MINUTES = 30
-_RETRYABLE_STATUSES = frozenset({
-    FreshnessStatus.BENCHMARK_ONLY_UPDATED,
-    FreshnessStatus.PARTIAL_MARKET_UPDATE,
-    FreshnessStatus.PROVIDER_NOT_READY,
-})
+_RETRYABLE_STATUSES = frozenset(
+    {
+        FreshnessStatus.BENCHMARK_ONLY_UPDATED,
+        FreshnessStatus.PARTIAL_MARKET_UPDATE,
+        FreshnessStatus.PROVIDER_NOT_READY,
+    }
+)
 
 
 # ── Helpers ────────────────────────────────────────────────────────────────────
+
 
 def _now_taipei() -> datetime:
     return datetime.now(TAIWAN_TZ)
@@ -138,8 +140,11 @@ def _save_state(state: dict, state_file: Optional[Path] = None) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
     # Strip secrets before persisting (defensive)
-    safe = {k: v for k, v in state.items()
-            if k not in ("database_url", "api_key", "password", "secret")}
+    safe = {
+        k: v
+        for k, v in state.items()
+        if k not in ("database_url", "api_key", "password", "secret")
+    }
     tmp.write_text(json.dumps(safe, indent=2, default=str))
     os.replace(tmp, path)
 
@@ -154,12 +159,15 @@ def _alert(trade_date: date, alert_type: str, message: str) -> None:
     try:
         mgr = AlertStateManager()
         is_new = mgr.record(trade_date, alert_type, message)
-        _log(f"[alert] {'NEW' if is_new else 'DUP'} {alert_type} on {trade_date}: {message}")
+        _log(
+            f"[alert] {'NEW' if is_new else 'DUP'} {alert_type} on {trade_date}: {message}"
+        )
     except Exception as exc:
         _log(f"[alert] ERROR recording {alert_type}: {exc}")
 
 
 # ── File lock ──────────────────────────────────────────────────────────────────
+
 
 class FileLock:
     """Non-blocking exclusive file lock using fcntl.flock (macOS/Linux)."""
@@ -191,6 +199,7 @@ class FileLock:
 
 
 # ── Backup ─────────────────────────────────────────────────────────────────────
+
 
 def create_backup(db_path: str, today: date) -> Optional[Path]:
     src = Path(db_path)
@@ -231,10 +240,14 @@ def list_backups() -> list:
     if not BACKUP_DIR.exists():
         return []
     baks = sorted(BACKUP_DIR.glob("platform_*.db.bak"))
-    return [{"name": b.name, "size": b.stat().st_size, "mtime": b.stat().st_mtime} for b in baks]
+    return [
+        {"name": b.name, "size": b.stat().st_size, "mtime": b.stat().st_mtime}
+        for b in baks
+    ]
 
 
 # ── Sub-process runners ────────────────────────────────────────────────────────
+
 
 def _run_backfill(execute: bool, scripts_dir: Optional[Path] = None) -> dict:
     sd = scripts_dir or SCRIPTS_DIR
@@ -243,14 +256,21 @@ def _run_backfill(execute: bool, scripts_dir: Optional[Path] = None) -> dict:
     guarded = sd / "backfill_daily_prices_guarded.py"
     protected = sd / "backfill_daily_prices_protected.py"
     base = sd / "backfill_daily_prices.py"
-    target_script = guarded if guarded.exists() else (protected if protected.exists() else base)
+    target_script = (
+        guarded if guarded.exists() else (protected if protected.exists() else base)
+    )
     cmd = [PYTHON, str(target_script)]
     if execute:
         cmd.append("--execute")
     env = {**os.environ, "CALLED_FROM_WRAPPER": "1"}
-    _log(f"[backfill] Running: {target_script.name}" + (" --execute" if execute else "") + f" (lock+env authorized)")
-    result = subprocess.run(cmd, capture_output=True, text=True,
-                            cwd=str(sd.parent), env=env)
+    _log(
+        f"[backfill] Running: {target_script.name}"
+        + (" --execute" if execute else "")
+        + " (lock+env authorized)"
+    )
+    result = subprocess.run(
+        cmd, capture_output=True, text=True, cwd=str(sd.parent), env=env
+    )
     if result.returncode != 0:
         _log(f"[backfill] FAILED (exit={result.returncode})")
         if result.stderr:
@@ -260,7 +280,11 @@ def _run_backfill(execute: bool, scripts_dir: Optional[Path] = None) -> dict:
         for line in lines[-8:]:
             _log(f"[backfill] {line}")
         _log("[backfill] Done (exit=0) ✓")
-    return {"exit_code": result.returncode, "stdout": result.stdout, "stderr": result.stderr}
+    return {
+        "exit_code": result.returncode,
+        "stdout": result.stdout,
+        "stderr": result.stderr,
+    }
 
 
 def _run_shadow(scripts_dir: Optional[Path] = None) -> dict:
@@ -277,10 +301,15 @@ def _run_shadow(scripts_dir: Optional[Path] = None) -> dict:
         for line in lines[-10:]:
             _log(f"[shadow] {line}")
         _log("[shadow] Done (exit=0) ✓")
-    return {"exit_code": result.returncode, "stdout": result.stdout, "stderr": result.stderr}
+    return {
+        "exit_code": result.returncode,
+        "stdout": result.stdout,
+        "stderr": result.stderr,
+    }
 
 
 # ── Main pipeline ──────────────────────────────────────────────────────────────
+
 
 def run_cron_pipeline(
     execute: bool = False,
@@ -290,9 +319,11 @@ def run_cron_pipeline(
     _state_file_override: Optional[Path] = None,
     _lock_file_override: Optional[Path] = None,
     _db_path_override: Optional[str] = None,
-    _backfill_runner: Optional[object] = None,   # callable(execute) -> dict
-    _shadow_runner: Optional[object] = None,      # callable() -> dict
-    _freshness_checker: Optional[object] = None,  # callable(conn, date, is_trading_day) -> report
+    _backfill_runner: Optional[object] = None,  # callable(execute) -> dict
+    _shadow_runner: Optional[object] = None,  # callable() -> dict
+    _freshness_checker: Optional[
+        object
+    ] = None,  # callable(conn, date, is_trading_day) -> report
 ) -> dict:
     """
     Full daily cron pipeline with Scheduler Safety Guards.
@@ -315,8 +346,8 @@ def run_cron_pipeline(
     Pass None (default) for all production runs.
     """
     effective_state_file = _state_file_override or STATE_FILE
-    effective_lock_file  = _lock_file_override or LOCK_FILE
-    effective_db_path    = _db_path_override or str(DB_PATH)
+    effective_lock_file = _lock_file_override or LOCK_FILE
+    effective_db_path = _db_path_override or str(DB_PATH)
 
     today = date.today()
     now_taiwan = _now_taipei_override or _now_taipei()
@@ -389,14 +420,16 @@ def run_cron_pipeline(
             guard_decision=GuardStatus.ALLOWED.value,
             write_committed=False,
         )
-        result.update({
-            "run_id": run_state.run_id,
-            "scheduled_date": run_state.scheduled_date,
-            "schema_version": run_state.schema_version,
-            "pid": run_state.pid,
-            "status": RunStatus.RUNNING.value,
-            "write_committed": False,
-        })
+        result.update(
+            {
+                "run_id": run_state.run_id,
+                "scheduled_date": run_state.scheduled_date,
+                "schema_version": run_state.schema_version,
+                "pid": run_state.pid,
+                "status": RunStatus.RUNNING.value,
+                "write_committed": False,
+            }
+        )
         _save_state(result, effective_state_file)
         _log(f"[guard/state] Marked RUNNING (run_id={run_id})")
 
@@ -420,7 +453,9 @@ def run_cron_pipeline(
                 f"< {DATA_READY_HOUR:02d}:{DATA_READY_MINUTE:02d}"
             )
             if execute:
-                _log("[cron] WARN — running --execute before data ready; QG-5 will block wrong-date writes")
+                _log(
+                    "[cron] WARN — running --execute before data ready; QG-5 will block wrong-date writes"
+                )
             else:
                 result["status"] = "DATA_NOT_READY"
                 _save_state(result, effective_state_file)
@@ -439,13 +474,18 @@ def run_cron_pipeline(
         if backfill_result["exit_code"] != 0:
             _log("[cron] Backfill FAILED — aborting pipeline")
             result["status"] = "BACKFILL_FAILED"
-            _alert(today, "STALE_DATA",
-                   f"backfill_daily_prices.py failed (exit={backfill_result['exit_code']}) on {today}")
+            _alert(
+                today,
+                "STALE_DATA",
+                f"backfill_daily_prices.py failed (exit={backfill_result['exit_code']}) on {today}",
+            )
             _save_state(result, effective_state_file)
             return result
 
         if not execute:
-            _log("[cron] DRY-RUN complete — backfill checked, no writes. Add --execute to run for real.")
+            _log(
+                "[cron] DRY-RUN complete — backfill checked, no writes. Add --execute to run for real."
+            )
             result["status"] = "DRY_RUN_OK"
             _save_state(result, effective_state_file)
             return result
@@ -454,7 +494,9 @@ def run_cron_pipeline(
         for _retry_attempt in range(RETRY_MAX + 1):
             if _freshness_checker is not None:
                 db_conn_check = None
-                freshness_report = _freshness_checker(db_conn_check, today, is_trading_day=True)
+                freshness_report = _freshness_checker(
+                    db_conn_check, today, is_trading_day=True
+                )
             else:
                 db_conn_check = sqlite3.connect(effective_db_path)
                 freshness_report = check_market_freshness(
@@ -497,23 +539,38 @@ def run_cron_pipeline(
                 continue
 
             if freshness_status in (
-                FreshnessStatus.STALE, FreshnessStatus.PROVIDER_NOT_READY
+                FreshnessStatus.STALE,
+                FreshnessStatus.PROVIDER_NOT_READY,
             ):
-                retry_note = f" (after {_retry_attempt} retries)" if _retry_attempt > 0 else ""
+                retry_note = (
+                    f" (after {_retry_attempt} retries)" if _retry_attempt > 0 else ""
+                )
                 _log(f"[cron] BLOCKED_STALE_DATA{retry_note}")
                 result["status"] = "BLOCKED_STALE_DATA"
-                _alert(today, "STALE_DATA", f"{freshness_status.value}: {freshness_report.detail}")
+                _alert(
+                    today,
+                    "STALE_DATA",
+                    f"{freshness_status.value}: {freshness_report.detail}",
+                )
             elif freshness_status in (
-                FreshnessStatus.BENCHMARK_ONLY_UPDATED, FreshnessStatus.PARTIAL_MARKET_UPDATE
+                FreshnessStatus.BENCHMARK_ONLY_UPDATED,
+                FreshnessStatus.PARTIAL_MARKET_UPDATE,
             ):
                 _log(f"[cron] BLOCKED_PARTIAL_MARKET (after {_retry_attempt} retries)")
                 result["status"] = "BLOCKED_PARTIAL_MARKET"
-                _alert(today, "PARTIAL_MARKET",
-                       f"{freshness_status.value} after {_retry_attempt} retries on {today}")
+                _alert(
+                    today,
+                    "PARTIAL_MARKET",
+                    f"{freshness_status.value} after {_retry_attempt} retries on {today}",
+                )
             else:
-                _log(f"[cron] BLOCKED_STALE_DATA — freshness unknown: {freshness_report.detail}")
+                _log(
+                    f"[cron] BLOCKED_STALE_DATA — freshness unknown: {freshness_report.detail}"
+                )
                 result["status"] = "BLOCKED_STALE_DATA"
-                _alert(today, "STALE_DATA", f"UNKNOWN freshness: {freshness_report.detail}")
+                _alert(
+                    today, "STALE_DATA", f"UNKNOWN freshness: {freshness_report.detail}"
+                )
             _save_state(result, effective_state_file)
             return result
 
@@ -526,7 +583,9 @@ def run_cron_pipeline(
             if backup_path is None:
                 _log("[cron] Backup FAILED — continuing anyway")
                 result["steps"]["backup"] = "failed"
-                _alert(today, "BACKUP_FAILURE", f"create_backup returned None on {today}")
+                _alert(
+                    today, "BACKUP_FAILURE", f"create_backup returned None on {today}"
+                )
             else:
                 result["steps"]["backup"] = str(backup_path.name)
 
@@ -546,8 +605,11 @@ def run_cron_pipeline(
             result["status"] = "SHADOW_FAILED"
             # write_committed=True is already in result — SQLite data IS written
             # Shadow failure does NOT allow re-write of daily prices
-            _alert(today, "SHADOW_FAILED",
-                   f"run_hybrid_forward_shadow.py exit={shadow_result['exit_code']} on {today}")
+            _alert(
+                today,
+                "SHADOW_FAILED",
+                f"run_hybrid_forward_shadow.py exit={shadow_result['exit_code']} on {today}",
+            )
         else:
             result["status"] = "SUCCESS"
             _log("[cron] Pipeline SUCCESS ✓")
@@ -561,6 +623,7 @@ def run_cron_pipeline(
 
 
 # ── Missed run detection (unchanged from production) ──────────────────────────
+
 
 def _detect_missed_runs(state: dict) -> dict:
     today = date.today()
@@ -605,11 +668,20 @@ def _detect_missed_runs(state: dict) -> dict:
 
 # ── Status / CLI (unchanged from production) ──────────────────────────────────
 
+
 def print_status() -> None:
     state = _load_state()
     if state:
         print("\n── Last Cron Run ─────────────────────────────────────────────")
-        for k in ("run_at", "today", "taiwan_time", "status", "execute", "run_id", "write_committed"):
+        for k in (
+            "run_at",
+            "today",
+            "taiwan_time",
+            "status",
+            "execute",
+            "run_id",
+            "write_committed",
+        ):
             if k in state:
                 print(f"  {k}: {state[k]}")
         steps = state.get("steps", {})
@@ -646,6 +718,7 @@ def _cli() -> None:
     if args.check_missed:
         state = _load_state()
         from scripts.hybrid_shadow_cron import _print_missed_runs
+
         _print_missed_runs(state)
         sys.exit(0)
 
@@ -654,8 +727,13 @@ def _cli() -> None:
     result = run_cron_pipeline(execute=args.execute, skip_backup=args.skip_backup)
 
     clean_statuses = {
-        "SUCCESS", "DRY_RUN_OK", "SKIPPED_NON_TRADING_DAY", "DATA_NOT_READY",
-        "BLOCKED_STALE_DATA", "BLOCKED_LOCK", "BLOCKED_PARTIAL_MARKET",
+        "SUCCESS",
+        "DRY_RUN_OK",
+        "SKIPPED_NON_TRADING_DAY",
+        "DATA_NOT_READY",
+        "BLOCKED_STALE_DATA",
+        "BLOCKED_LOCK",
+        "BLOCKED_PARTIAL_MARKET",
         "SKIPPED_NON_TRADING_DAY",
     }
     # Guard rejections are clean exits (not pipeline failures)

@@ -273,7 +273,10 @@ def test_BF18_execute_writes_rows(tmp_path):
         patch("scripts.backfill_daily_prices.time.sleep"),
         patch.dict(
             "os.environ",
-            {"BACKFILL_ALLOW_DIRECT": "1", "BACKFILL_MAINTENANCE_REASON": "CI test isolation"},
+            {
+                "BACKFILL_ALLOW_DIRECT": "1",
+                "BACKFILL_MAINTENANCE_REASON": "CI test isolation",
+            },
         ),
     ):
         mock_twse.return_value = (valid_df, target_date)
@@ -362,7 +365,10 @@ def test_BF20_full_backfill_two_dates(tmp_path):
         patch("scripts.backfill_daily_prices.time.sleep"),
         patch.dict(
             "os.environ",
-            {"BACKFILL_ALLOW_DIRECT": "1", "BACKFILL_MAINTENANCE_REASON": "CI test isolation"},
+            {
+                "BACKFILL_ALLOW_DIRECT": "1",
+                "BACKFILL_MAINTENANCE_REASON": "CI test isolation",
+            },
         ),
     ):
         summary = run_backfill(

@@ -36,19 +36,23 @@ def main() -> None:
         )
     )
     parser.add_argument(
-        "--start", default=str(default_start),
+        "--start",
+        default=str(default_start),
         help=f"Start date YYYY-MM-DD (default: {default_start})",
     )
     parser.add_argument(
-        "--end", default=str(date.today()),
+        "--end",
+        default=str(date.today()),
         help=f"End date YYYY-MM-DD (default: today = {date.today()})",
     )
     parser.add_argument(
-        "--execute", action="store_true",
+        "--execute",
+        action="store_true",
         help="Actually write to DB. Requires wrapper authorization.",
     )
     parser.add_argument(
-        "--db", default=None,
+        "--db",
+        default=None,
         help="Override DB path (default: data/platform.db)",
     )
     args = parser.parse_args()
@@ -72,7 +76,9 @@ def main() -> None:
     end = date.fromisoformat(args.end)
 
     if start > end:
-        print(f"[INFO] start={start} > end={end}: DB already current, nothing to backfill")
+        print(
+            f"[INFO] start={start} > end={end}: DB already current, nothing to backfill"
+        )
         sys.exit(0)
 
     run_backfill(start=start, end=end, execute=args.execute, db_path=args.db)

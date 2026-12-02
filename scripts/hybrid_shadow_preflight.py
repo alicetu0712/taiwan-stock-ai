@@ -31,15 +31,16 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 # Load .env early so env vars are visible to all checks (including USE_NEON)
 try:
     from dotenv import load_dotenv as _load_dotenv
-    _load_dotenv(override=False)   # override=False: don't clobber already-set shell vars
+
+    _load_dotenv(override=False)  # override=False: don't clobber already-set shell vars
 except ImportError:
     pass
 
 # ── Constants ─────────────────────────────────────────────────────────────────
 
 REQUIRED_PYTHON = (3, 11)
-STALE_DAYS_WARN = 1    # warn if DailyPrice last date is > 1 day ago
-STALE_DAYS_BLOCK = 7   # block if > 7 days ago
+STALE_DAYS_WARN = 1  # warn if DailyPrice last date is > 1 day ago
+STALE_DAYS_BLOCK = 7  # block if > 7 days ago
 
 STATUS_PASS = "PASS"
 STATUS_WARN = "WARNING"
@@ -73,10 +74,14 @@ def _cron_hour_for_taiwan_1600() -> tuple[str, str]:
     else:
         # Fallback: compute UTC hour equivalent and warn
         utc_hour = (16 - offset_hrs) % 24
-        return (str(utc_hour), f"local {utc_hour:02d}:00 = Taiwan 16:00 (UTC+{offset_hrs})")
+        return (
+            str(utc_hour),
+            f"local {utc_hour:02d}:00 = Taiwan 16:00 (UTC+{offset_hrs})",
+        )
 
 
 # ── Check helpers ─────────────────────────────────────────────────────────────
+
 
 class CheckResult:
     def __init__(self, name: str, status: str, detail: str):
@@ -102,17 +107,24 @@ def _block(name: str, detail: str) -> CheckResult:
 
 # ── Section: Environment ──────────────────────────────────────────────────────
 
+
 def check_python_version() -> CheckResult:
     v = sys.version_info
     if v < REQUIRED_PYTHON:
-        return _block("python_version", f"{v.major}.{v.minor} < required {REQUIRED_PYTHON[0]}.{REQUIRED_PYTHON[1]}")
+        return _block(
+            "python_version",
+            f"{v.major}.{v.minor} < required {REQUIRED_PYTHON[0]}.{REQUIRED_PYTHON[1]}",
+        )
     return _ok("python_version", f"{v.major}.{v.minor}.{v.micro} at {sys.executable}")
 
 
 def check_working_directory() -> CheckResult:
     cwd = Path.cwd()
     if cwd != PROJECT_ROOT:
-        return _warn("working_directory", f"CWD={cwd} != PROJECT_ROOT={PROJECT_ROOT} (cron uses absolute paths — OK)")
+        return _warn(
+            "working_directory",
+            f"CWD={cwd} != PROJECT_ROOT={PROJECT_ROOT} (cron uses absolute paths — OK)",
+        )
     return _ok("working_directory", str(cwd))
 
 
@@ -149,6 +161,7 @@ def check_backup_dir() -> CheckResult:
 def check_timezone() -> CheckResult:
     try:
         import pytz
+
         tz = pytz.timezone("Asia/Taipei")
         now_taipei = datetime.now(tz)
         offset_hrs = int(-_time.timezone / 3600)
@@ -188,6 +201,7 @@ def check_env_variables() -> CheckResult:
 
 # ── Section: Database Isolation ───────────────────────────────────────────────
 
+
 def check_db_path_isolation() -> CheckResult:
     """Confirm cron and shadow runner use SQLite, not Neon."""
     try:
@@ -197,17 +211,27 @@ def check_db_path_isolation() -> CheckResult:
 
         # Import config DB_PATH directly
         from config import DB_PATH as config_db_path
+
         if not str(config_db_path).endswith("platform.db"):
-            return _block("db_path_isolation", f"config.DB_PATH = {config_db_path} (unexpected)")
+            return _block(
+                "db_path_isolation", f"config.DB_PATH = {config_db_path} (unexpected)"
+            )
 
         # Check shadow runner's hardcoded path
-        if 'DB_PATH = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data", "platform.db")' in shadow_src:
+        if (
+            'DB_PATH = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data", "platform.db")'
+            in shadow_src
+        ):
             shadow_db = "hardcoded SQLite ✓"
         else:
             shadow_db = "WARN: shadow DB_PATH not hardcoded as expected"
 
         # Verify no script passes DATABASE_URL to sqlite
-        for name, src in [("cron", cron_src), ("shadow", shadow_src), ("backfill", backfill_src)]:
+        for name, src in [
+            ("cron", cron_src),
+            ("shadow", shadow_src),
+            ("backfill", backfill_src),
+        ]:
             if "NEON_URL" in src or "DATABASE_URL" in src:
                 # These might just be passing config vars around; check for actual use
                 # The scripts import DB_PATH from config, not DATABASE_URL
@@ -245,33 +269,55 @@ def check_no_neon_in_cron_env() -> CheckResult:
     cron_src = CRON_SCRIPT.read_text()
 
     concerns = []
-    for name, src in [("shadow", shadow_src), ("backfill", backfill_src), ("cron", cron_src)]:
+    for name, src in [
+        ("shadow", shadow_src),
+        ("backfill", backfill_src),
+        ("cron", cron_src),
+    ]:
         if "sqlalchemy" in src.lower():
             concerns.append(f"{name}: uses sqlalchemy (may use DATABASE_URL)")
         if "DATABASE_URL" in src:
             concerns.append(f"{name}: references DATABASE_URL directly")
 
     if concerns:
-        return _warn("neon_write_isolation", f"Potential Neon access in scripts: {concerns}")
-    return _ok("neon_write_isolation", "No sqlalchemy or DATABASE_URL in cron-path scripts — Neon write isolation confirmed")
+        return _warn(
+            "neon_write_isolation", f"Potential Neon access in scripts: {concerns}"
+        )
+    return _ok(
+        "neon_write_isolation",
+        "No sqlalchemy or DATABASE_URL in cron-path scripts — Neon write isolation confirmed",
+    )
 
 
 def check_research_tables_exist() -> CheckResult:
     """Confirm hybrid_forward_* research tables exist."""
     try:
         conn = sqlite3.connect(str(DB_PATH))
-        tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+        tables = {
+            r[0]
+            for r in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            ).fetchall()
+        }
         conn.close()
-        required = {"hybrid_forward_decision", "hybrid_forward_outcome", "hybrid_forward_run_log"}
+        required = {
+            "hybrid_forward_decision",
+            "hybrid_forward_outcome",
+            "hybrid_forward_run_log",
+        }
         missing = required - tables
         if missing:
-            return _warn("research_tables", f"Missing tables: {missing} (will be auto-created on first run)")
+            return _warn(
+                "research_tables",
+                f"Missing tables: {missing} (will be auto-created on first run)",
+            )
         return _ok("research_tables", f"All 3 research tables exist in {DB_PATH.name}")
     except Exception as e:
         return _block("research_tables", f"Cannot open DB: {e}")
 
 
 # ── Section: Data Integrity ───────────────────────────────────────────────────
+
 
 def check_dailyprice_freshness() -> CheckResult:
     """Confirm 0050 DailyPrice is fresh."""
@@ -287,10 +333,18 @@ def check_dailyprice_freshness() -> CheckResult:
         today = date.today()
         gap = (today - last_date).days
         if gap > STALE_DAYS_BLOCK:
-            return _block("dailyprice_freshness", f"last_date={last_date} gap={gap}d > {STALE_DAYS_BLOCK}d tolerance")
+            return _block(
+                "dailyprice_freshness",
+                f"last_date={last_date} gap={gap}d > {STALE_DAYS_BLOCK}d tolerance",
+            )
         if gap > STALE_DAYS_WARN:
-            return _warn("dailyprice_freshness", f"last_date={last_date} gap={gap}d (expect 0 on trading days)")
-        return _ok("dailyprice_freshness", f"last_date={last_date} gap={gap}d rows={row[1]}")
+            return _warn(
+                "dailyprice_freshness",
+                f"last_date={last_date} gap={gap}d (expect 0 on trading days)",
+            )
+        return _ok(
+            "dailyprice_freshness", f"last_date={last_date} gap={gap}d rows={row[1]}"
+        )
     except Exception as e:
         return _block("dailyprice_freshness", f"DB query failed: {e}")
 
@@ -298,7 +352,8 @@ def check_dailyprice_freshness() -> CheckResult:
 def check_ohlc_continuity_gate() -> CheckResult:
     """Run OHLC continuity gate for today."""
     try:
-        from src.research.ohlc_continuity_gate import OHLCContinuityGate, GateResult
+        from src.research.ohlc_continuity_gate import GateResult, OHLCContinuityGate
+
         conn = sqlite3.connect(str(DB_PATH))
         gate = OHLCContinuityGate()
         today = date.today()
@@ -335,7 +390,9 @@ def check_db_integrity() -> CheckResult:
             return _block("db_integrity", f"integrity_check={ic}")
         if fk:
             return _warn("db_integrity", f"FK violations: {len(fk)}")
-        return _ok("db_integrity", f"integrity_check=ok fk_violations=0 total_rows={total:,}")
+        return _ok(
+            "db_integrity", f"integrity_check=ok fk_violations=0 total_rows={total:,}"
+        )
     except Exception as e:
         return _block("db_integrity", f"DB check failed: {e}")
 
@@ -345,12 +402,18 @@ def check_wal_orphan() -> CheckResult:
     issues = []
     # Check for misnamed WAL files (e.g. from copies)
     for f in DATA_DIR.iterdir():
-        if f.suffix in (".wal", ".shm") or f.name.endswith("-wal") or f.name.endswith("-shm"):
+        if (
+            f.suffix in (".wal", ".shm")
+            or f.name.endswith("-wal")
+            or f.name.endswith("-shm")
+        ):
             # Legitimate WAL for platform.db
             if f.name in ("platform.db-wal", "platform.db-shm"):
                 size = f.stat().st_size
                 if size > 0:
-                    issues.append(f"{f.name} ({size:,} bytes — uncommitted writes pending)")
+                    issues.append(
+                        f"{f.name} ({size:,} bytes — uncommitted writes pending)"
+                    )
             else:
                 issues.append(f"Orphan WAL/SHM: {f.name} ({f.stat().st_size:,} bytes)")
     if issues:
@@ -363,7 +426,9 @@ def check_formal_signal_source() -> CheckResult:
     try:
         conn = sqlite3.connect(str(DB_PATH))
         cnt = conn.execute("SELECT COUNT(*) FROM forward_signals").fetchone()[0]
-        latest = conn.execute("SELECT MAX(trade_date) FROM forward_signals").fetchone()[0]
+        latest = conn.execute("SELECT MAX(trade_date) FROM forward_signals").fetchone()[
+            0
+        ]
         conn.close()
         if cnt == 0:
             return _warn(
@@ -371,20 +436,27 @@ def check_formal_signal_source() -> CheckResult:
                 "No forward_signals in SQLite. The shadow runner uses DailyPrice for signal generation "
                 "(not forward_signals table). 0 signals = acceptable for first prospective run.",
             )
-        return _ok("formal_signal_source", f"{cnt:,} signals, latest trade_date={latest}")
+        return _ok(
+            "formal_signal_source", f"{cnt:,} signals, latest trade_date={latest}"
+        )
     except Exception as e:
         return _warn("formal_signal_source", f"Could not query forward_signals: {e}")
 
 
 # ── Section: Cron Safety ──────────────────────────────────────────────────────
 
+
 def check_lock_available() -> CheckResult:
     """Confirm no other cron instance holds the lock."""
     if not LOCK_FILE.exists():
-        return _ok("file_lock", f"Lock file {LOCK_FILE.name} does not exist (no instance running)")
+        return _ok(
+            "file_lock",
+            f"Lock file {LOCK_FILE.name} does not exist (no instance running)",
+        )
     # Try to open it and check if held
     try:
         import fcntl
+
         fd = os.open(str(LOCK_FILE), os.O_CREAT | os.O_WRONLY)
         try:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -394,7 +466,10 @@ def check_lock_available() -> CheckResult:
         except BlockingIOError:
             os.close(fd)
             pid = LOCK_FILE.read_text().strip() if LOCK_FILE.exists() else "?"
-            return _warn("file_lock", f"Lock held by PID={pid} — another cron instance may be running")
+            return _warn(
+                "file_lock",
+                f"Lock held by PID={pid} — another cron instance may be running",
+            )
     except Exception as e:
         return _warn("file_lock", f"Could not test lock: {e}")
 
@@ -403,15 +478,27 @@ def check_no_duplicate_cron() -> CheckResult:
     """Check for duplicate cron entries: 0 or 1 entries is fine, 2+ is a duplicate."""
     try:
         import subprocess
+
         result = subprocess.run(["crontab", "-l"], capture_output=True, text=True)
         if result.returncode != 0:
-            return _ok("no_duplicate_cron", "No existing crontab found (not yet installed)")
+            return _ok(
+                "no_duplicate_cron", "No existing crontab found (not yet installed)"
+            )
         count = result.stdout.count("hybrid_shadow_cron.py")
         if count == 0:
-            return _ok("no_duplicate_cron", "No hybrid_shadow_cron.py entry (not yet installed)")
+            return _ok(
+                "no_duplicate_cron",
+                "No hybrid_shadow_cron.py entry (not yet installed)",
+            )
         if count == 1:
-            return _ok("no_duplicate_cron", "hybrid_shadow_cron.py installed once — no duplicates")
-        return _warn("no_duplicate_cron", f"hybrid_shadow_cron.py appears {count}x in crontab — DUPLICATE detected, remove extras")
+            return _ok(
+                "no_duplicate_cron",
+                "hybrid_shadow_cron.py installed once — no duplicates",
+            )
+        return _warn(
+            "no_duplicate_cron",
+            f"hybrid_shadow_cron.py appears {count}x in crontab — DUPLICATE detected, remove extras",
+        )
     except Exception as e:
         return _warn("no_duplicate_cron", f"Could not check crontab: {e}")
 
@@ -440,7 +527,10 @@ def check_cron_script_paths() -> CheckResult:
         f"{python_exe} {CRON_SCRIPT} --execute "
         f">> {LOGS_DIR}/hybrid_cron.log 2>&1"
     )
-    return _ok("cron_script_paths", f"All paths valid. Cron entry ({_label}):\n    {cron_entry}")
+    return _ok(
+        "cron_script_paths",
+        f"All paths valid. Cron entry ({_label}):\n    {cron_entry}",
+    )
 
 
 def check_exit_codes() -> CheckResult:
@@ -454,8 +544,13 @@ def check_exit_codes() -> CheckResult:
     ]
     for s in expected_statuses:
         if s not in src:
-            return _block("exit_codes", f"{s} not found in cron script — fail-closed logic may be incomplete")
-    return _ok("exit_codes", "All BLOCKED_* statuses present in cron script exit code logic")
+            return _block(
+                "exit_codes",
+                f"{s} not found in cron script — fail-closed logic may be incomplete",
+            )
+    return _ok(
+        "exit_codes", "All BLOCKED_* statuses present in cron script exit code logic"
+    )
 
 
 def check_backup_policy() -> CheckResult:
@@ -477,6 +572,7 @@ def check_backup_policy() -> CheckResult:
 def check_mac_cron_restrictions() -> CheckResult:
     """Check macOS full disk access requirement for cron on modern macOS."""
     import platform
+
     if platform.system() != "Darwin":
         return _ok("mac_cron_fda", "Not macOS — full disk access check not applicable")
 
@@ -494,6 +590,7 @@ def check_mac_cron_restrictions() -> CheckResult:
 
 
 # ── Run all checks ─────────────────────────────────────────────────────────────
+
 
 def run_preflight() -> Tuple[str, List[CheckResult]]:
     """Run all preflight checks. Returns (overall_status, checks)."""
@@ -575,11 +672,17 @@ def print_results(overall: str, checks: List[CheckResult], verbose: bool) -> Non
     print(f"\n{'='*70}")
     icon = ICONS.get(overall, "?")
     if overall == STATUS_BLOCK:
-        print(f"  {icon} OVERALL: BLOCKED — resolve all 🛑 issues before installing cron")
+        print(
+            f"  {icon} OVERALL: BLOCKED — resolve all 🛑 issues before installing cron"
+        )
     elif overall == "CONDITIONAL":
-        print(f"  {icon} OVERALL: CONDITIONAL — review ⚠️  warnings before installing cron")
+        print(
+            f"  {icon} OVERALL: CONDITIONAL — review ⚠️  warnings before installing cron"
+        )
     else:
-        print(f"  {icon} OVERALL: PASS — cron installation may proceed with manual approval")
+        print(
+            f"  {icon} OVERALL: PASS — cron installation may proceed with manual approval"
+        )
     print(f"{'='*70}\n")
 
     # Print corrected cron entry (timezone-aware)
@@ -587,7 +690,9 @@ def print_results(overall: str, checks: List[CheckResult], verbose: bool) -> Non
     hour, label = _cron_hour_for_taiwan_1600()
     print(f"  Recommended cron entry ({label}):")
     print("  ─────────────────────────────────────────────────")
-    print(f"  0 {hour} * * 1-5  {python_exe} {CRON_SCRIPT} --execute >> {LOGS_DIR}/hybrid_cron.log 2>&1")
+    print(
+        f"  0 {hour} * * 1-5  {python_exe} {CRON_SCRIPT} --execute >> {LOGS_DIR}/hybrid_cron.log 2>&1"
+    )
     print()
     print("  IMPORTANT: This script does NOT install the cron.")
     print("  To install: provide explicit approval, then run:")
@@ -597,9 +702,17 @@ def print_results(overall: str, checks: List[CheckResult], verbose: bool) -> Non
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Hybrid Forward Shadow — preflight safety gate")
-    parser.add_argument("--verbose", action="store_true", help="Show detail for all checks (not just non-PASS)")
-    parser.add_argument("--json", dest="output_json", action="store_true", help="Output results as JSON")
+    parser = argparse.ArgumentParser(
+        description="Hybrid Forward Shadow — preflight safety gate"
+    )
+    parser.add_argument(
+        "--verbose",
+        action="store_true",
+        help="Show detail for all checks (not just non-PASS)",
+    )
+    parser.add_argument(
+        "--json", dest="output_json", action="store_true", help="Output results as JSON"
+    )
     args = parser.parse_args()
 
     overall, checks = run_preflight()
