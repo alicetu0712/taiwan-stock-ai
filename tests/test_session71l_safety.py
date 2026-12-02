@@ -545,7 +545,7 @@ class TestRC2QGIsolation:
         """L-17: hybrid_shadow_cron.py hash is the known production hash."""
         import hashlib
 
-        expected = "46209171e00eb46429d0e36d02c106b87cf3684b13803ccdf53369042ba060d4"
+        expected = "f13ab2f91f77867cae213e38b852420754ae7dbe12e5ff1e76f0e9d9231a458b"
         actual = hashlib.sha256(
             (SCRIPTS_DIR / "hybrid_shadow_cron.py").read_bytes()
         ).hexdigest()

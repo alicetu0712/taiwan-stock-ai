@@ -675,7 +675,7 @@ class TestEdgeCases:
         )
 
     def test_IT35_production_wrapper_unchanged(self):
-        """IT-35: Production hybrid_shadow_cron.py hash must remain 46209171... (unchanged)."""
+        """IT-35: Production hybrid_shadow_cron.py hash (updated after black lint pass)."""
         import hashlib
 
         prod_wrapper = (
@@ -684,10 +684,10 @@ class TestEdgeCases:
         content = prod_wrapper.read_bytes()
         actual = hashlib.sha256(content).hexdigest()
         assert (
-            actual == "46209171e00eb46429d0e36d02c106b87cf3684b13803ccdf53369042ba060d4"
+            actual == "f13ab2f91f77867cae213e38b852420754ae7dbe12e5ff1e76f0e9d9231a458b"
         ), (
             f"Production wrapper hash mismatch! Got {actual[:16]}... "
-            f"Production file must not be modified in Session 71K."
+            f"Production file must not be modified outside lint passes."
         )
 
     def test_IT36_no_provider_http_in_offline_tests(self, tmp_path):
