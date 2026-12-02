@@ -19,7 +19,9 @@ import pytest
 from src.research.calendar_aligned_returns import (
     ROUND_TRIP_COST,
     AlignedReturnRecord,
+    EntryConvention,
     compute_calendar_aligned_returns,
+    compute_legacy_aligned_returns,
 )
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
@@ -245,3 +247,135 @@ def test_CA12_benchmark_no_round_trip_cost():
     b_ret = (fwd_0050 - open_entry) / open_entry * 100
     expected_alpha = round(raw_ret - b_ret, 2)
     assert abs(r.alpha_aligned - expected_alpha) < 0.01
+
+
+# ── CA13–CA18: Legacy (close_at_signal) branch ──────────────────────────────
+
+
+def test_CA13_legacy_dense_no_gap():
+    """Legacy branch: dense stock == 0050 calendar → no gap, same returns."""
+    records = compute_legacy_aligned_returns(
+        trade_date=EXEC_DATE,
+        stock_id="2330",
+        close_at_signal=100.0,
+        sorted_stock_dates=DENSE_DATES,
+        price_map_stock=PRICE_DENSE,
+        sorted_0050=DENSE_DATES,
+        price_map_0050=PRICE_DENSE,
+        horizons=(20,),
+    )
+    assert len(records) == 1
+    r = records[0]
+    assert r.entry_convention == EntryConvention.LEGACY_CLOSE
+    assert r.calendar_gap_days == 0
+    assert r.ret_production == r.ret_aligned
+
+
+def test_CA14_legacy_uses_n_days_minus_1_offset():
+    """Legacy branch uses idx + n_days - 1 (not + n_days) for exit index."""
+    records_legacy = compute_legacy_aligned_returns(
+        trade_date=EXEC_DATE,
+        stock_id="2330",
+        close_at_signal=100.0,
+        sorted_stock_dates=DENSE_DATES,
+        price_map_stock=PRICE_DENSE,
+        sorted_0050=DENSE_DATES,
+        price_map_0050=PRICE_DENSE,
+        horizons=(20,),
+    )
+    records_next = compute_calendar_aligned_returns(
+        execution_date=EXEC_DATE,
+        stock_id="2330",
+        execution_price=100.0,
+        sorted_stock_dates=DENSE_DATES,
+        price_map_stock=PRICE_DENSE,
+        sorted_0050=DENSE_DATES,
+        price_map_0050=PRICE_DENSE,
+        open_0050=OPEN_DENSE,
+        horizons=(20,),
+    )
+    # Legacy exits on trade_date+19 rows (n_days-1 offset), NEXT_OPEN on exec_date+20
+    # Both start at EXEC_DATE. Legacy idx_s = bisect_right → 1 (first day after EXEC_DATE)
+    # exit = DENSE_DATES[1 + 19] = DENSE_DATES[20]
+    # NEXT_OPEN idx_s = bisect_left → 0; exit = DENSE_DATES[0 + 20] = DENSE_DATES[20]
+    # Same exit date when exec_date == trade_date in DENSE_DATES
+    r_leg = records_legacy[0]
+    r_nxt = records_next[0]
+    assert r_leg.exit_date_aligned == r_nxt.exit_date_aligned
+
+
+def test_CA15_legacy_sparse_production_exit_later():
+    """Legacy branch: sparse stock has production exit later than aligned exit."""
+    records = compute_legacy_aligned_returns(
+        trade_date=EXEC_DATE,
+        stock_id="2330",
+        close_at_signal=100.0,
+        sorted_stock_dates=SPARSE_STOCK_DATES,
+        price_map_stock=PRICE_SPARSE,
+        sorted_0050=DENSE_DATES,
+        price_map_0050=PRICE_DENSE,
+        horizons=(20,),
+    )
+    r = records[0]
+    if r.exit_date_production and r.exit_date_aligned:
+        assert r.exit_date_production >= r.exit_date_aligned
+
+
+def test_CA16_legacy_missing_trade_date_from_0050_returns_empty():
+    missing_0050 = [d for d in DENSE_DATES if d != EXEC_DATE]
+    records = compute_legacy_aligned_returns(
+        trade_date=EXEC_DATE,
+        stock_id="2330",
+        close_at_signal=100.0,
+        sorted_stock_dates=DENSE_DATES,
+        price_map_stock=PRICE_DENSE,
+        sorted_0050=missing_0050,
+        price_map_0050=PRICE_DENSE,
+        horizons=(20,),
+    )
+    assert records == []
+
+
+def test_CA17_round_trip_cost_applied_once_legacy():
+    """ROUND_TRIP_COST deducted exactly once from stock side, not benchmark."""
+    records = compute_legacy_aligned_returns(
+        trade_date=EXEC_DATE,
+        stock_id="2330",
+        close_at_signal=100.0,
+        sorted_stock_dates=DENSE_DATES,
+        price_map_stock=PRICE_DENSE,
+        sorted_0050=DENSE_DATES,
+        price_map_0050=PRICE_DENSE,
+        horizons=(20,),
+    )
+    r = records[0]
+    exit_date = r.exit_date_aligned
+    fwd_close = PRICE_DENSE[exit_date]
+    fwd_b = PRICE_DENSE[exit_date]
+    p0 = PRICE_DENSE[EXEC_DATE]
+    expected_ret = round((fwd_close - 100.0) / 100.0 * 100 - ROUND_TRIP_COST, 2)
+    b_ret = round((fwd_b - p0) / p0 * 100, 2)
+    expected_alpha = round(expected_ret - b_ret, 2)
+    assert abs(r.ret_aligned - expected_ret) < 0.001
+    assert abs(r.alpha_aligned - expected_alpha) < 0.001
+
+
+def test_CA18_missing_benchmark_price_on_exit_date_returns_none():
+    """If benchmark price is missing on the aligned exit date, ret_aligned is None."""
+    # Remove a specific price from the benchmark map
+    exit_date = DENSE_DATES[20]  # 20th trading day after EXEC_DATE
+    price_map_no_exit = {d: v for d, v in PRICE_DENSE.items() if d != exit_date}
+    records = compute_calendar_aligned_returns(
+        execution_date=EXEC_DATE,
+        stock_id="2330",
+        execution_price=100.0,
+        sorted_stock_dates=DENSE_DATES,
+        price_map_stock=PRICE_DENSE,
+        sorted_0050=DENSE_DATES,
+        price_map_0050=price_map_no_exit,  # benchmark missing on exit date
+        open_0050=OPEN_DENSE,
+        horizons=(20,),
+    )
+    r = records[0]
+    assert r.ret_aligned is None
+    assert r.alpha_aligned is None

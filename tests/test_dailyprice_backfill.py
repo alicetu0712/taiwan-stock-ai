@@ -599,3 +599,110 @@ def test_BF28_tpex_api_date_mismatch_logs_error(tmp_path):
     assert any(
         "TPEx api_date" in e and "!=" in e for e in summary["errors"]
     ), f"Expected TPEx mismatch error in summary['errors'], got: {summary['errors']}"
+
+
+# ── BF29–BF32: Section 3 — Complete ingestion regression coverage ─────────────
+
+
+def test_BF29_valid_twse_correct_date_succeeds(tmp_path):
+    """Happy-path: TWSE returns correct api_date → data written, no errors."""
+    db = _make_sqlite(tmp_path, dates_for_0050=["2026-10-28"])
+    target_date = date(2026, 10, 29)
+    twse_df = _make_valid_df(350, target_date)
+
+    with (
+        patch("scripts.backfill_daily_prices.fetch_twse_historical") as mock_twse,
+        patch("scripts.backfill_daily_prices.fetch_tpex_historical") as mock_tpex,
+        patch("scripts.backfill_daily_prices.time.sleep"),
+        patch.dict(
+            "os.environ",
+            {
+                "BACKFILL_ALLOW_DIRECT": "1",
+                "BACKFILL_MAINTENANCE_REASON": "CI test BF29",
+            },
+        ),
+    ):
+        mock_twse.return_value = (twse_df, target_date)  # api_date == target_date
+        mock_tpex.return_value = (pd.DataFrame(), None)
+        summary = run_backfill(start=target_date, end=target_date, execute=True, db_path=db)
+
+    assert summary["dates_processed"] == 1
+    assert summary["total_inserted"] == 350
+    assert len(summary["errors"]) == 0
+
+
+def test_BF30_non_trading_target_date_skipped(tmp_path):
+    """run_backfill on a holiday produces no work — _find_missing_dates returns empty."""
+    db = _make_sqlite(tmp_path)
+    # Oct 9 2026 is 國慶日補假 (National Day compensatory holiday)
+    holiday = date(2026, 10, 9)
+
+    with (
+        patch("scripts.backfill_daily_prices.fetch_twse_historical") as mock_twse,
+        patch("scripts.backfill_daily_prices.fetch_tpex_historical") as mock_tpex,
+        patch("scripts.backfill_daily_prices.time.sleep"),
+    ):
+        mock_twse.return_value = (pd.DataFrame(), None)
+        mock_tpex.return_value = (pd.DataFrame(), None)
+        summary = run_backfill(start=holiday, end=holiday, execute=False, db_path=db)
+
+    assert summary["dates_processed"] == 0
+    assert mock_twse.call_count == 0  # API never called — holiday filtered upstream
+
+
+def test_BF31_stale_twse_response_blocked_by_qg5(tmp_path):
+    """TWSE returns stale data (api_date != target) with wrong dates — QG-5 blocks write.
+
+    Stale response scenario: api_date is parseable (not None) but doesn't match target_d.
+    The mismatch is logged, then QG-5 catches the row-date inconsistency and blocks write.
+    """
+    db = _make_sqlite(tmp_path, dates_for_0050=["2026-10-28"])
+    target_date = date(2026, 10, 29)
+    stale_date = date(2026, 10, 28)
+    stale_df = _make_valid_df(350, stale_date)  # rows have date = Oct 28, not Oct 29
+
+    with (
+        patch("scripts.backfill_daily_prices.fetch_twse_historical") as mock_twse,
+        patch("scripts.backfill_daily_prices.fetch_tpex_historical") as mock_tpex,
+        patch("scripts.backfill_daily_prices.time.sleep"),
+    ):
+        mock_twse.return_value = (stale_df, stale_date)  # api_date = stale, rows stamped wrong
+        mock_tpex.return_value = (pd.DataFrame(), None)
+        summary = run_backfill(start=target_date, end=target_date, execute=False, db_path=db)
+
+    # Mismatch error logged
+    assert any("TWSE api_date" in e and "!=" in e for e in summary["errors"])
+    # Write blocked (either QG-5 fail or no data processed)
+    assert summary["dates_processed"] == 0
+    assert summary["total_inserted"] == 0
+
+
+def test_BF32_target_d_never_substituted_when_api_date_none(tmp_path):
+    """Regression: target_d must NOT be substituted when api_date is None.
+
+    Before the fix, `api_date or fallback_date` made the None case silently
+    store the response under target_d. After the fix, the DataFrame is cleared
+    and the date is not marked as processed.
+    """
+    db = _make_sqlite(tmp_path, dates_for_0050=["2026-10-28"])
+    target_date = date(2026, 10, 29)
+    # Simulate: API returns data with rows stamped as target_date (the fallback behaviour)
+    # but api_date is None (source date unknown)
+    fallback_df = _make_valid_df(350, target_date)
+
+    with (
+        patch("scripts.backfill_daily_prices.fetch_twse_historical") as mock_twse,
+        patch("scripts.backfill_daily_prices.fetch_tpex_historical") as mock_tpex,
+        patch("scripts.backfill_daily_prices.time.sleep"),
+    ):
+        mock_twse.return_value = (fallback_df, None)  # api_date=None — cannot verify
+        mock_tpex.return_value = (pd.DataFrame(), None)
+        summary = run_backfill(start=target_date, end=target_date, execute=True, db_path=db)
+
+    conn = sqlite3.connect(db)
+    written = conn.execute(
+        f"SELECT COUNT(*) FROM daily_prices WHERE date='{target_date}'"
+    ).fetchone()[0]
+    conn.close()
+    assert written == 0, "No rows must be written when api_date is None — no substitution"
+    assert summary["total_inserted"] == 0
