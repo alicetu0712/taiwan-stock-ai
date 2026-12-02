@@ -16,9 +16,6 @@ GS13–GS14  Legacy outcome column null-state contract
 from __future__ import annotations
 
 import sqlite3
-from typing import Optional
-
-import pytest
 
 BASELINE_PATH = "BASELINE_NEXT_OPEN"
 OVERNIGHT_PATH = "OVERNIGHT_AWARE_RECONFIRMED"
@@ -75,11 +72,25 @@ def _seed_dual_system(conn: sqlite3.Connection, n_signals: int = 3) -> None:
         # Each signal gets 2 FOE rows (one per path)
         conn.execute(
             "INSERT INTO forward_outcome_evaluations (id, forward_signal_id, signal_date, path_type, entry_status, exclusion_reason) VALUES (?,?,?,?,?,?)",
-            (i * 2 - 1, i, "2026-10-13", BASELINE_PATH, "EXECUTED", "NO_OVERNIGHT_DATA"),
+            (
+                i * 2 - 1,
+                i,
+                "2026-10-13",
+                BASELINE_PATH,
+                "EXECUTED",
+                "NO_OVERNIGHT_DATA",
+            ),
         )
         conn.execute(
             "INSERT INTO forward_outcome_evaluations (id, forward_signal_id, signal_date, path_type, entry_status, exclusion_reason) VALUES (?,?,?,?,?,?)",
-            (i * 2, i, "2026-10-13", OVERNIGHT_PATH, "EXPIRED_BEFORE_ENTRY", "NO_OVERNIGHT_DATA"),
+            (
+                i * 2,
+                i,
+                "2026-10-13",
+                OVERNIGHT_PATH,
+                "EXPIRED_BEFORE_ENTRY",
+                "NO_OVERNIGHT_DATA",
+            ),
         )
     conn.commit()
 
@@ -99,7 +110,12 @@ def test_GS01_legacy_outcome_columns_exist():
 def test_GS02_foe_has_dual_path_columns():
     """forward_outcome_evaluations must have path_type and return_20d columns."""
     conn = _make_outcome_db()
-    cols = {c[1] for c in conn.execute("PRAGMA table_info(forward_outcome_evaluations)").fetchall()}
+    cols = {
+        c[1]
+        for c in conn.execute(
+            "PRAGMA table_info(forward_outcome_evaluations)"
+        ).fetchall()
+    }
     for col in ("path_type", "return_20d", "alpha_20d", "exclusion_reason"):
         assert col in cols, f"Missing column: {col}"
     conn.close()
@@ -174,7 +190,9 @@ def test_GS07_foe_exclusion_reason_no_overnight_data_set_at_creation():
     n_blocked = conn.execute(
         "SELECT COUNT(*) FROM forward_outcome_evaluations WHERE exclusion_reason='NO_OVERNIGHT_DATA'"
     ).fetchone()[0]
-    total = conn.execute("SELECT COUNT(*) FROM forward_outcome_evaluations").fetchone()[0]
+    total = conn.execute("SELECT COUNT(*) FROM forward_outcome_evaluations").fetchone()[
+        0
+    ]
     assert n_blocked == total, f"Expected all {total} FOE rows blocked, got {n_blocked}"
     conn.close()
 
@@ -255,7 +273,9 @@ def test_GS13_legacy_outcome_columns_null_before_computation():
     null_count = conn.execute(
         "SELECT COUNT(*) FROM forward_signals WHERE fwd_return_20d IS NULL AND is_valid=1"
     ).fetchone()[0]
-    total = conn.execute("SELECT COUNT(*) FROM forward_signals WHERE is_valid=1").fetchone()[0]
+    total = conn.execute(
+        "SELECT COUNT(*) FROM forward_signals WHERE is_valid=1"
+    ).fetchone()[0]
     assert null_count == total
 
 

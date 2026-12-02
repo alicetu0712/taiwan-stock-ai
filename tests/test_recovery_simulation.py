@@ -21,10 +21,7 @@ RS10  Recovery audit records correct action labels
 from __future__ import annotations
 
 import sqlite3
-from datetime import date, timedelta
-
-import pytest
-
+from datetime import date
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -78,7 +75,14 @@ def test_RS01_recovery_audit_table_schema():
     conn = sqlite3.connect(":memory:")
     _add_audit_table(conn)
     info = {r[1] for r in conn.execute("PRAGMA table_info(recovery_audit_sim)")}
-    for required in ("id", "audit_date", "table_name", "affected_pk", "action", "reason"):
+    for required in (
+        "id",
+        "audit_date",
+        "table_name",
+        "affected_pk",
+        "action",
+        "reason",
+    ):
         assert required in info, f"Missing column: {required}"
 
 
@@ -124,12 +128,16 @@ def test_RS03_insert_or_replace_idempotent():
     rows = [("0050", "2026-11-04", 99.0, 100.0, 98.5, 99.85, 60000)]
     conn = _make_db(rows)
 
-    before = conn.execute("SELECT COUNT(*) FROM daily_prices WHERE stock_id='0050' AND date='2026-11-04'").fetchone()[0]
+    before = conn.execute(
+        "SELECT COUNT(*) FROM daily_prices WHERE stock_id='0050' AND date='2026-11-04'"
+    ).fetchone()[0]
     conn.execute(
         "INSERT OR REPLACE INTO daily_prices (stock_id, date, open, high, low, close, volume) VALUES (?,?,?,?,?,?,?)",
         ("0050", "2026-11-04", 99.0, 100.0, 98.5, 99.85, 60000),
     )
-    after = conn.execute("SELECT COUNT(*) FROM daily_prices WHERE stock_id='0050' AND date='2026-11-04'").fetchone()[0]
+    after = conn.execute(
+        "SELECT COUNT(*) FROM daily_prices WHERE stock_id='0050' AND date='2026-11-04'"
+    ).fetchone()[0]
 
     assert before == 1
     assert after == 1  # idempotent — no duplicate inserted
@@ -143,16 +151,22 @@ def test_RS04_rollback_restores_deleted_row():
     rows = [("0050", "2026-11-23", 102.0, 103.5, 101.5, 102.5, 55000)]
     conn = _make_db(rows)
 
-    before = conn.execute("SELECT COUNT(*) FROM daily_prices WHERE date='2026-11-23'").fetchone()[0]
+    before = conn.execute(
+        "SELECT COUNT(*) FROM daily_prices WHERE date='2026-11-23'"
+    ).fetchone()[0]
     assert before == 1
 
     conn.execute("BEGIN")
     conn.execute("DELETE FROM daily_prices WHERE stock_id='0050' AND date='2026-11-23'")
-    during = conn.execute("SELECT COUNT(*) FROM daily_prices WHERE date='2026-11-23'").fetchone()[0]
+    during = conn.execute(
+        "SELECT COUNT(*) FROM daily_prices WHERE date='2026-11-23'"
+    ).fetchone()[0]
     assert during == 0
 
     conn.execute("ROLLBACK")
-    after = conn.execute("SELECT COUNT(*) FROM daily_prices WHERE date='2026-11-23'").fetchone()[0]
+    after = conn.execute(
+        "SELECT COUNT(*) FROM daily_prices WHERE date='2026-11-23'"
+    ).fetchone()[0]
     assert after == 1
 
 
@@ -176,11 +190,14 @@ def test_RS05_quarantine_preserves_contaminated_rows():
     ).fetchall()
 
     for (stock_id,) in contaminated:
-        conn.execute("""
+        conn.execute(
+            """
             INSERT INTO recovery_audit_sim (audit_date, table_name, affected_pk, action, reason)
             VALUES ('2026-10-12', 'daily_prices', ?, 'QUARANTINE',
                     'Oct12: api_date=None bypass bug')
-        """, (f"stock_id={stock_id},date=2026-10-12",))
+        """,
+            (f"stock_id={stock_id},date=2026-10-12",),
+        )
     conn.commit()
 
     # Original rows must still exist
@@ -254,16 +271,27 @@ def test_RS07_quarantine_excludes_0050():
     ).fetchall()
 
     for (stock_id,) in to_quarantine:
-        conn.execute("""
+        conn.execute(
+            """
             INSERT INTO recovery_audit_sim (audit_date, table_name, affected_pk, action, reason)
             VALUES (?,?,?,?,?)
-        """, ("2026-10-12", "daily_prices", f"stock_id={stock_id}", "QUARANTINE", "api_date bypass"))
+        """,
+            (
+                "2026-10-12",
+                "daily_prices",
+                f"stock_id={stock_id}",
+                "QUARANTINE",
+                "api_date bypass",
+            ),
+        )
     conn.commit()
 
     # 0050 not in audit
     quarantined_stocks = {
         r[0].split("=")[1].split(",")[0]
-        for r in conn.execute("SELECT affected_pk FROM recovery_audit_sim WHERE action='QUARANTINE'")
+        for r in conn.execute(
+            "SELECT affected_pk FROM recovery_audit_sim WHERE action='QUARANTINE'"
+        )
     }
     assert "0050" not in quarantined_stocks
 
@@ -319,7 +347,9 @@ def test_RS09_api_date_none_guard_blocks_write():
     target_d = date(2026, 10, 13)
     twse_api_date = None  # unparseable response
 
-    twse_df = pd.DataFrame({"stock_id": ["2330"], "close": [580.0], "date": ["2026-10-13"]})
+    twse_df = pd.DataFrame(
+        {"stock_id": ["2330"], "close": [580.0], "date": ["2026-10-13"]}
+    )
     errors = []
 
     # Guard logic (mirrors production code)
@@ -346,10 +376,19 @@ def test_RS10_recovery_audit_action_labels():
     _add_audit_table(conn)
 
     for action in ("QUARANTINE", "BACKFILL", "ROLLBACK"):
-        conn.execute("""
+        conn.execute(
+            """
             INSERT INTO recovery_audit_sim (audit_date, table_name, affected_pk, action, reason)
             VALUES (?,?,?,?,?)
-        """, ("2026-10-12", "daily_prices", "stock_id=0052,date=2026-10-12", action, "test"))
+        """,
+            (
+                "2026-10-12",
+                "daily_prices",
+                "stock_id=0052,date=2026-10-12",
+                action,
+                "test",
+            ),
+        )
     conn.commit()
 
     recorded = {r[0] for r in conn.execute("SELECT action FROM recovery_audit_sim")}

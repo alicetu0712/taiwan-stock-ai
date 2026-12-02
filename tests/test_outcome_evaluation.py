@@ -953,19 +953,27 @@ class TestCalendarAlignedHorizon:
     @staticmethod
     def _make_dates(n, start=None):
         from datetime import date, timedelta
+
         d = start or date(2026, 10, 1)
         return [d + timedelta(days=i) for i in range(n)]
 
     @staticmethod
-    def _base_call(dates, stock_dates=None, trading_calendar=None, entry_price=100.0,
-                   n_days=20, bmark_close_override=None):
+    def _base_call(
+        dates,
+        stock_dates=None,
+        trading_calendar=None,
+        entry_price=100.0,
+        n_days=20,
+        bmark_close_override=None,
+    ):
         from src.engines.outcome_evaluation import compute_horizon_bundle
+
         stock_dates = stock_dates if stock_dates is not None else dates
         close_map = {d: 100.0 + i for i, d in enumerate(stock_dates)}
         close_map[dates[20]] = 110.0
         high_map = {d: v + 1 for d, v in close_map.items()}
-        low_map  = {d: v - 1 for d, v in close_map.items()}
-        b_close  = {d: 100.0 for d in dates}
+        low_map = {d: v - 1 for d, v in close_map.items()}
+        b_close = {d: 100.0 for d in dates}
         if bmark_close_override:
             b_close.update(bmark_close_override)
         return compute_horizon_bundle(
@@ -990,6 +998,7 @@ class TestCalendarAlignedHorizon:
     def test_OE_CA01_dense_trading_calendar_same_result(self):
         """Dense calendar == stock_dates: same exit date and returns as legacy path."""
         from src.engines.outcome_evaluation import ODQ_COMPLETE
+
         dates = self._make_dates(25)
         bundle_legacy = self._base_call(dates, trading_calendar=None)
         bundle_aligned = self._base_call(dates, trading_calendar=dates)
@@ -1000,17 +1009,17 @@ class TestCalendarAlignedHorizon:
 
     def test_OE_CA02_sparse_stock_aligned_exit_uses_calendar(self):
         """Sparse stock: exit date from trading_calendar, NOT from stock_dates."""
-        from src.engines.outcome_evaluation import ODQ_INCOMPLETE_HORIZON
-        from datetime import date, timedelta
+
         # Dense calendar of 30 days; stock missing days 10-17 (sparse)
         dates = self._make_dates(30)
         sparse = [d for i, d in enumerate(dates) if i not in range(10, 18)]
         # Build separate close_map for sparse stock (only sparse dates)
         from src.engines.outcome_evaluation import compute_horizon_bundle
+
         close_map = {d: 110.0 if d == dates[20] else 100.0 for d in dates}
         high_map = {d: v + 1 for d, v in close_map.items()}
-        low_map  = {d: v - 1 for d, v in close_map.items()}
-        b_close  = {dates[20]: 105.0, **{d: 100.0 for d in dates}}
+        low_map = {d: v - 1 for d, v in close_map.items()}
+        b_close = {dates[20]: 105.0, **{d: 100.0 for d in dates}}
         bundle = compute_horizon_bundle(
             entry_price=100.0,
             entry_date=dates[0],
@@ -1037,20 +1046,34 @@ class TestCalendarAlignedHorizon:
 
     def test_OE_CA03_missing_stock_price_on_calendar_exit_is_incomplete(self):
         """Stock has no price on the authoritative exit date → ODQ_INCOMPLETE_HORIZON."""
-        from src.engines.outcome_evaluation import ODQ_INCOMPLETE_HORIZON, compute_horizon_bundle
+        from src.engines.outcome_evaluation import (
+            ODQ_INCOMPLETE_HORIZON,
+            compute_horizon_bundle,
+        )
+
         dates = self._make_dates(25)
         close_map = {d: 100.0 for d in dates}
         # Remove exit date from stock close_map
         del close_map[dates[20]]
         high_map = {d: v + 1 for d, v in close_map.items()}
-        low_map  = {d: v - 1 for d, v in close_map.items()}
-        b_close  = {d: 100.0 for d in dates}
+        low_map = {d: v - 1 for d, v in close_map.items()}
+        b_close = {d: 100.0 for d in dates}
         bundle = compute_horizon_bundle(
-            entry_price=100.0, entry_date=dates[0], mae_mfe_start_date=dates[0],
-            n_days=20, stop_price=None, target1=None,
-            stock_dates=dates, close_map=close_map, high_map=high_map, low_map=low_map,
-            benchmark_entry_price=100.0, benchmark_entry_date=dates[0],
-            benchmark_dates=dates, benchmark_close_map=b_close, round_trip_cost=0.585,
+            entry_price=100.0,
+            entry_date=dates[0],
+            mae_mfe_start_date=dates[0],
+            n_days=20,
+            stop_price=None,
+            target1=None,
+            stock_dates=dates,
+            close_map=close_map,
+            high_map=high_map,
+            low_map=low_map,
+            benchmark_entry_price=100.0,
+            benchmark_entry_date=dates[0],
+            benchmark_dates=dates,
+            benchmark_close_map=b_close,
+            round_trip_cost=0.585,
             trading_calendar=dates,
         )
         assert bundle.data_quality == ODQ_INCOMPLETE_HORIZON
@@ -1058,41 +1081,68 @@ class TestCalendarAlignedHorizon:
 
     def test_OE_CA04_missing_benchmark_on_exit_date_benchmark_missing(self):
         """Benchmark has no close on exit date → ODQ_BENCHMARK_MISSING, stock_ret computed."""
-        from src.engines.outcome_evaluation import ODQ_BENCHMARK_MISSING, compute_horizon_bundle
+        from src.engines.outcome_evaluation import (
+            ODQ_BENCHMARK_MISSING,
+            compute_horizon_bundle,
+        )
+
         dates = self._make_dates(25)
         close_map = {d: 110.0 if d == dates[20] else 100.0 for d in dates}
         high_map = {d: v + 1 for d, v in close_map.items()}
-        low_map  = {d: v - 1 for d, v in close_map.items()}
-        b_close  = {d: 100.0 for d in dates if d != dates[20]}  # remove exit date
+        low_map = {d: v - 1 for d, v in close_map.items()}
+        b_close = {d: 100.0 for d in dates if d != dates[20]}  # remove exit date
         bundle = compute_horizon_bundle(
-            entry_price=100.0, entry_date=dates[0], mae_mfe_start_date=dates[0],
-            n_days=20, stop_price=None, target1=None,
-            stock_dates=dates, close_map=close_map, high_map=high_map, low_map=low_map,
-            benchmark_entry_price=100.0, benchmark_entry_date=dates[0],
-            benchmark_dates=dates, benchmark_close_map=b_close, round_trip_cost=0.585,
+            entry_price=100.0,
+            entry_date=dates[0],
+            mae_mfe_start_date=dates[0],
+            n_days=20,
+            stop_price=None,
+            target1=None,
+            stock_dates=dates,
+            close_map=close_map,
+            high_map=high_map,
+            low_map=low_map,
+            benchmark_entry_price=100.0,
+            benchmark_entry_date=dates[0],
+            benchmark_dates=dates,
+            benchmark_close_map=b_close,
+            round_trip_cost=0.585,
             trading_calendar=dates,
         )
         assert bundle.data_quality == ODQ_BENCHMARK_MISSING
-        assert bundle.return_pct is not None   # stock side still computed
+        assert bundle.return_pct is not None  # stock side still computed
         assert bundle.alpha_pct is None
 
     def test_OE_CA05_entry_date_not_in_calendar_invalid(self):
         """entry_date absent from trading_calendar → ODQ_INVALID_PRICE_PATH."""
-        from src.engines.outcome_evaluation import ODQ_INVALID_PRICE_PATH, compute_horizon_bundle
-        from datetime import date, timedelta
+        from src.engines.outcome_evaluation import (
+            ODQ_INVALID_PRICE_PATH,
+            compute_horizon_bundle,
+        )
+
         dates = self._make_dates(25)
         # Calendar excludes the entry date
         calendar_without_entry = dates[1:]
         close_map = {d: 100.0 for d in dates}
         high_map = {d: v + 1 for d, v in close_map.items()}
-        low_map  = {d: v - 1 for d, v in close_map.items()}
-        b_close  = {d: 100.0 for d in dates}
+        low_map = {d: v - 1 for d, v in close_map.items()}
+        b_close = {d: 100.0 for d in dates}
         bundle = compute_horizon_bundle(
-            entry_price=100.0, entry_date=dates[0], mae_mfe_start_date=dates[0],
-            n_days=20, stop_price=None, target1=None,
-            stock_dates=dates, close_map=close_map, high_map=high_map, low_map=low_map,
-            benchmark_entry_price=100.0, benchmark_entry_date=dates[0],
-            benchmark_dates=dates, benchmark_close_map=b_close, round_trip_cost=0.585,
+            entry_price=100.0,
+            entry_date=dates[0],
+            mae_mfe_start_date=dates[0],
+            n_days=20,
+            stop_price=None,
+            target1=None,
+            stock_dates=dates,
+            close_map=close_map,
+            high_map=high_map,
+            low_map=low_map,
+            benchmark_entry_price=100.0,
+            benchmark_entry_date=dates[0],
+            benchmark_dates=dates,
+            benchmark_close_map=b_close,
+            round_trip_cost=0.585,
             trading_calendar=calendar_without_entry,
         )
         assert bundle.data_quality == ODQ_INVALID_PRICE_PATH
@@ -1100,18 +1150,32 @@ class TestCalendarAlignedHorizon:
 
     def test_OE_CA06_horizon_beyond_calendar_incomplete(self):
         """Calendar has only 15 dates after entry — 20D horizon → ODQ_INCOMPLETE_HORIZON."""
-        from src.engines.outcome_evaluation import ODQ_INCOMPLETE_HORIZON, compute_horizon_bundle
+        from src.engines.outcome_evaluation import (
+            ODQ_INCOMPLETE_HORIZON,
+            compute_horizon_bundle,
+        )
+
         dates = self._make_dates(16)  # entry + 15 more = 16 total
         close_map = {d: 100.0 for d in dates}
         high_map = {d: v + 1 for d, v in close_map.items()}
-        low_map  = {d: v - 1 for d, v in close_map.items()}
-        b_close  = {d: 100.0 for d in dates}
+        low_map = {d: v - 1 for d, v in close_map.items()}
+        b_close = {d: 100.0 for d in dates}
         bundle = compute_horizon_bundle(
-            entry_price=100.0, entry_date=dates[0], mae_mfe_start_date=dates[0],
-            n_days=20, stop_price=None, target1=None,
-            stock_dates=dates, close_map=close_map, high_map=high_map, low_map=low_map,
-            benchmark_entry_price=100.0, benchmark_entry_date=dates[0],
-            benchmark_dates=dates, benchmark_close_map=b_close, round_trip_cost=0.585,
+            entry_price=100.0,
+            entry_date=dates[0],
+            mae_mfe_start_date=dates[0],
+            n_days=20,
+            stop_price=None,
+            target1=None,
+            stock_dates=dates,
+            close_map=close_map,
+            high_map=high_map,
+            low_map=low_map,
+            benchmark_entry_price=100.0,
+            benchmark_entry_date=dates[0],
+            benchmark_dates=dates,
+            benchmark_close_map=b_close,
+            round_trip_cost=0.585,
             trading_calendar=dates,
         )
         assert bundle.data_quality == ODQ_INCOMPLETE_HORIZON
@@ -1120,6 +1184,7 @@ class TestCalendarAlignedHorizon:
     def test_OE_CA07_backward_compat_no_trading_calendar(self):
         """trading_calendar=None uses existing stock_dates-based exit (unchanged behaviour)."""
         from src.engines.outcome_evaluation import ODQ_COMPLETE
+
         dates = self._make_dates(25)
         bundle = self._base_call(dates, trading_calendar=None)
         assert bundle.data_quality == ODQ_COMPLETE
@@ -1128,19 +1193,30 @@ class TestCalendarAlignedHorizon:
     def test_OE_CA08_round_trip_cost_applied_once_stock_side_only(self):
         """Round-trip cost applied once to stock return; alpha = net_stock - raw_bmark."""
         from src.engines.outcome_evaluation import compute_horizon_bundle
+
         dates = self._make_dates(25)
         close_map = {d: 100.0 for d in dates}
         close_map[dates[20]] = 110.0
         high_map = {d: v + 1 for d, v in close_map.items()}
-        low_map  = {d: v - 1 for d, v in close_map.items()}
-        b_close  = {d: 100.0 for d in dates}
+        low_map = {d: v - 1 for d, v in close_map.items()}
+        b_close = {d: 100.0 for d in dates}
         b_close[dates[20]] = 105.0
         bundle = compute_horizon_bundle(
-            entry_price=100.0, entry_date=dates[0], mae_mfe_start_date=dates[0],
-            n_days=20, stop_price=None, target1=None,
-            stock_dates=dates, close_map=close_map, high_map=high_map, low_map=low_map,
-            benchmark_entry_price=100.0, benchmark_entry_date=dates[0],
-            benchmark_dates=dates, benchmark_close_map=b_close, round_trip_cost=0.585,
+            entry_price=100.0,
+            entry_date=dates[0],
+            mae_mfe_start_date=dates[0],
+            n_days=20,
+            stop_price=None,
+            target1=None,
+            stock_dates=dates,
+            close_map=close_map,
+            high_map=high_map,
+            low_map=low_map,
+            benchmark_entry_price=100.0,
+            benchmark_entry_date=dates[0],
+            benchmark_dates=dates,
+            benchmark_close_map=b_close,
+            round_trip_cost=0.585,
             trading_calendar=dates,
         )
         expected_ret = round((110.0 / 100.0 - 1) * 100 - 0.585, 4)
@@ -1159,33 +1235,54 @@ class TestCalendarAlignedHorizon:
         Both paths produce ODQ_COMPLETE when stock has price on their respective exit date.
         """
         from src.engines.outcome_evaluation import ODQ_COMPLETE, compute_horizon_bundle
+
         dates = self._make_dates(35)
         # Remove dates[5:15] (10 dates) → sparse = dates[0:5] + dates[15:35] = 25 dates
         # sparse[20] = dates[30] (the 20th element of sparse, 0-indexed)
         sparse = [d for i, d in enumerate(dates) if i not in range(5, 15)]
         # close_map covers all dates
         close_map = {d: 100.0 for d in dates}
-        close_map[dates[20]] = 108.0   # aligned exit price (calendar-based)
-        close_map[dates[30]] = 112.0   # legacy exit price (sparse row 20 = dates[30])
+        close_map[dates[20]] = 108.0  # aligned exit price (calendar-based)
+        close_map[dates[30]] = 112.0  # legacy exit price (sparse row 20 = dates[30])
         high_map = {d: v + 1 for d, v in close_map.items()}
-        low_map  = {d: v - 1 for d, v in close_map.items()}
-        b_close  = {d: 100.0 for d in dates}
+        low_map = {d: v - 1 for d, v in close_map.items()}
+        b_close = {d: 100.0 for d in dates}
         # Legacy path (stock_dates based)
         legacy = compute_horizon_bundle(
-            entry_price=100.0, entry_date=dates[0], mae_mfe_start_date=dates[0],
-            n_days=20, stop_price=None, target1=None,
-            stock_dates=sparse, close_map=close_map, high_map=high_map, low_map=low_map,
-            benchmark_entry_price=100.0, benchmark_entry_date=dates[0],
-            benchmark_dates=dates, benchmark_close_map=b_close, round_trip_cost=0.0,
+            entry_price=100.0,
+            entry_date=dates[0],
+            mae_mfe_start_date=dates[0],
+            n_days=20,
+            stop_price=None,
+            target1=None,
+            stock_dates=sparse,
+            close_map=close_map,
+            high_map=high_map,
+            low_map=low_map,
+            benchmark_entry_price=100.0,
+            benchmark_entry_date=dates[0],
+            benchmark_dates=dates,
+            benchmark_close_map=b_close,
+            round_trip_cost=0.0,
             trading_calendar=None,
         )
         # Aligned path (calendar based)
         aligned = compute_horizon_bundle(
-            entry_price=100.0, entry_date=dates[0], mae_mfe_start_date=dates[0],
-            n_days=20, stop_price=None, target1=None,
-            stock_dates=sparse, close_map=close_map, high_map=high_map, low_map=low_map,
-            benchmark_entry_price=100.0, benchmark_entry_date=dates[0],
-            benchmark_dates=dates, benchmark_close_map=b_close, round_trip_cost=0.0,
+            entry_price=100.0,
+            entry_date=dates[0],
+            mae_mfe_start_date=dates[0],
+            n_days=20,
+            stop_price=None,
+            target1=None,
+            stock_dates=sparse,
+            close_map=close_map,
+            high_map=high_map,
+            low_map=low_map,
+            benchmark_entry_price=100.0,
+            benchmark_entry_date=dates[0],
+            benchmark_dates=dates,
+            benchmark_close_map=b_close,
+            round_trip_cost=0.0,
             trading_calendar=dates,
         )
         assert legacy.data_quality == ODQ_COMPLETE
@@ -1197,19 +1294,33 @@ class TestCalendarAlignedHorizon:
 
     def test_OE_CA10_suspended_stock_no_prices_beyond_entry(self):
         """Stock suspended after entry: all future closes missing → ODQ_INCOMPLETE_HORIZON."""
-        from src.engines.outcome_evaluation import ODQ_INCOMPLETE_HORIZON, compute_horizon_bundle
+        from src.engines.outcome_evaluation import (
+            ODQ_INCOMPLETE_HORIZON,
+            compute_horizon_bundle,
+        )
+
         dates = self._make_dates(25)
         # Stock only has price on entry date, nothing after
         close_map = {dates[0]: 100.0}
-        high_map  = {dates[0]: 101.0}
-        low_map   = {dates[0]: 99.0}
-        b_close   = {d: 100.0 for d in dates}
+        high_map = {dates[0]: 101.0}
+        low_map = {dates[0]: 99.0}
+        b_close = {d: 100.0 for d in dates}
         bundle = compute_horizon_bundle(
-            entry_price=100.0, entry_date=dates[0], mae_mfe_start_date=dates[0],
-            n_days=20, stop_price=None, target1=None,
-            stock_dates=dates, close_map=close_map, high_map=high_map, low_map=low_map,
-            benchmark_entry_price=100.0, benchmark_entry_date=dates[0],
-            benchmark_dates=dates, benchmark_close_map=b_close, round_trip_cost=0.585,
+            entry_price=100.0,
+            entry_date=dates[0],
+            mae_mfe_start_date=dates[0],
+            n_days=20,
+            stop_price=None,
+            target1=None,
+            stock_dates=dates,
+            close_map=close_map,
+            high_map=high_map,
+            low_map=low_map,
+            benchmark_entry_price=100.0,
+            benchmark_entry_date=dates[0],
+            benchmark_dates=dates,
+            benchmark_close_map=b_close,
+            round_trip_cost=0.585,
             trading_calendar=dates,
         )
         assert bundle.data_quality == ODQ_INCOMPLETE_HORIZON
@@ -1220,53 +1331,76 @@ class TestCalendarAlignedHorizon:
         Exit date is taken from calendar — holiday date is not used for exit.
         """
         from src.engines.outcome_evaluation import ODQ_COMPLETE, compute_horizon_bundle
-        from datetime import date, timedelta
+
         dates = self._make_dates(25)
-        # Inject a 'holiday' date into stock_dates between dates[0] and dates[1]
-        holiday = dates[0] + timedelta(hours=12)  # same day — not an issue
         # Actually test: stock_dates has an extra date that isn't in trading_calendar
         from datetime import date as dt_date
+
         extra = dt_date(2026, 1, 1)  # New Year, not in our trading_calendar
         stock_dates_with_extra = sorted([extra] + dates)
-        close_map = {d: 110.0 if d == dates[20] else 100.0 for d in stock_dates_with_extra}
+        close_map = {
+            d: 110.0 if d == dates[20] else 100.0 for d in stock_dates_with_extra
+        }
         close_map.update({dates[20]: 110.0})
         high_map = {d: v + 1 for d, v in close_map.items()}
-        low_map  = {d: v - 1 for d, v in close_map.items()}
-        b_close  = {d: 100.0 for d in dates}
+        low_map = {d: v - 1 for d, v in close_map.items()}
+        b_close = {d: 100.0 for d in dates}
         b_close[dates[20]] = 105.0
         # trading_calendar does NOT include extra date
         bundle = compute_horizon_bundle(
-            entry_price=100.0, entry_date=dates[0], mae_mfe_start_date=dates[0],
-            n_days=20, stop_price=None, target1=None,
+            entry_price=100.0,
+            entry_date=dates[0],
+            mae_mfe_start_date=dates[0],
+            n_days=20,
+            stop_price=None,
+            target1=None,
             stock_dates=stock_dates_with_extra,
-            close_map=close_map, high_map=high_map, low_map=low_map,
-            benchmark_entry_price=100.0, benchmark_entry_date=dates[0],
-            benchmark_dates=dates, benchmark_close_map=b_close, round_trip_cost=0.585,
+            close_map=close_map,
+            high_map=high_map,
+            low_map=low_map,
+            benchmark_entry_price=100.0,
+            benchmark_entry_date=dates[0],
+            benchmark_dates=dates,
+            benchmark_close_map=b_close,
+            round_trip_cost=0.585,
             trading_calendar=dates,
         )
         # Exit is dates[20] (from trading_calendar), not affected by extra date in stock_dates
         assert bundle.data_quality == ODQ_COMPLETE
-        assert abs(bundle.return_pct - round((110.0 / 100.0 - 1) * 100 - 0.585, 4)) < 0.001
+        assert (
+            abs(bundle.return_pct - round((110.0 / 100.0 - 1) * 100 - 0.585, 4)) < 0.001
+        )
 
     def test_OE_CA12_both_paths_same_exit_when_no_sparse_dates(self):
         """When stock_dates == trading_calendar, legacy and aligned return identical results."""
         from src.engines.outcome_evaluation import compute_horizon_bundle
+
         dates = self._make_dates(25)
         close_map = {d: 110.0 if d == dates[20] else 100.0 for d in dates}
         high_map = {d: v + 1 for d, v in close_map.items()}
-        low_map  = {d: v - 1 for d, v in close_map.items()}
-        b_close  = {d: 110.0 if d == dates[20] else 100.0 for d in dates}
+        low_map = {d: v - 1 for d, v in close_map.items()}
+        b_close = {d: 110.0 if d == dates[20] else 100.0 for d in dates}
         kwargs = dict(
-            entry_price=100.0, entry_date=dates[0], mae_mfe_start_date=dates[0],
-            n_days=20, stop_price=None, target1=None,
-            stock_dates=dates, close_map=close_map, high_map=high_map, low_map=low_map,
-            benchmark_entry_price=100.0, benchmark_entry_date=dates[0],
-            benchmark_dates=dates, benchmark_close_map=b_close, round_trip_cost=0.585,
+            entry_price=100.0,
+            entry_date=dates[0],
+            mae_mfe_start_date=dates[0],
+            n_days=20,
+            stop_price=None,
+            target1=None,
+            stock_dates=dates,
+            close_map=close_map,
+            high_map=high_map,
+            low_map=low_map,
+            benchmark_entry_price=100.0,
+            benchmark_entry_date=dates[0],
+            benchmark_dates=dates,
+            benchmark_close_map=b_close,
+            round_trip_cost=0.585,
         )
-        legacy  = compute_horizon_bundle(**kwargs, trading_calendar=None)
+        legacy = compute_horizon_bundle(**kwargs, trading_calendar=None)
         aligned = compute_horizon_bundle(**kwargs, trading_calendar=dates)
-        assert legacy.return_pct  == aligned.return_pct
-        assert legacy.alpha_pct   == aligned.alpha_pct
+        assert legacy.return_pct == aligned.return_pct
+        assert legacy.alpha_pct == aligned.alpha_pct
         assert legacy.data_quality == aligned.data_quality
 
 
@@ -1288,10 +1422,12 @@ class TestCalendarLoader:
 
     def _make_mock_session(self):
         from unittest.mock import MagicMock
+
         return MagicMock()
 
     def _build_calendar_dates(self, n: int):
         from datetime import date, timedelta
+
         d, out = date(2023, 1, 2), []
         while len(out) < n:
             if d.weekday() < 5:
@@ -1302,15 +1438,27 @@ class TestCalendarLoader:
     def test_OE_CL01_authoritative_calendar_returned_when_healthy(self):
         """When TaiwanTradingCalendar works and covers ≥500 days, result is returned."""
         from unittest.mock import MagicMock, patch
+
         from src.services.outcome_service import _load_trading_calendar
 
         dates = self._build_calendar_dates(600)
         mock_cal = MagicMock()
         mock_cal.is_trading_day.side_effect = lambda d: d in set(dates)
 
-        with patch("src.services.outcome_service.TaiwanTradingCalendar", return_value=mock_cal, create=True):
+        with patch(
+            "src.services.outcome_service.TaiwanTradingCalendar",
+            return_value=mock_cal,
+            create=True,
+        ):
             # Patch the import inside the function
-            with patch.dict("sys.modules", {"src.core.trading_calendar": MagicMock(TaiwanTradingCalendar=MagicMock(return_value=mock_cal))}):
+            with patch.dict(
+                "sys.modules",
+                {
+                    "src.core.trading_calendar": MagicMock(
+                        TaiwanTradingCalendar=MagicMock(return_value=mock_cal)
+                    )
+                },
+            ):
                 session = self._make_mock_session()
                 result = _load_trading_calendar(session)
                 # Result is either a list or None — just verify no crash and type
@@ -1320,15 +1468,17 @@ class TestCalendarLoader:
         """When TaiwanTradingCalendar raises ImportError, _load_trading_calendar returns None."""
         import logging
         from unittest.mock import patch
+
         from src.services.outcome_service import _load_trading_calendar
 
         def _broken_import():
             raise ImportError("calendar module unavailable")
 
         with caplog.at_level(logging.ERROR, logger="src.services.outcome_service"):
-            with patch.dict("sys.modules", {
-                "src.core.trading_calendar": None  # triggers ImportError on import
-            }):
+            with patch.dict(
+                "sys.modules",
+                {"src.core.trading_calendar": None},  # triggers ImportError on import
+            ):
                 session = self._make_mock_session()
                 try:
                     result = _load_trading_calendar(session)
@@ -1339,8 +1489,9 @@ class TestCalendarLoader:
     def test_OE_CL03_returns_none_when_fewer_than_500_dates(self, caplog):
         """Calendar with < 500 dates is treated as incomplete → returns None."""
         import logging
-        from unittest.mock import MagicMock, patch
         from datetime import date, timedelta
+        from unittest.mock import MagicMock
+
         from src.services.outcome_service import _load_trading_calendar
 
         # Build only 50 trading days
@@ -1356,6 +1507,7 @@ class TestCalendarLoader:
         mock_cal.is_trading_day.side_effect = lambda dt: dt in few_dates
 
         import sys
+
         fake_tc_module = MagicMock()
         fake_tc_module.TaiwanTradingCalendar = MagicMock(return_value=mock_cal)
 
@@ -1365,9 +1517,16 @@ class TestCalendarLoader:
             try:
                 session = self._make_mock_session()
                 result = _load_trading_calendar(session)
-                assert result is None, f"Expected None for {len(few_dates)}-date calendar, got {result}"
-                assert any("200" in r.message or "legacy" in r.message or "incomplete" in r.message.lower()
-                           for r in caplog.records if r.levelno >= logging.ERROR)
+                assert (
+                    result is None
+                ), f"Expected None for {len(few_dates)}-date calendar, got {result}"
+                assert any(
+                    "200" in r.message
+                    or "legacy" in r.message
+                    or "incomplete" in r.message.lower()
+                    for r in caplog.records
+                    if r.levelno >= logging.ERROR
+                )
             finally:
                 if orig is None:
                     del sys.modules["src.core.trading_calendar"]
@@ -1376,8 +1535,10 @@ class TestCalendarLoader:
 
     def test_OE_CL04_returns_none_when_empty(self, caplog):
         """Calendar returning 0 dates returns None, not empty list."""
-        import logging, sys
+        import logging
+        import sys
         from unittest.mock import MagicMock
+
         from src.services.outcome_service import _load_trading_calendar
 
         mock_cal = MagicMock()
@@ -1401,8 +1562,10 @@ class TestCalendarLoader:
 
     def test_OE_CL05_logs_error_not_silent_on_failure(self, caplog):
         """Error is logged at ERROR level when calendar unavailable — not swallowed silently."""
-        import logging, sys
+        import logging
+        import sys
         from unittest.mock import MagicMock
+
         from src.services.outcome_service import _load_trading_calendar
 
         mock_cal = MagicMock()
@@ -1418,7 +1581,9 @@ class TestCalendarLoader:
                 _load_trading_calendar(MagicMock())
                 # At least one ERROR-level record must exist
                 errors = [r for r in caplog.records if r.levelno >= logging.ERROR]
-                assert errors, "Expected at least one ERROR log — silent fallback is forbidden"
+                assert (
+                    errors
+                ), "Expected at least one ERROR log — silent fallback is forbidden"
             finally:
                 if orig is None:
                     del sys.modules["src.core.trading_calendar"]
@@ -1433,11 +1598,15 @@ class TestCalendarLoader:
         fallback behavior.
         """
         from datetime import date, timedelta
-        from src.engines.outcome_evaluation import compute_horizon_bundle, ODQ_COMPLETE
+
+        from src.engines.outcome_evaluation import ODQ_COMPLETE, compute_horizon_bundle
 
         start = date(2026, 10, 16)
-        dates = [start + timedelta(days=i) for i in range(0, 60, 1)
-                 if (start + timedelta(days=i)).weekday() < 5][:25]
+        dates = [
+            start + timedelta(days=i)
+            for i in range(0, 60, 1)
+            if (start + timedelta(days=i)).weekday() < 5
+        ][:25]
         close_map = {d: 100.0 + i for i, d in enumerate(dates)}
         bm_map = {d: 50.0 + i for i, d in enumerate(dates)}
 

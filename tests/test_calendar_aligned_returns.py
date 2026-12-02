@@ -14,11 +14,8 @@ from __future__ import annotations
 from datetime import date, timedelta
 from typing import Dict, List
 
-import pytest
-
 from src.research.calendar_aligned_returns import (
     ROUND_TRIP_COST,
-    AlignedReturnRecord,
     EntryConvention,
     compute_calendar_aligned_returns,
     compute_legacy_aligned_returns,
@@ -38,7 +35,9 @@ def _make_dates(start: date, n: int, skip: set = None) -> List[date]:
     return dates
 
 
-def _price_map(dates: List[date], base: float = 100.0, step: float = 0.5) -> Dict[date, float]:
+def _price_map(
+    dates: List[date], base: float = 100.0, step: float = 0.5
+) -> Dict[date, float]:
     return {d: base + i * step for i, d in enumerate(dates)}
 
 
@@ -122,9 +121,9 @@ def test_CA05_sparse_stock_production_exit_later_than_aligned():
     r = records[0]
     assert r.exit_date_production is not None
     assert r.exit_date_aligned is not None
-    assert r.exit_date_production > r.exit_date_aligned, (
-        "Sparse stock: production exit must be later than aligned exit"
-    )
+    assert (
+        r.exit_date_production > r.exit_date_aligned
+    ), "Sparse stock: production exit must be later than aligned exit"
     assert r.calendar_gap_days is not None and r.calendar_gap_days > 0
 
 

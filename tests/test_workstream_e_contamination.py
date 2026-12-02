@@ -17,9 +17,6 @@ import sqlite3
 from datetime import date
 from typing import List, Tuple
 
-import pytest
-
-
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
 
@@ -234,7 +231,9 @@ def test_CE10_cascade_does_not_extend_to_nov4_phase2():
     # (Phase 2 stocks didn't exist in production DB until Nov 4 backfill.)
     # Invariant: stocks with min_date >= '2026-11-04' have no Oct 12 dp.
     conn = _make_mem_db()
-    conn.execute("INSERT INTO daily_prices VALUES ('NEW_STOCK','2026-11-04',100,101,99,100.5)")
+    conn.execute(
+        "INSERT INTO daily_prices VALUES ('NEW_STOCK','2026-11-04',100,101,99,100.5)"
+    )
     conn.commit()
     has_oct12 = conn.execute(
         "SELECT COUNT(*) FROM daily_prices WHERE stock_id='NEW_STOCK' AND date='2026-10-12'"

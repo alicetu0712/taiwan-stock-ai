@@ -23,19 +23,14 @@ EP12  Round-trip cost applied to stock only; benchmark return is unaffected
 from __future__ import annotations
 
 from datetime import date, timedelta
-from typing import Optional
-
-import pytest
 
 from src.engines.outcome_evaluation import (
+    EXEC_NOT_APPLICABLE,
     ODQ_BENCHMARK_MISSING,
     ODQ_COMPLETE,
     ODQ_INCOMPLETE_HORIZON,
-    EXEC_NOT_APPLICABLE,
-    HorizonBundle,
-    EntryResult,
-    find_baseline_entry,
     compute_horizon_bundle,
+    find_baseline_entry,
 )
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
@@ -48,7 +43,9 @@ def _make_dates(start: date, n: int) -> list[date]:
     return [start + timedelta(days=i) for i in range(n)]
 
 
-def _make_trading_days(start: date, n: int, skip: set[date] | None = None) -> list[date]:
+def _make_trading_days(
+    start: date, n: int, skip: set[date] | None = None
+) -> list[date]:
     """n trading days (Mon–Fri) starting at start, skipping any in skip."""
     skip = skip or set()
     out, d = [], start
@@ -100,7 +97,11 @@ def test_EP02_is_valid_zero_signal_filtered():
     Simulates the WHERE is_valid=1 guard by asserting a mock signal dict
     with is_valid=0 would be excluded.
     """
-    signal = {"is_valid": 0, "trade_signal": "buy", "execution_date": date(2026, 10, 16)}
+    signal = {
+        "is_valid": 0,
+        "trade_signal": "buy",
+        "execution_date": date(2026, 10, 16),
+    }
 
     def _should_process(sig: dict) -> bool:
         return bool(sig.get("is_valid") == 1 and sig.get("execution_date") is not None)
@@ -117,7 +118,11 @@ def test_EP03_non_buy_trade_signal_excluded():
     Signals with 'wait', 'sell', 'reduce' are excluded.
     """
     for excluded_signal in ("wait", "sell", "reduce"):
-        sig = {"trade_signal": excluded_signal, "is_valid": 1, "execution_price_type": "NEXT_OPEN"}
+        sig = {
+            "trade_signal": excluded_signal,
+            "is_valid": 1,
+            "execution_price_type": "NEXT_OPEN",
+        }
 
         def _eligible(s: dict) -> bool:
             return s.get("trade_signal") in ("buy", "strong_buy")
@@ -248,13 +253,11 @@ def test_EP06_sparse_stock_exit_uses_calendar_not_stock_index():
     # Legacy exits at sparse[5] = full_cal[10] (skips half the calendar)
     # Aligned exits at full_cal[5]
     assert aligned.data_quality == ODQ_COMPLETE
-    legacy_exit_price = close_map.get(sparse[5])
-    aligned_exit_price = close_map.get(full_cal[5])
     # The two paths compute different returns because they use different exit dates
     if legacy.data_quality == ODQ_COMPLETE and aligned.data_quality == ODQ_COMPLETE:
-        assert abs(legacy.return_pct - aligned.return_pct) > 0.01, (
-            "Sparse stock must produce different returns for legacy vs calendar-aligned"
-        )
+        assert (
+            abs(legacy.return_pct - aligned.return_pct) > 0.01
+        ), "Sparse stock must produce different returns for legacy vs calendar-aligned"
 
 
 # ── EP07 ─────────────────────────────────────────────────────────────────────
@@ -323,7 +326,9 @@ def test_EP08_missing_benchmark_at_exit_benchmark_missing():
         trading_calendar=cal,
     )
     assert result.data_quality == ODQ_BENCHMARK_MISSING
-    assert result.return_pct is not None, "stock return must be computed even when benchmark missing"
+    assert (
+        result.return_pct is not None
+    ), "stock return must be computed even when benchmark missing"
     assert result.alpha_pct is None, "alpha undefined when benchmark missing"
 
 
@@ -396,9 +401,9 @@ def test_EP10_non_next_open_price_type_rejected():
             execution_price_type=bad_type,
             open_0050_map={date(2026, 10, 16): 109.45},
         )
-        assert result.entry_status == EXEC_NOT_APPLICABLE, (
-            f"price_type={bad_type!r} must yield EXEC_NOT_APPLICABLE"
-        )
+        assert (
+            result.entry_status == EXEC_NOT_APPLICABLE
+        ), f"price_type={bad_type!r} must yield EXEC_NOT_APPLICABLE"
 
     # NEXT_OPEN → EXECUTED
     result = find_baseline_entry(
@@ -487,18 +492,18 @@ def test_EP12_round_trip_cost_stock_only_benchmark_unaffected():
     assert result.data_quality == ODQ_COMPLETE
 
     raw_stock_ret = (exit_p / entry_p - 1) * 100  # 10.0%
-    raw_bm_ret = (bm_exit / bm_entry - 1) * 100    # 10.0%
+    raw_bm_ret = (bm_exit / bm_entry - 1) * 100  # 10.0%
     expected_stock_ret = round(raw_stock_ret - ROUND_TRIP, 4)  # 9.5%
     expected_alpha = round(expected_stock_ret - raw_bm_ret, 4)  # -0.5% (cost only)
 
-    assert abs(result.return_pct - expected_stock_ret) < 0.001, (
-        f"stock ret should be {expected_stock_ret}, got {result.return_pct}"
-    )
+    assert (
+        abs(result.return_pct - expected_stock_ret) < 0.001
+    ), f"stock ret should be {expected_stock_ret}, got {result.return_pct}"
     # Reconstruct benchmark return: alpha = stock_ret - bm_ret → bm_ret = stock_ret - alpha
     reconstructed_bm_ret = round(result.return_pct - result.alpha_pct, 4)
-    assert abs(reconstructed_bm_ret - raw_bm_ret) < 0.001, (
-        f"benchmark ret should be {raw_bm_ret}, reconstructed {reconstructed_bm_ret}"
-    )
+    assert (
+        abs(reconstructed_bm_ret - raw_bm_ret) < 0.001
+    ), f"benchmark ret should be {raw_bm_ret}, reconstructed {reconstructed_bm_ret}"
     assert abs(result.alpha_pct - expected_alpha) < 0.001
 
 
@@ -670,9 +675,9 @@ class TestPipelineIntegration:
         baseline = next((r for r in foe_rows if r.path_type == PATH_BASELINE), None)
         assert baseline is not None, "PATH_BASELINE row must exist"
         assert baseline.entry_status == EXEC_EXECUTED
-        assert baseline.outcome_data_quality_20d == ODQ_COMPLETE, (
-            f"20D must be complete, got {baseline.outcome_data_quality_20d}"
-        )
+        assert (
+            baseline.outcome_data_quality_20d == ODQ_COMPLETE
+        ), f"20D must be complete, got {baseline.outcome_data_quality_20d}"
 
         # Verify arithmetic
         expected_stock_ret = round(
@@ -681,17 +686,17 @@ class TestPipelineIntegration:
         expected_bm_ret = round((70.0 / self._BM_OPEN - 1) * 100, 4)  # 40.0
         expected_alpha = round(expected_stock_ret - expected_bm_ret, 4)  # -0.585
 
-        assert abs(baseline.return_20d - expected_stock_ret) < 0.01, (
-            f"return_20d={baseline.return_20d!r} expected≈{expected_stock_ret}"
-        )
-        assert abs(baseline.alpha_20d - expected_alpha) < 0.01, (
-            f"alpha_20d={baseline.alpha_20d!r} expected≈{expected_alpha}"
-        )
+        assert (
+            abs(baseline.return_20d - expected_stock_ret) < 0.01
+        ), f"return_20d={baseline.return_20d!r} expected≈{expected_stock_ret}"
+        assert (
+            abs(baseline.alpha_20d - expected_alpha) < 0.01
+        ), f"alpha_20d={baseline.alpha_20d!r} expected≈{expected_alpha}"
 
         # 60D horizon: only 25 dates available → not mature (ODQ_INCOMPLETE_HORIZON)
-        assert baseline.horizon_60d_matured_at is None, (
-            "60D must not be locked with only 25 trading days of data"
-        )
+        assert (
+            baseline.horizon_60d_matured_at is None
+        ), "60D must not be locked with only 25 trading days of data"
 
         # Consumer-visible query: get_foe_cohort with matured_horizon='20d'
         # (direct query here — get_foe_cohort() uses get_session() which opens prod conn)
@@ -707,9 +712,9 @@ class TestPipelineIntegration:
             )
             .all()
         )
-        assert len(consumer_rows) == 1, (
-            f"dashboard consumer should see exactly 1 matured row, got {len(consumer_rows)}"
-        )
+        assert (
+            len(consumer_rows) == 1
+        ), f"dashboard consumer should see exactly 1 matured row, got {len(consumer_rows)}"
         assert consumer_rows[0].return_20d is not None
 
         session.close()
@@ -748,9 +753,9 @@ class TestPipelineIntegration:
             count = compute_foe_outcomes(session, as_of_date=dates[-1])
 
         assert count == 0, f"pending signal must yield 0 rows, got {count}"
-        assert session.query(ForwardOutcomeEvaluation).count() == 0, (
-            "no FOE row must be created for a pending signal"
-        )
+        assert (
+            session.query(ForwardOutcomeEvaluation).count() == 0
+        ), "no FOE row must be created for a pending signal"
 
         session.close()
 
@@ -788,6 +793,6 @@ class TestPipelineIntegration:
             count = compute_foe_outcomes(session, as_of_date=dates[-1])
 
         assert count == 0, f"'wait' signal must yield 0 rows, got {count}"
-        assert session.query(ForwardOutcomeEvaluation).count() == 0, (
-            "no FOE row must be created for a non-buy signal"
-        )
+        assert (
+            session.query(ForwardOutcomeEvaluation).count() == 0
+        ), "no FOE row must be created for a non-buy signal"

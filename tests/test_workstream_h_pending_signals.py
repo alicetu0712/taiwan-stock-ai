@@ -15,10 +15,7 @@ from __future__ import annotations
 
 import sqlite3
 from datetime import date, timedelta
-from typing import List, Optional
-
-import pytest
-
+from typing import Optional
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -57,13 +54,31 @@ def _seed_pending_signals(conn: sqlite3.Connection) -> None:
         (2, "2026-10-28", "STOCK2", "B", None, None, 1, None, None),
         (3, "2026-10-28", "STOCK3", "D", None, None, 1, None, None),
         # Oct 9 invalid: Oct 9 is National Day holiday, no NEXT_OPEN available
-        (4, "2026-10-09", "STOCK4", "B", None, None, 0, "NON_TRADING_DAY_DATE_MISMATCH", None),
+        (
+            4,
+            "2026-10-09",
+            "STOCK4",
+            "B",
+            None,
+            None,
+            0,
+            "NON_TRADING_DAY_DATE_MISMATCH",
+            None,
+        ),
         # Oct 10/11 weekend
-        (5, "2026-10-10", "STOCK5", "C", None, None, 0, "NON_TRADING_DAY_DATE_MISMATCH", None),
+        (
+            5,
+            "2026-10-10",
+            "STOCK5",
+            "C",
+            None,
+            None,
+            0,
+            "NON_TRADING_DAY_DATE_MISMATCH",
+            None,
+        ),
     ]
-    conn.executemany(
-        "INSERT INTO forward_signals VALUES (?,?,?,?,?,?,?,?,?)", signals
-    )
+    conn.executemany("INSERT INTO forward_signals VALUES (?,?,?,?,?,?,?,?,?)", signals)
     # Oct 29 dp: only 0050 (benchmark only, no individual stocks)
     conn.execute("INSERT INTO daily_prices VALUES ('0050','2026-10-29',108.65,107.25)")
     # Individual stock: no Oct 29 dp
@@ -179,7 +194,9 @@ def test_HP08_cannot_assign_execution_price_without_dp():
     If a stock has no open price on execution_date, execution_price must be None.
     """
 
-    def get_exec_price(conn: sqlite3.Connection, stock_id: str, exec_date: str) -> Optional[float]:
+    def get_exec_price(
+        conn: sqlite3.Connection, stock_id: str, exec_date: str
+    ) -> Optional[float]:
         row = conn.execute(
             "SELECT open FROM daily_prices WHERE stock_id=? AND date=?",
             (stock_id, exec_date),
@@ -200,12 +217,13 @@ def test_HP09_no_backdating_allowed():
     """
     # This is a semantic contract, not a DB constraint.
     # The test asserts that using yesterday's close would violate the NEXT_OPEN rule.
-    close_at_signal = 100.5  # Oct 28 close
     open_at_exec = None  # Oct 29 open not available
 
-    # Backdating would use close_at_signal as a proxy — this is PROHIBITED
+    # Backdating would use yesterday's close as a proxy — this is PROHIBITED
     execution_price = open_at_exec  # must be None, not close_at_signal
-    assert execution_price is None, "Must not backdate: execution_price must use actual open"
+    assert (
+        execution_price is None
+    ), "Must not backdate: execution_price must use actual open"
 
 
 # ── HP10–HP12: horizon data availability constants ────────────────────────────
@@ -244,7 +262,6 @@ def test_HP12_oct28_signals_have_zero_outcome_coverage():
     - no execution_price (Oct 29 open unavailable for stocks)
     - snapshot ends Nov 23 (only 18 of 20TD available)
     """
-    OCT28_TOTAL = 259
     OCT28_AB = 28  # 5A + 23B
     OCT28_WITH_EXEC_PRICE = 0  # no Oct 29 stock opens in DB
     assert OCT28_WITH_EXEC_PRICE == 0
@@ -258,7 +275,9 @@ def test_HP13_outcome_computation_requires_execution_price():
     """Cannot compute fwd_return_20d without a valid execution_price."""
 
     def compute_return(
-        exec_price: Optional[float], exit_close: Optional[float], round_trip_cost: float = 0.585
+        exec_price: Optional[float],
+        exit_close: Optional[float],
+        round_trip_cost: float = 0.585,
     ) -> Optional[float]:
         if exec_price is None or exit_close is None or exec_price <= 0:
             return None

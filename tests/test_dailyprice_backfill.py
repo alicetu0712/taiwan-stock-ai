@@ -486,7 +486,9 @@ def test_BF25_twse_api_date_none_blocks_data(tmp_path):
     ):
         mock_twse.return_value = (twse_df, None)  # api_date unparseable
         mock_tpex.return_value = (pd.DataFrame(), None)
-        summary = run_backfill(start=target_date, end=target_date, execute=False, db_path=db)
+        summary = run_backfill(
+            start=target_date, end=target_date, execute=False, db_path=db
+        )
 
     assert any("TWSE api_date not parseable" in e for e in summary["errors"])
     assert summary["dates_processed"] == 0  # blocked; date not counted as processed
@@ -521,7 +523,9 @@ def test_BF26_tpex_api_date_none_blocks_tpex_data(tmp_path):
     ):
         mock_twse.return_value = (twse_df, target_date)  # TWSE OK
         mock_tpex.return_value = (tpex_rows, None)  # TPEx api_date unparseable
-        summary = run_backfill(start=target_date, end=target_date, execute=False, db_path=db)
+        summary = run_backfill(
+            start=target_date, end=target_date, execute=False, db_path=db
+        )
 
     assert any("TPEx api_date not parseable" in e for e in summary["errors"])
     assert summary["dates_processed"] == 1  # TWSE side still processed
@@ -555,7 +559,9 @@ def test_BF27_both_api_date_none_skips_date(tmp_path):
     ):
         mock_twse.return_value = (twse_df, None)
         mock_tpex.return_value = (tpex_rows, None)
-        summary = run_backfill(start=target_date, end=target_date, execute=False, db_path=db)
+        summary = run_backfill(
+            start=target_date, end=target_date, execute=False, db_path=db
+        )
 
     assert summary["dates_processed"] == 0
     assert any("TWSE api_date not parseable" in e for e in summary["errors"])
@@ -594,7 +600,9 @@ def test_BF28_tpex_api_date_mismatch_logs_error(tmp_path):
     ):
         mock_twse.return_value = (pd.DataFrame(), None)
         mock_tpex.return_value = (tpex_rows, wrong_date)
-        summary = run_backfill(start=target_date, end=target_date, execute=False, db_path=db)
+        summary = run_backfill(
+            start=target_date, end=target_date, execute=False, db_path=db
+        )
 
     assert any(
         "TPEx api_date" in e and "!=" in e for e in summary["errors"]
@@ -624,7 +632,9 @@ def test_BF29_valid_twse_correct_date_succeeds(tmp_path):
     ):
         mock_twse.return_value = (twse_df, target_date)  # api_date == target_date
         mock_tpex.return_value = (pd.DataFrame(), None)
-        summary = run_backfill(start=target_date, end=target_date, execute=True, db_path=db)
+        summary = run_backfill(
+            start=target_date, end=target_date, execute=True, db_path=db
+        )
 
     assert summary["dates_processed"] == 1
     assert summary["total_inserted"] == 350
@@ -666,9 +676,14 @@ def test_BF31_stale_twse_response_blocked_by_qg5(tmp_path):
         patch("scripts.backfill_daily_prices.fetch_tpex_historical") as mock_tpex,
         patch("scripts.backfill_daily_prices.time.sleep"),
     ):
-        mock_twse.return_value = (stale_df, stale_date)  # api_date = stale, rows stamped wrong
+        mock_twse.return_value = (
+            stale_df,
+            stale_date,
+        )  # api_date = stale, rows stamped wrong
         mock_tpex.return_value = (pd.DataFrame(), None)
-        summary = run_backfill(start=target_date, end=target_date, execute=False, db_path=db)
+        summary = run_backfill(
+            start=target_date, end=target_date, execute=False, db_path=db
+        )
 
     # Mismatch error logged
     assert any("TWSE api_date" in e and "!=" in e for e in summary["errors"])
@@ -697,12 +712,16 @@ def test_BF32_target_d_never_substituted_when_api_date_none(tmp_path):
     ):
         mock_twse.return_value = (fallback_df, None)  # api_date=None — cannot verify
         mock_tpex.return_value = (pd.DataFrame(), None)
-        summary = run_backfill(start=target_date, end=target_date, execute=True, db_path=db)
+        summary = run_backfill(
+            start=target_date, end=target_date, execute=True, db_path=db
+        )
 
     conn = sqlite3.connect(db)
     written = conn.execute(
         f"SELECT COUNT(*) FROM daily_prices WHERE date='{target_date}'"
     ).fetchone()[0]
     conn.close()
-    assert written == 0, "No rows must be written when api_date is None — no substitution"
+    assert (
+        written == 0
+    ), "No rows must be written when api_date is None — no substitution"
     assert summary["total_inserted"] == 0
