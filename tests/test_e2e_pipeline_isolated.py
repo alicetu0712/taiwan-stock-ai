@@ -500,3 +500,294 @@ def test_EP12_round_trip_cost_stock_only_benchmark_unaffected():
         f"benchmark ret should be {raw_bm_ret}, reconstructed {reconstructed_bm_ret}"
     )
     assert abs(result.alpha_pct - expected_alpha) < 0.001
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# IT — Database-layer integration tests (Section 6)
+# ═══════════════════════════════════════════════════════════════════════════════
+#
+# These tests exercise the full pipeline through the SQLAlchemy layer:
+#   Signal query → Price data load → Entry evaluation →
+#   Horizon computation → FOE persistence → Consumer-visible query
+#
+# In-memory SQLite, deterministic fixtures, no production DB connections.
+# _load_trading_calendar is mocked to a known synthetic calendar so exit
+# dates are deterministic regardless of TaiwanTradingCalendar holiday coverage.
+#
+# IT-01  Successful path: NEXT_OPEN signal + 25 days price data →
+#        PATH_BASELINE FOE row persisted with return_20d + alpha_20d
+# IT-02  Blocked path: execution_date=None (pending) → 0 FOE rows created
+# IT-03  Blocked path: trade_signal='wait' → 0 FOE rows created
+# ═══════════════════════════════════════════════════════════════════════════════
+
+
+class TestPipelineIntegration:
+    """Full pipeline DB integration tests (IT-01–IT-03)."""
+
+    # Round-trip cost must match production constant
+    ROUND_TRIP = 0.585
+
+    # Synthetic prices: stock close rises by 2% each trading day, benchmark by 1%
+    _ENTRY_PRICE = 100.0
+    _BM_OPEN = 50.0
+    _CLOSE_STEP = 2.0
+    _BM_STEP = 1.0
+
+    # ── Shared helpers ───────────────────────────────────────────────────────
+
+    @staticmethod
+    def _make_session():
+        """In-memory SQLite + full canonical schema + SQLAlchemy session."""
+        from sqlalchemy import create_engine
+        from sqlalchemy.orm import sessionmaker
+
+        from src.database import Base
+
+        engine = create_engine("sqlite:///:memory:", echo=False)
+        Base.metadata.create_all(engine)
+        return sessionmaker(bind=engine, expire_on_commit=False)()
+
+    @staticmethod
+    def _make_trading_days(start: date, n: int) -> list:
+        """n consecutive Mon–Fri dates starting from start."""
+        out, d = [], start
+        while len(out) < n:
+            if d.weekday() < 5:
+                out.append(d)
+            d += timedelta(days=1)
+        return out
+
+    def _insert_signal(
+        self,
+        session,
+        *,
+        trade_date: date,
+        execution_date,
+        execution_price=None,
+        trade_signal: str = "buy",
+        execution_price_type: str = "NEXT_OPEN",
+    ):
+        from src.database import MODEL_VERSION, ForwardSignal
+
+        fs = ForwardSignal(
+            trade_date=trade_date,
+            stock_id="ZTEST",
+            trade_signal=trade_signal,
+            model_version=MODEL_VERSION,
+            execution_date=execution_date,
+            execution_price=execution_price,
+            execution_price_type=execution_price_type,
+            is_valid=True,
+        )
+        session.add(fs)
+        session.flush()
+        return fs
+
+    def _insert_prices(self, session, dates: list) -> None:
+        """Insert synthetic DailyPrice rows for ZTEST and 0050."""
+        from src.database import DailyPrice
+
+        for i, d in enumerate(dates):
+            # Stock: open = entry_price, close increases by CLOSE_STEP per day
+            close_i = self._ENTRY_PRICE + i * self._CLOSE_STEP
+            session.add(
+                DailyPrice(
+                    stock_id="ZTEST",
+                    date=d,
+                    open=self._ENTRY_PRICE,
+                    high=close_i + 1.0,
+                    low=close_i - 1.0,
+                    close=close_i,
+                    volume=100_000,
+                )
+            )
+            # Benchmark 0050: open = BM_OPEN (at exec_date, i=0), close increases by BM_STEP
+            bm_close_i = self._BM_OPEN + i * self._BM_STEP
+            session.add(
+                DailyPrice(
+                    stock_id="0050",
+                    date=d,
+                    open=self._BM_OPEN + i * self._BM_STEP,
+                    high=bm_close_i + 0.5,
+                    low=bm_close_i - 0.5,
+                    close=bm_close_i,
+                    volume=50_000,
+                )
+            )
+        session.flush()
+
+    # ── IT-01 ────────────────────────────────────────────────────────────────
+
+    def test_IT01_full_pipeline_success_path(self):
+        """
+        Complete pipeline with 25 synthetic trading days:
+        Signal query → price load → PATH_BASELINE entry →
+        20D horizon computation → FOE row persisted with return_20d + alpha_20d.
+
+        Expected arithmetic (calendar-aligned, trading_calendar mocked):
+          - exit at dates[20] (20th trading day after entry at dates[0])
+          - stock close at exit = 100.0 + 20 * 2.0 = 140.0
+          - stock_return = (140.0/100.0 - 1)*100 - 0.585 = 39.415%
+          - 0050 open at exec_date = 50.0 (i=0); close at exit = 50.0 + 20 = 70.0
+          - bm_return = (70.0/50.0 - 1)*100 = 40.0%
+          - alpha_20d = 39.415 - 40.0 = -0.585%
+        """
+        from unittest.mock import patch
+
+        from src.database import ForwardOutcomeEvaluation
+        from src.engines.outcome_evaluation import (
+            EXEC_EXECUTED,
+            ODQ_COMPLETE,
+            PATH_BASELINE,
+        )
+        from src.services.outcome_service import compute_foe_outcomes
+
+        session = self._make_session()
+        exec_date = date(2026, 10, 16)  # Friday
+        dates = self._make_trading_days(exec_date, 25)
+
+        self._insert_signal(
+            session,
+            trade_date=date(2026, 10, 15),  # signal day before exec
+            execution_date=exec_date,
+            execution_price=self._ENTRY_PRICE,
+        )
+        self._insert_prices(session, dates)
+        session.commit()
+
+        with patch(
+            "src.services.outcome_service._load_trading_calendar",
+            return_value=dates,
+        ):
+            count = compute_foe_outcomes(session, as_of_date=dates[-1])
+
+        # At least PATH_BASELINE + PATH_AWARE rows were affected
+        assert count >= 2, f"expected ≥2 rows affected, got {count}"
+
+        foe_rows = session.query(ForwardOutcomeEvaluation).all()
+        assert foe_rows, "at least one FOE row must be persisted"
+
+        baseline = next((r for r in foe_rows if r.path_type == PATH_BASELINE), None)
+        assert baseline is not None, "PATH_BASELINE row must exist"
+        assert baseline.entry_status == EXEC_EXECUTED
+        assert baseline.outcome_data_quality_20d == ODQ_COMPLETE, (
+            f"20D must be complete, got {baseline.outcome_data_quality_20d}"
+        )
+
+        # Verify arithmetic
+        expected_stock_ret = round(
+            (140.0 / self._ENTRY_PRICE - 1) * 100 - self.ROUND_TRIP, 4
+        )  # 39.415
+        expected_bm_ret = round((70.0 / self._BM_OPEN - 1) * 100, 4)  # 40.0
+        expected_alpha = round(expected_stock_ret - expected_bm_ret, 4)  # -0.585
+
+        assert abs(baseline.return_20d - expected_stock_ret) < 0.01, (
+            f"return_20d={baseline.return_20d!r} expected≈{expected_stock_ret}"
+        )
+        assert abs(baseline.alpha_20d - expected_alpha) < 0.01, (
+            f"alpha_20d={baseline.alpha_20d!r} expected≈{expected_alpha}"
+        )
+
+        # 60D horizon: only 25 dates available → not mature (ODQ_INCOMPLETE_HORIZON)
+        assert baseline.horizon_60d_matured_at is None, (
+            "60D must not be locked with only 25 trading days of data"
+        )
+
+        # Consumer-visible query: get_foe_cohort with matured_horizon='20d'
+        # (direct query here — get_foe_cohort() uses get_session() which opens prod conn)
+        from src.engines.outcome_evaluation import FORWARD_OUTCOME_PROTOCOL_VERSION
+
+        consumer_rows = (
+            session.query(ForwardOutcomeEvaluation)
+            .filter(
+                ForwardOutcomeEvaluation.outcome_protocol_version
+                == FORWARD_OUTCOME_PROTOCOL_VERSION,
+                ForwardOutcomeEvaluation.entry_status == EXEC_EXECUTED,
+                ForwardOutcomeEvaluation.horizon_20d_matured_at.isnot(None),
+            )
+            .all()
+        )
+        assert len(consumer_rows) == 1, (
+            f"dashboard consumer should see exactly 1 matured row, got {len(consumer_rows)}"
+        )
+        assert consumer_rows[0].return_20d is not None
+
+        session.close()
+
+    # ── IT-02 ────────────────────────────────────────────────────────────────
+
+    def test_IT02_pending_signal_no_exec_date_blocked(self):
+        """
+        Signal with execution_date=None is excluded by the pipeline query filter
+        (ForwardSignal.execution_date.isnot(None)).  compute_foe_outcomes returns 0
+        and no FOE rows are created.
+        """
+        from unittest.mock import patch
+
+        from src.database import ForwardOutcomeEvaluation
+        from src.services.outcome_service import compute_foe_outcomes
+
+        session = self._make_session()
+        exec_date = date(2026, 10, 16)
+        dates = self._make_trading_days(exec_date, 25)
+
+        # Pending signal: execution_date=None
+        self._insert_signal(
+            session,
+            trade_date=date(2026, 10, 15),
+            execution_date=None,
+            execution_price=self._ENTRY_PRICE,
+        )
+        self._insert_prices(session, dates)
+        session.commit()
+
+        with patch(
+            "src.services.outcome_service._load_trading_calendar",
+            return_value=dates,
+        ):
+            count = compute_foe_outcomes(session, as_of_date=dates[-1])
+
+        assert count == 0, f"pending signal must yield 0 rows, got {count}"
+        assert session.query(ForwardOutcomeEvaluation).count() == 0, (
+            "no FOE row must be created for a pending signal"
+        )
+
+        session.close()
+
+    # ── IT-03 ────────────────────────────────────────────────────────────────
+
+    def test_IT03_non_buy_signal_blocked(self):
+        """
+        Signal with trade_signal='wait' is excluded by the pipeline query filter
+        (ForwardSignal.trade_signal.in_(['buy', 'strong_buy'])).
+        compute_foe_outcomes returns 0 and no FOE rows are created.
+        """
+        from unittest.mock import patch
+
+        from src.database import ForwardOutcomeEvaluation
+        from src.services.outcome_service import compute_foe_outcomes
+
+        session = self._make_session()
+        exec_date = date(2026, 10, 16)
+        dates = self._make_trading_days(exec_date, 25)
+
+        self._insert_signal(
+            session,
+            trade_date=date(2026, 10, 15),
+            execution_date=exec_date,
+            execution_price=self._ENTRY_PRICE,
+            trade_signal="wait",
+        )
+        self._insert_prices(session, dates)
+        session.commit()
+
+        with patch(
+            "src.services.outcome_service._load_trading_calendar",
+            return_value=dates,
+        ):
+            count = compute_foe_outcomes(session, as_of_date=dates[-1])
+
+        assert count == 0, f"'wait' signal must yield 0 rows, got {count}"
+        assert session.query(ForwardOutcomeEvaluation).count() == 0, (
+            "no FOE row must be created for a non-buy signal"
+        )
