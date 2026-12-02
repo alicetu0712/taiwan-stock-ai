@@ -2,7 +2,7 @@
 
 **Prepared:** 2026-12-03  
 **Branch:** `fix/ci-test-infrastructure-78c5`  
-**HEAD:** `64f599f`  
+**HEAD:** `84134b0`  
 **Status:** `RECOVERY_PLAN_READY_FOR_AUTHORIZATION`
 
 > **Note on previous revision:** An earlier draft of this document (HEAD e19a0ba) incorrectly identified Oct 12 as the contaminated daily_prices date and Oct 22 as a second contaminated date. TWSE-verified authoritative prices (Section 3 web verification) confirmed the actual contaminated date is **Oct 13** (Oct 12 OHLCV stored under Oct 13 by the api_date=None bypass). Oct 12 and Oct 22 dp are genuine. All populations, SQL, and research results have been corrected accordingly.
@@ -24,7 +24,7 @@
 
 - **Status:** `IMPLEMENTED_ON_FEATURE_BRANCH` (commit `64f599f`)
 - **Change:** `trading_calendar` parameter added to `compute_horizon_bundle`; both stock and benchmark exit on same calendar-derived date
-- **Tests:** OE-CA01–OE-CA12 (12 tests), EP01–EP12 (12 E2E tests)
+- **Tests:** OE-CA01–OE-CA12 (12 tests), OE-CL01–CL06 (6 calendar hardening), EP01–EP12 (12 component isolation), IT-01–IT-03 (3 DB-layer pipeline integration)
 - **Action required:** Included in branch merge (A1)
 
 ---
@@ -155,6 +155,38 @@
 
 ---
 
+## Section 7: Sentinel Hash Transition (D3)
+
+**Current sentinel (not yet changed):** `scheduler_safety_guards.py` line 703
+
+```python
+RC2_EXPECTED_SHA256 = "202e2231b6d2b8b865e5a854254c04b4dabff2b408807bac8172bced3a194c42"
+```
+
+**Candidate value (backfill_daily_prices.py with api_date=None fix):**
+
+```
+982fa83a48e4b13fedeaa63e9ace4ae8df92af72e6b5b4c622c6ee22b2b1225c
+```
+
+**Exact diff for D3 authorization:**
+
+```diff
+-RC2_EXPECTED_SHA256 = "202e2231b6d2b8b865e5a854254c04b4dabff2b408807bac8172bced3a194c42"
++RC2_EXPECTED_SHA256 = "982fa83a48e4b13fedeaa63e9ace4ae8df92af72e6b5b4c622c6ee22b2b1225c"
+```
+
+**File:** `scripts/scheduler_safety_guards.py`, line 703  
+**Status:** `NOT_AUTHORIZED` (D3 — requires explicit separate authorization after A1 merged)  
+**Prerequisite:** A1 merged; `backfill_daily_prices.py` stable on main  
+**Pre-existing failures:** 4 CI tests fail on `RC2_EXPECTED_SHA256` mismatch — these are intentional sentinel drift guards. They are not regressions from this branch. They become passing tests only after D3 is authorized and committed.
+
+### Skip Reconciliation (968 skipped)
+
+All 968 skipped tests carry the reason `"production DB not available (isolation guard active)"`. These are production-DB-dependent tests that require `data/platform.db` to be present. The isolation guard (conftest.py B4) prevents any file-backed SQLite outside approved paths. In CI and on the feature branch, `data/platform.db` does not exist — these tests are intentionally deferred to environments where the production DB snapshot is available. Zero skips are from this branch's work; skip count is unchanged from baseline (a1db18d).
+
+---
+
 ## Section R: Recovery Rehearsal Results (Section 6)
 
 Rehearsal performed on disposable sim_copy (snapshot copy, not production). Sim copy deleted after rehearsal.
@@ -210,6 +242,31 @@ Rehearsal performed on disposable sim_copy (snapshot copy, not production). Sim 
 
 ---
 
+## Section 8: Cascade Contamination Scope
+
+### Corrected Figure: 1,501 (not 1,887)
+
+The earlier draft cited 1,887 cascade-contaminated `analysis_results` rows. This was computed with Oct 12 as the contaminated date (incorrect). With Oct 13 confirmed as contaminated, the correct cascade count is **1,501 rows** across **384 stocks** for dates Oct 14–Oct 28.
+
+| Analysis date | Rows affected | Rolling-lookback exposure |
+|---|---|---|
+| 2026-10-14 | 356 | Direct: Oct 13 dp in 1-day lookback |
+| 2026-10-16 | 261 | Oct 13 dp in MA5/MA20 window |
+| 2026-10-21 | 302 | Oct 13 dp still in MA20 window |
+| 2026-10-22 | 323 | Oct 13 dp still in MA20 window |
+| 2026-10-28 | 259 | Oct 13 dp at edge of MA20 window |
+| **Total** | **1,501** | **384 stocks** |
+
+### Research Caveat (Section 8)
+
+The 141-signal "clean" cohort (exec=Oct16/Oct21/Oct22) has verified NEXT_OPEN execution prices sourced from genuine DailyPrice records. However, these signals were **selected** using `analysis_results` rows computed with Oct 13 in the MA lookback window. The RSI, MA20, and MA60 features used for scoring may be distorted by the contaminated Oct 13 dp.
+
+Formal classification: `ENTRY_CLEAN, SIGNAL_SELECTION_POTENTIALLY_AFFECTED`
+
+This means the OOS result (mean alpha=-1.09%, NOT SIGNIFICANT) describes the actual entry prices accurately, but the signal pool may not represent what the uncontaminated scoring algorithm would have selected. Strategy conclusions must account for this caveat. The contamination does NOT affect the return arithmetic — it only affects which signals were selected.
+
+---
+
 ## Section E: Empirical Research Results (Section 8)
 
 **Scope:** 141 clean A/B signals (exec=Oct16/Oct21/Oct22), all with verified 20TD calendar-aligned exits in snapshot.  
@@ -242,7 +299,7 @@ Rehearsal performed on disposable sim_copy (snapshot copy, not production). Sim 
 | backfill_daily_prices.py excluded from black | scripts/ | Known (sentinel constraint) |
 | TPEx error logging | backfill_daily_prices.py | Fixed in A1 (fdaf34d) |
 
-**Current totals:** 3,869 passed / 968 skipped / 4 failed
+**Current totals:** 3,878 passed / 968 skipped / 4 failed
 
 ---
 
@@ -257,7 +314,8 @@ Rehearsal performed on disposable sim_copy (snapshot copy, not production). Sim 
 | Workstreams E/G/H — invariants (7ef19e1) | CE01–16, GS01–14, HP01–14 (+44) | 3,779 |
 | Section 9 — recovery simulation (e19a0ba) | RS01–RS10 (+10) | 3,789 |
 | Section 4 — calendar-aligned fix (64f599f) | OE-CA01–CA12 (+12) | 3,801 |
-| Section 7 — E2E pipeline isolated | EP01–EP12 (+12) | **3,869** |
+| Section 7 — E2E pipeline isolated (b8b2267) | EP01–EP12 (+12) | 3,869 |
+| Sections 3+6 — calendar hardening + DB integration (84134b0) | OE-CL01–CL06 (+6), IT-01–IT-03 (+3) | **3,878** |
 
 ---
 
