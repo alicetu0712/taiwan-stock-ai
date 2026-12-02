@@ -607,8 +607,9 @@ def _load_trading_calendar(session) -> Optional[list]:
     _MIN_TRADING_DAYS = 200  # ~10 months; enough for any 60D horizon lookout
 
     try:
-        from src.core.trading_calendar import TaiwanTradingCalendar
         from datetime import date, timedelta
+
+        from src.core.trading_calendar import TaiwanTradingCalendar
 
         cal = TaiwanTradingCalendar()
         today = date.today()
