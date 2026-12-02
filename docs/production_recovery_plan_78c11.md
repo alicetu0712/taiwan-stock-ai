@@ -1,280 +1,276 @@
-# Section 9: Consolidated Production Recovery Package — AUTH-78C11
+# Production Recovery Plan — AUTH-78C11
 
-**Prepared:** 2026-12-02  
+**Prepared:** 2026-12-03  
 **Branch:** `fix/ci-test-infrastructure-78c5`  
-**HEAD:** `7ef19e1`  
+**HEAD:** `64f599f`  
 **Status:** `RECOVERY_PLAN_READY_FOR_AUTHORIZATION`
 
----
-
-## 9.0 Authoritative Data Summary
-
-### Trading Calendar (Oct 7 – Nov 23 2026)
-
-| Date Range | Type | Stock Coverage | Notes |
-|---|---|---|---|
-| Oct 7 | SPARSE | ~655 stocks | First OOS cron run |
-| Oct 8 | SPARSE_CRITICAL | 1 (0050 only) | Genuine 0050 only |
-| Oct 9 | NON_TRADING | 0 | National Day holiday |
-| Oct 12 | CONTAMINATED | 655 stocks | OHLCV = Oct 13 exactly |
-| Oct 13 | SPARSE | ~656 stocks | Valid; contaminated MA lookback |
-| Oct 14 | SPARSE | ~387 stocks | Genuine OOS cron run |
-| Oct 15 | SPARSE_CRITICAL | 1 (0050) | — |
-| Oct 16 | SPARSE | ~356 stocks | Genuine OOS |
-| Oct 19–20 | SPARSE_CRITICAL | 1 (0050) | — |
-| Oct 21 | SPARSE | ~261 stocks | Genuine OOS |
-| Oct 22 | SPARSE | ~302 stocks | Genuine OOS |
-| Oct 23 | NON_TRADING | 0 | Typhoon 薔琵颱風 |
-| Oct 26 | NON_TRADING | 0 | 光復節補假 |
-| Oct 27–Nov 3 | SPARSE_CRITICAL | 1 (0050) | — |
-| Nov 4+ | FULL | ~6,957 stocks | Phase 2 backfill active |
-
-### Oct 12 Contamination Root Cause
-
-**api_date=None bypass bug** in `scripts/backfill_daily_prices.py`:
-
-```python
-# BEFORE (vulnerable): when TWSE returns wrong-day data, api_date=None
-# This check is bypassed when api_date is None:
-if twse_api_date and twse_api_date != target_d:
-    # never reached when api_date is None
-    ...
-# fallback_date = target_d → wrong OHLCV stored under target_d
-```
-
-**Result:** 655 stocks received Oct 13 OHLCV stamped as Oct 12. All 655 OHLCV values are identical to Oct 13 (0 mismatches). The fix (`api_date is None` → block ingestion) is deployed on this branch as of commit `fdaf34d`.
+> **Note on previous revision:** An earlier draft of this document (HEAD e19a0ba) incorrectly identified Oct 12 as the contaminated daily_prices date and Oct 22 as a second contaminated date. TWSE-verified authoritative prices (Section 3 web verification) confirmed the actual contaminated date is **Oct 13** (Oct 12 OHLCV stored under Oct 13 by the api_date=None bypass). Oct 12 and Oct 22 dp are genuine. All populations, SQL, and research results have been corrected accordingly.
 
 ---
 
-## 9.1 Exact Contaminated Record Populations
+## Batch A — Release
 
-| Table | Column Filter | Count | Action Required |
-|---|---|---|---|
-| `daily_prices` | `date='2026-10-12'` | 655 | Delete |
-| `analysis_results` | `date='2026-10-12'` | 348 | No schema flag; document cascade |
-| `forward_signals` | `trade_date='2026-10-12'` | 348 | Set `is_valid=0, invalid_reason='CONTAMINATED_INPUT_DATE_OCT12'` |
-| `forward_outcome_evaluations` | `signal_date='2026-10-12'` | 92 | Set `exclusion_reason='CONTAMINATED_SOURCE_SIGNAL'` |
+**Prerequisite for all subsequent batches.**
 
-**Cascade-contaminated (secondary)**:
-- 1,887 `analysis_results` rows, Oct 13–28, for the 409 stocks that have Oct 12 dp: their 100-day MA lookback includes the duplicated Oct 12 close. No action possible (no `is_valid` column in `analysis_results`; production must re-run analysis after dp deletion).
+### A1 — Ingestion Fix (IMPLEMENTED_ON_FEATURE_BRANCH)
 
----
+- **Status:** `IMPLEMENTED_ON_FEATURE_BRANCH` (commit `fdaf34d`)
+- **Change:** `api_date is None → block ingestion` for TWSE and TPEx
+- **Tests:** BF25–BF32 (8 tests)
+- **Action required:** Merge branch to main (requires separate merge authorization)
 
-## 9.2 Signal Inventory (Forward Signals)
+### A2 — Calendar-Aligned Return Fix (IMPLEMENTED_ON_FEATURE_BRANCH)
 
-| Population | Count | State |
-|---|---|---|
-| Oct 12 contaminated (is_valid=1 in production) | 348 | Must mark invalid |
-| Oct 9/10/11 invalid (already marked) | 369 | Already `is_valid=0` |
-| Oct 13–22 genuine OOS, with exec_date | 1,629 | Valid |
-| Oct 28 pending (no exec_date) | 259 | Valid, pending execution |
-| **Total** | **2,605** | — |
-
-**OOS A/B breakdown** (genuine Oct 14–22 exec only):
-- exec=Oct 14: 7A + 56B = 63
-- exec=Oct 16: 12A + 58B = 70
-- exec=Oct 21: 5A + 32B = 37
-- exec=Oct 22: 2A + 32B = 34
-- **Total A/B with verified exit dp: 204 (100%)**
+- **Status:** `IMPLEMENTED_ON_FEATURE_BRANCH` (commit `64f599f`)
+- **Change:** `trading_calendar` parameter added to `compute_horizon_bundle`; both stock and benchmark exit on same calendar-derived date
+- **Tests:** OE-CA01–OE-CA12 (12 tests), EP01–EP12 (12 E2E tests)
+- **Action required:** Included in branch merge (A1)
 
 ---
 
-## 9.3 Outcome Storage State
+## Batch B — Data Recovery
 
-**Legacy system** (`forward_signals.fwd_return_20d`):
-- 2,236 valid signals; 0 have outcomes
-- `compute_signal_outcomes()` has not run on OOS data
+**Requires Batch A merged first. All items NOT_AUTHORIZED.**
 
-**FOE system** (`forward_outcome_evaluations`):
-- 418 total rows; 0 with `return_20d`
-- All 418 blocked by `exclusion_reason='NO_OVERNIGHT_DATA'`
-- Root cause: `overnight_market_contexts = 0 rows`
-- Pairing: 209 unique signal IDs × 2 paths (BASELINE_NEXT_OPEN + OVERNIGHT_AWARE_RECONFIRMED) = 418
+### B1 — Delete Contaminated Oct 13 dp (656 rows)
 
----
-
-## 9.4 Oct 28 Pending Signals
-
-**Classification:** `PENDING_EXECUTION_DATA_UNAVAILABLE`
-- Correct exec_date: 2026-10-29 (confirmed trading day: 0050 open=108.65)
-- Blocker: Oct 29 dp = 1 stock only (0050), no TWSE/TPEx open prices
-- Cannot assign execution_price for any of the 259 signals
-- 20TD horizon (from Oct 29) needs data through Nov 26; snapshot ends Nov 23 (18/20TD available)
-- **Do NOT backdate** (Oct 28 close ≠ Oct 29 open)
-- Action: await Nov 26 dp (20TD maturity) and Oct 29 open prices from TWSE monthly data
-
----
-
-## 9.5 00662 Corporate Action
-
-- **Split:** 1:5 (5 new shares per 1 old)
-- **Last pre-split trading:** Nov 10 2026 (close ~118 NT$)
-- **Halt:** Nov 11–16 2026
-- **Resume:** Nov 17 2026 at NT$23.0 open (expected 118/5 ≈ 23.6, actual 23.0)
-- **Impact on OOS signals:** 00662 generated signals on Oct 14/16/21/22/28 (all rec=D)
-  - Oct 21/22 exec → Nov 17/20 exit: post-split prices (~23 NT$) vs pre-split entry (~124 NT$)
-  - Return computed as ~-82% (split artifact, NOT genuine loss)
-  - **Action:** exclude 00662 from return computation for Oct 21+ signals, or apply split-adjustment factor (5×) to exit prices. These are rec=D (not A/B) so do not affect primary research signal pool.
-
----
-
-## 9.6 Section 8: Empirical Research Results
-
-**Scope:** 204 genuine OOS A/B signals (exec Oct 14–22), all with verified 20TD exit dp
-
-**Market context:** Severe bear market. 0050 benchmark dropped -10.66% to -22.38% depending on exec cohort.
-
-| Cohort | N | Mean Ret | Mean Alpha | 0050 Ret |
-|---|---|---|---|---|
-| exec=Oct 14 → exit=Nov 12 | 63 | -12.79% | -2.13% | -10.66% |
-| exec=Oct 16 → exit=Nov 13 | 70 | -10.35% | -4.00% | -6.35% |
-| exec=Oct 21 → exit=Nov 17 | 37 | -12.38% | **+1.23%** | -13.60% |
-| exec=Oct 22 → exit=Nov 20 | 34 | -24.85% | -2.47% | -22.38% |
-| **All A/B** | **204** | **-13.89%** | **-2.22%** | — |
-
-**Significance:** t=-2.31 (N=204, SE=0.96%), **SIGNIFICANT NEGATIVE at p<0.05** (two-tailed)
-
-**Verdict:** `NEGATIVE_ALPHA` — strategy underperformed the bear-market benchmark by -2.22% on average. Single OOS window is insufficient for strategy conclusions. Result is NOT grounds for model rejection (one bear-market window); it is insufficient positive evidence for activation.
-
----
-
-## 9.7 Universe Integrity
-
-- `stocks` master: 826 common stocks
-- OOS signals generated for 406 distinct stocks + 183 non-master securities
-- 183 non-master securities = all ETFs/funds (006XXX, 007XX, 009XXX prefixes)
-- **A/B signals from non-master stocks: 0** — primary research pool is clean
-- 183 ETF signals are all rec=D; excluded from A/B analysis
-
----
-
-## 9.8 Production Recovery: 14-Item Checklist
-
-All items are `NOT_AUTHORIZED`. Each requires explicit separate authorization.
-
-### P1 — Ingestion Fix (DEPLOYED on this branch)
-- **Status:** `DEPLOYED` (commit `fdaf34d`, branch `fix/ci-test-infrastructure-78c5`)
-- **Action:** Merge branch to main (requires separate merge authorization)
-- **Change:** `api_date is None` → block ingestion for TWSE and TPEx
-- **Tests:** BF25–BF32 (8 tests covering all defect scenarios)
-
-### P2 — Delete Oct 12 dp (655 rows)
 - **Status:** `NOT_AUTHORIZED`
-- **SQL:** `DELETE FROM daily_prices WHERE date='2026-10-12';`
-- **Precondition:** P1 deployed, ingestion guard active
-- **Risk:** Irreversible without backup restore; simulate on sim_copy verified
+- **Root cause:** api_date=None bypass — cron ran Oct 13, TWSE returned Oct 12 data, bypass stored Oct 12 OHLCV under Oct 13. 655/656 Oct 13 rows are identical to Oct 12 (confirmed by DB cross-join). 1 exception: stock 2323 has genuine Oct 13 dp (no matching Oct 12 row).
+- **SQL:** `DELETE FROM daily_prices WHERE date='2026-10-13';`
+- **Followed by:** INSERT real Oct 13 OHLCV from TWSE STOCK_DAY monthly report (available after Nov 30)
+- **Precondition:** A1 deployed, ingestion guard active
+- **Risk:** Irreversible without backup restore; sim_copy rehearsal PASS (see Section 6)
 
-### P3 — Invalidate Oct 12 forward_signals (348 rows)
+### B2 — Invalidate Directly Contaminated Signals (trade_date=Oct 13, 387 rows)
+
 - **Status:** `NOT_AUTHORIZED`
+- **Reason:** Analysis used contaminated Oct 13 dp (Oct 12 OHLCV). Signal selection and RSI/MA features are based on wrong prices.
 - **SQL:**
   ```sql
   UPDATE forward_signals
-  SET is_valid=0, invalid_reason='CONTAMINATED_INPUT_DATE_OCT12'
+  SET is_valid=0, invalid_reason='CONTAMINATED_ANALYSIS_DATE_OCT13'
+  WHERE trade_date='2026-10-13' AND is_valid=1;
+  ```
+- **Affected A/B:** 63 (exec=Oct 14 cohort — excluded from clean research pool)
+- **Precondition:** B1 complete
+
+### B3 — Invalidate Indirectly Contaminated Signals (trade_date=Oct 12, 348 rows)
+
+- **Status:** `NOT_AUTHORIZED`
+- **Reason:** Analysis used genuine Oct 12 dp, but exec_price sourced from contaminated Oct 13 dp open (= Oct 12 open, not real Oct 13 open). Entry price is wrong.
+- **SQL:**
+  ```sql
+  UPDATE forward_signals
+  SET is_valid=0, invalid_reason='CONTAMINATED_EXEC_PRICE_OCT12_EXEC_ON_OCT13'
   WHERE trade_date='2026-10-12' AND is_valid=1;
   ```
-- **Precondition:** P2 complete
-- **Risk:** Cascades to downstream queries; reversible (UPDATE back)
+- **Affected A/B:** 64 (exec=Oct 13 cohort — excluded from clean research pool)
+- **Precondition:** B1 complete
 
-### P4 — Invalidate Oct 12 FOE records (92 rows)
+### B4 — Invalidate FOE Records (146 rows total)
+
 - **Status:** `NOT_AUTHORIZED`
 - **SQL:**
   ```sql
   UPDATE forward_outcome_evaluations
-  SET exclusion_reason='CONTAMINATED_SOURCE_SIGNAL'
-  WHERE signal_date='2026-10-12';
+  SET exclusion_reason='CONTAMINATED_ANALYSIS_DATE_OCT13'
+  WHERE signal_date='2026-10-13';  -- 54 rows
+
+  UPDATE forward_outcome_evaluations
+  SET exclusion_reason='CONTAMINATED_EXEC_PRICE_OCT12_EXEC_ON_OCT13'
+  WHERE signal_date='2026-10-12';  -- 92 rows
   ```
-- **Precondition:** P3 complete
-- **Risk:** Low; reversible
+- **Precondition:** B2, B3 complete
 
-### P5 — Re-run analysis for Oct 12–22 stocks
+### B5 — Re-run Analysis for Cascade-Contaminated Stocks
+
 - **Status:** `NOT_AUTHORIZED`
-- **Action:** After P2, re-run `compute_analysis_results()` for all stocks that had Oct 12 dp, for analysis dates Oct 13–28, to remove cascade contamination from MA lookback
-- **Risk:** Overwrites existing analysis_results rows; irreversible without backup
-- **Prerequisite:** Pipeline safety verified in isolated environment
-
-### P6 — Assign Oct 28 execution dates/prices
-- **Status:** `NOT_AUTHORIZED` (data gap)
-- **Blocker:** Oct 29 open prices unavailable (no TWSE/TPEx data for that date)
-- **Action:** Source Oct 29 opens from TWSE monthly STOCK_DAY report (available after Nov 30)
-- **Target:** Set `execution_date='2026-10-29'`, `execution_price=open_at_oct29` for 259 signals
-
-### P7 — Run legacy outcome computation
-- **Status:** `NOT_AUTHORIZED` (calendar mismatch defect unfixed)
-- **Blocker:** `compute_signal_outcomes()` uses `sorted_stock_dates[idx + n_days]` (stock calendar) vs `sorted_0050[idx + n_days]` (benchmark) — inconsistent exit dates for sparse stocks
-- **Fix required:** Replace stock calendar index with 0050 calendar index for exit date lookup (production repair proposal in `src/research/calendar_aligned_returns.py` docstring)
-- **Impact:** All 1,629 genuine OOS signals would get corrected 20D outcomes after fix
-
-### P8 — Populate overnight_market_contexts
-- **Status:** `NOT_AUTHORIZED`
-- **Blocker:** Source data not identified; no pipeline to populate this table
-- **Impact:** 418 FOE rows remain blocked (0 outcomes) until this is resolved
-
-### P9 — Re-run FOE outcome computation
-- **Status:** `NOT_AUTHORIZED` (P8 prerequisite)
-- **Precondition:** P8 complete, overnight context data verified
-
-### P10 — 00662 split adjustment
-- **Status:** `NOT_AUTHORIZED`
-- **Action:** For Oct 21/22 exec 00662 signals, apply 5× multiplier to exit prices OR exclude from return computation
-- **Impact:** rec=D only; does not affect A/B research pool
-
-### P11 — Scheduler cron re-activation
-- **Status:** `NOT_AUTHORIZED`
-- **Context:** Cron is currently installed (confirmed in S65). Scheduler was frozen.
-- **Precondition:** P1 merged, P2 complete, QG-5 guard verified active
-
-### P12 — Extended outcome window (20D → 60D)
-- **Status:** `NOT_AUTHORIZED` (data not yet mature)
-- **60D maturity for Oct 14 exec signals:** Jan 14 2027 earliest
-- **Action:** No action possible until 60D horizon matures
-
-### P13 — Strategy activation decision
-- **Status:** `ACTIVATION_BLOCKED`
-- **Blockers:** P7 (calendar mismatch), negative alpha in OOS window, insufficient positive evidence
-- **Minimum threshold:** 60D outcomes computed on clean data, cluster-corrected significance test, N≥500 OOS signals
-
-### P14 — RC2 guard hash update
-- **Status:** `NOT_AUTHORIZED` (pre-existing, 4 failing CI tests)
-- **Action:** Update `scheduler_safety_guards.py` sentinel after backfill_daily_prices.py stabilizes post-P1 merge
-- **Tests:** `test_rc2_hash_unchanged` × 4 — intentionally failing, carried forward
+- **Scope:** 383 stocks with analysis_results for dates Oct 14–Oct 28 whose MA lookback included the contaminated Oct 13 dp
+- **Action:** Re-run `compute_analysis_results()` for these 383 stocks after B1 (Oct 13 dp deletion + re-insertion)
+- **Note:** No `is_valid` column in `analysis_results`; re-run overwrites existing rows
 
 ---
 
-## 9.9 CI Debt Summary (Carry-Forward)
+## Batch C — Operational
+
+**Requires Batch B complete. All items NOT_AUTHORIZED.**
+
+### C1 — Source Oct 29 Execution Prices (259 pending signals)
+
+- **Status:** `NOT_AUTHORIZED` (data gap)
+- **Blocker:** Oct 29 open prices unavailable (1-stock day, 0050-only)
+- **Source:** TWSE monthly STOCK_DAY report (after Nov 30)
+- **Action:** Set `execution_date='2026-10-29'`, `execution_price=open_at_oct29` for 259 pending signals
+
+### C2 — Run Calendar-Aligned Outcome Computation (1,629 genuine signals)
+
+- **Status:** `NOT_AUTHORIZED` (Batch A required; Batch B reduces population)
+- **Fix required:** Branch A2 (compute_horizon_bundle trading_calendar parameter)
+- **Impact:** All genuine OOS signals with execution_price get corrected 20D outcomes
+
+### C3 — Populate Overnight Market Contexts
+
+- **Status:** `NOT_AUTHORIZED`
+- **Blocker:** Source data not identified; no pipeline to populate `overnight_market_contexts`
+- **Impact:** 418 FOE rows remain blocked (exclusion_reason='NO_OVERNIGHT_DATA') until resolved
+
+### C4 — Re-run FOE Outcome Computation
+
+- **Status:** `NOT_AUTHORIZED` (C3 prerequisite)
+
+### C5 — 00662 Split Adjustment
+
+- **Status:** `NOT_AUTHORIZED`
+- **Action:** For 00662 Oct 21/22 exec signals, exclude from return computation or apply 5× split factor
+- **Impact:** rec=D only; does not affect A/B research pool
+
+### C6 — Scheduler Cron Re-activation
+
+- **Status:** `NOT_AUTHORIZED`
+- **Context:** Cron installed (confirmed S65); frozen pending B1 fix
+- **Precondition:** A1 merged, B1 complete, QG-5 guard verified active
+
+---
+
+## Batch D — Research
+
+**All items NOT_AUTHORIZED.**
+
+### D1 — 60D Outcome Window
+
+- **Status:** `NOT_AUTHORIZED` (data not yet mature)
+- **60D maturity for Oct 16 exec signals:** Jan 15 2027 earliest
+
+### D2 — Strategy Activation Decision
+
+- **Status:** `ACTIVATION_BLOCKED`
+- **Blockers:** Negative alpha in OOS window, insufficient positive evidence, C2 not run
+- **Minimum threshold:** 60D outcomes computed on clean data, cluster-corrected significance test, N≥500 OOS signals
+
+### D3 — RC2 Guard Hash Update
+
+- **Status:** `NOT_AUTHORIZED` (pre-existing, 4 failing CI tests)
+- **Action:** Update `scheduler_safety_guards.py` sentinel after backfill_daily_prices.py stabilizes post-A1 merge
+
+---
+
+## Section R: Recovery Rehearsal Results (Section 6)
+
+Rehearsal performed on disposable sim_copy (snapshot copy, not production). Sim copy deleted after rehearsal.
+
+| Step | Action | Before | After |
+|---|---|---|---|
+| B1 | DELETE daily_prices Oct 13 | 656 rows | 0 rows |
+| B2 | UPDATE forward_signals Oct 13 is_valid=0 | 387 is_valid=1 | 0 is_valid=1 |
+| B3 | UPDATE forward_signals Oct 12 is_valid=0 | 348 is_valid=1 | 0 is_valid=1 |
+| B4 | UPDATE FOE Oct 13 | 54 rows | exclusion_reason updated |
+| B4 | UPDATE FOE Oct 12 | 92 rows | exclusion_reason updated |
+| B5 | analysis cascade | 383 stocks | no schema flag |
+
+**ROLLBACK verified:** B3 reverse (is_valid → 1 within txn), ROLLBACK → 0 is_valid=1 ✓  
+**IDEMPOTENCY verified:** Re-running B2 and B3 → rowcount=0 ✓
+
+---
+
+## Section S: Signal Inventory (Section 9)
+
+### Full v8.0 Population (15-item breakdown)
+
+1. Total v8.0 signals (is_valid=1): 2,236
+2. v6.0 is_valid=0 (pre-existing invalidation): 369
+3. Oct 13 dp directly contaminated rows: 655/656 (all stocks identical to Oct12)
+4. Oct 12 dp: GENUINE (confirmed TWSE STOCK_DAY)
+5. Oct 22 dp: GENUINE (0/655 rows identical to Oct21 — fork web claim UNCONFIRMED by DB)
+6. trade_date=Oct13 (directly contaminated, wrong analysis): 387 signals
+7. trade_date=Oct12 (indirectly contaminated, wrong exec_price): 348 signals
+8. exec=Oct13 → 348 A/B breakdown: A=11, B=53 (exec_price contaminated)
+9. exec=Oct14 → 387 A/B breakdown: A=7, B=56 (analysis contaminated)
+10. exec=Oct16 → 356 total, A=12, B=58 (CLEAN)
+11. exec=Oct21 → 261 total, A=5, B=32 (CLEAN)
+12. exec=Oct22 → 302 total, A=2, B=32 (CLEAN)
+13. exec=Oct28 → 323 total, A=1, B=28 (CLEAN, 20D exit=Nov25, outside snapshot)
+14. Pending (trade_date=Oct28, no exec_date): 259 total, A+B≈29
+15. **420 "invalid-exec-date" figure: UNREPRODUCIBLE_ORIGIN_UNKNOWN** — 0 v8.0 signals have exec_date on a non-trading day; actual combined contaminated count = 735 (387+348)
+
+### A/B Research Pool Summary
+
+| Cohort | N (A/B) | A | B | In-snapshot exit | Status |
+|---|---|---|---|---|---|
+| exec=Oct13 (trade_date=Oct12) | 64 | 11 | 53 | — | INDIRECT_CONTAMINATION |
+| exec=Oct14 (trade_date=Oct13) | 63 | 7 | 56 | Nov 13 ✓ | DIRECT_CONTAMINATION |
+| exec=Oct16 (trade_date=Oct14) | **70** | 12 | 58 | Nov 17 ✓ | **CLEAN** |
+| exec=Oct21 (trade_date=Oct16) | **37** | 5 | 32 | Nov 20 ✓ | **CLEAN** |
+| exec=Oct22 (trade_date=Oct21) | **34** | 2 | 32 | Nov 23 ✓ | **CLEAN** |
+| exec=Oct28 (trade_date=Oct22) | 29 | 1 | 28 | Nov 25 (outside) | CLEAN, 20D PENDING |
+| **Clean, in-snapshot total** | **141** | **19** | **122** | — | — |
+
+**Previous 204 figure:** included contaminated exec=Oct14 cohort (63 A/B) + used legacy stock_dates-indexed exits (off by ~1–2 trading days). Superseded by 141.  
+**Previous 115 figure:** UNREPRODUCIBLE — filter criterion unknown; not reproducible from current DB state.
+
+---
+
+## Section E: Empirical Research Results (Section 8)
+
+**Scope:** 141 clean A/B signals (exec=Oct16/Oct21/Oct22), all with verified 20TD calendar-aligned exits in snapshot.  
+**Calendar-aligned exit dates:** TaiwanTradingCalendar (authoritative).
+
+| Cohort | N | Mean Stock Ret | Mean Alpha | 0050 Ret |
+|---|---|---|---|---|
+| exec=Oct16 → exit=Nov17 | 70 | -14.79% | -0.67% | -14.12% |
+| exec=Oct21 → exit=Nov20 | 37 | -21.58% | +0.80% | -22.38% |
+| exec=Oct22 → exit=Nov23 | 34 | -24.05% | -4.01% | -20.04% |
+| **All clean A/B** | **141** | — | **-1.09%** | — |
+
+**Significance:** t=-0.89, SE=1.22%, p≈0.374 (normal approx) → **NOT SIGNIFICANT**
+
+**Verdict:** `INSUFFICIENT_EVIDENCE` — mean alpha=-1.09% with p=0.37 is not statistically distinguishable from zero. Single OOS window in a severe bear market. The earlier SIGNIFICANT_NEGATIVE (-2.22%, t=-2.31) finding is **RETRACTED**; it was computed on a contaminated pool (included exec=Oct14 direct contamination) with wrong exit dates (stock_dates-indexed, not calendar-aligned).
+
+**Limitations (4 clusters, N=141):**
+- 3 execution-date clusters (not independent observations)
+- Bootstrap CI not robust with 3 clusters
+- No multiple-comparison correction across time windows
+- One bear-market OOS window is insufficient for strategy conclusions in either direction
+
+---
+
+## Section C: CI Status
 
 | Item | File | Status |
 |---|---|---|
-| RC2 hash tests × 4 | test_session71_bundle_a, test_session71l_safety, test_session71m_entry_guard, test_wrapper_integration | FAILING (intentional) |
+| RC2 hash tests × 4 | test_session71_bundle_a, test_session71l_safety, test_session71m_entry_guard, test_wrapper_integration | FAILING (intentional, pre-existing) |
 | backfill_daily_prices.py excluded from black | scripts/ | Known (sentinel constraint) |
-| TPEx error logging (was print-only) | backfill_daily_prices.py | Fixed in P1 (fdaf34d) |
+| TPEx error logging | backfill_daily_prices.py | Fixed in A1 (fdaf34d) |
+
+**Current totals:** 3,869 passed / 968 skipped / 4 failed
 
 ---
 
-## 9.10 Authorization Gate
+## Section T: Test Coverage for This Branch
 
-**STOP — All P2–P14 require explicit separate authorization before execution.**
-
-The following are READY FOR AUTHORIZATION:
-- **P1 merge to main** (branch fix/ci-test-infrastructure-78c5 HEAD 7ef19e1)
-
-The following require ADDITIONAL RESEARCH before authorization:
-- **P6** (source Oct 29 opens from TWSE monthly report)
-- **P7** (calendar mismatch fix needs production code review)
-- **P8** (overnight context source not identified)
-
-The following are BLOCKED (prerequisite not met):
-- **P9, P11, P12, P13** (blocked by earlier items)
-
----
-
-## 9.11 Test Suite Totals
-
-| Session | New Tests | Running Total |
+| Session | Tests | Total |
 |---|---|---|
-| Session start (HEAD a1db18d) | — | 3,717 |
-| Workstream B (fdaf34d) | BF25–28 × 4 | +4 |
-| Workstream C (fef7249) | CA01–12 × 12 | +12 |
-| Section 3+4 (574673a) | BF29–32, CA13–18 × 10 | +10 |
-| Workstreams E/G/H (7ef19e1) | CE01–16, GS01–14, HP01–14 × 44 | +44 |
-| **Total new this session** | | **+70** |
-| **Current total** | | **3,835 passed / 968 skipped / 4 failed** |
+| HEAD a1db18d (baseline) | — | 3,717 |
+| Workstream B — ingestion fix (fdaf34d) | BF25–BF32 (+8) | 3,725 |
+| Workstream C — calendar reference impl (fef7249) | (+0 net) | 3,725 |
+| Section 3+4 — regression coverage (574673a) | BF29–32, CA13–18 (+10) | 3,735 |
+| Workstreams E/G/H — invariants (7ef19e1) | CE01–16, GS01–14, HP01–14 (+44) | 3,779 |
+| Section 9 — recovery simulation (e19a0ba) | RS01–RS10 (+10) | 3,789 |
+| Section 4 — calendar-aligned fix (64f599f) | OE-CA01–CA12 (+12) | 3,801 |
+| Section 7 — E2E pipeline isolated | EP01–EP12 (+12) | **3,869** |
+
+---
+
+## Section G: Authorization Gate
+
+**STOP. All Batch B–D items require explicit separate authorization before execution.**
+
+Ready for authorization (branch merge prerequisite):
+- **A1 + A2:** Merge `fix/ci-test-infrastructure-78c5` to main
+
+Requires additional data before authorization:
+- **C1:** Source Oct 29 open prices from TWSE monthly report (available post-Nov 30)
+- **C3:** Identify overnight context data source
+
+Blocked (prerequisite unmet):
+- **C4, C6, D1, D2** — blocked by earlier items
