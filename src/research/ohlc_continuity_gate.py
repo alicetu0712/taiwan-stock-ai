@@ -38,33 +38,35 @@ from src.core.trading_calendar import TaiwanTradingCalendar
 # ── Constants ─────────────────────────────────────────────────────────────────
 
 MA20_BARS = 20
-MA20_SLOPE_EXTRA_BARS = 10          # MA20_SLOPE_BARS from effectiveness_analyzer
-TOTAL_SLOPE_BARS = 30               # MA20 + slope lookback = 20 + 10
-REGIME_BARS = 30                    # 0050 regime window (see _regime_on_date)
-CONTINUITY_WINDOW = 30              # max(TOTAL_SLOPE_BARS, REGIME_BARS)
-MIN_HIST_BARS = 70                  # minimum total closes required
-STALE_TOLERANCE_DAYS = 7            # max calendar days between last_data_date and trade_date
+MA20_SLOPE_EXTRA_BARS = 10  # MA20_SLOPE_BARS from effectiveness_analyzer
+TOTAL_SLOPE_BARS = 30  # MA20 + slope lookback = 20 + 10
+REGIME_BARS = 30  # 0050 regime window (see _regime_on_date)
+CONTINUITY_WINDOW = 30  # max(TOTAL_SLOPE_BARS, REGIME_BARS)
+MIN_HIST_BARS = 70  # minimum total closes required
+STALE_TOLERANCE_DAYS = 7  # max calendar days between last_data_date and trade_date
 
 
 # ── Enums ─────────────────────────────────────────────────────────────────────
 
+
 class DateStatus(str, Enum):
-    DATA_AVAILABLE        = "DATA_AVAILABLE"
-    MARKET_CLOSED         = "MARKET_CLOSED"           # weekend or confirmed holiday (no data)
-    EXPECTED_DATA_MISSING = "EXPECTED_DATA_MISSING"   # expected td, no data in DB
-    UNKNOWN               = "UNKNOWN"                  # calendar says holiday but data exists
+    DATA_AVAILABLE = "DATA_AVAILABLE"
+    MARKET_CLOSED = "MARKET_CLOSED"  # weekend or confirmed holiday (no data)
+    EXPECTED_DATA_MISSING = "EXPECTED_DATA_MISSING"  # expected td, no data in DB
+    UNKNOWN = "UNKNOWN"  # calendar says holiday but data exists
 
 
 class GateResult(str, Enum):
-    PASS                        = "PASS"
-    BLOCKED_MISSING_OHLC        = "BLOCKED_MISSING_OHLC"
+    PASS = "PASS"
+    BLOCKED_MISSING_OHLC = "BLOCKED_MISSING_OHLC"
     BLOCKED_INSUFFICIENT_HISTORY = "BLOCKED_INSUFFICIENT_HISTORY"
-    BLOCKED_STALE_DATA          = "BLOCKED_STALE_DATA"
-    UNKNOWN_CALENDAR            = "UNKNOWN_CALENDAR"  # warning only — no block
-    NOT_APPLICABLE              = "NOT_APPLICABLE"
+    BLOCKED_STALE_DATA = "BLOCKED_STALE_DATA"
+    UNKNOWN_CALENDAR = "UNKNOWN_CALENDAR"  # warning only — no block
+    NOT_APPLICABLE = "NOT_APPLICABLE"
 
 
 # ── Dataclasses ───────────────────────────────────────────────────────────────
+
 
 @dataclass
 class MissingSession:
@@ -113,6 +115,7 @@ class StockContinuityReport:
 
 # ── Gate ──────────────────────────────────────────────────────────────────────
 
+
 class OHLCContinuityGate:
     """
     Validates OHLC continuity for Hybrid Forward Shadow decisions.
@@ -157,7 +160,11 @@ class OHLCContinuityGate:
         """Classify one date using calendar + 0050 DB state."""
         is_expected_td = self._cal.is_trading_day(d)
         if is_expected_td:
-            return DateStatus.DATA_AVAILABLE if has_0050_data else DateStatus.EXPECTED_DATA_MISSING
+            return (
+                DateStatus.DATA_AVAILABLE
+                if has_0050_data
+                else DateStatus.EXPECTED_DATA_MISSING
+            )
         # Calendar says not a trading day
         if has_0050_data:
             return DateStatus.UNKNOWN  # empirical data contradicts calendar
@@ -170,18 +177,24 @@ class OHLCContinuityGate:
         expected_days: List[date],
         db_dates: Set[date],
     ) -> FeatureAudit:
-        window = expected_days[-required_bars:] if len(expected_days) >= required_bars else expected_days
+        window = (
+            expected_days[-required_bars:]
+            if len(expected_days) >= required_bars
+            else expected_days
+        )
         present = [d for d in window if d in db_dates]
         missing_count = sum(
-            1 for d in window
-            if d not in db_dates and self._cal.is_trading_day(d)
+            1 for d in window if d not in db_dates and self._cal.is_trading_day(d)
         )
         unknown_count = sum(
-            1 for d in window
+            1
+            for d in window
             if d not in db_dates and not self._cal.is_trading_day(d)
             # (This path shouldn't trigger since window comes from expected_tds)
         )
-        result = GateResult.PASS if missing_count == 0 else GateResult.BLOCKED_MISSING_OHLC
+        result = (
+            GateResult.PASS if missing_count == 0 else GateResult.BLOCKED_MISSING_OHLC
+        )
         return FeatureAudit(
             feature_name=feature_name,
             required_lookback_bars=required_bars,
@@ -285,8 +298,12 @@ class OHLCContinuityGate:
         # Feature audits
         feature_audits = [
             self._build_feature_audit("MA20", MA20_BARS, expected, db_dates_0050),
-            self._build_feature_audit("MA20_SLOPE", TOTAL_SLOPE_BARS, expected, db_dates_0050),
-            self._build_feature_audit("REGIME_MA30", REGIME_BARS, expected, db_dates_0050),
+            self._build_feature_audit(
+                "MA20_SLOPE", TOTAL_SLOPE_BARS, expected, db_dates_0050
+            ),
+            self._build_feature_audit(
+                "REGIME_MA30", REGIME_BARS, expected, db_dates_0050
+            ),
         ]
 
         if missing_count > 0:
@@ -425,14 +442,26 @@ class OHLCContinuityGate:
 
     # ── Summary helpers ───────────────────────────────────────────────────────
 
-    def summarize_stocks(
-        self, stock_reports: Dict[str, StockContinuityReport]
-    ) -> dict:
+    def summarize_stocks(self, stock_reports: Dict[str, StockContinuityReport]) -> dict:
         """Return a count summary of stock-level gate results."""
-        pass_count = sum(1 for r in stock_reports.values() if r.gate_result == GateResult.PASS)
-        blocked_ohlc = sum(1 for r in stock_reports.values() if r.gate_result == GateResult.BLOCKED_MISSING_OHLC)
-        blocked_hist = sum(1 for r in stock_reports.values() if r.gate_result == GateResult.BLOCKED_INSUFFICIENT_HISTORY)
-        na_count = sum(1 for r in stock_reports.values() if r.gate_result == GateResult.NOT_APPLICABLE)
+        pass_count = sum(
+            1 for r in stock_reports.values() if r.gate_result == GateResult.PASS
+        )
+        blocked_ohlc = sum(
+            1
+            for r in stock_reports.values()
+            if r.gate_result == GateResult.BLOCKED_MISSING_OHLC
+        )
+        blocked_hist = sum(
+            1
+            for r in stock_reports.values()
+            if r.gate_result == GateResult.BLOCKED_INSUFFICIENT_HISTORY
+        )
+        na_count = sum(
+            1
+            for r in stock_reports.values()
+            if r.gate_result == GateResult.NOT_APPLICABLE
+        )
         return {
             "total": len(stock_reports),
             "pass": pass_count,

@@ -30,6 +30,7 @@ Strict 5D eligibility (unchanged from S47):
 
 SAFETY: READ-ONLY. No 20D outcome computation. No production writes.
 """
+
 from __future__ import annotations
 
 import sqlite3
@@ -37,10 +38,10 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Dict, List, Tuple
 
-
 # ---------------------------------------------------------------------------
 # Enums
 # ---------------------------------------------------------------------------
+
 
 class MaturityStatus20D(str, Enum):
     NOT_YET_MATURE = "NOT_YET_MATURE"
@@ -86,12 +87,12 @@ _CORRECT_5TD: Dict[str, str] = {
 
 # S46 erroneous values for _CALENDAR_5TD
 _S46_5TD: Dict[str, str] = {
-    "2026-10-13": "2026-10-21",   # +1 day error (TSMC proxy)
-    "2026-10-14": "2026-10-28",   # +7 day error (TSMC proxy)
-    "2026-10-16": "2026-11-05",   # +9 day error (TSMC proxy)
-    "2026-10-21": "2026-10-30",   # correct
-    "2026-10-22": "2026-11-02",   # correct
-    "2026-10-28": "2026-11-04",   # correct
+    "2026-10-13": "2026-10-21",  # +1 day error (TSMC proxy)
+    "2026-10-14": "2026-10-28",  # +7 day error (TSMC proxy)
+    "2026-10-16": "2026-11-05",  # +9 day error (TSMC proxy)
+    "2026-10-21": "2026-10-30",  # correct
+    "2026-10-22": "2026-11-02",  # correct
+    "2026-10-28": "2026-11-04",  # correct
 }
 
 # Correct 20D dates: 20th real trading day after fill_date
@@ -107,41 +108,95 @@ _CORRECT_20TD: Dict[str, str] = {
 
 # S46 erroneous values for _CALENDAR_20TD
 _S46_20TD: Dict[str, str] = {
-    "2026-10-13": "2026-11-14",   # +2 day error
-    "2026-10-14": "2026-11-17",   # +4 day error
-    "2026-10-16": "2026-11-19",   # +2 day error
-    "2026-10-21": "2026-11-24",   # +4 day error
-    "2026-10-22": "2026-11-25",   # +2 day error
-    "2026-10-28": "2026-12-02",   # +7 day error
+    "2026-10-13": "2026-11-14",  # +2 day error
+    "2026-10-14": "2026-11-17",  # +4 day error
+    "2026-10-16": "2026-11-19",  # +2 day error
+    "2026-10-21": "2026-11-24",  # +4 day error
+    "2026-10-22": "2026-11-25",  # +2 day error
+    "2026-10-28": "2026-12-02",  # +7 day error
 }
 
 # 5D holding windows (5 actual calendar TDs, exclusive of fill_date)
 _HOLD_WINDOWS_5D: Dict[str, Tuple[str, ...]] = {
-    "2026-10-13": ("2026-10-14", "2026-10-15", "2026-10-16", "2026-10-19", "2026-10-20"),
-    "2026-10-14": ("2026-10-15", "2026-10-16", "2026-10-19", "2026-10-20", "2026-10-21"),
-    "2026-10-16": ("2026-10-19", "2026-10-20", "2026-10-21", "2026-10-22", "2026-10-27"),
-    "2026-10-21": ("2026-10-22", "2026-10-27", "2026-10-28", "2026-10-29", "2026-10-30"),
-    "2026-10-22": ("2026-10-27", "2026-10-28", "2026-10-29", "2026-10-30", "2026-11-02"),
-    "2026-10-28": ("2026-10-29", "2026-10-30", "2026-11-02", "2026-11-03", "2026-11-04"),
+    "2026-10-13": (
+        "2026-10-14",
+        "2026-10-15",
+        "2026-10-16",
+        "2026-10-19",
+        "2026-10-20",
+    ),
+    "2026-10-14": (
+        "2026-10-15",
+        "2026-10-16",
+        "2026-10-19",
+        "2026-10-20",
+        "2026-10-21",
+    ),
+    "2026-10-16": (
+        "2026-10-19",
+        "2026-10-20",
+        "2026-10-21",
+        "2026-10-22",
+        "2026-10-27",
+    ),
+    "2026-10-21": (
+        "2026-10-22",
+        "2026-10-27",
+        "2026-10-28",
+        "2026-10-29",
+        "2026-10-30",
+    ),
+    "2026-10-22": (
+        "2026-10-27",
+        "2026-10-28",
+        "2026-10-29",
+        "2026-10-30",
+        "2026-11-02",
+    ),
+    "2026-10-28": (
+        "2026-10-29",
+        "2026-10-30",
+        "2026-11-02",
+        "2026-11-03",
+        "2026-11-04",
+    ),
 }
 
 # Stock counts on 5D window dates (from daily_prices; TSMC proxy = 2330 present)
 # Sources: verified in Session 47/48 Bash queries
 _WINDOW_STOCK_COUNTS: Dict[str, int] = {
-    "2026-10-14": 656, "2026-10-15": 1,   "2026-10-16": 655,
-    "2026-10-19": 1,   "2026-10-20": 1,   "2026-10-21": 655,
-    "2026-10-22": 655, "2026-10-27": 1,   "2026-10-28": 656,
-    "2026-10-29": 1,   "2026-10-30": 1,   "2026-11-02": 1,
-    "2026-11-03": 1,   "2026-11-04": 6957,
+    "2026-10-14": 656,
+    "2026-10-15": 1,
+    "2026-10-16": 655,
+    "2026-10-19": 1,
+    "2026-10-20": 1,
+    "2026-10-21": 655,
+    "2026-10-22": 655,
+    "2026-10-27": 1,
+    "2026-10-28": 656,
+    "2026-10-29": 1,
+    "2026-10-30": 1,
+    "2026-11-02": 1,
+    "2026-11-03": 1,
+    "2026-11-04": 6957,
 }
 
 # TSMC (2330) presence on 5D window dates
 _WINDOW_TSMC_PRESENT: Dict[str, bool] = {
-    "2026-10-14": True,  "2026-10-15": False, "2026-10-16": True,
-    "2026-10-19": False, "2026-10-20": False, "2026-10-21": True,
-    "2026-10-22": True,  "2026-10-27": False, "2026-10-28": True,
-    "2026-10-29": False, "2026-10-30": False, "2026-11-02": False,
-    "2026-11-03": False, "2026-11-04": True,
+    "2026-10-14": True,
+    "2026-10-15": False,
+    "2026-10-16": True,
+    "2026-10-19": False,
+    "2026-10-20": False,
+    "2026-10-21": True,
+    "2026-10-22": True,
+    "2026-10-27": False,
+    "2026-10-28": True,
+    "2026-10-29": False,
+    "2026-10-30": False,
+    "2026-11-02": False,
+    "2026-11-03": False,
+    "2026-11-04": True,
 }
 
 # Frozen deltas from S44 (unchanged baseline)
@@ -156,6 +211,7 @@ _FROZEN_DELTAS_5D: Dict[str, float] = {
 # Data structures
 # ---------------------------------------------------------------------------
 
+
 @dataclass(frozen=True)
 class CalendarContractRecord:
     fill_date: str
@@ -165,7 +221,7 @@ class CalendarContractRecord:
     s46_20td: str
     td5_contract_status: CalendarContractStatus
     td20_contract_status: CalendarContractStatus
-    td5_delta_days: int    # correct - s46 (negative = s46 was too late)
+    td5_delta_days: int  # correct - s46 (negative = s46 was too late)
     td20_delta_days: int
 
 
@@ -176,7 +232,7 @@ class MaturityRecord20D:
     stock_count_at_20td: int
     tsmc_at_20td: bool
     maturity_status: MaturityStatus20D
-    days_until_mature: int   # from analysis_date; negative = already mature
+    days_until_mature: int  # from analysis_date; negative = already mature
     notes: str
 
 
@@ -196,7 +252,7 @@ class TwentyDMaturityMatrix:
 class ClusterReadinessRecord5D:
     fill_date: str
     proxy_exit_days: int
-    proxy_threshold: int         # 5 required for strict
+    proxy_threshold: int  # 5 required for strict
     window_dates: Tuple[str, ...]
     tsmc_present_in_window: Tuple[bool, ...]
     stock_counts_in_window: Tuple[int, ...]
@@ -219,7 +275,7 @@ class StrictReadinessMatrix5D:
 
 @dataclass(frozen=True)
 class GuardrailRecord:
-    guardrail_id: str            # "G03" | "G04"
+    guardrail_id: str  # "G03" | "G04"
     requirement: str
     current_value: str
     threshold: str
@@ -234,9 +290,9 @@ class PairwiseOverlapRecord:
     window_a: Tuple[str, ...]
     window_b: Tuple[str, ...]
     shared_days: int
-    overlap_pct: float           # shared_days / window_size * 100
+    overlap_pct: float  # shared_days / window_size * 100
     is_adjacent: bool
-    exceeds_threshold: bool      # > 30%
+    exceeds_threshold: bool  # > 30%
 
 
 @dataclass(frozen=True)
@@ -248,22 +304,26 @@ class GuardrailSummary:
     strict_cluster_count: int
     g03_target: int
     g04_max_overlap_pct: float
-    overall_status: str    # "ALL_PASS" | "G03_FAIL" | "G04_FAIL" | "BOTH_FAIL"
+    overall_status: str  # "ALL_PASS" | "G03_FAIL" | "G04_FAIL" | "BOTH_FAIL"
 
 
 # ---------------------------------------------------------------------------
 # Build functions
 # ---------------------------------------------------------------------------
 
+
 def _days_between(date_a: str, date_b: str) -> int:
     """Return date_b - date_a in calendar days."""
     from datetime import date
+
     a = date.fromisoformat(date_a)
     b = date.fromisoformat(date_b)
     return (b - a).days
 
 
-def build_calendar_contract_correction(analysis_date: str) -> List[CalendarContractRecord]:
+def build_calendar_contract_correction(
+    analysis_date: str,
+) -> List[CalendarContractRecord]:
     """
     Build the corrected calendar contract for all 6 fill clusters.
     Returns list of CalendarContractRecord, one per fill_date.
@@ -275,29 +335,33 @@ def build_calendar_contract_correction(analysis_date: str) -> List[CalendarContr
         c20 = _CORRECT_20TD[fill_date]
         s46_20 = _S46_20TD[fill_date]
 
-        d5 = _days_between(c5, s46_5)   # positive = s46 was late
+        d5 = _days_between(c5, s46_5)  # positive = s46 was late
         d20 = _days_between(c20, s46_20)
 
         status5 = (
-            CalendarContractStatus.UNCHANGED if s46_5 == c5
+            CalendarContractStatus.UNCHANGED
+            if s46_5 == c5
             else CalendarContractStatus.S46_ERROR_CORRECTED
         )
         status20 = (
-            CalendarContractStatus.UNCHANGED if s46_20 == c20
+            CalendarContractStatus.UNCHANGED
+            if s46_20 == c20
             else CalendarContractStatus.S46_ERROR_CORRECTED
         )
 
-        records.append(CalendarContractRecord(
-            fill_date=fill_date,
-            correct_5td=c5,
-            s46_5td=s46_5,
-            correct_20td=c20,
-            s46_20td=s46_20,
-            td5_contract_status=status5,
-            td20_contract_status=status20,
-            td5_delta_days=d5,
-            td20_delta_days=d20,
-        ))
+        records.append(
+            CalendarContractRecord(
+                fill_date=fill_date,
+                correct_5td=c5,
+                s46_5td=s46_5,
+                correct_20td=c20,
+                s46_20td=s46_20,
+                td5_contract_status=status5,
+                td20_contract_status=status20,
+                td5_delta_days=d5,
+                td20_delta_days=d20,
+            )
+        )
     return records
 
 
@@ -314,10 +378,13 @@ def build_20d_maturity_matrix(
             "SELECT COUNT(DISTINCT stock_id) FROM daily_prices WHERE date=?",
             (td20,),
         ).fetchone()[0]
-        tsmc = conn.execute(
-            "SELECT COUNT(*) FROM daily_prices WHERE date=? AND stock_id='2330'",
-            (td20,),
-        ).fetchone()[0] > 0
+        tsmc = (
+            conn.execute(
+                "SELECT COUNT(*) FROM daily_prices WHERE date=? AND stock_id='2330'",
+                (td20,),
+            ).fetchone()[0]
+            > 0
+        )
 
         days_until = _days_between(analysis_date, td20)  # positive = future
 
@@ -334,19 +401,29 @@ def build_20d_maturity_matrix(
             status = MaturityStatus20D.DATE_UNVERIFIED
             notes = "No data for exit date; unverified."
 
-        records.append(MaturityRecord20D(
-            fill_date=fill_date,
-            correct_20td=td20,
-            stock_count_at_20td=stock_count,
-            tsmc_at_20td=tsmc,
-            maturity_status=status,
-            days_until_mature=days_until,
-            notes=notes,
-        ))
+        records.append(
+            MaturityRecord20D(
+                fill_date=fill_date,
+                correct_20td=td20,
+                stock_count_at_20td=stock_count,
+                tsmc_at_20td=tsmc,
+                maturity_status=status,
+                days_until_mature=days_until,
+                notes=notes,
+            )
+        )
 
-    not_yet = sum(1 for r in records if r.maturity_status == MaturityStatus20D.NOT_YET_MATURE)
-    incomplete = sum(1 for r in records if r.maturity_status == MaturityStatus20D.MATURE_BUT_DATA_INCOMPLETE)
-    complete = sum(1 for r in records if r.maturity_status == MaturityStatus20D.MATURE_AND_COMPLETE)
+    not_yet = sum(
+        1 for r in records if r.maturity_status == MaturityStatus20D.NOT_YET_MATURE
+    )
+    incomplete = sum(
+        1
+        for r in records
+        if r.maturity_status == MaturityStatus20D.MATURE_BUT_DATA_INCOMPLETE
+    )
+    complete = sum(
+        1 for r in records if r.maturity_status == MaturityStatus20D.MATURE_AND_COMPLETE
+    )
     earliest = min(_CORRECT_20TD.values())
     latest = max(_CORRECT_20TD.values())
 
@@ -412,22 +489,28 @@ def build_strict_readiness_matrix_5d(
             readiness = Readiness5D.PERMANENTLY_INELIGIBLE
             notes = "Data unavailable; recovery blocked"
 
-        records.append(ClusterReadinessRecord5D(
-            fill_date=fill_date,
-            proxy_exit_days=proxy_count,
-            proxy_threshold=5,
-            window_dates=window,
-            tsmc_present_in_window=tsmc_flags,
-            stock_counts_in_window=stock_counts,
-            is_strict_eligible=is_strict,
-            readiness=readiness,
-            missing_data_dates=missing,
-            notes=notes,
-        ))
+        records.append(
+            ClusterReadinessRecord5D(
+                fill_date=fill_date,
+                proxy_exit_days=proxy_count,
+                proxy_threshold=5,
+                window_dates=window,
+                tsmc_present_in_window=tsmc_flags,
+                stock_counts_in_window=stock_counts,
+                is_strict_eligible=is_strict,
+                readiness=readiness,
+                missing_data_dates=missing,
+                notes=notes,
+            )
+        )
 
     strict_count = sum(1 for r in records if r.is_strict_eligible)
-    waiting_count = sum(1 for r in records if r.readiness == Readiness5D.WAITING_FOR_PRICE_DATA)
-    perm_ineligible = sum(1 for r in records if r.readiness == Readiness5D.PERMANENTLY_INELIGIBLE)
+    waiting_count = sum(
+        1 for r in records if r.readiness == Readiness5D.WAITING_FOR_PRICE_DATA
+    )
+    perm_ineligible = sum(
+        1 for r in records if r.readiness == Readiness5D.PERMANENTLY_INELIGIBLE
+    )
 
     return StrictReadinessMatrix5D(
         analysis_date=analysis_date,
@@ -454,7 +537,9 @@ def build_guardrail_summary(
         requirement="Strict cluster count >= 10",
         current_value=str(strict_cluster_count),
         threshold="10",
-        status=GuardrailStatus.FAIL if strict_cluster_count < 10 else GuardrailStatus.PASS,
+        status=(
+            GuardrailStatus.FAIL if strict_cluster_count < 10 else GuardrailStatus.PASS
+        ),
         notes=f"Current={strict_cluster_count}; need 7 more; recovery path: pipeline restoration + 7-8 weeks data",
     )
 
@@ -464,7 +549,7 @@ def build_guardrail_summary(
     max_overlap = 0.0
 
     for i, fa in enumerate(all_fills):
-        for fb in all_fills[i + 1:]:
+        for fb in all_fills[i + 1 :]:
             wa = set(_HOLD_WINDOWS_5D[fa])
             wb = set(_HOLD_WINDOWS_5D[fb])
             shared = len(wa & wb)
@@ -473,16 +558,18 @@ def build_guardrail_summary(
             # Adjacent: fills are consecutive in the sorted list
             is_adj = (all_fills.index(fb) - all_fills.index(fa)) == 1
 
-            pairwise.append(PairwiseOverlapRecord(
-                fill_a=fa,
-                fill_b=fb,
-                window_a=_HOLD_WINDOWS_5D[fa],
-                window_b=_HOLD_WINDOWS_5D[fb],
-                shared_days=shared,
-                overlap_pct=overlap,
-                is_adjacent=is_adj,
-                exceeds_threshold=overlap > 30.0,
-            ))
+            pairwise.append(
+                PairwiseOverlapRecord(
+                    fill_a=fa,
+                    fill_b=fb,
+                    window_a=_HOLD_WINDOWS_5D[fa],
+                    window_b=_HOLD_WINDOWS_5D[fb],
+                    shared_days=shared,
+                    overlap_pct=overlap,
+                    is_adjacent=is_adj,
+                    exceeds_threshold=overlap > 30.0,
+                )
+            )
             if overlap > max_overlap:
                 max_overlap = overlap
 
@@ -538,15 +625,17 @@ def get_s46_errors_summary() -> List[dict]:
         d5 = _days_between(c5, s5)
         d20 = _days_between(c20, s20)
 
-        errors.append({
-            "fill_date": fill_date,
-            "td5_correct": c5,
-            "td5_s46": s5,
-            "td5_error_days": d5,
-            "td20_correct": c20,
-            "td20_s46": s20,
-            "td20_error_days": d20,
-            "td5_has_error": c5 != s5,
-            "td20_has_error": c20 != s20,
-        })
+        errors.append(
+            {
+                "fill_date": fill_date,
+                "td5_correct": c5,
+                "td5_s46": s5,
+                "td5_error_days": d5,
+                "td20_correct": c20,
+                "td20_s46": s20,
+                "td20_error_days": d20,
+                "td5_has_error": c5 != s5,
+                "td20_has_error": c20 != s20,
+            }
+        )
     return errors

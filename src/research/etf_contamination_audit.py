@@ -4,6 +4,7 @@ ETFContaminationAudit — research-only module.
 Quantifies ETF contamination in ForwardSignals using official TWSE/TPEx classification.
 Session 38 official-verified finding: 213/2236 v8.0 signals (9.52%) are from ETF securities.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -16,7 +17,6 @@ from src.research.security_classification import (
     SignalAuditResult,
 )
 
-
 AUDIT_VERSION = "v1.0"
 SOURCE_SESSION = "session38"
 
@@ -27,12 +27,12 @@ class ContaminationSummary:
     total_signals: int
     total_unique_stocks: int
 
-    verified_common_signals: int     # TWSE_COMMON + TPEX_COMMON
+    verified_common_signals: int  # TWSE_COMMON + TPEX_COMMON
     verified_twse_signals: int
     verified_tpex_signals: int
-    etf_signals: int                 # ETF_OFFICIAL + ETF_PROBABLE
-    delisted_probable_signals: int   # TWSE_COMMON_DELISTED_PROBABLE
-    unknown_signals: int             # UNKNOWN
+    etf_signals: int  # ETF_OFFICIAL + ETF_PROBABLE
+    delisted_probable_signals: int  # TWSE_COMMON_DELISTED_PROBABLE
+    unknown_signals: int  # UNKNOWN
 
     verified_common_stocks: int
     etf_stocks: int
@@ -80,7 +80,9 @@ class ETFContaminationAudit:
     service: SecurityClassificationService
 
     @classmethod
-    def from_official(cls, official: OfficialUniverse, master_ids=None) -> "ETFContaminationAudit":
+    def from_official(
+        cls, official: OfficialUniverse, master_ids=None
+    ) -> "ETFContaminationAudit":
         return cls(service=SecurityClassificationService(official, master_ids))
 
     def run(
@@ -92,14 +94,12 @@ class ETFContaminationAudit:
         audit: SignalAuditResult = self.service.audit_signals(
             signal_stock_ids, signal_counts
         )
-        verified_twse = (
-            audit.signals_by_type.get(SecurityType.TWSE_COMMON_ACTIVE, 0)
-            + audit.signals_by_type.get(SecurityType.ORPHAN_TWSE_COMMON, 0)
-        )
-        verified_tpex = (
-            audit.signals_by_type.get(SecurityType.TPEX_COMMON_ACTIVE, 0)
-            + audit.signals_by_type.get(SecurityType.ORPHAN_TPEX_COMMON, 0)
-        )
+        verified_twse = audit.signals_by_type.get(
+            SecurityType.TWSE_COMMON_ACTIVE, 0
+        ) + audit.signals_by_type.get(SecurityType.ORPHAN_TWSE_COMMON, 0)
+        verified_tpex = audit.signals_by_type.get(
+            SecurityType.TPEX_COMMON_ACTIVE, 0
+        ) + audit.signals_by_type.get(SecurityType.ORPHAN_TPEX_COMMON, 0)
         return ContaminationSummary(
             model_version=model_version,
             total_signals=audit.total_signals,
@@ -112,7 +112,9 @@ class ETFContaminationAudit:
                 SecurityType.TWSE_COMMON_DELISTED_PROBABLE, 0
             ),
             unknown_signals=audit.signals_by_type.get(SecurityType.UNKNOWN, 0),
-            verified_common_stocks=audit.stocks_by_type.get(SecurityType.TWSE_COMMON_ACTIVE, 0)
+            verified_common_stocks=audit.stocks_by_type.get(
+                SecurityType.TWSE_COMMON_ACTIVE, 0
+            )
             + audit.stocks_by_type.get(SecurityType.TPEX_COMMON_ACTIVE, 0)
             + audit.stocks_by_type.get(SecurityType.ORPHAN_TWSE_COMMON, 0),
             etf_stocks=audit.stocks_by_type.get(SecurityType.ETF_OFFICIAL, 0)
@@ -130,8 +132,9 @@ class CleanUniverseDataset:
     Represents a signal dataset filtered to verified common stocks only.
     Used to compare ETF-contaminated vs clean performance analysis.
     """
+
     model_version: str
-    dataset_label: str            # "A_original", "B_clean", "C_sensitivity"
+    dataset_label: str  # "A_original", "B_clean", "C_sensitivity"
     description: str
     total_signals_original: int
     total_signals_filtered: int
@@ -184,8 +187,7 @@ def build_clean_universe_comparison(
             description="Removes ETF only; retains probable delisted and unknowns for sensitivity check",
             total_signals_original=original_summary.total_signals,
             total_signals_filtered=(
-                original_summary.total_signals
-                - original_summary.etf_signals
+                original_summary.total_signals - original_summary.etf_signals
             ),
             etf_signals_removed=original_summary.etf_signals,
             unique_stocks_filtered=(

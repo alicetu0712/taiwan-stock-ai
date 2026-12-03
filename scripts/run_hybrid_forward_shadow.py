@@ -41,11 +41,17 @@ from typing import Dict, List, Optional, Tuple
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from src.research.effectiveness_analyzer import STOP_BUFFER, classify_ma_slope, compute_ma_slope
+from src.research.effectiveness_analyzer import (
+    STOP_BUFFER,
+    classify_ma_slope,
+    compute_ma_slope,
+)
 from src.research.execution_simulator import FEES_PCT
-from src.research.hybrid_entry_strategy import HybridDecisionService, RULE_VERSION
-from src.research.full_market_freshness_gate import FreshnessStatus, check_market_freshness
-from src.research.ohlc_continuity_gate import GateResult, OHLCContinuityGate
+from src.research.full_market_freshness_gate import (
+    FreshnessStatus,
+    check_market_freshness,
+)
+from src.research.hybrid_entry_strategy import RULE_VERSION, HybridDecisionService
 from src.research.hybrid_forward_db import (
     CALCULATION_VERSION,
     RESEARCH_VERSION,
@@ -67,17 +73,25 @@ from src.research.hybrid_forward_db import (
     upsert_run_log,
 )
 from src.research.hybrid_trading_calendar import TradingCalendar
+from src.research.ohlc_continuity_gate import GateResult, OHLCContinuityGate
 
 # ── Config ────────────────────────────────────────────────────────────────────
 
-DB_PATH = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data", "platform.db")
+DB_PATH = os.path.join(
+    os.path.dirname(os.path.dirname(__file__)), "data", "platform.db"
+)
 
 MIN_HIST_BARS = 70
-STALE_DATA_TOLERANCE_DAYS = 7   # allow DailyPrice up to 7 calendar days old before blocking
-OUTCOME_MATURITY_BUFFER_DAYS = 2  # extra calendar days after theoretical maturity before computing
+STALE_DATA_TOLERANCE_DAYS = (
+    7  # allow DailyPrice up to 7 calendar days old before blocking
+)
+OUTCOME_MATURITY_BUFFER_DAYS = (
+    2  # extra calendar days after theoretical maturity before computing
+)
 HOLD_PERIODS = {"5d": 5, "10d": 10, "20d": 20}
 
 # ── Data freshness check ──────────────────────────────────────────────────────
+
 
 def _get_dailyprice_last_date(conn: sqlite3.Connection) -> Optional[date]:
     row = conn.execute(
@@ -86,13 +100,16 @@ def _get_dailyprice_last_date(conn: sqlite3.Connection) -> Optional[date]:
     return date.fromisoformat(row[0]) if row and row[0] else None
 
 
-def _is_data_fresh(last_date: Optional[date], trade_date: date, tolerance_days: int) -> bool:
+def _is_data_fresh(
+    last_date: Optional[date], trade_date: date, tolerance_days: int
+) -> bool:
     if last_date is None:
         return False
     return (trade_date - last_date).days <= tolerance_days
 
 
 # ── Market regime ─────────────────────────────────────────────────────────────
+
 
 def _regime_on_date(conn: sqlite3.Connection, d: date) -> str:
     rows = conn.execute(
@@ -119,7 +136,10 @@ def _regime_on_date(conn: sqlite3.Connection, d: date) -> str:
 
 # ── Signal generation ─────────────────────────────────────────────────────────
 
-def _get_signal(conn: sqlite3.Connection, stock_id: str, trade_date: date) -> Optional[dict]:
+
+def _get_signal(
+    conn: sqlite3.Connection, stock_id: str, trade_date: date
+) -> Optional[dict]:
     """Generate one simplified EntryTimingAnalyzer signal for stock_id on trade_date."""
     rows = conn.execute(
         "SELECT close FROM daily_prices "
@@ -159,6 +179,7 @@ def _get_signal(conn: sqlite3.Connection, stock_id: str, trade_date: date) -> Op
 
 # ── Stock universe ────────────────────────────────────────────────────────────
 
+
 def _get_stocks_on_date(conn: sqlite3.Connection, trade_date: date) -> List[str]:
     rows = conn.execute(
         "SELECT DISTINCT stock_id FROM daily_prices "
@@ -169,6 +190,7 @@ def _get_stocks_on_date(conn: sqlite3.Connection, trade_date: date) -> List[str]
 
 
 # ── Outcome computation ───────────────────────────────────────────────────────
+
 
 def _compute_net_return_close(
     conn: sqlite3.Connection,
@@ -208,7 +230,7 @@ def _compute_net_return_close(
 
 def _compute_outcomes_for_decision(
     conn: sqlite3.Connection,
-    decision: dict,          # from get_pending_outcome_decisions
+    decision: dict,  # from get_pending_outcome_decisions
     cal: TradingCalendar,
     input_data_as_of: date,
 ) -> List[HybridForwardOutcome]:
@@ -252,32 +274,43 @@ def _compute_outcomes_for_decision(
         # Hybrid: if WAIT_PULLBACK → use v2_ret; if DIRECT_NEXT_OPEN → use v1_ret
         hybrid_ret = v2_ret if hybrid_action == "WAIT_PULLBACK" else v1_ret
 
-        hyb_v1_delta = round(hybrid_ret - v1_ret, 4) if hybrid_ret is not None and v1_ret is not None else None
-        hyb_v2_delta = round(hybrid_ret - v2_ret, 4) if hybrid_ret is not None and v2_ret is not None else None
+        hyb_v1_delta = (
+            round(hybrid_ret - v1_ret, 4)
+            if hybrid_ret is not None and v1_ret is not None
+            else None
+        )
+        hyb_v2_delta = (
+            round(hybrid_ret - v2_ret, 4)
+            if hybrid_ret is not None and v2_ret is not None
+            else None
+        )
 
-        outcomes.append(HybridForwardOutcome(
-            decision_id=decision_id,
-            stock_id=stock_id,
-            trade_date=trade_date,
-            rule_version=decision["rule_version"],
-            horizon=horizon,
-            maturity_date=exit_date,
-            maturity_trading_days=actual_days,
-            v1_net_return=v1_ret,
-            v2_net_return=v2_ret,
-            hybrid_net_return=hybrid_ret,
-            hybrid_vs_v1_delta=hyb_v1_delta,
-            hybrid_vs_v2_delta=hyb_v2_delta,
-            data_source_version=str(input_data_as_of),
-            calculation_version=CALCULATION_VERSION,
-            outcome_status=OutcomeStatus.MATURED,
-            calculated_at=datetime.now(timezone.utc),
-        ))
+        outcomes.append(
+            HybridForwardOutcome(
+                decision_id=decision_id,
+                stock_id=stock_id,
+                trade_date=trade_date,
+                rule_version=decision["rule_version"],
+                horizon=horizon,
+                maturity_date=exit_date,
+                maturity_trading_days=actual_days,
+                v1_net_return=v1_ret,
+                v2_net_return=v2_ret,
+                hybrid_net_return=hybrid_ret,
+                hybrid_vs_v1_delta=hyb_v1_delta,
+                hybrid_vs_v2_delta=hyb_v2_delta,
+                data_source_version=str(input_data_as_of),
+                calculation_version=CALCULATION_VERSION,
+                outcome_status=OutcomeStatus.MATURED,
+                calculated_at=datetime.now(timezone.utc),
+            )
+        )
 
     return outcomes
 
 
 # ── Main daily runner ─────────────────────────────────────────────────────────
+
 
 def run_shadow(
     trade_date: Optional[date] = None,
@@ -340,7 +373,11 @@ def run_shadow(
             upsert_run_log(conn, log)
             conn.close()
             print(f"[hybrid_shadow] BLOCKED_STALE_DATA: {msg}")
-            return {"status": RunStatus.BLOCKED_STALE_DATA, "trade_date": str(today), "detail": msg}
+            return {
+                "status": RunStatus.BLOCKED_STALE_DATA,
+                "trade_date": str(today),
+                "detail": msg,
+            }
 
     if not backfill_outcomes_only:
         # ── OHLC Continuity Gate ──────────────────────────────────────────────
@@ -349,7 +386,11 @@ def run_shadow(
             _market_report = _gate.check_market(conn, today)
             if _market_report.gate_result == GateResult.BLOCKED_MISSING_OHLC:
                 _n_missing = _market_report.missing_sessions
-                _last_missing = str(_market_report.missing_dates[-1]) if _market_report.missing_dates else "?"
+                _last_missing = (
+                    str(_market_report.missing_dates[-1])
+                    if _market_report.missing_dates
+                    else "?"
+                )
                 msg = (
                     f"OHLC continuity gate blocked: {_n_missing} missing expected trading days "
                     f"in {_market_report.continuity_window}-day window. "
@@ -403,7 +444,9 @@ def run_shadow(
         # Count trading days since trade_date
         trading_days_since: int
         if last_data_date and cal.is_trading_day(last_data_date):
-            trading_days_since = max(0, cal.count_trading_days(today, last_data_date) - 1)
+            trading_days_since = max(
+                0, cal.count_trading_days(today, last_data_date) - 1
+            )
         else:
             trading_days_since = 999  # no data → late capture
 
@@ -414,7 +457,9 @@ def run_shadow(
             if last_data_date:
                 stocks = _get_stocks_on_date(conn, last_data_date)
                 if stocks:
-                    print(f"[hybrid_shadow] No stocks on {today}, using last_data_date={last_data_date}")
+                    print(
+                        f"[hybrid_shadow] No stocks on {today}, using last_data_date={last_data_date}"
+                    )
         if not stocks:
             msg = f"No stocks with DailyPrice data on {today}"
             log.status = RunStatus.BLOCKED_MISSING_SIGNALS
@@ -423,7 +468,11 @@ def run_shadow(
             upsert_run_log(conn, log)
             conn.close()
             print(f"[hybrid_shadow] BLOCKED_MISSING_SIGNALS: {msg}")
-            return {"status": RunStatus.BLOCKED_MISSING_SIGNALS, "trade_date": str(today), "detail": msg}
+            return {
+                "status": RunStatus.BLOCKED_MISSING_SIGNALS,
+                "trade_date": str(today),
+                "detail": msg,
+            }
 
         svc = HybridDecisionService()
         effective_data_date = last_data_date or today
@@ -435,7 +484,11 @@ def run_shadow(
         for stock_id in stocks:
             sig = _get_signal(conn, stock_id, today)
             if sig is None:
-                sig = _get_signal(conn, stock_id, effective_data_date) if effective_data_date != today else None
+                sig = (
+                    _get_signal(conn, stock_id, effective_data_date)
+                    if effective_data_date != today
+                    else None
+                )
             if sig is None:
                 skipped += 1
                 continue
@@ -443,7 +496,11 @@ def run_shadow(
             try:
                 decision_obj = svc.decide(
                     stock_id=sig["stock_id"],
-                    signal_date=sig["trade_date"] if isinstance(sig["trade_date"], date) else date.fromisoformat(sig["trade_date"]),
+                    signal_date=(
+                        sig["trade_date"]
+                        if isinstance(sig["trade_date"], date)
+                        else date.fromisoformat(sig["trade_date"])
+                    ),
                     v2_entry_label=sig["entry_label"],
                     market_regime=sig["market_regime"],
                     ma20_trend=sig["ma20_trend"],
@@ -533,13 +590,19 @@ def run_shadow(
     if last_data_date:
         for horizon, n_days in HOLD_PERIODS.items():
             # Maturity cutoff: trade_date + n_days trading days ago (with buffer)
-            cutoff = cal.add_trading_days(today, -(n_days + OUTCOME_MATURITY_BUFFER_DAYS))
+            cutoff = cal.add_trading_days(
+                today, -(n_days + OUTCOME_MATURITY_BUFFER_DAYS)
+            )
             if cutoff is None:
                 continue
-            pending = get_pending_outcome_decisions(conn, cutoff, horizon, CALCULATION_VERSION)
+            pending = get_pending_outcome_decisions(
+                conn, cutoff, horizon, CALCULATION_VERSION
+            )
             for decision in pending:
                 try:
-                    outcomes = _compute_outcomes_for_decision(conn, decision, cal, last_data_date)
+                    outcomes = _compute_outcomes_for_decision(
+                        conn, decision, cal, last_data_date
+                    )
                     for o in outcomes:
                         if o.horizon == horizon:
                             result_id = insert_outcome(conn, o)
@@ -547,10 +610,14 @@ def run_shadow(
                                 outcome_filled += 1
                 except ConflictError as e:
                     log.conflict_count += 1
-                    print(f"[hybrid_shadow] OUTCOME CONFLICT {decision.get('stock_id')}: {e}")
+                    print(
+                        f"[hybrid_shadow] OUTCOME CONFLICT {decision.get('stock_id')}: {e}"
+                    )
                 except Exception as e:
                     log.error_count += 1
-                    print(f"[hybrid_shadow] OUTCOME ERROR {decision.get('stock_id')}: {e}")
+                    print(
+                        f"[hybrid_shadow] OUTCOME ERROR {decision.get('stock_id')}: {e}"
+                    )
 
         conn.commit()
 
@@ -587,10 +654,16 @@ def run_shadow(
 def main() -> None:
     parser = argparse.ArgumentParser(description="Hybrid V1 Forward Shadow Runner")
     parser.add_argument("--date", help="Trade date (YYYY-MM-DD), default today")
-    parser.add_argument("--force-stale", action="store_true",
-                        help="Run even if DailyPrice is stale (testing only)")
-    parser.add_argument("--backfill-outcomes-only", action="store_true",
-                        help="Only compute matured outcomes; skip new decisions")
+    parser.add_argument(
+        "--force-stale",
+        action="store_true",
+        help="Run even if DailyPrice is stale (testing only)",
+    )
+    parser.add_argument(
+        "--backfill-outcomes-only",
+        action="store_true",
+        help="Only compute matured outcomes; skip new decisions",
+    )
     args = parser.parse_args()
 
     trade_date = date.fromisoformat(args.date) if args.date else None
@@ -600,6 +673,7 @@ def main() -> None:
         backfill_outcomes_only=args.backfill_outcomes_only,
     )
     import json
+
     print(json.dumps(result, indent=2, default=str))
 
 

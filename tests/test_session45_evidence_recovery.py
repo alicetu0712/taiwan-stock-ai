@@ -28,10 +28,10 @@ Prefix groups:
   PI — Production Isolation
   FH — Frozen Hash Integrity
 """
+
 import sys
 
 import pytest
-
 
 DB_PATH = "data/platform.db"
 
@@ -39,7 +39,14 @@ DB_PATH = "data/platform.db"
 @pytest.fixture(scope="module")
 def conn():
     import sqlite3
-    with sqlite3.connect(DB_PATH) as c:
+
+    try:
+        c = sqlite3.connect(DB_PATH)
+    except AssertionError as exc:
+        if "ISOLATION GUARD" in str(exc):
+            pytest.skip("production DB not available (isolation guard active)")
+        raise
+    with c:
         yield c
 
 
@@ -47,6 +54,7 @@ def conn():
 def cluster_report(conn):
     sys.path.insert(0, "src")
     from research.incomplete_cluster_auditor_s45 import build_incomplete_cluster_report
+
     return build_incomplete_cluster_report(conn)
 
 
@@ -54,6 +62,7 @@ def cluster_report(conn):
 def maturity_report(conn):
     sys.path.insert(0, "src")
     from research.evidence_policy_s45 import build_20d_maturity_verification
+
     return build_20d_maturity_verification(conn)
 
 
@@ -61,6 +70,7 @@ def maturity_report(conn):
 def ledger(conn):
     sys.path.insert(0, "src")
     from research.evidence_policy_s45 import build_evidence_ledger
+
     return build_evidence_ledger(conn)
 
 
@@ -68,6 +78,7 @@ def ledger(conn):
 def workflow(conn):
     sys.path.insert(0, "src")
     from research.evidence_policy_s45 import build_future_evidence_workflow
+
     return build_future_evidence_workflow(conn)
 
 
@@ -75,6 +86,7 @@ def workflow(conn):
 def guardrails(conn):
     sys.path.insert(0, "src")
     from research.evidence_policy_s45 import build_guardrail_reassessment
+
     return build_guardrail_reassessment(conn)
 
 
@@ -82,9 +94,12 @@ def guardrails(conn):
 # IC — Incomplete Cluster Tests (Oct 22 and Oct 28)
 # ---------------------------------------------------------------------------
 
+
 class TestIncompleteClusterOct22:
     def test_ic01_oct22_fill_cluster_exists(self, cluster_report):
-        oct22 = next((c for c in cluster_report.clusters if c.fill_date == "2026-10-22"), None)
+        oct22 = next(
+            (c for c in cluster_report.clusters if c.fill_date == "2026-10-22"), None
+        )
         assert oct22 is not None
 
     def test_ic02_oct22_signal_date_correct(self, cluster_report):
@@ -98,6 +113,7 @@ class TestIncompleteClusterOct22:
     def test_ic04_oct22_root_cause_outcome_not_mature(self, cluster_report):
         sys.path.insert(0, "src")
         from research.incomplete_cluster_auditor_s45 import MissingEvidenceCause
+
         oct22 = next(c for c in cluster_report.clusters if c.fill_date == "2026-10-22")
         assert oct22.primary_cause == MissingEvidenceCause.OUTCOME_NOT_MATURE
 
@@ -108,6 +124,7 @@ class TestIncompleteClusterOct22:
     def test_ic06_oct22_recoverable_conditional(self, cluster_report):
         sys.path.insert(0, "src")
         from research.incomplete_cluster_auditor_s45 import ClusterRecoverability
+
         oct22 = next(c for c in cluster_report.clusters if c.fill_date == "2026-10-22")
         assert oct22.recoverability == ClusterRecoverability.RECOVERABLE_CONDITIONAL
 
@@ -118,7 +135,9 @@ class TestIncompleteClusterOct22:
 
 class TestIncompleteClusterOct28:
     def test_ic08_oct28_fill_cluster_exists(self, cluster_report):
-        oct28 = next((c for c in cluster_report.clusters if c.fill_date == "2026-10-28"), None)
+        oct28 = next(
+            (c for c in cluster_report.clusters if c.fill_date == "2026-10-28"), None
+        )
         assert oct28 is not None
 
     def test_ic09_oct28_signal_date_correct(self, cluster_report):
@@ -132,6 +151,7 @@ class TestIncompleteClusterOct28:
     def test_ic11_oct28_root_cause_outcome_not_mature(self, cluster_report):
         sys.path.insert(0, "src")
         from research.incomplete_cluster_auditor_s45 import MissingEvidenceCause
+
         oct28 = next(c for c in cluster_report.clusters if c.fill_date == "2026-10-28")
         assert oct28.primary_cause == MissingEvidenceCause.OUTCOME_NOT_MATURE
 
@@ -142,6 +162,7 @@ class TestIncompleteClusterOct28:
     def test_ic13_oct28_recoverable_conditional(self, cluster_report):
         sys.path.insert(0, "src")
         from research.incomplete_cluster_auditor_s45 import ClusterRecoverability
+
         oct28 = next(c for c in cluster_report.clusters if c.fill_date == "2026-10-28")
         assert oct28.recoverability == ClusterRecoverability.RECOVERABLE_CONDITIONAL
 
@@ -150,6 +171,7 @@ class TestIncompleteClusterOct28:
 # MO — Missing Outcome (outcome_not_mature guard)
 # ---------------------------------------------------------------------------
 
+
 class TestMissingOutcome:
     def test_mo01_no_fwd_return_in_incomplete_clusters(self, conn):
         for sig_date in ("2026-10-21", "2026-10-22"):
@@ -157,7 +179,7 @@ class TestMissingOutcome:
                 "SELECT COUNT(*) FROM forward_signals "
                 "WHERE trade_date=? AND fwd_return_20d IS NOT NULL "
                 "AND trade_signal IN ('buy','strong_buy')",
-                (sig_date,)
+                (sig_date,),
             ).fetchone()[0]
             assert populated == 0, f"Unexpected fwd_return_20d on {sig_date}"
 
@@ -166,27 +188,24 @@ class TestMissingOutcome:
         assert max_date == "2026-11-05"
 
     def test_mo03_exit_days_after_oct22_eq_3(self, conn):
-        n = conn.execute(
-            """SELECT COUNT(*) FROM (
+        n = conn.execute("""SELECT COUNT(*) FROM (
                 SELECT date FROM daily_prices WHERE date > '2026-10-22'
                 GROUP BY date HAVING COUNT(DISTINCT stock_id) >= 50
-            )"""
-        ).fetchone()[0]
+            )""").fetchone()[0]
         assert n == 3
 
     def test_mo04_exit_days_after_oct28_eq_2(self, conn):
-        n = conn.execute(
-            """SELECT COUNT(*) FROM (
+        n = conn.execute("""SELECT COUNT(*) FROM (
                 SELECT date FROM daily_prices WHERE date > '2026-10-28'
                 GROUP BY date HAVING COUNT(DISTINCT stock_id) >= 50
-            )"""
-        ).fetchone()[0]
+            )""").fetchone()[0]
         assert n == 2
 
 
 # ---------------------------------------------------------------------------
 # MB — Missing Benchmark
 # ---------------------------------------------------------------------------
+
 
 class TestMissingBenchmark:
     def test_mb01_0050_present_on_oct28_exit(self, conn):
@@ -211,6 +230,7 @@ class TestMissingBenchmark:
 # VM — Version Mismatch Guard
 # ---------------------------------------------------------------------------
 
+
 class TestVersionMismatch:
     def test_vm01_no_v60_in_strict_pool(self, conn):
         v60_strict = conn.execute(
@@ -221,17 +241,23 @@ class TestVersionMismatch:
         assert v60_strict == 0
 
     def test_vm02_all_oct21_signals_v80(self, conn):
-        mvs = {r[0] for r in conn.execute(
-            "SELECT DISTINCT model_version FROM forward_signals "
-            "WHERE trade_date='2026-10-21' AND trade_signal IN ('buy','strong_buy')"
-        ).fetchall()}
+        mvs = {
+            r[0]
+            for r in conn.execute(
+                "SELECT DISTINCT model_version FROM forward_signals "
+                "WHERE trade_date='2026-10-21' AND trade_signal IN ('buy','strong_buy')"
+            ).fetchall()
+        }
         assert mvs == {"v8.0"}
 
     def test_vm03_all_oct22_signals_v80(self, conn):
-        mvs = {r[0] for r in conn.execute(
-            "SELECT DISTINCT model_version FROM forward_signals "
-            "WHERE trade_date='2026-10-22' AND trade_signal IN ('buy','strong_buy')"
-        ).fetchall()}
+        mvs = {
+            r[0]
+            for r in conn.execute(
+                "SELECT DISTINCT model_version FROM forward_signals "
+                "WHERE trade_date='2026-10-22' AND trade_signal IN ('buy','strong_buy')"
+            ).fetchall()
+        }
         assert mvs == {"v8.0"}
 
 
@@ -239,15 +265,21 @@ class TestVersionMismatch:
 # EP — Execution Provenance
 # ---------------------------------------------------------------------------
 
+
 class TestExecutionProvenance:
     def test_ep01_all_incomplete_cluster_fills_are_next_open(self, conn):
         for sig_date in ("2026-10-21", "2026-10-22"):
-            types = {r[0] for r in conn.execute(
-                "SELECT DISTINCT execution_price_type FROM forward_signals "
-                "WHERE trade_date=? AND trade_signal IN ('buy','strong_buy')",
-                (sig_date,)
-            ).fetchall()}
-            assert types == {"NEXT_OPEN"}, f"Unexpected exec type on {sig_date}: {types}"
+            types = {
+                r[0]
+                for r in conn.execute(
+                    "SELECT DISTINCT execution_price_type FROM forward_signals "
+                    "WHERE trade_date=? AND trade_signal IN ('buy','strong_buy')",
+                    (sig_date,),
+                ).fetchall()
+            }
+            assert types == {
+                "NEXT_OPEN"
+            }, f"Unexpected exec type on {sig_date}: {types}"
 
     def test_ep02_fill_prices_match_dp_open_oct22(self, conn):
         rows = conn.execute(
@@ -258,7 +290,7 @@ class TestExecutionProvenance:
             if exec_price is not None and exec_date:
                 dp_open = conn.execute(
                     "SELECT open FROM daily_prices WHERE stock_id=? AND date=?",
-                    (stock_id, exec_date)
+                    (stock_id, exec_date),
                 ).fetchone()
                 assert dp_open is not None
                 assert abs(dp_open[0] - exec_price) < 0.01
@@ -276,24 +308,32 @@ class TestExecutionProvenance:
 # PP — Retrospective vs Prospective
 # ---------------------------------------------------------------------------
 
+
 class TestRetroVsProspective:
     def test_pp01_all_v80_signals_genuine_prospective(self, ledger):
         sys.path.insert(0, "src")
         from research.evidence_policy_s45 import ProvenanceClass
+
         for rec in ledger.records:
             assert rec.provenance == ProvenanceClass.GENUINE_PROSPECTIVE
 
     def test_pp02_no_retrospective_reconstruction_in_strict_pool(self, ledger):
         sys.path.insert(0, "src")
         from research.evidence_policy_s45 import ProvenanceClass
-        retro = [r for r in ledger.records
-                 if r.provenance == ProvenanceClass.RETROSPECTIVE_RECONSTRUCTION and r.eligible]
+
+        retro = [
+            r
+            for r in ledger.records
+            if r.provenance == ProvenanceClass.RETROSPECTIVE_RECONSTRUCTION
+            and r.eligible
+        ]
         assert len(retro) == 0
 
 
 # ---------------------------------------------------------------------------
 # RE — Recoverable Extraction Error
 # ---------------------------------------------------------------------------
+
 
 class TestRecoverableExtractionError:
     def test_re01_oct22_not_extraction_error(self, cluster_report):
@@ -310,13 +350,13 @@ class TestRecoverableExtractionError:
             rows = conn.execute(
                 "SELECT stock_id, execution_date, execution_price FROM forward_signals "
                 "WHERE trade_date=? AND trade_signal IN ('buy','strong_buy')",
-                (sig_date,)
+                (sig_date,),
             ).fetchall()
             for stock_id, exec_date, exec_price in rows:
                 if exec_price and exec_date:
                     dp = conn.execute(
                         "SELECT open FROM daily_prices WHERE stock_id=? AND date=?",
-                        (stock_id, exec_date)
+                        (stock_id, exec_date),
                     ).fetchone()
                     if dp:
                         assert abs(dp[0] - exec_price) < 0.01
@@ -325,6 +365,7 @@ class TestRecoverableExtractionError:
 # ---------------------------------------------------------------------------
 # IG — Irrecoverable Evidence Gap
 # ---------------------------------------------------------------------------
+
 
 class TestIrrecoverableGap:
     def test_ig01_neither_cluster_is_irrecoverable(self, cluster_report):
@@ -344,6 +385,7 @@ class TestIrrecoverableGap:
 # NF — No Fabricated Fill
 # ---------------------------------------------------------------------------
 
+
 class TestNoFabricatedFill:
     def test_nf01_fill_prices_equal_actual_dp_open(self, conn):
         rows = conn.execute(
@@ -359,22 +401,28 @@ class TestNoFabricatedFill:
 
     def test_nf02_no_fill_on_non_trading_day(self, conn):
         # Execution dates should only be on real TDs (≥50 stocks)
-        exec_dates = {r[0] for r in conn.execute(
-            "SELECT DISTINCT execution_date FROM forward_signals "
-            "WHERE model_version='v8.0' AND execution_date IS NOT NULL "
-            "AND trade_signal IN ('buy','strong_buy')"
-        ).fetchall()}
+        exec_dates = {
+            r[0]
+            for r in conn.execute(
+                "SELECT DISTINCT execution_date FROM forward_signals "
+                "WHERE model_version='v8.0' AND execution_date IS NOT NULL "
+                "AND trade_signal IN ('buy','strong_buy')"
+            ).fetchall()
+        }
         # All these should be real TDs
         for ed in exec_dates:
             n_stocks = conn.execute(
                 "SELECT COUNT(DISTINCT stock_id) FROM daily_prices WHERE date=?", (ed,)
             ).fetchone()[0]
-            assert n_stocks >= 50, f"{ed} is not a real trading day (only {n_stocks} stocks)"
+            assert (
+                n_stocks >= 50
+            ), f"{ed} is not a real trading day (only {n_stocks} stocks)"
 
 
 # ---------------------------------------------------------------------------
 # NL — No Look-ahead Recovery
 # ---------------------------------------------------------------------------
+
 
 class TestNoLookAheadRecovery:
     def test_nl01_no_look_ahead_risk_in_audit(self, cluster_report):
@@ -395,6 +443,7 @@ class TestNoLookAheadRecovery:
 # ---------------------------------------------------------------------------
 # BR — Strict Baseline Reproduction
 # ---------------------------------------------------------------------------
+
 
 class TestStrictBaselineReproduction:
     def test_br01_before_has_3_strict_clusters(self, cluster_report):
@@ -419,6 +468,7 @@ class TestStrictBaselineReproduction:
 # BV — New Baseline Versioning
 # ---------------------------------------------------------------------------
 
+
 class TestNewBaselineVersioning:
     def test_bv01_before_and_after_are_separate_versions(self, cluster_report):
         bi = cluster_report.baseline_integrity
@@ -430,12 +480,17 @@ class TestNewBaselineVersioning:
     def test_bv03_verdict_baseline_reproduced(self, cluster_report):
         sys.path.insert(0, "src")
         from research.incomplete_cluster_auditor_s45 import BaselineIntegrityVerdict
-        assert cluster_report.baseline_integrity.verdict == BaselineIntegrityVerdict.BASELINE_REPRODUCED
+
+        assert (
+            cluster_report.baseline_integrity.verdict
+            == BaselineIntegrityVerdict.BASELINE_REPRODUCED
+        )
 
 
 # ---------------------------------------------------------------------------
 # FP — Dataset Fingerprint Change
 # ---------------------------------------------------------------------------
+
 
 class TestDatasetFingerprintChange:
     def test_fp01_fingerprint_is_16_hex_chars(self, cluster_report):
@@ -446,6 +501,7 @@ class TestDatasetFingerprintChange:
     def test_fp02_fingerprint_deterministic(self, conn):
         sys.path.insert(0, "src")
         from research.reproducibility_manifest_s44 import build_reproducibility_manifest
+
         m1 = build_reproducibility_manifest(conn)
         m2 = build_reproducibility_manifest(conn)
         assert m1.dataset_fingerprint == m2.dataset_fingerprint
@@ -454,6 +510,7 @@ class TestDatasetFingerprintChange:
 # ---------------------------------------------------------------------------
 # CC — Cluster Count Integrity
 # ---------------------------------------------------------------------------
+
 
 class TestClusterCountIntegrity:
     def test_cc01_strict_clusters_still_3(self, conn):
@@ -470,7 +527,7 @@ class TestClusterCountIntegrity:
                     SELECT date FROM daily_prices WHERE date > ?
                     GROUP BY date HAVING COUNT(DISTINCT stock_id) >= 50
                 )""",
-                (fd,)
+                (fd,),
             ).fetchone()[0]
             if n_tds >= 5:
                 strict.append(fd)
@@ -487,7 +544,7 @@ class TestClusterCountIntegrity:
             conn.execute(
                 "SELECT COUNT(*) FROM forward_signals "
                 "WHERE execution_date=? AND trade_signal IN ('buy','strong_buy')",
-                (fd,)
+                (fd,),
             ).fetchone()[0]
             for fd in ("2026-10-13", "2026-10-14", "2026-10-16")
         )
@@ -498,25 +555,33 @@ class TestClusterCountIntegrity:
 # TM — Trading-session Maturity
 # ---------------------------------------------------------------------------
 
+
 class TestTradingSessionMaturity:
     def test_tm01_maturity_uses_real_td_count_not_calendar(self, maturity_report):
         # Oct 13 fill has 7 TDs available (not calendar days)
-        oct13 = next(r for r in maturity_report.maturity_records if r.fill_date == "2026-10-13")
+        oct13 = next(
+            r for r in maturity_report.maturity_records if r.fill_date == "2026-10-13"
+        )
         assert oct13.td_days_available == 7
         assert oct13.td_days_available < 20  # not mature
 
     def test_tm02_all_clusters_not_mature(self, maturity_report):
         sys.path.insert(0, "src")
         from research.evidence_policy_s45 import MaturityStatus20D
+
         for r in maturity_report.maturity_records:
             assert r.maturity_status != MaturityStatus20D.MATURE_AND_COMPLETE
 
     def test_tm03_eta_oct13_is_nov2026(self, maturity_report):
-        oct13 = next(r for r in maturity_report.maturity_records if r.fill_date == "2026-10-13")
+        oct13 = next(
+            r for r in maturity_report.maturity_records if r.fill_date == "2026-10-13"
+        )
         assert "2026-11" in oct13.eta_20d_complete
 
     def test_tm04_eta_oct28_is_dec2026(self, maturity_report):
-        oct28 = next(r for r in maturity_report.maturity_records if r.fill_date == "2026-10-28")
+        oct28 = next(
+            r for r in maturity_report.maturity_records if r.fill_date == "2026-10-28"
+        )
         assert "2026-12" in oct28.eta_20d_complete
 
 
@@ -524,46 +589,78 @@ class TestTradingSessionMaturity:
 # PA — Price Availability
 # ---------------------------------------------------------------------------
 
+
 class TestPriceAvailability:
     def test_pa01_all_strict_cluster_stocks_have_price_on_exit_dates(self, conn):
         # Strict clusters: fill Oct 13/14/16; each has 5 real TDs
         strict_clusters = {
-            "2026-10-13": ["2026-10-14","2026-10-16","2026-10-21","2026-10-22","2026-10-28"],
-            "2026-10-14": ["2026-10-16","2026-10-21","2026-10-22","2026-10-28","2026-11-04"],
-            "2026-10-16": ["2026-10-21","2026-10-22","2026-10-28","2026-11-04","2026-11-05"],
+            "2026-10-13": [
+                "2026-10-14",
+                "2026-10-16",
+                "2026-10-21",
+                "2026-10-22",
+                "2026-10-28",
+            ],
+            "2026-10-14": [
+                "2026-10-16",
+                "2026-10-21",
+                "2026-10-22",
+                "2026-10-28",
+                "2026-11-04",
+            ],
+            "2026-10-16": [
+                "2026-10-21",
+                "2026-10-22",
+                "2026-10-28",
+                "2026-11-04",
+                "2026-11-05",
+            ],
         }
         for fill_date, exit_dates in strict_clusters.items():
-            stocks = [r[0] for r in conn.execute(
-                "SELECT DISTINCT stock_id FROM forward_signals WHERE execution_date=? "
-                "AND trade_signal IN ('buy','strong_buy')", (fill_date,)
-            ).fetchall()]
+            stocks = [
+                r[0]
+                for r in conn.execute(
+                    "SELECT DISTINCT stock_id FROM forward_signals WHERE execution_date=? "
+                    "AND trade_signal IN ('buy','strong_buy')",
+                    (fill_date,),
+                ).fetchall()
+            ]
             for td in exit_dates:
                 n_with_price = conn.execute(
                     "SELECT COUNT(DISTINCT stock_id) FROM daily_prices "
-                    "WHERE date=? AND stock_id IN ({})".format(",".join("?"*len(stocks))),
-                    [td] + stocks
+                    "WHERE date=? AND stock_id IN ({})".format(
+                        ",".join("?" * len(stocks))
+                    ),
+                    [td] + stocks,
                 ).fetchone()[0]
                 # All signal stocks should have price on exit dates
-                assert n_with_price == len(stocks), (
-                    f"fill={fill_date} exit={td}: {n_with_price}/{len(stocks)} have price"
-                )
+                assert n_with_price == len(
+                    stocks
+                ), f"fill={fill_date} exit={td}: {n_with_price}/{len(stocks)} have price"
 
     def test_pa02_incomplete_cluster_stocks_have_price_on_available_exits(self, conn):
-        for sig_date, fill_date in [("2026-10-21","2026-10-22"),("2026-10-22","2026-10-28")]:
-            stocks = [r[0] for r in conn.execute(
-                "SELECT DISTINCT stock_id FROM forward_signals WHERE trade_date=? "
-                "AND trade_signal IN ('buy','strong_buy')", (sig_date,)
-            ).fetchall()]
+        for sig_date, fill_date in [
+            ("2026-10-21", "2026-10-22"),
+            ("2026-10-22", "2026-10-28"),
+        ]:
+            stocks = [
+                r[0]
+                for r in conn.execute(
+                    "SELECT DISTINCT stock_id FROM forward_signals WHERE trade_date=? "
+                    "AND trade_signal IN ('buy','strong_buy')",
+                    (sig_date,),
+                ).fetchall()
+            ]
             exit_dates = conn.execute(
                 "SELECT DISTINCT date FROM daily_prices WHERE date > ? "
                 "AND stock_id=? ORDER BY date LIMIT 3",
-                (fill_date, "2330")
+                (fill_date, "2330"),
             ).fetchall()
             for (td,) in exit_dates:
                 n = conn.execute(
                     "SELECT COUNT(*) FROM daily_prices WHERE date=? "
-                    "AND stock_id IN ({})".format(",".join("?"*len(stocks))),
-                    [td] + stocks
+                    "AND stock_id IN ({})".format(",".join("?" * len(stocks))),
+                    [td] + stocks,
                 ).fetchone()[0]
                 assert n == len(stocks)
 
@@ -572,19 +669,25 @@ class TestPriceAvailability:
 # CA — Corporate Action Flag
 # ---------------------------------------------------------------------------
 
+
 class TestCorporateActionFlag:
     def test_ca01_no_corporate_action_column_in_forward_signals(self, conn):
-        cols = [r[1] for r in conn.execute("PRAGMA table_info(forward_signals)").fetchall()]
+        cols = [
+            r[1] for r in conn.execute("PRAGMA table_info(forward_signals)").fetchall()
+        ]
         assert "corporate_action" not in cols
 
     def test_ca02_no_split_adjusted_column(self, conn):
-        cols = [r[1] for r in conn.execute("PRAGMA table_info(forward_signals)").fetchall()]
+        cols = [
+            r[1] for r in conn.execute("PRAGMA table_info(forward_signals)").fetchall()
+        ]
         assert "split_adjusted" not in cols
 
 
 # ---------------------------------------------------------------------------
 # DO — Duplicate Opportunity
 # ---------------------------------------------------------------------------
+
 
 class TestDuplicateOpportunity:
     def test_do01_no_duplicate_stock_signal_date_pairs(self, conn):
@@ -604,6 +707,7 @@ class TestDuplicateOpportunity:
 # ---------------------------------------------------------------------------
 # OL — Overlapping Holding Period
 # ---------------------------------------------------------------------------
+
 
 class TestOverlappingHoldingPeriod:
     def test_ol01_adjacent_5d_windows_overlap(self):
@@ -627,14 +731,14 @@ class TestOverlappingHoldingPeriod:
 # G3 — G03 Insufficient Evidence
 # ---------------------------------------------------------------------------
 
+
 class TestG03InsufficientEvidence:
     def test_g3_01_g03_still_fail_in_s45(self, guardrails):
         g03 = next(r for r in guardrails.records if r.guardrail_id == "G03")
         assert g03.after_verdict.value == "FAIL"
 
     def test_g3_02_strict_cluster_count_below_10(self, conn):
-        n_strict = conn.execute(
-            """SELECT COUNT(*) FROM (
+        n_strict = conn.execute("""SELECT COUNT(*) FROM (
                 SELECT execution_date, COUNT(*) FROM forward_signals
                 WHERE model_version='v8.0' AND trade_signal IN ('buy','strong_buy')
                 AND execution_date IS NOT NULL
@@ -652,8 +756,7 @@ class TestG03InsufficientEvidence:
                            WHERE stock_id='2330' AND date > d2.date) >= 5
                     GROUP BY d2.date
                 )
-            )"""
-        ).fetchone()[0]
+            )""").fetchone()[0]
         assert n_strict < 10
 
     def test_g3_03_even_after_recovery_below_10(self, guardrails):
@@ -666,13 +769,22 @@ class TestG03InsufficientEvidence:
 # G4 — G04 Immature Outcome
 # ---------------------------------------------------------------------------
 
+
 class TestG04ImmatureOutcome:
     def test_g4_01_g04_5d_still_fail(self, guardrails):
-        g04_5d = next(r for r in guardrails.records if r.guardrail_id == "G04" and r.horizon == "5D")
+        g04_5d = next(
+            r
+            for r in guardrails.records
+            if r.guardrail_id == "G04" and r.horizon == "5D"
+        )
         assert g04_5d.after_verdict.value == "FAIL"
 
     def test_g4_02_g04_20d_still_fail(self, guardrails):
-        g04_20d = next(r for r in guardrails.records if r.guardrail_id == "G04" and r.horizon == "20D")
+        g04_20d = next(
+            r
+            for r in guardrails.records
+            if r.guardrail_id == "G04" and r.horizon == "20D"
+        )
         assert g04_20d.after_verdict.value == "FAIL"
 
     def test_g4_03_5d_and_20d_assessed_independently(self, guardrails):
@@ -684,6 +796,7 @@ class TestG04ImmatureOutcome:
 # ---------------------------------------------------------------------------
 # WF — Research-only Dry-run
 # ---------------------------------------------------------------------------
+
 
 class TestDryRunWorkflow:
     def test_wf01_workflow_is_dry_run(self, workflow):
@@ -705,6 +818,7 @@ class TestDryRunWorkflow:
 # PI — Production Isolation
 # ---------------------------------------------------------------------------
 
+
 class TestProductionIsolation:
     def test_pi01_forward_signals_count_unchanged(self, conn):
         total = conn.execute("SELECT COUNT(*) FROM forward_signals").fetchone()[0]
@@ -722,18 +836,22 @@ class TestProductionIsolation:
 # FH — Frozen Hash Integrity
 # ---------------------------------------------------------------------------
 
+
 class TestFrozenHashIntegrity:
     def test_fh01_v3_param_hash_frozen(self):
         sys.path.insert(0, "src")
         from research.v3_backtest_engine import PARAMETER_HASH
+
         assert PARAMETER_HASH == "be43e8ca977d9fdd"
 
     def test_fh02_crontab_hash_accessible(self):
         import subprocess
+
         result = subprocess.run(["crontab", "-l"], capture_output=True, text=True)
         assert result.returncode in (0, 1)
 
     def test_fh03_hybrid_strategy_importable(self):
         sys.path.insert(0, "src")
         import research.hybrid_entry_strategy as hes
+
         assert hes is not None

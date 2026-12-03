@@ -34,30 +34,38 @@ import pandas as pd
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.research.effectiveness_analyzer import (
-    EnrichedSignal,
     STOP_BUFFER,
+    EnrichedSignal,
     classify_ma20_gap_bucket,
     classify_ma_slope,
     compute_ma_slope,
 )
 from src.research.execution_simulator import EntryTimingExecutionSimulator
 from src.research.hybrid_backtest import run_hybrid_analysis
-from src.research.hybrid_entry_strategy import RULE_VERSION, RULE_FROZEN_AT, RULE_FROZEN_COMMIT
+from src.research.hybrid_entry_strategy import (
+    RULE_FROZEN_AT,
+    RULE_FROZEN_COMMIT,
+    RULE_VERSION,
+)
 
 # ── Config ────────────────────────────────────────────────────────────────────
 
-DB_PATH     = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data", "platform.db")
-OUTPUT_PATH = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data", "hybrid_backtest.json")
+DB_PATH = os.path.join(
+    os.path.dirname(os.path.dirname(__file__)), "data", "platform.db"
+)
+OUTPUT_PATH = os.path.join(
+    os.path.dirname(os.path.dirname(__file__)), "data", "hybrid_backtest.json"
+)
 
-SIGNAL_START   = date(2024, 10, 1)
-SIGNAL_END     = date(2026, 9, 15)
-SAMPLE_STOCKS  = 150
+SIGNAL_START = date(2024, 10, 1)
+SIGNAL_END = date(2026, 9, 15)
+SAMPLE_STOCKS = 150
 MIN_TOTAL_BARS = 300
-MIN_HIST_BARS  = 70
-MIN_FWD_BARS   = 22
-SIGNAL_STEP    = 5     # generate signals every ~5 calendar days
-EXPIRY_DAYS    = 10
-DEDUP_WINDOW   = 28    # calendar days
+MIN_HIST_BARS = 70
+MIN_FWD_BARS = 22
+SIGNAL_STEP = 5  # generate signals every ~5 calendar days
+EXPIRY_DAYS = 10
+DEDUP_WINDOW = 28  # calendar days
 
 IN_SAMPLE_DISCLAIMER = (
     "RETROSPECTIVE/EXPLORATORY ONLY. "
@@ -68,6 +76,7 @@ IN_SAMPLE_DISCLAIMER = (
 
 
 # ── Helpers reused from run_effectiveness_analysis.py ────────────────────────
+
 
 def _load_all_ohlcv(conn: sqlite3.Connection, stock_id: str) -> pd.DataFrame:
     rows = conn.execute(
@@ -154,7 +163,9 @@ def _enrich(
     if n >= 70:
         ma60 = round(sum(closes[-60:]) / 60, 4)
         ma60_prev = round(sum(closes[-70:-10]) / 60, 4)
-        ma60_slope_pct = round((ma60 - ma60_prev) / ma60_prev * 100, 4) if ma60_prev > 0 else 0.0
+        ma60_slope_pct = (
+            round((ma60 - ma60_prev) / ma60_prev * 100, 4) if ma60_prev > 0 else 0.0
+        )
         ma60_trend = classify_ma_slope(ma60_slope_pct)
 
     close_now = closes[-1] if closes else entry_price
@@ -253,6 +264,7 @@ def _run_simulation(
 
 # ── Entry timing analyzer (simplified; mirrors run_effectiveness_analysis) ────
 
+
 def _get_entry_label_for_signal(
     signal_date: date,
     history: pd.DataFrame,
@@ -304,10 +316,19 @@ def _get_entry_label_for_signal(
     else:
         prior_20d_high = None
 
-    return entry_label, close_now, stop_price, target_price, ma20, ma20_gap_pct, prior_20d_high
+    return (
+        entry_label,
+        close_now,
+        stop_price,
+        target_price,
+        ma20,
+        ma20_gap_pct,
+        prior_20d_high,
+    )
 
 
 # ── Dedup ─────────────────────────────────────────────────────────────────────
+
 
 def _dedup_28d(signals: List[dict]) -> List[dict]:
     """Keep first signal per stock per 28-calendar-day window."""
@@ -325,6 +346,7 @@ def _dedup_28d(signals: List[dict]) -> List[dict]:
 
 
 # ── Main ──────────────────────────────────────────────────────────────────────
+
 
 def build_enriched_signals(conn: sqlite3.Connection) -> List[EnrichedSignal]:
     """Load, enrich, simulate all signals for 2024-10 to 2026-09."""
@@ -376,9 +398,17 @@ def build_enriched_signals(conn: sqlite3.Connection) -> List[EnrichedSignal]:
                 continue
 
             enriched = _enrich(
-                d, stock_id, entry_label, entry_price,
-                stop_price, target_price, ma20, ma20_gap_pct,
-                prior_20d_high, history, regime_lookup,
+                d,
+                stock_id,
+                entry_label,
+                entry_price,
+                stop_price,
+                target_price,
+                ma20,
+                ma20_gap_pct,
+                prior_20d_high,
+                history,
+                regime_lookup,
             )
             all_sigs.append(enriched)
             d += step
@@ -443,7 +473,9 @@ def build_enriched_signals(conn: sqlite3.Connection) -> List[EnrichedSignal]:
         )
         enriched_signals.append(es)
 
-    print(f"[run_hybrid_backtest] {len(enriched_signals)} valid paired signals ({skipped} skipped)")
+    print(
+        f"[run_hybrid_backtest] {len(enriched_signals)} valid paired signals ({skipped} skipped)"
+    )
     return enriched_signals
 
 
@@ -493,7 +525,9 @@ def main() -> None:
     strategies = comp.get("strategies", {})
     print("\n── Three-strategy comparison ──")
     for strat, stats in strategies.items():
-        print(f"  {strat:12s}: n={stats.get('n','?'):5d}  mean={stats.get('mean_net_ret','?'):+.3f}%  win={stats.get('win_rate','?'):.1f}%")
+        print(
+            f"  {strat:12s}: n={stats.get('n','?'):5d}  mean={stats.get('mean_net_ret','?'):+.3f}%  win={stats.get('win_rate','?'):.1f}%"
+        )
     print("\n── Paired deltas ──")
     for pair, stats in comp.get("paired_deltas", {}).items():
         ci = stats.get("ci_95") or {}

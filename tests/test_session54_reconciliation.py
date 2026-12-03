@@ -57,6 +57,7 @@ import os
 import sqlite3
 
 from src.research.baseline_fingerprint_reconciliation_s54 import (
+    _KNOWN_PAYLOADS,
     CANONICAL_20TD_EXITS,
     CANONICAL_FILL_DATES,
     FROZEN_BASELINE_METRICS,
@@ -68,13 +69,12 @@ from src.research.baseline_fingerprint_reconciliation_s54 import (
     FingerprintPayloadSpec,
     GuardrailsVerdict,
     TwentyDVerdict,
-    _KNOWN_PAYLOADS,
     _compute_fp_from_payload,
+    build_20d_readiness_matrix,
     build_baseline_reconciliation_report,
     build_calendar_verdict,
     build_fingerprint_reconciliation_matrix,
     build_prospective_readiness_matrix,
-    build_20d_readiness_matrix,
     get_20d_verdict,
     get_guardrails_verdict,
     get_prospective_collection_verdict,
@@ -82,9 +82,9 @@ from src.research.baseline_fingerprint_reconciliation_s54 import (
 )
 from src.research.pipeline_error_propagation_s54 import (
     BackfillVerdict,
-    EvidenceConfidence,
     ErrorPropagationVerdict,
     ErrorSeverity,
+    EvidenceConfidence,
     PipelineErrorCode,
     Provider,
     RootCauseVerdict,
@@ -102,8 +102,11 @@ from src.research.pipeline_error_propagation_s54 import (
 
 # ── DB helpers ────────────────────────────────────────────────────────────────
 
+
 def _prod_db() -> str:
-    return os.path.join(os.path.dirname(os.path.dirname(__file__)), "data", "platform.db")
+    return os.path.join(
+        os.path.dirname(os.path.dirname(__file__)), "data", "platform.db"
+    )
 
 
 def _prod_conn() -> sqlite3.Connection:
@@ -130,18 +133,29 @@ def _temp_conn() -> sqlite3.Connection:
     """)
     # minimal data: 3 strict fill dates with ≥5 exit trading days
     for fd, ex_dates in [
-        ("2026-10-13", ["2026-10-14","2026-10-15","2026-10-16","2026-10-17","2026-10-20"]),
-        ("2026-10-14", ["2026-10-15","2026-10-16","2026-10-17","2026-10-20","2026-10-21"]),
-        ("2026-10-16", ["2026-10-17","2026-10-20","2026-10-21","2026-10-22","2026-10-23"]),
+        (
+            "2026-10-13",
+            ["2026-10-14", "2026-10-15", "2026-10-16", "2026-10-17", "2026-10-20"],
+        ),
+        (
+            "2026-10-14",
+            ["2026-10-15", "2026-10-16", "2026-10-17", "2026-10-20", "2026-10-21"],
+        ),
+        (
+            "2026-10-16",
+            ["2026-10-17", "2026-10-20", "2026-10-21", "2026-10-22", "2026-10-23"],
+        ),
     ]:
         conn.execute(
             "INSERT INTO forward_signals(stock_id,model_version,trade_signal,execution_date)"
-            " VALUES('2330','v8.0','buy',?)", (fd,)
+            " VALUES('2330','v8.0','buy',?)",
+            (fd,),
         )
         for d in ex_dates:
             conn.execute(
                 "INSERT OR IGNORE INTO daily_prices(stock_id,date,open,high,low,close,volume)"
-                " VALUES('2330',?,1,2,0.5,1.5,100)", (d,)
+                " VALUES('2330',?,1,2,0.5,1.5,100)",
+                (d,),
             )
     conn.execute(
         "INSERT OR IGNORE INTO daily_prices(stock_id,date,open,high,low,close,volume)"
@@ -152,6 +166,7 @@ def _temp_conn() -> sqlite3.Connection:
 
 
 # ── TC01: Module Count ────────────────────────────────────────────────────────
+
 
 class TestTC01FingerprintModuleCount:
     def test_known_payloads_count(self):
@@ -168,22 +183,30 @@ class TestTC01FingerprintModuleCount:
 
 # ── TC02: Historical Fingerprint ─────────────────────────────────────────────
 
+
 class TestTC02HistoricalFingerprint:
     def test_historical_fp_known(self):
         """2c8b2475c8fdc457 is documented in research_reproducibility_session44.md."""
-        rm_spec = next(s for s in _KNOWN_PAYLOADS if "reproducibility_manifest" in s.module)
+        rm_spec = next(
+            s for s in _KNOWN_PAYLOADS if "reproducibility_manifest" in s.module
+        )
         assert rm_spec.historical_fingerprint == "2c8b2475c8fdc457"
 
     def test_historical_fp_length(self):
-        rm_spec = next(s for s in _KNOWN_PAYLOADS if "reproducibility_manifest" in s.module)
+        rm_spec = next(
+            s for s in _KNOWN_PAYLOADS if "reproducibility_manifest" in s.module
+        )
         assert len(rm_spec.historical_fingerprint) == 16
 
     def test_current_fp_different_from_historical(self):
-        rm_spec = next(s for s in _KNOWN_PAYLOADS if "reproducibility_manifest" in s.module)
+        rm_spec = next(
+            s for s in _KNOWN_PAYLOADS if "reproducibility_manifest" in s.module
+        )
         assert rm_spec.current_fingerprint != rm_spec.historical_fingerprint
 
 
 # ── TC03: Algorithm ───────────────────────────────────────────────────────────
+
 
 class TestTC03Algorithm:
     def test_all_use_sha256(self):
@@ -200,6 +223,7 @@ class TestTC03Algorithm:
 
 
 # ── TC04: Serialization Difference ───────────────────────────────────────────
+
 
 class TestTC04SerializationDifference:
     def test_rm_keys_vs_canonical(self):
@@ -221,34 +245,50 @@ class TestTC04SerializationDifference:
         conn = _temp_conn()
         matrix = build_fingerprint_reconciliation_matrix(conn)
         conn.close()
-        assert FingerprintDifferenceCause.SERIALIZATION_DIFFERENCE in matrix.difference_causes
+        assert (
+            FingerprintDifferenceCause.SERIALIZATION_DIFFERENCE
+            in matrix.difference_causes
+        )
 
     def test_causes_include_unexplained_difference(self):
         conn = _temp_conn()
         matrix = build_fingerprint_reconciliation_matrix(conn)
         conn.close()
-        assert FingerprintDifferenceCause.UNEXPLAINED_DIFFERENCE in matrix.difference_causes
+        assert (
+            FingerprintDifferenceCause.UNEXPLAINED_DIFFERENCE
+            in matrix.difference_causes
+        )
 
 
 # ── TC05: Sort-key Ordering ───────────────────────────────────────────────────
+
 
 class TestTC05SortKeyOrdering:
     def test_sort_keys_true_produces_stable_fp(self):
         payload1 = {"b": 2, "a": 1, "c": 3}
         payload2 = {"c": 3, "a": 1, "b": 2}
-        fp1 = hashlib.sha256(json.dumps(payload1, sort_keys=True).encode()).hexdigest()[:16]
-        fp2 = hashlib.sha256(json.dumps(payload2, sort_keys=True).encode()).hexdigest()[:16]
+        fp1 = hashlib.sha256(json.dumps(payload1, sort_keys=True).encode()).hexdigest()[
+            :16
+        ]
+        fp2 = hashlib.sha256(json.dumps(payload2, sort_keys=True).encode()).hexdigest()[
+            :16
+        ]
         assert fp1 == fp2
 
     def test_different_key_names_different_fp(self):
         payload_a = {"total": 2605, "v8_buy": 237}
         payload_b = {"forward_signals_total": 2605, "v8_buy_signals": 237}
-        fp_a = hashlib.sha256(json.dumps(payload_a, sort_keys=True).encode()).hexdigest()[:16]
-        fp_b = hashlib.sha256(json.dumps(payload_b, sort_keys=True).encode()).hexdigest()[:16]
+        fp_a = hashlib.sha256(
+            json.dumps(payload_a, sort_keys=True).encode()
+        ).hexdigest()[:16]
+        fp_b = hashlib.sha256(
+            json.dumps(payload_b, sort_keys=True).encode()
+        ).hexdigest()[:16]
         assert fp_a != fp_b
 
 
 # ── TC06: reproducibility_manifest Payload Keys ───────────────────────────────
+
 
 class TestTC06ReproducibilityManifest:
     def test_rm_payload_keys(self):
@@ -263,33 +303,44 @@ class TestTC06ReproducibilityManifest:
 
 # ── TC07: canonical_5d_baseline Payload Keys ─────────────────────────────────
 
+
 class TestTC07Canonical5dBaseline:
     def test_canonical_payload_keys(self):
         can = next(s for s in _KNOWN_PAYLOADS if "canonical_5d_baseline" in s.module)
         assert set(can.json_keys) == {
-            "forward_signals_total", "v8_buy_signals",
-            "daily_prices_max", "strict_fill_dates",
+            "forward_signals_total",
+            "v8_buy_signals",
+            "daily_prices_max",
+            "strict_fill_dates",
         }
 
     def test_canonical_current_and_historical_match(self):
         can = next(s for s in _KNOWN_PAYLOADS if "canonical_5d_baseline" in s.module)
-        assert can.current_fingerprint == can.historical_fingerprint == "09c04e8c4059d87e"
+        assert (
+            can.current_fingerprint == can.historical_fingerprint == "09c04e8c4059d87e"
+        )
 
 
 # ── TC08: incomplete_cluster_auditor Payload Keys ─────────────────────────────
 
+
 class TestTC08IncompleteClusterAuditor:
     def test_ica_payload_keys(self):
-        ica = next(s for s in _KNOWN_PAYLOADS if "incomplete_cluster_auditor" in s.module)
+        ica = next(
+            s for s in _KNOWN_PAYLOADS if "incomplete_cluster_auditor" in s.module
+        )
         assert "v8_buy" in ica.json_keys
         assert "forward_signals_total" in ica.json_keys
 
     def test_ica_no_historical_fp(self):
-        ica = next(s for s in _KNOWN_PAYLOADS if "incomplete_cluster_auditor" in s.module)
+        ica = next(
+            s for s in _KNOWN_PAYLOADS if "incomplete_cluster_auditor" in s.module
+        )
         assert ica.historical_fingerprint is None
 
 
 # ── TC09: 2c8b2475 Not Reproduced ────────────────────────────────────────────
+
 
 class TestTC09HistoricalNotReproducible:
     def test_rm_payload_does_not_produce_historical(self):
@@ -298,10 +349,14 @@ class TestTC09HistoricalNotReproducible:
             for v8_buy in [200, 220, 237, 250, 280]:
                 for dp_max in ["2026-10-28", "2026-11-04", "2026-11-05", "2026-11-09"]:
                     payload = {
-                        "total": total, "v8_buy": v8_buy, "dp_max": dp_max,
-                        "strict_fds": ["2026-10-13", "2026-10-14", "2026-10-16"]
+                        "total": total,
+                        "v8_buy": v8_buy,
+                        "dp_max": dp_max,
+                        "strict_fds": ["2026-10-13", "2026-10-14", "2026-10-16"],
                     }
-                    fp = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()[:16]
+                    fp = hashlib.sha256(
+                        json.dumps(payload, sort_keys=True).encode()
+                    ).hexdigest()[:16]
                     assert fp != "2c8b2475c8fdc457", f"Unexpected match at {payload}"
 
     def test_verdict_is_baseline_unresolved(self):
@@ -319,6 +374,7 @@ class TestTC09HistoricalNotReproducible:
 
 # ── TC10: 09c04e8c Reproduced ────────────────────────────────────────────────
 
+
 class TestTC10CurrentFPReproducible:
     def test_current_fp_reproducible(self):
         conn = _prod_conn()
@@ -330,7 +386,9 @@ class TestTC10CurrentFPReproducible:
         conn = _prod_conn()
         matrix = build_fingerprint_reconciliation_matrix(conn)
         conn.close()
-        assert matrix.current_fingerprint == FROZEN_BASELINE_METRICS["current_fingerprint"]
+        assert (
+            matrix.current_fingerprint == FROZEN_BASELINE_METRICS["current_fingerprint"]
+        )
 
     def test_compute_fp_helper_returns_16_chars(self):
         spec = _KNOWN_PAYLOADS[1]  # canonical_5d_baseline
@@ -345,6 +403,7 @@ class TestTC10CurrentFPReproducible:
 
 
 # ── TC11: Baseline Metrics Identical ─────────────────────────────────────────
+
 
 class TestTC11BaselineMetrics:
     def test_metrics_identical_flag(self):
@@ -374,10 +433,14 @@ class TestTC11BaselineMetrics:
         assert "2026-10-16" in FROZEN_BASELINE_METRICS["strict_fill_dates"]
 
     def test_frozen_metrics_verdict(self):
-        assert FROZEN_BASELINE_METRICS["statistical_verdict"] == "SIGNIFICANCE_INCONCLUSIVE"
+        assert (
+            FROZEN_BASELINE_METRICS["statistical_verdict"]
+            == "SIGNIFICANCE_INCONCLUSIVE"
+        )
 
 
 # ── TC12: TPEx Error Event Structure ─────────────────────────────────────────
+
 
 class TestTC12TpexErrorEventStructure:
     def test_event_has_all_required_fields(self):
@@ -408,6 +471,7 @@ class TestTC12TpexErrorEventStructure:
 
 # ── TC13: Error Code ──────────────────────────────────────────────────────────
 
+
 class TestTC13ErrorCode:
     def test_tpex_error_code(self):
         ev = build_tpex_error_event("2026-11-06", "2026-11-09", 0, "CRON-TEST")
@@ -420,6 +484,7 @@ class TestTC13ErrorCode:
 
 # ── TC14: Error Severity ──────────────────────────────────────────────────────
 
+
 class TestTC14ErrorSeverity:
     def test_tpex_severity_error(self):
         ev = build_tpex_error_event("2026-11-06", "2026-11-09", 0, "CRON-TEST")
@@ -431,6 +496,7 @@ class TestTC14ErrorSeverity:
 
 
 # ── TC15: Retryable ───────────────────────────────────────────────────────────
+
 
 class TestTC15Retryable:
     def test_tpex_not_retryable(self):
@@ -445,6 +511,7 @@ class TestTC15Retryable:
 
 # ── TC16: TWSE Stale Error Event ──────────────────────────────────────────────
 
+
 class TestTC16TwseStaleEvent:
     def test_provider_is_twse_bulk(self):
         ev = build_twse_stale_error_event("2026-11-09", "2026-11-06", 0, "CRON-TEST")
@@ -456,7 +523,9 @@ class TestTC16TwseStaleEvent:
 
     def test_twse_source_evidence_mentions_cron_log(self):
         ev = build_twse_stale_error_event("2026-11-09", "2026-11-06", 0, "CRON-TEST")
-        assert "cron" in ev.source_evidence.lower() or "log" in ev.source_evidence.lower()
+        assert (
+            "cron" in ev.source_evidence.lower() or "log" in ev.source_evidence.lower()
+        )
 
     def test_tpex_source_evidence_mentions_print(self):
         ev = build_tpex_error_event("2026-11-06", "2026-11-09", 0, "CRON-TEST")
@@ -464,6 +533,7 @@ class TestTC16TwseStaleEvent:
 
 
 # ── TC17: Nov09 Run Summary Error Count ───────────────────────────────────────
+
 
 class TestTC17Nov09RunSummary:
     def test_run_date(self):
@@ -497,6 +567,7 @@ class TestTC17Nov09RunSummary:
 
 # ── TC18: Nov09 TPEx Propagation ─────────────────────────────────────────────
 
+
 class TestTC18TpexPropagation:
     def test_tpex_errors_propagated(self):
         s = build_nov09_run_summary()
@@ -508,10 +579,14 @@ class TestTC18TpexPropagation:
 
     def test_error_propagation_verdict(self):
         """Production verdict: PARTIAL (TPEx still print-only until patch deployed)."""
-        assert get_error_propagation_verdict() == ErrorPropagationVerdict.ERROR_PROPAGATION_PARTIAL
+        assert (
+            get_error_propagation_verdict()
+            == ErrorPropagationVerdict.ERROR_PROPAGATION_PARTIAL
+        )
 
 
 # ── TC19: RC-01 CRON_NO_TRIGGER ──────────────────────────────────────────────
+
 
 class TestTC19RootCauseRC01:
     def test_rc01_exists(self):
@@ -532,6 +607,7 @@ class TestTC19RootCauseRC01:
 
 # ── TC20: RC-02 TWSE Stale ────────────────────────────────────────────────────
 
+
 class TestTC20RootCauseRC02:
     def test_rc02_confidence_directly_confirmed(self):
         candidates = build_root_cause_matrix()
@@ -547,6 +623,7 @@ class TestTC20RootCauseRC02:
 
 # ── TC21: RC-03 TPEx ─────────────────────────────────────────────────────────
 
+
 class TestTC21RootCauseRC03:
     def test_rc03_confidence_strongly_supported(self):
         candidates = build_root_cause_matrix()
@@ -561,6 +638,7 @@ class TestTC21RootCauseRC03:
 
 # ── TC22: RC-04 Scheduler Root Cause ─────────────────────────────────────────
 
+
 class TestTC22RootCauseRC04:
     def test_rc04_confidence_insufficient(self):
         candidates = build_root_cause_matrix()
@@ -572,6 +650,7 @@ class TestTC22RootCauseRC04:
 
 
 # ── TC23: Backfill Oct29 is INSERT_CANDIDATE P1 ───────────────────────────────
+
 
 class TestTC23BackfillOct29:
     def test_oct29_insert_candidate(self):
@@ -592,6 +671,7 @@ class TestTC23BackfillOct29:
 
 # ── TC24: Backfill Oct30 is INSERT_CANDIDATE P1 ───────────────────────────────
 
+
 class TestTC24BackfillOct30:
     def test_oct30_insert_candidate(self):
         conn = _prod_conn()
@@ -603,6 +683,7 @@ class TestTC24BackfillOct30:
 
 
 # ── TC25: Backfill Nov04/05 is SKIP_EXISTING ─────────────────────────────────
+
 
 class TestTC25BackfillSkipExisting:
     def test_nov04_skip_or_insert(self):
@@ -623,6 +704,7 @@ class TestTC25BackfillSkipExisting:
 
 
 # ── TC26: Backfill Nov06/09 is P2 ────────────────────────────────────────────
+
 
 class TestTC26BackfillP2:
     def test_nov06_p2(self):
@@ -652,10 +734,14 @@ class TestTC26BackfillP2:
         dates = build_backfill_readiness_matrix(conn)
         conn.close()
         verdict = get_backfill_verdict(dates)
-        assert verdict in (BackfillVerdict.BACKFILL_PARTIAL, BackfillVerdict.BACKFILL_READY_FOR_AUTHORIZATION)
+        assert verdict in (
+            BackfillVerdict.BACKFILL_PARTIAL,
+            BackfillVerdict.BACKFILL_READY_FOR_AUTHORIZATION,
+        )
 
 
 # ── TC27: Dry-run Idempotency ─────────────────────────────────────────────────
+
 
 class TestTC27DryRunIdempotency:
     def _get_sample_dates(self):
@@ -692,6 +778,7 @@ class TestTC27DryRunIdempotency:
 
 # ── TC28: Dry-run Production Not Modified ────────────────────────────────────
 
+
 class TestTC28ProductionNotModified:
     def test_dry_run_does_not_touch_prod(self):
         conn = _prod_conn()
@@ -702,6 +789,7 @@ class TestTC28ProductionNotModified:
 
 
 # ── TC29: Prospective PR-01 Ready ────────────────────────────────────────────
+
 
 class TestTC29ProspectivePR01:
     def test_pr01_frozen_strategy_ready(self):
@@ -723,6 +811,7 @@ class TestTC29ProspectivePR01:
 
 # ── TC30: Prospective PR-06 Blocked ──────────────────────────────────────────
 
+
 class TestTC30ProspectivePR06:
     def test_pr06_v3_not_activated(self):
         items = build_prospective_readiness_matrix()
@@ -736,6 +825,7 @@ class TestTC30ProspectivePR06:
 
 
 # ── TC31: Prospective PR-11 Blocked ──────────────────────────────────────────
+
 
 class TestTC31ProspectivePR11:
     def test_pr11_nov06_data_missing(self):
@@ -751,9 +841,13 @@ class TestTC31ProspectivePR11:
 
 # ── TC32: Collection Verdict Blocked ─────────────────────────────────────────
 
+
 class TestTC32CollectionVerdict:
     def test_verdict_collection_blocked(self):
-        assert get_prospective_collection_verdict() == CollectionFPReadiness.COLLECTION_BLOCKED
+        assert (
+            get_prospective_collection_verdict()
+            == CollectionFPReadiness.COLLECTION_BLOCKED
+        )
 
     def test_at_least_4_blocked_items(self):
         items = build_prospective_readiness_matrix()
@@ -762,6 +856,7 @@ class TestTC32CollectionVerdict:
 
 
 # ── TC33: Production Patch Proposal Safety ────────────────────────────────────
+
 
 class TestTC33ProductionPatchSafety:
     def test_patch_requires_authorization(self):
@@ -791,12 +886,14 @@ class TestTC33ProductionPatchSafety:
 
 # ── TC34: Calendar Verdict ────────────────────────────────────────────────────
 
+
 class TestTC34CalendarVerdict:
     def test_calendar_e2e_verified(self):
         assert build_calendar_verdict() == CalendarVerdict.CALENDAR_E2E_VERIFIED
 
 
 # ── TC35: 20D Maturity Oct13 ─────────────────────────────────────────────────
+
 
 class TestTC35TwentyDMaturityOct13:
     def test_oct13_exit_date(self):
@@ -815,6 +912,7 @@ class TestTC35TwentyDMaturityOct13:
 
 # ── TC36: 20D Maturity Oct28 ─────────────────────────────────────────────────
 
+
 class TestTC36TwentyDMaturityOct28:
     def test_oct28_exit_date(self):
         assert CANONICAL_20TD_EXITS["2026-10-28"] == "2026-11-25"
@@ -828,6 +926,7 @@ class TestTC36TwentyDMaturityOct28:
 
 
 # ── TC37: 20D Verdict NOT_READY ──────────────────────────────────────────────
+
 
 class TestTC37TwentyDVerdict:
     def test_all_items_auth02_pending(self):
@@ -852,6 +951,7 @@ class TestTC37TwentyDVerdict:
 
 # ── TC38: G03 FAIL ────────────────────────────────────────────────────────────
 
+
 class TestTC38G03Fail:
     def test_g03_in_guardrail_status(self):
         assert "G03_PROSPECTIVE_N" in GUARDRAIL_STATUS
@@ -865,6 +965,7 @@ class TestTC38G03Fail:
 
 # ── TC39: G04 STRUCTURAL_FAIL ────────────────────────────────────────────────
 
+
 class TestTC39G04StructuralFail:
     def test_g04_structural_fail(self):
         assert GUARDRAIL_STATUS["G04_CLUSTER_INDEPENDENCE"] == "STRUCTURAL_FAIL"
@@ -877,6 +978,7 @@ class TestTC39G04StructuralFail:
 
 
 # ── TC40: Production DB Not Modified ─────────────────────────────────────────
+
 
 class TestTC40ProductionNotModified:
     def test_baseline_fingerprint_unchanged(self):

@@ -29,10 +29,10 @@ from typing import Dict, List, Optional
 
 from src.research.effectiveness_analyzer import EnrichedSignal
 from src.research.hybrid_entry_strategy import (
+    RULE_VERSION,
     HybridAction,
     HybridDecisionService,
     HybridStrategyConfig,
-    RULE_VERSION,
 )
 
 # ── Constants ─────────────────────────────────────────────────────────────────
@@ -49,6 +49,7 @@ IN_SAMPLE_WARNING = (
 
 # ── Per-signal result ─────────────────────────────────────────────────────────
 
+
 @dataclass
 class HybridSignalResult:
     """
@@ -57,6 +58,7 @@ class HybridSignalResult:
     hybrid_ret = v1_ret if action is DIRECT_NEXT_OPEN (immediate entry like V1)
                = v2_ret if action is WAIT_PULLBACK     (wait like V2, SA-7 applies)
     """
+
     signal_date: date
     stock_id: str
     entry_label: str
@@ -66,18 +68,19 @@ class HybridSignalResult:
     ma20_gap_pct: float
 
     v1_ret: float
-    v2_ret: float               # SA-7: 0.0 if V2 no-fill
+    v2_ret: float  # SA-7: 0.0 if V2 no-fill
 
     hybrid_action: HybridAction
     rule_reason: str
     rule_priority: int
 
-    hybrid_ret: float           # resolved from hybrid_action
-    v2_v1_delta: float          # v2_ret - v1_ret
-    hybrid_v1_delta: float      # hybrid_ret - v1_ret
+    hybrid_ret: float  # resolved from hybrid_action
+    v2_v1_delta: float  # v2_ret - v1_ret
+    hybrid_v1_delta: float  # hybrid_ret - v1_ret
 
 
 # ── Core annotation ───────────────────────────────────────────────────────────
+
 
 def annotate_hybrid(
     signals: List[EnrichedSignal],
@@ -118,28 +121,31 @@ def annotate_hybrid(
             # DIRECT_NEXT_OPEN (P3 or P4 default) → take V1 outcome
             hybrid_ret = v1_ret
 
-        results.append(HybridSignalResult(
-            signal_date=s.signal_date,
-            stock_id=s.stock_id,
-            entry_label=s.entry_label,
-            market_regime=s.market_regime,
-            ma20_trend=s.ma20_trend,
-            ma20_slope_pct=s.ma20_slope_pct,
-            ma20_gap_pct=s.ma20_gap_pct,
-            v1_ret=v1_ret,
-            v2_ret=v2_ret,
-            hybrid_action=decision.hybrid_action,
-            rule_reason=decision.rule_reason,
-            rule_priority=decision.rule_priority,
-            hybrid_ret=hybrid_ret,
-            v2_v1_delta=round(v2_ret - v1_ret, 6),
-            hybrid_v1_delta=round(hybrid_ret - v1_ret, 6),
-        ))
+        results.append(
+            HybridSignalResult(
+                signal_date=s.signal_date,
+                stock_id=s.stock_id,
+                entry_label=s.entry_label,
+                market_regime=s.market_regime,
+                ma20_trend=s.ma20_trend,
+                ma20_slope_pct=s.ma20_slope_pct,
+                ma20_gap_pct=s.ma20_gap_pct,
+                v1_ret=v1_ret,
+                v2_ret=v2_ret,
+                hybrid_action=decision.hybrid_action,
+                rule_reason=decision.rule_reason,
+                rule_priority=decision.rule_priority,
+                hybrid_ret=hybrid_ret,
+                v2_v1_delta=round(v2_ret - v1_ret, 6),
+                hybrid_v1_delta=round(hybrid_ret - v1_ret, 6),
+            )
+        )
 
     return results
 
 
 # ── Bootstrap CI ──────────────────────────────────────────────────────────────
+
 
 def _bootstrap_ci(
     deltas: List[float],
@@ -172,6 +178,7 @@ def _ci_verdict(ci: Optional[Dict]) -> str:
 
 
 # ── Three-strategy summary stats ──────────────────────────────────────────────
+
 
 def _strategy_stats(
     returns: List[float],
@@ -248,6 +255,7 @@ def compute_three_strategy_comparison(
 
 # ── Action distribution ───────────────────────────────────────────────────────
 
+
 def compute_action_distribution(results: List[HybridSignalResult]) -> Dict:
     """Break down Hybrid action counts by label × action."""
     if not results:
@@ -278,6 +286,7 @@ def compute_action_distribution(results: List[HybridSignalResult]) -> Dict:
 
 
 # ── Subgroup analysis ─────────────────────────────────────────────────────────
+
 
 def _group_delta_stats(
     group_results: List[HybridSignalResult],
@@ -328,8 +337,7 @@ def compute_hybrid_subgroup_analysis(results: List[HybridSignalResult]) -> Dict:
 
     def stats_for_groups(grouped: Dict[str, List[HybridSignalResult]]) -> Dict:
         return {
-            k: _group_delta_stats(v, "hybrid_v1")
-            for k, v in sorted(grouped.items())
+            k: _group_delta_stats(v, "hybrid_v1") for k, v in sorted(grouped.items())
         }
 
     return {
@@ -342,6 +350,7 @@ def compute_hybrid_subgroup_analysis(results: List[HybridSignalResult]) -> Dict:
 
 
 # ── Top-level analysis runner ─────────────────────────────────────────────────
+
 
 def run_hybrid_analysis(
     signals: List[EnrichedSignal],
@@ -367,12 +376,14 @@ def run_hybrid_analysis(
 
     # Signals where Hybrid changed the action vs V2
     switched_to_direct = [
-        r for r in hybrid_results
+        r
+        for r in hybrid_results
         if r.entry_label == "WAIT_FOR_PULLBACK"
         and r.hybrid_action == HybridAction.DIRECT_NEXT_OPEN
     ]
     kept_waiting = [
-        r for r in hybrid_results
+        r
+        for r in hybrid_results
         if r.entry_label == "WAIT_FOR_PULLBACK"
         and r.hybrid_action == HybridAction.WAIT_PULLBACK
     ]
@@ -387,15 +398,16 @@ def run_hybrid_analysis(
                 / len(switched_to_direct),
                 4,
             )
-            if switched_to_direct else None
+            if switched_to_direct
+            else None
         ),
         "kept_waiting_mean_delta": (
             round(
-                sum(r.hybrid_v1_delta for r in kept_waiting)
-                / len(kept_waiting),
+                sum(r.hybrid_v1_delta for r in kept_waiting) / len(kept_waiting),
                 4,
             )
-            if kept_waiting else None
+            if kept_waiting
+            else None
         ),
     }
 

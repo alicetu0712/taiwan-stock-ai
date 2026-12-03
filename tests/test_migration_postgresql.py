@@ -24,19 +24,12 @@ Schema tested:
 
 from __future__ import annotations
 
-import os
 import pathlib
 import shutil
-from datetime import date
 
+import embedded_postgres
 import psycopg2
 import pytest
-
-SCRATCHPAD = pathlib.Path(
-    "/private/tmp/claude-501/-Users-alicetu-Desktop-Antigravity/"
-    "76f0371a-ec6d-4a27-aa4b-4493440b6938/scratchpad"
-)
-PGDATA_MIGRATION = SCRATCHPAD / "pgdata_migration_test"
 
 # ── SQL for OLD schema (pre-B1) ───────────────────────────────────────────────
 _OLD_SCHEMA_SQL = """
@@ -68,15 +61,11 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_v2ss_date_stock
 _MIGRATION_STEPS = [
     "ALTER TABLE v2_shadow_signals ADD COLUMN IF NOT EXISTS "
     "research_version VARCHAR(30) NOT NULL DEFAULT 'v2_research_v1';",
-
     "ALTER TABLE v2_shadow_signals ADD COLUMN IF NOT EXISTS "
     "is_legacy BOOLEAN NOT NULL DEFAULT FALSE;",
-
     "UPDATE v2_shadow_signals SET is_legacy = TRUE "
     "WHERE research_version = 'v2_research_v1' AND is_legacy = FALSE;",
-
     "DROP INDEX IF EXISTS uq_v2ss_date_stock;",
-
     "CREATE UNIQUE INDEX IF NOT EXISTS uq_v2ss_date_stock_version "
     "ON v2_shadow_signals (trade_date, stock_id, research_version);",
 ]
@@ -90,53 +79,74 @@ LEGACY_ROWS = [
 
 # ── Fixtures ──────────────────────────────────────────────────────────────────
 
-@pytest.fixture(scope="module")
-def pg_server():
-    """Start an isolated embedded PostgreSQL instance for migration tests."""
-    if PGDATA_MIGRATION.exists():
-        shutil.rmtree(PGDATA_MIGRATION)
 
-    from embedded_postgres import get_server
-    srv = get_server(PGDATA_MIGRATION)
+@pytest.fixture(scope="module")
+def pg_server(tmp_path_factory):
+    """Start an isolated embedded PostgreSQL instance for migration tests."""
+    pgdata = tmp_path_factory.mktemp("pgdata_migration")
+
+    # Safety: reject symlinks before creating the server
+    assert not pgdata.is_symlink(), f"PGDATA {pgdata} is a symlink — rejected"
+
+    srv = embedded_postgres.get_server(pgdata, cleanup_mode="delete")
     srv.ensure_pgdata_inited()
     srv.ensure_postgres_running()
+
+    # Identity verification: postmaster.pid pgdata must match fixture-managed path
+    pm = srv.get_postmaster_info()
+    assert (
+        pm.pgdata.resolve() == pgdata.resolve()
+    ), f"Server pgdata mismatch: expected {pgdata.resolve()}, got {pm.pgdata.resolve()}"
+    # Confirm server is strictly within pytest-managed temp root
+    base_temp = tmp_path_factory.getbasetemp().resolve()
+    assert pgdata.resolve().is_relative_to(
+        base_temp
+    ), f"pgdata {pgdata.resolve()} is outside pytest temp root {base_temp}"
+
     base_uri = srv.get_uri()
 
     yield base_uri, srv
 
-    # embedded_postgres cleanup: terminate the server process
+    # Explicit cleanup: srv.cleanup() stops the server and removes PGDATA
+    # (cleanup_mode='delete' on srv also runs at atexit as a failsafe)
     try:
-        if hasattr(srv, "stop"):
-            srv.stop()
-        elif hasattr(srv, "terminate"):
-            srv.terminate()
-        elif hasattr(srv, "_server"):
-            srv._server.terminate()
+        srv.cleanup()
     except Exception:
-        pass
-    if PGDATA_MIGRATION.exists():
-        shutil.rmtree(PGDATA_MIGRATION)
+        # Fallback: filesystem removal if server cleanup fails
+        if pgdata.exists():
+            shutil.rmtree(str(pgdata))
 
 
 @pytest.fixture(scope="module")
 def pg_conn(pg_server):
     """Create migration test database and return psycopg2 connection factory."""
-    base_uri, _ = pg_server
+    base_uri, srv = pg_server
     conn0 = psycopg2.connect(base_uri)
     conn0.autocommit = True
     cur = conn0.cursor()
+
+    # Verify server identity: data_directory must match fixture-managed PGDATA
+    cur.execute("SHOW data_directory;")
+    actual_data_dir = pathlib.Path(cur.fetchone()[0]).resolve()
+    expected_pgdata = srv.pgdata.resolve()
+    assert actual_data_dir == expected_pgdata, (
+        f"Server data_directory mismatch: "
+        f"expected {expected_pgdata}, got {actual_data_dir}"
+    )
+
     cur.execute("DROP DATABASE IF EXISTS migration_test;")
     cur.execute("CREATE DATABASE migration_test;")
-    socket_dir = base_uri.split("host=")[1] if "host=" in base_uri else ""
-    test_uri = f"postgresql://postgres:@/migration_test?host={socket_dir}"
 
     cur.execute("SELECT version();")
     pg_version = cur.fetchone()[0]
     cur.close()
     conn0.close()
 
+    # Use API-provided URI for the test database — no manual DSN construction
+    test_uri = srv.get_uri(database="migration_test")
+
     print(f"\n  PostgreSQL: {pg_version}")
-    print(f"  DB: migration_test")
+    print("  DB: migration_test")
 
     return test_uri
 
@@ -169,6 +179,7 @@ def _create_old_schema_with_data(conn) -> None:
 
 # ── Tests ─────────────────────────────────────────────────────────────────────
 
+
 class TestPostgreSQLMigration:
     def test_PG00_postgresql_version_printed(self, pg_conn):
         """Baseline: confirm we have a real PostgreSQL connection."""
@@ -197,9 +208,9 @@ class TestPostgreSQLMigration:
 
         cur.execute("SELECT COUNT(*) FROM v2_shadow_signals;")
         after_count = cur.fetchone()[0]
-        assert after_count == len(LEGACY_ROWS), (
-            f"Rows lost: {before_count} → {after_count}"
-        )
+        assert after_count == len(
+            LEGACY_ROWS
+        ), f"Rows lost: {before_count} → {after_count}"
         cur.close()
         conn.close()
 
@@ -212,7 +223,9 @@ class TestPostgreSQLMigration:
             "WHERE research_version = 'v2_research_v1'"
         )
         count = cur.fetchone()[0]
-        assert count == len(LEGACY_ROWS), f"Expected {len(LEGACY_ROWS)} v1 rows, got {count}"
+        assert count == len(
+            LEGACY_ROWS
+        ), f"Expected {len(LEGACY_ROWS)} v1 rows, got {count}"
         cur.close()
         conn.close()
 
@@ -220,13 +233,11 @@ class TestPostgreSQLMigration:
         """All pre-migration rows have is_legacy = TRUE."""
         conn = _connect(pg_conn)
         cur = conn.cursor()
-        cur.execute(
-            "SELECT COUNT(*) FROM v2_shadow_signals WHERE is_legacy = TRUE"
-        )
+        cur.execute("SELECT COUNT(*) FROM v2_shadow_signals WHERE is_legacy = TRUE")
         legacy_count = cur.fetchone()[0]
-        assert legacy_count == len(LEGACY_ROWS), (
-            f"Expected {len(LEGACY_ROWS)} legacy rows, got {legacy_count}"
-        )
+        assert legacy_count == len(
+            LEGACY_ROWS
+        ), f"Expected {len(LEGACY_ROWS)} legacy rows, got {legacy_count}"
         cur.close()
         conn.close()
 
@@ -249,7 +260,9 @@ class TestPostgreSQLMigration:
         )
         row = cur.fetchone()
         assert row is not None
-        assert row[0] is False, f"is_legacy should be False for v2_research_v2 row, got {row[0]}"
+        assert (
+            row[0] is False
+        ), f"is_legacy should be False for v2_research_v2 row, got {row[0]}"
         cur.close()
         conn.close()
 
@@ -285,7 +298,9 @@ class TestPostgreSQLMigration:
             conn.commit()
             cur.close()
             conn.close()
-            pytest.fail("Expected IntegrityError for duplicate constraint — not raised!")
+            pytest.fail(
+                "Expected IntegrityError for duplicate constraint — not raised!"
+            )
         except psycopg2.errors.UniqueViolation:
             conn.rollback()
             cur.close()
@@ -295,7 +310,6 @@ class TestPostgreSQLMigration:
         """Running migration twice produces the same result, no errors."""
         conn = _connect(pg_conn)
         cur = conn.cursor()
-        before = cur.execute("SELECT COUNT(*) FROM v2_shadow_signals;") or None
         cur.execute("SELECT COUNT(*) FROM v2_shadow_signals;")
         count_before = cur.fetchone()[0]
         cur.close()
@@ -309,9 +323,9 @@ class TestPostgreSQLMigration:
         cur.close()
         conn.close()
 
-        assert count_after == count_before, (
-            f"Row count changed on rerun: {count_before} → {count_after}"
-        )
+        assert (
+            count_after == count_before
+        ), f"Row count changed on rerun: {count_before} → {count_after}"
 
     def test_PG08_mid_migration_rollback(self, pg_conn):
         """Rollback mid-migration leaves DB consistent (no partial state)."""
@@ -392,8 +406,10 @@ class TestPostgreSQLMigration:
         This matches the safety guard in migrate_research_versioning.py.
         """
         prod_tables = [
-            "actual_positions", "trade_executions",
-            "forward_signals", "daily_prices",
+            "actual_positions",
+            "trade_executions",
+            "forward_signals",
+            "daily_prices",
         ]
         conn = _connect(pg_conn)
         cur = conn.cursor()
@@ -435,6 +451,6 @@ class TestPostgreSQLMigration:
         }
         for col, dtype in required.items():
             assert col in cols, f"Column '{col}' missing from schema"
-            assert dtype in cols[col] or cols[col] in dtype, (
-                f"Column '{col}': expected type '{dtype}', got '{cols[col]}'"
-            )
+            assert (
+                dtype in cols[col] or cols[col] in dtype
+            ), f"Column '{col}': expected type '{dtype}', got '{cols[col]}'"

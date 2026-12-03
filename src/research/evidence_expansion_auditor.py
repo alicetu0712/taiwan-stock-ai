@@ -12,6 +12,7 @@ Reasons:
 4. backtest artifacts use simulated/retrospective signals, not prospective
 5. Data gap in Oct-Nov 2026 (Oct 23-Nov 03 sparse) limits 5D window completion
 """
+
 from __future__ import annotations
 
 import sqlite3
@@ -80,10 +81,14 @@ class ComparableEvidenceExpansionReport:
 def _check_research_db(path: str) -> ArtifactSummary:
     try:
         import sqlite3 as sq
+
         conn2 = sq.connect(path)
-        tables = [r[0] for r in conn2.execute(
-            "SELECT name FROM sqlite_master WHERE type='table'"
-        ).fetchall()]
+        tables = [
+            r[0]
+            for r in conn2.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            ).fetchall()
+        ]
         if not tables:
             return ArtifactSummary(
                 artifact_name=path,
@@ -130,7 +135,9 @@ def _check_research_db(path: str) -> ArtifactSummary:
         )
 
 
-def build_evidence_expansion_report(conn: sqlite3.Connection) -> ComparableEvidenceExpansionReport:
+def build_evidence_expansion_report(
+    conn: sqlite3.Connection,
+) -> ComparableEvidenceExpansionReport:
     import os
 
     # Check all DB files
@@ -141,15 +148,17 @@ def build_evidence_expansion_report(conn: sqlite3.Connection) -> ComparableEvide
         "SELECT MIN(trade_date), MAX(trade_date), COUNT(*) FROM forward_signals "
         "WHERE trade_signal IN ('buy','strong_buy')"
     ).fetchone()
-    artifacts.append(ArtifactSummary(
-        artifact_name="data/platform.db",
-        artifact_type="production_sqlite",
-        signal_date_range=(fs_range[0], fs_range[1]) if fs_range[0] else None,
-        n_signals=fs_range[2],
-        is_prospective=True,
-        is_eligible=True,
-        notes=f"Production DB: Oct 2026 only ({fs_range[2]} buy/SB signals)",
-    ))
+    artifacts.append(
+        ArtifactSummary(
+            artifact_name="data/platform.db",
+            artifact_type="production_sqlite",
+            signal_date_range=(fs_range[0], fs_range[1]) if fs_range[0] else None,
+            n_signals=fs_range[2],
+            is_prospective=True,
+            is_eligible=True,
+            notes=f"Production DB: Oct 2026 only ({fs_range[2]} buy/SB signals)",
+        )
+    )
 
     # 2. Research DB
     for path in ("data/stock_research.db", "stock_research.db"):
@@ -160,75 +169,91 @@ def build_evidence_expansion_report(conn: sqlite3.Connection) -> ComparableEvide
     candidate_windows = []
 
     # Window 1: Oct 2026 (the existing window - already analyzed in S42)
-    candidate_windows.append(CandidateWindow(
-        window_id="W001_OCT2026",
-        start_date="2026-10-09",
-        end_date="2026-10-28",
-        source="forward_signals (platform.db)",
-        n_eligible_signals=167,  # v8.0 signals only
-        n_unique_fill_dates=4,   # Oct 13, 14, 16, 21 (Oct 21 incomplete)
-        n_matched_pairs=167,
-        data_quality_issues=(
-            "v6.0 signals contamination (107 excluded)",
-            "fill Oct 21 cluster incomplete (insufficient exit data)",
-            "data gap Oct 22-Oct 28 (Oct 23-27 missing)",
-        ),
-        eligibility_verdict=WindowEligibilityVerdict.CONDITIONAL,
-        exclusion_reasons=(IneligibilityReason.INSUFFICIENT_CLUSTERS,),
-        notes="Best available window. 3 complete fill clusters after v6.0 exclusion.",
-    ))
+    candidate_windows.append(
+        CandidateWindow(
+            window_id="W001_OCT2026",
+            start_date="2026-10-09",
+            end_date="2026-10-28",
+            source="forward_signals (platform.db)",
+            n_eligible_signals=167,  # v8.0 signals only
+            n_unique_fill_dates=4,  # Oct 13, 14, 16, 21 (Oct 21 incomplete)
+            n_matched_pairs=167,
+            data_quality_issues=(
+                "v6.0 signals contamination (107 excluded)",
+                "fill Oct 21 cluster incomplete (insufficient exit data)",
+                "data gap Oct 22-Oct 28 (Oct 23-27 missing)",
+            ),
+            eligibility_verdict=WindowEligibilityVerdict.CONDITIONAL,
+            exclusion_reasons=(IneligibilityReason.INSUFFICIENT_CLUSTERS,),
+            notes="Best available window. 3 complete fill clusters after v6.0 exclusion.",
+        )
+    )
 
     # Window 2: Hypothetical pre-Oct 2026 backtest (not available)
-    candidate_windows.append(CandidateWindow(
-        window_id="W002_PRE_OCT2026_HYPOTHETICAL",
-        start_date="N/A",
-        end_date="N/A",
-        source="None (no pre-Oct 2026 forward_signals exist)",
-        n_eligible_signals=0,
-        n_unique_fill_dates=0,
-        n_matched_pairs=0,
-        data_quality_issues=(
-            "No prospective forward_signals before Oct 2026",
-            "stock_research.db is empty",
-            "Any backtest would require retrospective signal reconstruction",
-        ),
-        eligibility_verdict=WindowEligibilityVerdict.INELIGIBLE,
-        exclusion_reasons=(
-            IneligibilityReason.NO_SIGNAL_DATA,
-            IneligibilityReason.RETROSPECTIVE_SIGNALS,
-        ),
-        notes=(
-            "Retrospective signal reconstruction using historical prices is LOOK_AHEAD_BIAS "
-            "risk (parameter tuning on past data). Not eligible for prospective comparison."
-        ),
-    ))
+    candidate_windows.append(
+        CandidateWindow(
+            window_id="W002_PRE_OCT2026_HYPOTHETICAL",
+            start_date="N/A",
+            end_date="N/A",
+            source="None (no pre-Oct 2026 forward_signals exist)",
+            n_eligible_signals=0,
+            n_unique_fill_dates=0,
+            n_matched_pairs=0,
+            data_quality_issues=(
+                "No prospective forward_signals before Oct 2026",
+                "stock_research.db is empty",
+                "Any backtest would require retrospective signal reconstruction",
+            ),
+            eligibility_verdict=WindowEligibilityVerdict.INELIGIBLE,
+            exclusion_reasons=(
+                IneligibilityReason.NO_SIGNAL_DATA,
+                IneligibilityReason.RETROSPECTIVE_SIGNALS,
+            ),
+            notes=(
+                "Retrospective signal reconstruction using historical prices is LOOK_AHEAD_BIAS "
+                "risk (parameter tuning on past data). Not eligible for prospective comparison."
+            ),
+        )
+    )
 
     # Window 3: Nov-Dec 2026 (future)
-    candidate_windows.append(CandidateWindow(
-        window_id="W003_NOV_DEC_2026_FUTURE",
-        start_date="2026-11-04",
-        end_date="2026-12-31",
-        source="forward_signals (ongoing cron production)",
-        n_eligible_signals=0,  # not yet available as comparison
-        n_unique_fill_dates=0,
-        n_matched_pairs=0,
-        data_quality_issues=(
-            "Signals exist from Nov 04 backfill but comparison outcomes not yet mature",
-            "daily_prices max = 2026-11-05; most 5D windows not completable",
-        ),
-        eligibility_verdict=WindowEligibilityVerdict.INELIGIBLE,
-        exclusion_reasons=(
-            IneligibilityReason.INCOMPLETE_PRICE_DATA,
-        ),
-        notes=(
-            "Will become eligible as cron accumulates signals and daily_prices grows. "
-            "ETA: Nov-Dec 2026 for 5D windows; Dec 2026 for 20D windows."
-        ),
-    ))
+    candidate_windows.append(
+        CandidateWindow(
+            window_id="W003_NOV_DEC_2026_FUTURE",
+            start_date="2026-11-04",
+            end_date="2026-12-31",
+            source="forward_signals (ongoing cron production)",
+            n_eligible_signals=0,  # not yet available as comparison
+            n_unique_fill_dates=0,
+            n_matched_pairs=0,
+            data_quality_issues=(
+                "Signals exist from Nov 04 backfill but comparison outcomes not yet mature",
+                "daily_prices max = 2026-11-05; most 5D windows not completable",
+            ),
+            eligibility_verdict=WindowEligibilityVerdict.INELIGIBLE,
+            exclusion_reasons=(IneligibilityReason.INCOMPLETE_PRICE_DATA,),
+            notes=(
+                "Will become eligible as cron accumulates signals and daily_prices grows. "
+                "ETA: Nov-Dec 2026 for 5D windows; Dec 2026 for 20D windows."
+            ),
+        )
+    )
 
-    n_elig = sum(1 for w in candidate_windows if w.eligibility_verdict == WindowEligibilityVerdict.ELIGIBLE)
-    n_cond = sum(1 for w in candidate_windows if w.eligibility_verdict == WindowEligibilityVerdict.CONDITIONAL)
-    n_inelig = sum(1 for w in candidate_windows if w.eligibility_verdict == WindowEligibilityVerdict.INELIGIBLE)
+    n_elig = sum(
+        1
+        for w in candidate_windows
+        if w.eligibility_verdict == WindowEligibilityVerdict.ELIGIBLE
+    )
+    n_cond = sum(
+        1
+        for w in candidate_windows
+        if w.eligibility_verdict == WindowEligibilityVerdict.CONDITIONAL
+    )
+    n_inelig = sum(
+        1
+        for w in candidate_windows
+        if w.eligibility_verdict == WindowEligibilityVerdict.INELIGIBLE
+    )
 
     return ComparableEvidenceExpansionReport(
         session=43,

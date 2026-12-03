@@ -14,6 +14,7 @@ Assesses per-signal maturity for a 20-trading-day return window.
 Conclusion: NO signals have complete 20D windows as of Nov 2026.
 ETA: earliest complete 20D window = fill Oct 13 → ~Nov 26 (trading days)
 """
+
 from __future__ import annotations
 
 import sqlite3
@@ -80,7 +81,7 @@ def build_20d_readiness_report(conn: sqlite3.Connection) -> TwentyDayReadinessRe
         # Count how many trading days available after fill_date for TSMC
         tsmc_rows = conn.execute(
             "SELECT date FROM daily_prices WHERE stock_id='2330' AND date > ? ORDER BY date",
-            (fd,)
+            (fd,),
         ).fetchall()
         tsmc_exit_days = len(tsmc_rows)
 
@@ -110,7 +111,7 @@ def build_20d_readiness_report(conn: sqlite3.Connection) -> TwentyDayReadinessRe
         sig_date = fill_map.get(fd, fd)
         n_sigs = conn.execute(
             "SELECT COUNT(*) FROM forward_signals WHERE trade_date=? AND trade_signal IN ('buy','strong_buy') AND model_version='v8.0'",
-            (sig_date,)
+            (sig_date,),
         ).fetchone()[0]
 
         # ETA: estimate when 20D will be available
@@ -126,25 +127,33 @@ def build_20d_readiness_report(conn: sqlite3.Connection) -> TwentyDayReadinessRe
 
         # Count available exit days per fill date for all stocks
         # Approximate: use TSMC count as representative
-        maturity_records.append(SignalMaturityRecord(
-            fill_date=fd,
-            n_signals=n_sigs,
-            n_exit_days_available=tsmc_exit_days,
-            required_exit_days=required,
-            pct_complete=pct,
-            maturity_status=status,
-            tsmc_exit_days=tsmc_exit_days,
-            tsmc_exit_date_if_complete=tsmc_20d_exit,
-            eta_date=eta,
-            notes=(
-                f"TSMC: {tsmc_exit_days}/20 exit days available. "
-                f"Max daily_prices date: {max_date}."
-            ),
-        ))
+        maturity_records.append(
+            SignalMaturityRecord(
+                fill_date=fd,
+                n_signals=n_sigs,
+                n_exit_days_available=tsmc_exit_days,
+                required_exit_days=required,
+                pct_complete=pct,
+                maturity_status=status,
+                tsmc_exit_days=tsmc_exit_days,
+                tsmc_exit_date_if_complete=tsmc_20d_exit,
+                eta_date=eta,
+                notes=(
+                    f"TSMC: {tsmc_exit_days}/20 exit days available. "
+                    f"Max daily_prices date: {max_date}."
+                ),
+            )
+        )
 
-    n_mature = sum(1 for r in maturity_records if r.maturity_status == MaturityStatus.MATURE)
-    n_partial = sum(1 for r in maturity_records if r.maturity_status == MaturityStatus.PARTIAL)
-    n_immature = sum(1 for r in maturity_records if r.maturity_status == MaturityStatus.IMMATURE)
+    n_mature = sum(
+        1 for r in maturity_records if r.maturity_status == MaturityStatus.MATURE
+    )
+    n_partial = sum(
+        1 for r in maturity_records if r.maturity_status == MaturityStatus.PARTIAL
+    )
+    n_immature = sum(
+        1 for r in maturity_records if r.maturity_status == MaturityStatus.IMMATURE
+    )
 
     total = len(maturity_records)
     pct_eligible = n_mature / total if total > 0 else 0.0
@@ -162,7 +171,9 @@ def build_20d_readiness_report(conn: sqlite3.Connection) -> TwentyDayReadinessRe
             f"earliest fill date is {fill_dates[0]}, needs 20 TDs (est. {earliest_eta})"
         )
     if n_partial > 0:
-        partial_records = [r for r in maturity_records if r.maturity_status == MaturityStatus.PARTIAL]
+        partial_records = [
+            r for r in maturity_records if r.maturity_status == MaturityStatus.PARTIAL
+        ]
         for pr in partial_records:
             blocking_issues.append(
                 f"fill {pr.fill_date}: {pr.tsmc_exit_days}/20 trading days available"

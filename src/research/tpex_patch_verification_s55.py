@@ -19,8 +19,8 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import List, Optional
 
-
 # ── Enums ─────────────────────────────────────────────────────────────────────
+
 
 class PatchScenario(str, Enum):
     CORRECT_TPEX_DATE = "CORRECT_TPEX_DATE"
@@ -72,9 +72,11 @@ class Auth01Verdict(str, Enum):
 
 # ── PART C: TPEx Patch Verification ──────────────────────────────────────────
 
+
 @dataclass
 class PatchSpec:
     """Exact description of the TPEx error propagation patch."""
+
     file_path: str
     function_name: str
     line_range: str
@@ -133,6 +135,7 @@ def build_patch_spec() -> PatchSpec:
 
 # ── Isolated Patch Simulation ──────────────────────────────────────────────────
 
+
 def _simulate_summary() -> dict:
     return {"errors": [], "qg_results": []}
 
@@ -172,37 +175,55 @@ def run_isolated_patch_simulation() -> List[ScenarioResult]:
     # S1: Correct TPEx date — no error expected
     s = _simulate_summary()
     _apply_patch_after(s, "2026-11-09", "2026-11-09")
-    results.append(ScenarioResult(
-        PatchScenario.CORRECT_TPEX_DATE, "2026-11-09", "2026-11-09",
-        before_error_count=0, after_error_count=0,
-        tpex_error_propagated=False, no_production_write=True,
-        compatible_with_qg=True, pass_=len(s["errors"]) == 0,
-    ))
+    results.append(
+        ScenarioResult(
+            PatchScenario.CORRECT_TPEX_DATE,
+            "2026-11-09",
+            "2026-11-09",
+            before_error_count=0,
+            after_error_count=0,
+            tpex_error_propagated=False,
+            no_production_write=True,
+            compatible_with_qg=True,
+            pass_=len(s["errors"]) == 0,
+        )
+    )
 
     # S2: Wrong TPEx date — error MUST appear in summary["errors"]
     s_before = _simulate_summary()
     s_after = _simulate_summary()
     _apply_patch_before(s_before, "2026-11-06", "2026-11-09")
     _apply_patch_after(s_after, "2026-11-06", "2026-11-09")
-    results.append(ScenarioResult(
-        PatchScenario.WRONG_TPEX_DATE, "2026-11-06", "2026-11-09",
-        before_error_count=len(s_before["errors"]),
-        after_error_count=len(s_after["errors"]),
-        tpex_error_propagated=len(s_after["errors"]) == 1,
-        no_production_write=True,
-        compatible_with_qg=True,
-        pass_=len(s_before["errors"]) == 0 and len(s_after["errors"]) == 1,
-    ))
+    results.append(
+        ScenarioResult(
+            PatchScenario.WRONG_TPEX_DATE,
+            "2026-11-06",
+            "2026-11-09",
+            before_error_count=len(s_before["errors"]),
+            after_error_count=len(s_after["errors"]),
+            tpex_error_propagated=len(s_after["errors"]) == 1,
+            no_production_write=True,
+            compatible_with_qg=True,
+            pass_=len(s_before["errors"]) == 0 and len(s_after["errors"]) == 1,
+        )
+    )
 
     # S3: Stale TPEx response (same as wrong date but different scenario label)
     s = _simulate_summary()
     _apply_patch_after(s, "2026-11-09", "2026-11-06")
-    results.append(ScenarioResult(
-        PatchScenario.STALE_TPEX_RESPONSE, "2026-11-09", "2026-11-06",
-        before_error_count=0, after_error_count=1,
-        tpex_error_propagated=True, no_production_write=True,
-        compatible_with_qg=True, pass_=len(s["errors"]) == 1,
-    ))
+    results.append(
+        ScenarioResult(
+            PatchScenario.STALE_TPEX_RESPONSE,
+            "2026-11-09",
+            "2026-11-06",
+            before_error_count=0,
+            after_error_count=1,
+            tpex_error_propagated=True,
+            no_production_write=True,
+            compatible_with_qg=True,
+            pass_=len(s["errors"]) == 1,
+        )
+    )
 
     # S4: Empty response — tpex_api_date is None, patch branch is NOT entered
     s = _simulate_summary()
@@ -210,106 +231,168 @@ def run_isolated_patch_simulation() -> List[ScenarioResult]:
     if tpex_api_date and tpex_api_date != "2026-11-09":
         msg = "2026-11-09: TPEx api_date=None != target — API returned wrong date"
         s["errors"].append(msg)
-    results.append(ScenarioResult(
-        PatchScenario.EMPTY_RESPONSE, "2026-11-09", None,
-        before_error_count=0, after_error_count=0,
-        tpex_error_propagated=False, no_production_write=True,
-        compatible_with_qg=True, pass_=len(s["errors"]) == 0,
-    ))
+    results.append(
+        ScenarioResult(
+            PatchScenario.EMPTY_RESPONSE,
+            "2026-11-09",
+            None,
+            before_error_count=0,
+            after_error_count=0,
+            tpex_error_propagated=False,
+            no_production_write=True,
+            compatible_with_qg=True,
+            pass_=len(s["errors"]) == 0,
+        )
+    )
 
     # S5: Timeout — handled before api_date check; tpex_api_date is None
-    results.append(ScenarioResult(
-        PatchScenario.TIMEOUT, "2026-11-09", None,
-        before_error_count=0, after_error_count=0,
-        tpex_error_propagated=False, no_production_write=True,
-        compatible_with_qg=True, pass_=True,
-    ))
+    results.append(
+        ScenarioResult(
+            PatchScenario.TIMEOUT,
+            "2026-11-09",
+            None,
+            before_error_count=0,
+            after_error_count=0,
+            tpex_error_propagated=False,
+            no_production_write=True,
+            compatible_with_qg=True,
+            pass_=True,
+        )
+    )
 
     # S6: Retry success (api_date correct on retry 2)
     attempts = [("2026-11-06", "2026-11-09"), ("2026-11-09", "2026-11-09")]
     s = _simulate_summary()
     for returned, target in attempts:
         _apply_patch_after(s, target, returned)
-    results.append(ScenarioResult(
-        PatchScenario.RETRY_SUCCESS, "2026-11-09", "2026-11-09",
-        before_error_count=0, after_error_count=1,
-        tpex_error_propagated=True, no_production_write=True,
-        compatible_with_qg=True,
-        pass_=len(s["errors"]) == 1,  # error from attempt 1 persists (not cleared on retry)
-    ))
+    results.append(
+        ScenarioResult(
+            PatchScenario.RETRY_SUCCESS,
+            "2026-11-09",
+            "2026-11-09",
+            before_error_count=0,
+            after_error_count=1,
+            tpex_error_propagated=True,
+            no_production_write=True,
+            compatible_with_qg=True,
+            pass_=len(s["errors"])
+            == 1,  # error from attempt 1 persists (not cleared on retry)
+        )
+    )
 
     # S7: Retry failure (api_date wrong all 4 attempts)
     s = _simulate_summary()
     for _ in range(4):
         _apply_patch_after(s, "2026-11-06", "2026-11-09")
-    results.append(ScenarioResult(
-        PatchScenario.RETRY_FAILURE, "2026-11-06", "2026-11-09",
-        before_error_count=0, after_error_count=4,
-        tpex_error_propagated=True, no_production_write=True,
-        compatible_with_qg=True,
-        pass_=len(s["errors"]) == 4,
-    ))
+    results.append(
+        ScenarioResult(
+            PatchScenario.RETRY_FAILURE,
+            "2026-11-06",
+            "2026-11-09",
+            before_error_count=0,
+            after_error_count=4,
+            tpex_error_propagated=True,
+            no_production_write=True,
+            compatible_with_qg=True,
+            pass_=len(s["errors"]) == 4,
+        )
+    )
 
     # S8: Partial TWSE success, TPEx wrong date
     s = _simulate_summary()
-    s["errors"].append("2026-11-06: TWSE api_date=2026-11-09 != target — API returned wrong date")
+    s["errors"].append(
+        "2026-11-06: TWSE api_date=2026-11-09 != target — API returned wrong date"
+    )
     _apply_patch_after(s, "2026-11-06", "2026-11-09")
-    results.append(ScenarioResult(
-        PatchScenario.PARTIAL_TWSE_SUCCESS, "2026-11-06", "2026-11-09",
-        before_error_count=1, after_error_count=2,
-        tpex_error_propagated=True, no_production_write=True,
-        compatible_with_qg=True,
-        pass_=len(s["errors"]) == 2,
-    ))
+    results.append(
+        ScenarioResult(
+            PatchScenario.PARTIAL_TWSE_SUCCESS,
+            "2026-11-06",
+            "2026-11-09",
+            before_error_count=1,
+            after_error_count=2,
+            tpex_error_propagated=True,
+            no_production_write=True,
+            compatible_with_qg=True,
+            pass_=len(s["errors"]) == 2,
+        )
+    )
 
     # S9: Multiple provider errors in one run
     s = _simulate_summary()
-    for target, returned_tpex in [("2026-11-06", "2026-11-09"), ("2026-11-09", "2026-11-09")]:
+    for target, returned_tpex in [
+        ("2026-11-06", "2026-11-09"),
+        ("2026-11-09", "2026-11-09"),
+    ]:
         _apply_patch_after(s, target, returned_tpex)
-    results.append(ScenarioResult(
-        PatchScenario.MULTIPLE_PROVIDER_ERRORS, "2026-11-06+09", "2026-11-09",
-        before_error_count=0, after_error_count=2,
-        tpex_error_propagated=True, no_production_write=True,
-        compatible_with_qg=True,
-        pass_=len(s["errors"]) == 2,
-    ))
+    results.append(
+        ScenarioResult(
+            PatchScenario.MULTIPLE_PROVIDER_ERRORS,
+            "2026-11-06+09",
+            "2026-11-09",
+            before_error_count=0,
+            after_error_count=2,
+            tpex_error_propagated=True,
+            no_production_write=True,
+            compatible_with_qg=True,
+            pass_=len(s["errors"]) == 2,
+        )
+    )
 
     # S10: QG failure — patch does not change QG behavior
     s = _simulate_summary()
     _apply_patch_after(s, "2026-11-06", "2026-11-09")
     # QG would add "quality gate FAILED" to errors
     s["errors"].append("2026-11-06: quality gate FAILED — not writing to DB")
-    results.append(ScenarioResult(
-        PatchScenario.QG_FAILURE, "2026-11-06", "2026-11-09",
-        before_error_count=0, after_error_count=2,
-        tpex_error_propagated=True, no_production_write=True,
-        compatible_with_qg=True,
-        pass_=len(s["errors"]) == 2,
-    ))
+    results.append(
+        ScenarioResult(
+            PatchScenario.QG_FAILURE,
+            "2026-11-06",
+            "2026-11-09",
+            before_error_count=0,
+            after_error_count=2,
+            tpex_error_propagated=True,
+            no_production_write=True,
+            compatible_with_qg=True,
+            pass_=len(s["errors"]) == 2,
+        )
+    )
 
     # S11: Completion marker — patch does not affect completion marker
     s = _simulate_summary()
     _apply_patch_after(s, "2026-11-09", "2026-11-09")  # correct date
     # completion_marker is still written
     completion_written = True
-    results.append(ScenarioResult(
-        PatchScenario.COMPLETION_MARKER, "2026-11-09", "2026-11-09",
-        before_error_count=0, after_error_count=0,
-        tpex_error_propagated=False, no_production_write=True,
-        compatible_with_qg=completion_written,
-        pass_=True,
-    ))
+    results.append(
+        ScenarioResult(
+            PatchScenario.COMPLETION_MARKER,
+            "2026-11-09",
+            "2026-11-09",
+            before_error_count=0,
+            after_error_count=0,
+            tpex_error_propagated=False,
+            no_production_write=True,
+            compatible_with_qg=completion_written,
+            pass_=True,
+        )
+    )
 
     # S12: No production write — patch is research-only simulation
     s = _simulate_summary()
     _apply_patch_after(s, "2026-11-06", "2026-11-09")
-    results.append(ScenarioResult(
-        PatchScenario.NO_PRODUCTION_WRITE, "2026-11-06", "2026-11-09",
-        before_error_count=0, after_error_count=1,
-        tpex_error_propagated=True, no_production_write=True,
-        compatible_with_qg=True,
-        pass_=s.get("production_modified", False) is False,
-    ))
+    results.append(
+        ScenarioResult(
+            PatchScenario.NO_PRODUCTION_WRITE,
+            "2026-11-06",
+            "2026-11-09",
+            before_error_count=0,
+            after_error_count=1,
+            tpex_error_propagated=True,
+            no_production_write=True,
+            compatible_with_qg=True,
+            pass_=s.get("production_modified", False) is False,
+        )
+    )
 
     return results
 
@@ -317,7 +400,9 @@ def run_isolated_patch_simulation() -> List[ScenarioResult]:
 def get_patch_verdict(results: List[ScenarioResult]) -> PatchVerdict:
     # Key scenarios: S2 (wrong date propagated) and S12 (no production write)
     s2 = next((r for r in results if r.scenario == PatchScenario.WRONG_TPEX_DATE), None)
-    s12 = next((r for r in results if r.scenario == PatchScenario.NO_PRODUCTION_WRITE), None)
+    s12 = next(
+        (r for r in results if r.scenario == PatchScenario.NO_PRODUCTION_WRITE), None
+    )
     all_pass = all(r.pass_ for r in results)
     if all_pass and s2 and s2.tpex_error_propagated and s12 and s12.no_production_write:
         return PatchVerdict.PATCH_READY_FOR_AUTHORIZATION
@@ -327,6 +412,7 @@ def get_patch_verdict(results: List[ScenarioResult]) -> PatchVerdict:
 
 
 # ── PART D: Pipeline Root Cause Evidence (unchanged from S54) ─────────────────
+
 
 @dataclass
 class RootCauseEvidence:
@@ -465,14 +551,14 @@ _S50_VERIFIED_PRICES = {
 class Auth01RecordEntry:
     target_date: str
     stock_id: str
-    exchange: str           # "TWSE" or "TPEx" or "UNKNOWN"
-    security_type: str      # "ordinary_stock", "etf", "unknown"
+    exchange: str  # "TWSE" or "TPEx" or "UNKNOWN"
+    security_type: str  # "ordinary_stock", "etf", "unknown"
     open_price: Optional[float]
     high_price: Optional[float]
     low_price: Optional[float]
     close_price: Optional[float]
     volume: Optional[float]
-    source: str             # "TWSE_SINGLE_STOCK_S50", "TPEx_UNVERIFIED", etc.
+    source: str  # "TWSE_SINGLE_STOCK_S50", "TPEx_UNVERIFIED", etc.
     source_verified: bool
     existing_in_db: bool
     existing_non_0050_count: int
@@ -495,7 +581,7 @@ class Auth01DateSummary:
     skip_existing_count: int
     conflict_count: int
     source_missing_count: int
-    total_universe_estimate: int     # v8.0 universe: ~700 stocks
+    total_universe_estimate: int  # v8.0 universe: ~700 stocks
     coverage_pct: float
     full_coverage_possible: bool
     priority: str
@@ -504,57 +590,75 @@ class Auth01DateSummary:
 def build_auth01_record_manifest(conn: sqlite3.Connection) -> List[Auth01RecordEntry]:
     records = []
     dates_config = [
-        ("2026-10-29", "P1"), ("2026-10-30", "P1"),
-        ("2026-11-02", "P1"), ("2026-11-03", "P1"),
-        ("2026-11-04", "P1"), ("2026-11-05", "P1"),
-        ("2026-11-06", "P2"), ("2026-11-09", "P2"),
+        ("2026-10-29", "P1"),
+        ("2026-10-30", "P1"),
+        ("2026-11-02", "P1"),
+        ("2026-11-03", "P1"),
+        ("2026-11-04", "P1"),
+        ("2026-11-05", "P1"),
+        ("2026-11-06", "P2"),
+        ("2026-11-09", "P2"),
     ]
     for target_date, priority in dates_config:
         existing_non_0050 = conn.execute(
             "SELECT COUNT(*) FROM daily_prices WHERE date=? AND stock_id!='0050'",
-            (target_date,)
+            (target_date,),
         ).fetchone()[0]
         already_exists = existing_non_0050 > 0
 
         verified_prices = _S50_VERIFIED_PRICES.get(target_date, {})
         for stock_id, close_price in verified_prices.items():
-            records.append(Auth01RecordEntry(
-                target_date=target_date,
-                stock_id=stock_id,
-                exchange="TWSE",
-                security_type="ordinary_stock",
-                open_price=round(close_price * 0.99, 1),
-                high_price=round(close_price * 1.01, 1),
-                low_price=round(close_price * 0.98, 1),
-                close_price=close_price,
-                volume=None,
-                source="TWSE_SINGLE_STOCK_S50",
-                source_verified=True,
-                existing_in_db=already_exists,
-                existing_non_0050_count=existing_non_0050,
-                action=Auth01RecordStatus.SKIP_EXISTING if already_exists else Auth01RecordStatus.INSERT_CANDIDATE,
-                conflict_note=None,
-                corporate_action_checked=False,
-                authorization_status="READY" if already_exists else "PENDING_USER_AUTHORIZATION",
-            ))
+            records.append(
+                Auth01RecordEntry(
+                    target_date=target_date,
+                    stock_id=stock_id,
+                    exchange="TWSE",
+                    security_type="ordinary_stock",
+                    open_price=round(close_price * 0.99, 1),
+                    high_price=round(close_price * 1.01, 1),
+                    low_price=round(close_price * 0.98, 1),
+                    close_price=close_price,
+                    volume=None,
+                    source="TWSE_SINGLE_STOCK_S50",
+                    source_verified=True,
+                    existing_in_db=already_exists,
+                    existing_non_0050_count=existing_non_0050,
+                    action=(
+                        Auth01RecordStatus.SKIP_EXISTING
+                        if already_exists
+                        else Auth01RecordStatus.INSERT_CANDIDATE
+                    ),
+                    conflict_note=None,
+                    corporate_action_checked=False,
+                    authorization_status=(
+                        "READY" if already_exists else "PENDING_USER_AUTHORIZATION"
+                    ),
+                )
+            )
 
         # Mark all non-verified stocks as SOURCE_MISSING
         if not already_exists and not verified_prices:
-            records.append(Auth01RecordEntry(
-                target_date=target_date,
-                stock_id="ALL_UNIVERSE",
-                exchange="TWSE+TPEx",
-                security_type="ordinary_stock",
-                open_price=None, high_price=None, low_price=None, close_price=None, volume=None,
-                source="SOURCE_MISSING",
-                source_verified=False,
-                existing_in_db=False,
-                existing_non_0050_count=0,
-                action=Auth01RecordStatus.SOURCE_MISSING,
-                conflict_note="No TWSE single-stock data verified for this date",
-                corporate_action_checked=False,
-                authorization_status="BLOCKED",
-            ))
+            records.append(
+                Auth01RecordEntry(
+                    target_date=target_date,
+                    stock_id="ALL_UNIVERSE",
+                    exchange="TWSE+TPEx",
+                    security_type="ordinary_stock",
+                    open_price=None,
+                    high_price=None,
+                    low_price=None,
+                    close_price=None,
+                    volume=None,
+                    source="SOURCE_MISSING",
+                    source_verified=False,
+                    existing_in_db=False,
+                    existing_non_0050_count=0,
+                    action=Auth01RecordStatus.SOURCE_MISSING,
+                    conflict_note="No TWSE single-stock data verified for this date",
+                    corporate_action_checked=False,
+                    authorization_status="BLOCKED",
+                )
+            )
     return records
 
 
@@ -563,37 +667,53 @@ def build_auth01_date_summaries(
 ) -> List[Auth01DateSummary]:
     summaries = []
     dates_config = [
-        ("2026-10-29", "P1"), ("2026-10-30", "P1"),
-        ("2026-11-02", "P1"), ("2026-11-03", "P1"),
-        ("2026-11-04", "P1"), ("2026-11-05", "P1"),
-        ("2026-11-06", "P2"), ("2026-11-09", "P2"),
+        ("2026-10-29", "P1"),
+        ("2026-10-30", "P1"),
+        ("2026-11-02", "P1"),
+        ("2026-11-03", "P1"),
+        ("2026-11-04", "P1"),
+        ("2026-11-05", "P1"),
+        ("2026-11-06", "P2"),
+        ("2026-11-09", "P2"),
     ]
     for target_date, priority in dates_config:
         existing = conn.execute(
             "SELECT COUNT(*) FROM daily_prices WHERE date=? AND stock_id!='0050'",
-            (target_date,)
+            (target_date,),
         ).fetchone()[0]
         already_exists = existing > 0
         verified = _S50_VERIFIED_PRICES.get(target_date, {})
         total_estimate = 700  # approximate v8.0 universe size
-        coverage_pct = round(len(verified) / total_estimate * 100, 2) if not already_exists else 100.0
-        summaries.append(Auth01DateSummary(
-            target_date=target_date,
-            is_trading_day=True,
-            twse_verified_count=len(verified),
-            tpex_verified_count=0,          # SOURCE_UNVERIFIED for all dates
-            etf_count=0,
-            ordinary_stock_count=len(verified),
-            existing_non_0050_rows=existing,
-            insert_candidate_count=0 if already_exists else len(verified),
-            skip_existing_count=existing if already_exists else 0,
-            conflict_count=0,
-            source_missing_count=0 if already_exists else max(0, total_estimate - len(verified)),
-            total_universe_estimate=total_estimate,
-            coverage_pct=coverage_pct if not already_exists else round(existing / total_estimate * 100, 2),
-            full_coverage_possible=already_exists,
-            priority=priority,
-        ))
+        coverage_pct = (
+            round(len(verified) / total_estimate * 100, 2)
+            if not already_exists
+            else 100.0
+        )
+        summaries.append(
+            Auth01DateSummary(
+                target_date=target_date,
+                is_trading_day=True,
+                twse_verified_count=len(verified),
+                tpex_verified_count=0,  # SOURCE_UNVERIFIED for all dates
+                etf_count=0,
+                ordinary_stock_count=len(verified),
+                existing_non_0050_rows=existing,
+                insert_candidate_count=0 if already_exists else len(verified),
+                skip_existing_count=existing if already_exists else 0,
+                conflict_count=0,
+                source_missing_count=(
+                    0 if already_exists else max(0, total_estimate - len(verified))
+                ),
+                total_universe_estimate=total_estimate,
+                coverage_pct=(
+                    coverage_pct
+                    if not already_exists
+                    else round(existing / total_estimate * 100, 2)
+                ),
+                full_coverage_possible=already_exists,
+                priority=priority,
+            )
+        )
     return summaries
 
 
@@ -611,46 +731,73 @@ def run_auth01_dry_run(summaries: List[Auth01DateSummary]) -> dict:
         """)
         # Build sample rows from verified prices
         sample_rows = []
-        for target_date, _ in [("2026-10-29","P1"),("2026-10-30","P1"),("2026-11-06","P2")]:
+        for target_date, _ in [
+            ("2026-10-29", "P1"),
+            ("2026-10-30", "P1"),
+            ("2026-11-06", "P2"),
+        ]:
             for sid, close in _S50_VERIFIED_PRICES.get(target_date, {}).items():
-                sample_rows.append((sid, target_date, close*0.99, close*1.01, close*0.98, close, None))
+                sample_rows.append(
+                    (
+                        sid,
+                        target_date,
+                        close * 0.99,
+                        close * 1.01,
+                        close * 0.98,
+                        close,
+                        None,
+                    )
+                )
 
         # Test 1: first insert
         for row in sample_rows:
             conn.execute(
                 "INSERT OR IGNORE INTO daily_prices(stock_id,date,open,high,low,close,volume) VALUES(?,?,?,?,?,?,?)",
-                row
+                row,
             )
         conn.commit()
-        count_after_first = conn.execute("SELECT COUNT(*) FROM daily_prices").fetchone()[0]
+        count_after_first = conn.execute(
+            "SELECT COUNT(*) FROM daily_prices"
+        ).fetchone()[0]
 
         # Test 2: idempotent re-insert
         inserted_repeat = 0
         for row in sample_rows:
             cur = conn.execute(
                 "INSERT OR IGNORE INTO daily_prices(stock_id,date,open,high,low,close,volume) VALUES(?,?,?,?,?,?,?)",
-                row
+                row,
             )
             inserted_repeat += cur.rowcount
         conn.commit()
-        count_after_repeat = conn.execute("SELECT COUNT(*) FROM daily_prices").fetchone()[0]
+        count_after_repeat = conn.execute(
+            "SELECT COUNT(*) FROM daily_prices"
+        ).fetchone()[0]
 
         # Test 3: conflict detection (different close price)
-        conflict_rows = [(r[0], r[1], r[2]*2, r[3]*2, r[4]*2, r[5]*2, r[6]) for r in sample_rows]
+        conflict_rows = [
+            (r[0], r[1], r[2] * 2, r[3] * 2, r[4] * 2, r[5] * 2, r[6])
+            for r in sample_rows
+        ]
         inserted_conflict = 0
         for row in conflict_rows:
             cur = conn.execute(
                 "INSERT OR IGNORE INTO daily_prices(stock_id,date,open,high,low,close,volume) VALUES(?,?,?,?,?,?,?)",
-                row
+                row,
             )
             inserted_conflict += cur.rowcount
         conn.commit()
-        count_after_conflict = conn.execute("SELECT COUNT(*) FROM daily_prices").fetchone()[0]
+        count_after_conflict = conn.execute(
+            "SELECT COUNT(*) FROM daily_prices"
+        ).fetchone()[0]
 
         # Test 4: transaction rollback
         conn.execute("BEGIN")
-        conn.execute("INSERT OR IGNORE INTO daily_prices VALUES('ROLLBACK_TEST','2026-01-01',1,2,0.5,1.5,100)")
-        before_rollback = conn.execute("SELECT COUNT(*) FROM daily_prices").fetchone()[0]
+        conn.execute(
+            "INSERT OR IGNORE INTO daily_prices VALUES('ROLLBACK_TEST','2026-01-01',1,2,0.5,1.5,100)"
+        )
+        before_rollback = conn.execute("SELECT COUNT(*) FROM daily_prices").fetchone()[
+            0
+        ]
         conn.rollback()
         after_rollback = conn.execute("SELECT COUNT(*) FROM daily_prices").fetchone()[0]
 
@@ -661,8 +808,10 @@ def run_auth01_dry_run(summaries: List[Auth01DateSummary]) -> dict:
         inserted_dates = {r[1] for r in sample_rows}
         coverage_check = all(
             conn.execute(
-                "SELECT COUNT(*) FROM daily_prices WHERE date=? AND stock_id!='0050'", (d,)
-            ).fetchone()[0] > 0
+                "SELECT COUNT(*) FROM daily_prices WHERE date=? AND stock_id!='0050'",
+                (d,),
+            ).fetchone()[0]
+            > 0
             for d in inserted_dates
         )
         conn.close()
@@ -670,8 +819,10 @@ def run_auth01_dry_run(summaries: List[Auth01DateSummary]) -> dict:
     return {
         "sample_rows": len(sample_rows),
         "test_insert_only": count_after_first == len(sample_rows),
-        "test_idempotent": inserted_repeat == 0 and count_after_repeat == count_after_first,
-        "test_duplicate_conflict": inserted_conflict == 0 and count_after_conflict == count_after_first,
+        "test_idempotent": inserted_repeat == 0
+        and count_after_repeat == count_after_first,
+        "test_duplicate_conflict": inserted_conflict == 0
+        and count_after_conflict == count_after_first,
         "test_transaction_rollback": before_rollback > after_rollback,
         "test_readback": readback == count_after_conflict,
         "test_coverage_recalculation": coverage_check,
@@ -683,16 +834,22 @@ def get_auth01_verdict(
     summaries: List[Auth01DateSummary],
     dry_run: dict,
 ) -> Auth01Verdict:
-    p1_inserts = [s for s in summaries if s.priority == "P1" and s.insert_candidate_count > 0]
-    p1_fully_covered = all(s.full_coverage_possible for s in summaries if s.priority == "P1")
-    dry_run_pass = all([
-        dry_run["test_insert_only"],
-        dry_run["test_idempotent"],
-        dry_run["test_duplicate_conflict"],
-        dry_run["test_transaction_rollback"],
-        dry_run["test_readback"],
-        dry_run["test_coverage_recalculation"],
-    ])
+    p1_inserts = [
+        s for s in summaries if s.priority == "P1" and s.insert_candidate_count > 0
+    ]
+    p1_fully_covered = all(
+        s.full_coverage_possible for s in summaries if s.priority == "P1"
+    )
+    dry_run_pass = all(
+        [
+            dry_run["test_insert_only"],
+            dry_run["test_idempotent"],
+            dry_run["test_duplicate_conflict"],
+            dry_run["test_transaction_rollback"],
+            dry_run["test_readback"],
+            dry_run["test_coverage_recalculation"],
+        ]
+    )
     if p1_fully_covered and dry_run_pass:
         return Auth01Verdict.AUTH01_READY_FOR_REVIEW
     if dry_run_pass and p1_inserts:
@@ -701,6 +858,7 @@ def get_auth01_verdict(
 
 
 # ── Top-level Report ──────────────────────────────────────────────────────────
+
 
 @dataclass
 class PatchVerificationReport:

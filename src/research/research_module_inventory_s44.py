@@ -4,6 +4,7 @@ PART B (P1): Research Module Inventory — Session 44.
 Enumerates all 55 research modules from Sessions 38-43.
 Records file path, purpose, dependencies, overlaps, and recommended action.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -44,11 +45,11 @@ class ModuleCategory(str, Enum):
 
 class RecommendedAction(str, Enum):
     KEEP_AS_IS = "KEEP_AS_IS"
-    SUPERSEDED_KEEP = "SUPERSEDED_KEEP"   # older version; newer exists; keep for history
+    SUPERSEDED_KEEP = "SUPERSEDED_KEEP"  # older version; newer exists; keep for history
     SUPERSEDED_RETIRE = "SUPERSEDED_RETIRE"  # duplicated; can be retired
-    CONSOLIDATE = "CONSOLIDATE"           # merge with related module
-    EXTEND = "EXTEND"                     # needs new data or logic
-    DOCUMENT = "DOCUMENT"                 # needs better documentation
+    CONSOLIDATE = "CONSOLIDATE"  # merge with related module
+    EXTEND = "EXTEND"  # needs new data or logic
+    DOCUMENT = "DOCUMENT"  # needs better documentation
 
 
 class ResearchOnlyBoundary(str, Enum):
@@ -94,7 +95,9 @@ _MODULES: list[ModuleRecord] = [
     # === UNIVERSE / CLASSIFICATION ===
     ModuleRecord(
         "src/research/security_classification.py",
-        "security_classification", ModuleSession.S38, ModuleCategory.UNIVERSE,
+        "security_classification",
+        ModuleSession.S38,
+        ModuleCategory.UNIVERSE,
         "Official TWSE/TPEx security classification (Common/ETF/Preferred)",
         ("raw TWSE/TPEx listing data",),
         ("SecurityClassificationReport",),
@@ -108,7 +111,9 @@ _MODULES: list[ModuleRecord] = [
     ),
     ModuleRecord(
         "src/research/etf_contamination_audit.py",
-        "etf_contamination_audit", ModuleSession.S38, ModuleCategory.UNIVERSE,
+        "etf_contamination_audit",
+        ModuleSession.S38,
+        ModuleCategory.UNIVERSE,
         "Measure ETF-like signal contamination in forward_signals pool",
         ("forward_signals", "stocks"),
         ("ETFContaminationReport",),
@@ -122,7 +127,9 @@ _MODULES: list[ModuleRecord] = [
     ),
     ModuleRecord(
         "src/research/universe_alignment_auditor.py",
-        "universe_alignment_auditor", ModuleSession.S38, ModuleCategory.UNIVERSE,
+        "universe_alignment_auditor",
+        ModuleSession.S38,
+        ModuleCategory.UNIVERSE,
         "Compare forward_signals universe against official stock listing",
         ("forward_signals", "stocks", "security_classification"),
         ("UniverseAlignmentReport",),
@@ -136,7 +143,9 @@ _MODULES: list[ModuleRecord] = [
     ),
     ModuleRecord(
         "src/research/clean_research_universe.py",
-        "clean_research_universe", ModuleSession.S38, ModuleCategory.UNIVERSE,
+        "clean_research_universe",
+        ModuleSession.S38,
+        ModuleCategory.UNIVERSE,
         "Build clean v8.0 common-stock universe for research",
         ("forward_signals", "stocks"),
         ("CleanResearchUniverse",),
@@ -150,7 +159,9 @@ _MODULES: list[ModuleRecord] = [
     ),
     ModuleRecord(
         "src/research/research_quality_gate.py",
-        "research_quality_gate", ModuleSession.S38, ModuleCategory.GUARDRAILS,
+        "research_quality_gate",
+        ModuleSession.S38,
+        ModuleCategory.GUARDRAILS,
         "12-gate quality check for research data integrity",
         ("forward_signals", "daily_prices", "stocks"),
         ("ResearchQualityGateReport",),
@@ -165,7 +176,9 @@ _MODULES: list[ModuleRecord] = [
     # === STRATEGY REGISTRY ===
     ModuleRecord(
         "src/research/strategy_version_registry.py",
-        "strategy_version_registry", ModuleSession.PRE_S38, ModuleCategory.STRATEGY,
+        "strategy_version_registry",
+        ModuleSession.PRE_S38,
+        ModuleCategory.STRATEGY,
         "Registry of strategy versions and parameter hashes",
         ("forward_signals", "config"),
         ("StrategyVersionRegistry",),
@@ -179,7 +192,9 @@ _MODULES: list[ModuleRecord] = [
     ),
     ModuleRecord(
         "src/research/version_definition_recovery.py",
-        "version_definition_recovery", ModuleSession.PRE_S38, ModuleCategory.STRATEGY,
+        "version_definition_recovery",
+        ModuleSession.PRE_S38,
+        ModuleCategory.STRATEGY,
         "Recover model version definitions from DB records",
         ("forward_signals",),
         ("VersionDefinitionReport",),
@@ -194,7 +209,9 @@ _MODULES: list[ModuleRecord] = [
     # === SIGNAL / EXECUTION ===
     ModuleRecord(
         "src/research/execution_date_auditor.py",
-        "execution_date_auditor", ModuleSession.S43, ModuleCategory.EXECUTION,
+        "execution_date_auditor",
+        ModuleSession.S43,
+        ModuleCategory.EXECUTION,
         "Formal date field definitions + thin-day anomaly diagnosis",
         ("forward_signals", "daily_prices"),
         ("ExecutionDateIntegrityReport",),
@@ -208,7 +225,9 @@ _MODULES: list[ModuleRecord] = [
     ),
     ModuleRecord(
         "src/research/non_trading_day_auditor.py",
-        "non_trading_day_auditor", ModuleSession.S43, ModuleCategory.EXECUTION,
+        "non_trading_day_auditor",
+        ModuleSession.S43,
+        ModuleCategory.EXECUTION,
         "Classify non-trading-day signals (Oct 09-11 = v6.0)",
         ("forward_signals", "daily_prices"),
         ("NonTradingDayAuditReport",),
@@ -222,7 +241,9 @@ _MODULES: list[ModuleRecord] = [
     ),
     ModuleRecord(
         "src/research/execution_simulator.py",
-        "execution_simulator", ModuleSession.PRE_S38, ModuleCategory.EXECUTION,
+        "execution_simulator",
+        ModuleSession.PRE_S38,
+        ModuleCategory.EXECUTION,
         "Simulate NEXT_OPEN execution fills",
         ("forward_signals", "daily_prices"),
         ("SimulatedFill",),
@@ -237,7 +258,9 @@ _MODULES: list[ModuleRecord] = [
     # === CALENDAR ===
     ModuleRecord(
         "src/research/trading_calendar_integrity.py",
-        "trading_calendar_integrity", ModuleSession.S42, ModuleCategory.CALENDAR,
+        "trading_calendar_integrity",
+        ModuleSession.S42,
+        ModuleCategory.CALENDAR,
         "Identify non-trading day signals; fill-date mapping",
         ("forward_signals", "daily_prices"),
         ("TradingCalendarIntegrityReport",),
@@ -251,7 +274,9 @@ _MODULES: list[ModuleRecord] = [
     ),
     ModuleRecord(
         "src/research/hybrid_trading_calendar.py",
-        "hybrid_trading_calendar", ModuleSession.PRE_S38, ModuleCategory.CALENDAR,
+        "hybrid_trading_calendar",
+        ModuleSession.PRE_S38,
+        ModuleCategory.CALENDAR,
         "Taiwan trading calendar service using 0050 proxy",
         ("daily_prices",),
         ("TaiwanTradingCalendar",),
@@ -266,7 +291,9 @@ _MODULES: list[ModuleRecord] = [
     # === COMPARISON ===
     ModuleRecord(
         "src/research/observation_unit_auditor.py",
-        "observation_unit_auditor", ModuleSession.S42, ModuleCategory.COMPARISON,
+        "observation_unit_auditor",
+        ModuleSession.S42,
+        ModuleCategory.COMPARISON,
         "Reconstruct fill-date clusters from execution_date",
         ("forward_signals", "daily_prices"),
         ("ObservationUnitAuditReport",),
@@ -280,7 +307,9 @@ _MODULES: list[ModuleRecord] = [
     ),
     ModuleRecord(
         "src/research/fill_date_contract.py",
-        "fill_date_contract", ModuleSession.S43, ModuleCategory.COMPARISON,
+        "fill_date_contract",
+        ModuleSession.S43,
+        ModuleCategory.COMPARISON,
         "Formal contract for strict/conditional signal pairing",
         ("forward_signals", "daily_prices"),
         ("FillDateComparisonContract",),
@@ -294,7 +323,9 @@ _MODULES: list[ModuleRecord] = [
     ),
     ModuleRecord(
         "src/research/benchmark_integrity_auditor.py",
-        "benchmark_integrity_auditor", ModuleSession.S42, ModuleCategory.COMPARISON,
+        "benchmark_integrity_auditor",
+        ModuleSession.S42,
+        ModuleCategory.COMPARISON,
         "Verify 0050 benchmark label corrections (CR-B01 through CR-B06)",
         ("forward_signals", "daily_prices"),
         ("BenchmarkIntegrityReport",),
@@ -308,7 +339,9 @@ _MODULES: list[ModuleRecord] = [
     ),
     ModuleRecord(
         "src/research/corrected_5d_comparison.py",
-        "corrected_5d_comparison", ModuleSession.S42, ModuleCategory.COMPARISON,
+        "corrected_5d_comparison",
+        ModuleSession.S42,
+        ModuleCategory.COMPARISON,
         "5-cluster fill-date comparison (mixed v6.0+v8.0)",
         ("forward_signals", "daily_prices"),
         ("CorrectedFiveDayComparison",),
@@ -322,7 +355,9 @@ _MODULES: list[ModuleRecord] = [
     ),
     ModuleRecord(
         "src/research/corrected_5d_comparison_s43.py",
-        "corrected_5d_comparison_s43", ModuleSession.S43, ModuleCategory.COMPARISON,
+        "corrected_5d_comparison_s43",
+        ModuleSession.S43,
+        ModuleCategory.COMPARISON,
         "v8.0-strict 5D comparison (3 complete fill clusters)",
         ("forward_signals", "daily_prices"),
         ("CorrectedFiveDayComparisonS43",),
@@ -336,7 +371,9 @@ _MODULES: list[ModuleRecord] = [
     ),
     ModuleRecord(
         "src/research/statistical_significance_audit.py",
-        "statistical_significance_audit", ModuleSession.S41, ModuleCategory.STATISTICS,
+        "statistical_significance_audit",
+        ModuleSession.S41,
+        ModuleCategory.STATISTICS,
         "S41 significance audit (retracted S40 SIGNIFICANT_POSITIVE claim)",
         ("forward_signals", "daily_prices"),
         ("StatisticalSignificanceAuditReport",),
@@ -350,7 +387,9 @@ _MODULES: list[ModuleRecord] = [
     ),
     ModuleRecord(
         "src/research/statistical_guardrails.py",
-        "statistical_guardrails", ModuleSession.S42, ModuleCategory.GUARDRAILS,
+        "statistical_guardrails",
+        ModuleSession.S42,
+        ModuleCategory.GUARDRAILS,
         "10 statistical guardrails (G01-G10)",
         ("forward_signals", "daily_prices", "stocks"),
         ("StatisticalGuardrailsReport",),
@@ -364,7 +403,9 @@ _MODULES: list[ModuleRecord] = [
     ),
     ModuleRecord(
         "src/research/guardrail_remediation_s43.py",
-        "guardrail_remediation_s43", ModuleSession.S43, ModuleCategory.GUARDRAILS,
+        "guardrail_remediation_s43",
+        ModuleSession.S43,
+        ModuleCategory.GUARDRAILS,
         "Per-guardrail before/after remediation analysis",
         ("forward_signals", "daily_prices"),
         ("GuardrailRemediationReport",),
@@ -379,7 +420,9 @@ _MODULES: list[ModuleRecord] = [
     # === EVIDENCE / QUALITY ===
     ModuleRecord(
         "src/research/evidence_expansion_auditor.py",
-        "evidence_expansion_auditor", ModuleSession.S43, ModuleCategory.EVIDENCE,
+        "evidence_expansion_auditor",
+        ModuleSession.S43,
+        ModuleCategory.EVIDENCE,
         "Search for additional comparison windows",
         ("forward_signals", "daily_prices"),
         ("ComparableEvidenceExpansionReport",),
@@ -393,7 +436,9 @@ _MODULES: list[ModuleRecord] = [
     ),
     ModuleRecord(
         "src/research/evidence_quality_report_s43.py",
-        "evidence_quality_report_s43", ModuleSession.S43, ModuleCategory.EVIDENCE,
+        "evidence_quality_report_s43",
+        ModuleSession.S43,
+        ModuleCategory.EVIDENCE,
         "10-dimension evidence quality scoring",
         ("forward_signals", "daily_prices"),
         ("ExecutionDateEvidenceQualityReport",),
@@ -407,7 +452,9 @@ _MODULES: list[ModuleRecord] = [
     ),
     ModuleRecord(
         "src/research/evidence_strength_report.py",
-        "evidence_strength_report", ModuleSession.S39, ModuleCategory.EVIDENCE,
+        "evidence_strength_report",
+        ModuleSession.S39,
+        ModuleCategory.EVIDENCE,
         "Earlier evidence strength assessment (S39)",
         ("forward_signals",),
         ("EvidenceStrengthReport",),
@@ -421,7 +468,9 @@ _MODULES: list[ModuleRecord] = [
     ),
     ModuleRecord(
         "src/research/research_blocker_matrix.py",
-        "research_blocker_matrix", ModuleSession.S39, ModuleCategory.EVIDENCE,
+        "research_blocker_matrix",
+        ModuleSession.S39,
+        ModuleCategory.EVIDENCE,
         "Blocker matrix for V3 activation prerequisites",
         ("various",),
         ("ResearchBlockerMatrix",),
@@ -436,7 +485,9 @@ _MODULES: list[ModuleRecord] = [
     # === OUTCOME / READINESS ===
     ModuleRecord(
         "src/research/outcome_readiness.py",
-        "outcome_readiness", ModuleSession.PRE_S38, ModuleCategory.EVIDENCE,
+        "outcome_readiness",
+        ModuleSession.PRE_S38,
+        ModuleCategory.EVIDENCE,
         "Check whether forward signal outcomes are mature",
         ("forward_signals", "daily_prices"),
         ("OutcomeReadinessReport",),
@@ -450,7 +501,9 @@ _MODULES: list[ModuleRecord] = [
     ),
     ModuleRecord(
         "src/research/research_readiness_20d.py",
-        "research_readiness_20d", ModuleSession.S43, ModuleCategory.EVIDENCE,
+        "research_readiness_20d",
+        ModuleSession.S43,
+        ModuleCategory.EVIDENCE,
         "Per-fill-date 20D maturity audit (Oct 13-21)",
         ("forward_signals", "daily_prices"),
         ("TwentyDayReadinessReport",),
@@ -465,7 +518,9 @@ _MODULES: list[ModuleRecord] = [
     # === V3 STRATEGY ===
     ModuleRecord(
         "src/research/v3_entry_strategy.py",
-        "v3_entry_strategy", ModuleSession.S26, ModuleCategory.STRATEGY,
+        "v3_entry_strategy",
+        ModuleSession.S26,
+        ModuleCategory.STRATEGY,
         "V3 entry strategy implementation (wait/avoid/direct)",
         ("forward_signals", "daily_prices"),
         ("V3EntryDecision",),
@@ -479,7 +534,9 @@ _MODULES: list[ModuleRecord] = [
     ),
     ModuleRecord(
         "src/research/v3_backtest_engine.py",
-        "v3_backtest_engine", ModuleSession.S26, ModuleCategory.BACKTEST,
+        "v3_backtest_engine",
+        ModuleSession.S26,
+        ModuleCategory.BACKTEST,
         "V3 backtesting engine with PARAMETER_HASH",
         ("forward_signals", "daily_prices"),
         ("V3BacktestResult",),
@@ -493,7 +550,9 @@ _MODULES: list[ModuleRecord] = [
     ),
     ModuleRecord(
         "src/research/v3_comparison_engine.py",
-        "v3_comparison_engine", ModuleSession.S27, ModuleCategory.COMPARISON,
+        "v3_comparison_engine",
+        ModuleSession.S27,
+        ModuleCategory.COMPARISON,
         "V3 vs A/B/C paired comparison engine",
         ("forward_signals", "daily_prices"),
         ("V3ComparisonResult",),
@@ -507,7 +566,9 @@ _MODULES: list[ModuleRecord] = [
     ),
     ModuleRecord(
         "src/research/v3_walk_forward.py",
-        "v3_walk_forward", ModuleSession.S28, ModuleCategory.BACKTEST,
+        "v3_walk_forward",
+        ModuleSession.S28,
+        ModuleCategory.BACKTEST,
         "V3 walk-forward validation",
         ("forward_signals", "daily_prices"),
         ("V3WalkForwardResult",),
@@ -521,7 +582,9 @@ _MODULES: list[ModuleRecord] = [
     ),
     ModuleRecord(
         "src/research/v3_prospective_shadow.py",
-        "v3_prospective_shadow", ModuleSession.S29, ModuleCategory.STRATEGY,
+        "v3_prospective_shadow",
+        ModuleSession.S29,
+        ModuleCategory.STRATEGY,
         "V3 prospective shadow mode (CRON_ACCEPTANCE_PENDING)",
         ("forward_signals",),
         ("V3ProspectiveShadowReport",),
@@ -535,7 +598,9 @@ _MODULES: list[ModuleRecord] = [
     ),
     ModuleRecord(
         "src/research/v3_activation_readiness.py",
-        "v3_activation_readiness", ModuleSession.S38, ModuleCategory.STRATEGY,
+        "v3_activation_readiness",
+        ModuleSession.S38,
+        ModuleCategory.STRATEGY,
         "V3 activation checklist (6 blockers)",
         ("various",),
         ("V3ActivationReadinessReport",),
@@ -549,7 +614,9 @@ _MODULES: list[ModuleRecord] = [
     ),
     ModuleRecord(
         "src/research/v3_market_avoidance_attribution.py",
-        "v3_market_avoidance_attribution", ModuleSession.S28, ModuleCategory.COMPARISON,
+        "v3_market_avoidance_attribution",
+        ModuleSession.S28,
+        ModuleCategory.COMPARISON,
         "Attribution of V3 alpha to market avoidance vs signal selection",
         ("forward_signals", "daily_prices"),
         ("MarketAvoidanceAttributionReport",),
@@ -564,7 +631,9 @@ _MODULES: list[ModuleRecord] = [
     # === BACKTEST ===
     ModuleRecord(
         "src/research/backtest_comparison.py",
-        "backtest_comparison", ModuleSession.PRE_S38, ModuleCategory.BACKTEST,
+        "backtest_comparison",
+        ModuleSession.PRE_S38,
+        ModuleCategory.BACKTEST,
         "V1 vs V2 backtest comparison",
         ("daily_prices", "stocks"),
         ("BacktestComparisonResult",),
@@ -578,7 +647,9 @@ _MODULES: list[ModuleRecord] = [
     ),
     ModuleRecord(
         "src/research/backtest_full.py",
-        "backtest_full", ModuleSession.PRE_S38, ModuleCategory.BACKTEST,
+        "backtest_full",
+        ModuleSession.PRE_S38,
+        ModuleCategory.BACKTEST,
         "Full historical backtest engine",
         ("daily_prices", "stocks"),
         ("FullBacktestResult",),
@@ -592,7 +663,9 @@ _MODULES: list[ModuleRecord] = [
     ),
     ModuleRecord(
         "src/research/historical_paired_comparison.py",
-        "historical_paired_comparison", ModuleSession.PRE_S38, ModuleCategory.COMPARISON,
+        "historical_paired_comparison",
+        ModuleSession.PRE_S38,
+        ModuleCategory.COMPARISON,
         "Historical paired V1/V2/V3 comparison",
         ("daily_prices", "stocks", "forward_signals"),
         ("HistoricalPairedComparisonResult",),
@@ -606,7 +679,9 @@ _MODULES: list[ModuleRecord] = [
     ),
     ModuleRecord(
         "src/research/hybrid_backtest.py",
-        "hybrid_backtest", ModuleSession.PRE_S38, ModuleCategory.BACKTEST,
+        "hybrid_backtest",
+        ModuleSession.PRE_S38,
+        ModuleCategory.BACKTEST,
         "Hybrid entry V1 backtest",
         ("daily_prices", "stocks"),
         ("HybridBacktestResult",),
@@ -620,7 +695,9 @@ _MODULES: list[ModuleRecord] = [
     ),
     ModuleRecord(
         "src/research/hybrid_entry_strategy.py",
-        "hybrid_entry_strategy", ModuleSession.PRE_S38, ModuleCategory.STRATEGY,
+        "hybrid_entry_strategy",
+        ModuleSession.PRE_S38,
+        ModuleCategory.STRATEGY,
         "Hybrid entry V1 strategy (P1-P4 frozen)",
         ("forward_signals", "daily_prices"),
         ("HybridEntryDecision",),
@@ -634,7 +711,9 @@ _MODULES: list[ModuleRecord] = [
     ),
     ModuleRecord(
         "src/research/hybrid_forward_db.py",
-        "hybrid_forward_db", ModuleSession.PRE_S38, ModuleCategory.INFRASTRUCTURE,
+        "hybrid_forward_db",
+        ModuleSession.PRE_S38,
+        ModuleCategory.INFRASTRUCTURE,
         "Hybrid forward signals DB adapter",
         ("forward_signals",),
         ("HybridForwardDB",),
@@ -649,7 +728,9 @@ _MODULES: list[ModuleRecord] = [
     # === COMPARISON (S39-S40) ===
     ModuleRecord(
         "src/research/comparison_readiness_report.py",
-        "comparison_readiness_report", ModuleSession.S39, ModuleCategory.COMPARISON,
+        "comparison_readiness_report",
+        ModuleSession.S39,
+        ModuleCategory.COMPARISON,
         "S39 comparison readiness assessment",
         ("forward_signals", "daily_prices"),
         ("ComparisonReadinessReport",),
@@ -663,7 +744,9 @@ _MODULES: list[ModuleRecord] = [
     ),
     ModuleRecord(
         "src/research/session40_reproduction.py",
-        "session40_reproduction", ModuleSession.S40, ModuleCategory.COMPARISON,
+        "session40_reproduction",
+        ModuleSession.S40,
+        ModuleCategory.COMPARISON,
         "S40 comparison reproduction (SIGNIFICANT_POSITIVE — retracted)",
         ("forward_signals", "daily_prices"),
         ("Session40ReproductionReport",),
@@ -677,7 +760,9 @@ _MODULES: list[ModuleRecord] = [
     ),
     ModuleRecord(
         "src/research/eligible_window_discovery.py",
-        "eligible_window_discovery", ModuleSession.S39, ModuleCategory.COMPARISON,
+        "eligible_window_discovery",
+        ModuleSession.S39,
+        ModuleCategory.COMPARISON,
         "Find eligible comparison windows in forward_signals",
         ("forward_signals", "daily_prices"),
         ("EligibleWindowReport",),
@@ -692,7 +777,9 @@ _MODULES: list[ModuleRecord] = [
     # === STATISTICS ===
     ModuleRecord(
         "src/research/robustness_sensitivity.py",
-        "robustness_sensitivity", ModuleSession.S40, ModuleCategory.STATISTICS,
+        "robustness_sensitivity",
+        ModuleSession.S40,
+        ModuleCategory.STATISTICS,
         "Sensitivity analysis for comparison results",
         ("forward_signals", "daily_prices"),
         ("RobustnessSensitivityReport",),
@@ -707,7 +794,9 @@ _MODULES: list[ModuleRecord] = [
     # === INFRASTRUCTURE ===
     ModuleRecord(
         "src/research/models.py",
-        "models", ModuleSession.PRE_S38, ModuleCategory.INFRASTRUCTURE,
+        "models",
+        ModuleSession.PRE_S38,
+        ModuleCategory.INFRASTRUCTURE,
         "Shared data model definitions",
         (),
         ("various dataclasses",),
@@ -721,7 +810,9 @@ _MODULES: list[ModuleRecord] = [
     ),
     ModuleRecord(
         "src/research/storage_adapter.py",
-        "storage_adapter", ModuleSession.PRE_S38, ModuleCategory.INFRASTRUCTURE,
+        "storage_adapter",
+        ModuleSession.PRE_S38,
+        ModuleCategory.INFRASTRUCTURE,
         "SQLiteResearchStorage adapter for research artifacts",
         ("stock_research.db",),
         ("ResearchArtifact",),
@@ -735,7 +826,9 @@ _MODULES: list[ModuleRecord] = [
     ),
     ModuleRecord(
         "src/research/shadow_recalculation_service.py",
-        "shadow_recalculation_service", ModuleSession.PRE_S38, ModuleCategory.INFRASTRUCTURE,
+        "shadow_recalculation_service",
+        ModuleSession.PRE_S38,
+        ModuleCategory.INFRASTRUCTURE,
         "Shadow V3 recalculation service",
         ("forward_signals", "daily_prices"),
         ("ShadowRecalcResult",),
@@ -750,7 +843,9 @@ _MODULES: list[ModuleRecord] = [
     # === MONITORING / ALERTS ===
     ModuleRecord(
         "src/research/alert_state.py",
-        "alert_state", ModuleSession.PRE_S38, ModuleCategory.WORKFLOW,
+        "alert_state",
+        ModuleSession.PRE_S38,
+        ModuleCategory.WORKFLOW,
         "Research alert state management",
         ("forward_signals",),
         ("AlertState",),
@@ -764,7 +859,9 @@ _MODULES: list[ModuleRecord] = [
     ),
     ModuleRecord(
         "src/research/scheduler_diagnostics.py",
-        "scheduler_diagnostics", ModuleSession.PRE_S38, ModuleCategory.WORKFLOW,
+        "scheduler_diagnostics",
+        ModuleSession.PRE_S38,
+        ModuleCategory.WORKFLOW,
         "Cron scheduler diagnostic tools",
         (),
         ("SchedulerDiagnostics",),
@@ -779,7 +876,9 @@ _MODULES: list[ModuleRecord] = [
     # === DATA QUALITY ===
     ModuleRecord(
         "src/research/dailyprice_quality_gate.py",
-        "dailyprice_quality_gate", ModuleSession.PRE_S38, ModuleCategory.GUARDRAILS,
+        "dailyprice_quality_gate",
+        ModuleSession.PRE_S38,
+        ModuleCategory.GUARDRAILS,
         "Daily price data quality gates",
         ("daily_prices",),
         ("DailyPriceQualityGateReport",),
@@ -793,7 +892,9 @@ _MODULES: list[ModuleRecord] = [
     ),
     ModuleRecord(
         "src/research/ohlc_continuity_gate.py",
-        "ohlc_continuity_gate", ModuleSession.S35, ModuleCategory.GUARDRAILS,
+        "ohlc_continuity_gate",
+        ModuleSession.S35,
+        ModuleCategory.GUARDRAILS,
         "OHLC data continuity gate (CG01-CG25)",
         ("daily_prices",),
         ("OHLCContinuityGateReport",),
@@ -807,7 +908,9 @@ _MODULES: list[ModuleRecord] = [
     ),
     ModuleRecord(
         "src/research/full_market_freshness_gate.py",
-        "full_market_freshness_gate", ModuleSession.PRE_S38, ModuleCategory.GUARDRAILS,
+        "full_market_freshness_gate",
+        ModuleSession.PRE_S38,
+        ModuleCategory.GUARDRAILS,
         "Market data freshness gate",
         ("daily_prices",),
         ("MarketFreshnessReport",),
@@ -822,7 +925,9 @@ _MODULES: list[ModuleRecord] = [
     # === ANALYSIS ===
     ModuleRecord(
         "src/research/effectiveness_analyzer.py",
-        "effectiveness_analyzer", ModuleSession.PRE_S38, ModuleCategory.COMPARISON,
+        "effectiveness_analyzer",
+        ModuleSession.PRE_S38,
+        ModuleCategory.COMPARISON,
         "Entry timing effectiveness analysis",
         ("forward_signals", "daily_prices"),
         ("EffectivenessReport",),
@@ -836,7 +941,9 @@ _MODULES: list[ModuleRecord] = [
     ),
     ModuleRecord(
         "src/research/avoid_chasing_analysis.py",
-        "avoid_chasing_analysis", ModuleSession.PRE_S38, ModuleCategory.STRATEGY,
+        "avoid_chasing_analysis",
+        ModuleSession.PRE_S38,
+        ModuleCategory.STRATEGY,
         "Analysis of V3 market-chasing avoidance behavior",
         ("forward_signals", "daily_prices"),
         ("AvoidChasingReport",),
@@ -850,7 +957,9 @@ _MODULES: list[ModuleRecord] = [
     ),
     ModuleRecord(
         "src/research/entry_timing_research_service.py",
-        "entry_timing_research_service", ModuleSession.PRE_S38, ModuleCategory.STRATEGY,
+        "entry_timing_research_service",
+        ModuleSession.PRE_S38,
+        ModuleCategory.STRATEGY,
         "Entry timing research service (V2 effectiveness)",
         ("forward_signals", "daily_prices"),
         ("EntryTimingResearchResult",),
@@ -865,7 +974,9 @@ _MODULES: list[ModuleRecord] = [
     # === S43 NEW ===
     ModuleRecord(
         "src/research/guardrail_remediation_s43.py",
-        "guardrail_remediation_s43", ModuleSession.S43, ModuleCategory.GUARDRAILS,
+        "guardrail_remediation_s43",
+        ModuleSession.S43,
+        ModuleCategory.GUARDRAILS,
         "S43 guardrail before/after remediation analysis",
         ("platform.db",),
         ("GuardrailRemediationReport",),
@@ -879,7 +990,9 @@ _MODULES: list[ModuleRecord] = [
     ),
     ModuleRecord(
         "src/research/evidence_quality_report_s43.py",
-        "evidence_quality_report_s43 (dup)", ModuleSession.S43, ModuleCategory.EVIDENCE,
+        "evidence_quality_report_s43 (dup)",
+        ModuleSession.S43,
+        ModuleCategory.EVIDENCE,
         "10-dimension evidence quality scoring",
         ("platform.db",),
         ("ExecutionDateEvidenceQualityReport",),
@@ -911,13 +1024,27 @@ def build_research_module_inventory() -> ResearchModuleInventory:
         by_cat[cat] = by_cat.get(cat, 0) + 1
         by_sess[sess] = by_sess.get(sess, 0) + 1
 
-    n_superseded = sum(1 for m in unique_modules if m.recommended_action in (
-        RecommendedAction.SUPERSEDED_KEEP, RecommendedAction.SUPERSEDED_RETIRE
-    ))
-    n_consolidate = sum(1 for m in unique_modules if m.recommended_action == RecommendedAction.CONSOLIDATE)
-    n_keep = sum(1 for m in unique_modules if m.recommended_action in (
-        RecommendedAction.KEEP_AS_IS, RecommendedAction.EXTEND, RecommendedAction.DOCUMENT
-    ))
+    n_superseded = sum(
+        1
+        for m in unique_modules
+        if m.recommended_action
+        in (RecommendedAction.SUPERSEDED_KEEP, RecommendedAction.SUPERSEDED_RETIRE)
+    )
+    n_consolidate = sum(
+        1
+        for m in unique_modules
+        if m.recommended_action == RecommendedAction.CONSOLIDATE
+    )
+    n_keep = sum(
+        1
+        for m in unique_modules
+        if m.recommended_action
+        in (
+            RecommendedAction.KEEP_AS_IS,
+            RecommendedAction.EXTEND,
+            RecommendedAction.DOCUMENT,
+        )
+    )
 
     # Find duplicate function pairs
     dup_pairs = (

@@ -12,6 +12,7 @@ Key findings:
 - execution_date uses stock-specific price availability, not full-market calendar
 - All execution_price_type = 'NEXT_OPEN' → SIMULATED_FILL, not actual broker execution
 """
+
 from __future__ import annotations
 
 import sqlite3
@@ -27,10 +28,10 @@ class ExecutionType(str, Enum):
 
 
 class DateFieldProvenance(str, Enum):
-    DIRECT_DB_WRITE = "DIRECT_DB_WRITE"      # explicitly set by pipeline
+    DIRECT_DB_WRITE = "DIRECT_DB_WRITE"  # explicitly set by pipeline
     DERIVED_FROM_SIGNAL = "DERIVED_FROM_SIGNAL"  # computed from signal_date
     COMPUTED_FROM_PRICE = "COMPUTED_FROM_PRICE"  # found first available price
-    NULL_FOR_NON_TD = "NULL_FOR_NON_TD"       # NULL when signal is on non-trading day
+    NULL_FOR_NON_TD = "NULL_FOR_NON_TD"  # NULL when signal is on non-trading day
 
 
 @dataclass(frozen=True)
@@ -148,7 +149,9 @@ _DATE_FIELD_DEFINITIONS = (
 )
 
 
-def _get_thin_days(conn: sqlite3.Connection, start: str, end: str) -> list[ThinDayEntry]:
+def _get_thin_days(
+    conn: sqlite3.Connection, start: str, end: str
+) -> list[ThinDayEntry]:
     q = """
         SELECT date, COUNT(DISTINCT stock_id) as n, GROUP_CONCAT(DISTINCT stock_id) as stocks
         FROM daily_prices
@@ -162,21 +165,25 @@ def _get_thin_days(conn: sqlite3.Connection, start: str, end: str) -> list[ThinD
         stocks = tuple((stocks_str or "").split(",")) if stocks_str else ()
         # Thin days with only 0050-type stocks are likely 0050-only days (data feed artifacts)
         is_etf_only = all(s.startswith("00") for s in stocks if s)
-        entries.append(ThinDayEntry(
-            date=dt,
-            n_stocks=n,
-            stocks_present=stocks,
-            is_officially_market_open=is_etf_only,  # ETF-only → partial open
-            execution_implication=(
-                "EXECUTION_SKIPS_THIS_DAY"
-                if is_etf_only
-                else "EXECUTION_MAY_USE_THIS_DAY"
-            ),
-        ))
+        entries.append(
+            ThinDayEntry(
+                date=dt,
+                n_stocks=n,
+                stocks_present=stocks,
+                is_officially_market_open=is_etf_only,  # ETF-only → partial open
+                execution_implication=(
+                    "EXECUTION_SKIPS_THIS_DAY"
+                    if is_etf_only
+                    else "EXECUTION_MAY_USE_THIS_DAY"
+                ),
+            )
+        )
     return entries
 
 
-def build_execution_date_integrity_report(conn: sqlite3.Connection) -> ExecutionDateIntegrityReport:
+def build_execution_date_integrity_report(
+    conn: sqlite3.Connection,
+) -> ExecutionDateIntegrityReport:
     # Thin days in Oct 2026
     thin_days = _get_thin_days(conn, "2026-10-01", "2026-11-30")
 
@@ -212,6 +219,7 @@ def build_execution_date_integrity_report(conn: sqlite3.Connection) -> Execution
     """
     for td, ed in conn.execute(q_pairs).fetchall():
         from datetime import date as date_cls
+
         td_obj = date_cls.fromisoformat(td)
         ed_obj = date_cls.fromisoformat(ed)
         gap = (ed_obj - td_obj).days
@@ -219,6 +227,7 @@ def build_execution_date_integrity_report(conn: sqlite3.Connection) -> Execution
         all_dates_between = []
         cur = td_obj
         from datetime import timedelta
+
         while cur < ed_obj:
             cur = cur + timedelta(days=1)
             if cur < ed_obj:
@@ -241,16 +250,18 @@ def build_execution_date_integrity_report(conn: sqlite3.Connection) -> Execution
             root_cause = "Normal: execution on the next trading day"
             explanation = "Expected behavior"
 
-        anomalies.append(ExecutionAnomalyEntry(
-            signal_date=td,
-            execution_date=ed,
-            days_gap=gap,
-            skipped_dates=tuple(all_dates_between),
-            root_cause=root_cause,
-            execution_type=ExecutionType.NEXT_OPEN_SIMULATED,
-            is_anomaly=is_anomaly,
-            explanation=explanation,
-        ))
+        anomalies.append(
+            ExecutionAnomalyEntry(
+                signal_date=td,
+                execution_date=ed,
+                days_gap=gap,
+                skipped_dates=tuple(all_dates_between),
+                root_cause=root_cause,
+                execution_type=ExecutionType.NEXT_OPEN_SIMULATED,
+                is_anomaly=is_anomaly,
+                explanation=explanation,
+            )
+        )
 
     return ExecutionDateIntegrityReport(
         session=43,
@@ -264,8 +275,6 @@ def build_execution_date_integrity_report(conn: sqlite3.Connection) -> Execution
         real_trading_days_oct2026=real_tds,
         corrected_trading_day_count=len(real_tds),
         overall_verdict=(
-            "EXECUTION_PARTIAL"
-            if n_null_exec > 0
-            else "EXECUTION_VERIFIED"
+            "EXECUTION_PARTIAL" if n_null_exec > 0 else "EXECUTION_VERIFIED"
         ),
     )

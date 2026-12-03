@@ -23,35 +23,37 @@ from datetime import date
 from enum import Enum
 from typing import Optional
 
-
-MIN_COVERED_STOCKS = 5_000   # minimum non-0050 stocks required for FULL_MARKET_FRESH
+MIN_COVERED_STOCKS = 5_000  # minimum non-0050 stocks required for FULL_MARKET_FRESH
 # Calibrated against observed universe: TWSE+TPEx full day ≈ 6,956 non-0050 stocks (Nov 2026).
 # TWSE-only ≈ 1,976 stocks — below this threshold → correctly shows PARTIAL_MARKET_UPDATE.
 # 1,000 was insufficient: a TWSE-only write would pass as FULL_MARKET_FRESH.
 
 
 class FreshnessStatus(str, Enum):
-    FULL_MARKET_FRESH         = "FULL_MARKET_FRESH"
-    PARTIAL_MARKET_UPDATE     = "PARTIAL_MARKET_UPDATE"
-    BENCHMARK_ONLY_UPDATED    = "BENCHMARK_ONLY_UPDATED"
-    STALE                     = "STALE"
-    PROVIDER_NOT_READY        = "PROVIDER_NOT_READY"
-    MARKET_CLOSED             = "MARKET_CLOSED"
-    UNKNOWN                   = "UNKNOWN"
+    FULL_MARKET_FRESH = "FULL_MARKET_FRESH"
+    PARTIAL_MARKET_UPDATE = "PARTIAL_MARKET_UPDATE"
+    BENCHMARK_ONLY_UPDATED = "BENCHMARK_ONLY_UPDATED"
+    STALE = "STALE"
+    PROVIDER_NOT_READY = "PROVIDER_NOT_READY"
+    MARKET_CLOSED = "MARKET_CLOSED"
+    UNKNOWN = "UNKNOWN"
 
 
 @dataclass
 class FreshnessReport:
     status: FreshnessStatus
     trade_date: date
-    benchmark_date: Optional[date]       # max date for 0050
-    non_benchmark_count: int             # non-0050 stocks on trade_date
+    benchmark_date: Optional[date]  # max date for 0050
+    non_benchmark_count: int  # non-0050 stocks on trade_date
     min_required: int
     detail: str
 
     @property
     def is_blocked(self) -> bool:
-        return self.status not in (FreshnessStatus.FULL_MARKET_FRESH, FreshnessStatus.MARKET_CLOSED)
+        return self.status not in (
+            FreshnessStatus.FULL_MARKET_FRESH,
+            FreshnessStatus.MARKET_CLOSED,
+        )
 
     def human_readable(self) -> str:
         if self.status == FreshnessStatus.FULL_MARKET_FRESH:
@@ -114,7 +116,9 @@ def check_market_freshness(
             "SELECT MAX(date) FROM daily_prices WHERE stock_id='0050'"
         ).fetchone()
         benchmark_date_str = row[0] if row else None
-        benchmark_date = date.fromisoformat(benchmark_date_str) if benchmark_date_str else None
+        benchmark_date = (
+            date.fromisoformat(benchmark_date_str) if benchmark_date_str else None
+        )
 
         # Non-0050 count on trade_date
         non_bm_row = conn.execute(

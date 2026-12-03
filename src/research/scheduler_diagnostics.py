@@ -18,6 +18,7 @@ Evidence hierarchy:
   SD06  Execution evidence check
   SD07  Failure classification
 """
+
 from __future__ import annotations
 
 import json as _json
@@ -48,6 +49,7 @@ LAUNCHD_LABEL = "com.vix.cron"
 # Enums
 # ---------------------------------------------------------------------------
 
+
 class CrontabStatus(str, Enum):
     INSTALLED_VALID = "INSTALLED_VALID"
     INSTALLED_SUSPECT = "INSTALLED_SUSPECT"
@@ -67,11 +69,13 @@ class DaemonStatus(str, Enum):
 
 
 class BTMStatus(str, Enum):
-    AUTHORIZED = "AUTHORIZED"               # enabled, allowed, notified (0xb)
-    PRESENT_NOT_NOTIFIED = "PRESENT_NOT_NOTIFIED"  # enabled, allowed, NOT notified (0x3)
-    NOT_REGISTERED = "NOT_REGISTERED"       # entry absent from BTM database
-    BLOCKED = "BLOCKED"                     # entry present but explicitly blocked
-    UNAVAILABLE = "UNAVAILABLE"             # sfltool not available
+    AUTHORIZED = "AUTHORIZED"  # enabled, allowed, notified (0xb)
+    PRESENT_NOT_NOTIFIED = (
+        "PRESENT_NOT_NOTIFIED"  # enabled, allowed, NOT notified (0x3)
+    )
+    NOT_REGISTERED = "NOT_REGISTERED"  # entry absent from BTM database
+    BLOCKED = "BLOCKED"  # entry present but explicitly blocked
+    UNAVAILABLE = "UNAVAILABLE"  # sfltool not available
 
 
 class SchedulerTriggerStatus(str, Enum):
@@ -85,10 +89,10 @@ class SchedulerTriggerStatus(str, Enum):
 
 
 class EvidenceConfidence(str, Enum):
-    DIRECT = "DIRECT"               # First-hand system evidence (BTM denial log, process exit)
-    CORROBORATED = "CORROBORATED"   # Multiple independent indirect sources agree
-    INDIRECT = "INDIRECT"           # Single circumstantial source
-    INSUFFICIENT = "INSUFFICIENT"   # Hypothesis only, no supporting evidence
+    DIRECT = "DIRECT"  # First-hand system evidence (BTM denial log, process exit)
+    CORROBORATED = "CORROBORATED"  # Multiple independent indirect sources agree
+    INDIRECT = "INDIRECT"  # Single circumstantial source
+    INSUFFICIENT = "INSUFFICIENT"  # Hypothesis only, no supporting evidence
 
 
 class FailureClass(str, Enum):
@@ -106,6 +110,7 @@ class FailureClass(str, Enum):
 # ---------------------------------------------------------------------------
 # Dataclasses
 # ---------------------------------------------------------------------------
+
 
 @dataclass
 class RootCauseClaim:
@@ -127,6 +132,7 @@ class CronExecutionEvidenceReport:
     - CONFIRMED/FAILURE_CONFIRMED require independent direct evidence (scheduler log,
       process audit entry, or controlled probe result)
     """
+
     scheduled_at: Optional[str]
     observed_process_start: bool
     observed_process_exit: Optional[int]
@@ -197,7 +203,7 @@ class EnvironmentAudit:
     log_dir_writable: bool
     cron_path_env: str
     python_in_cron_path: bool
-    execution_log_exists: bool = False   # hybrid_cron.log exists
+    execution_log_exists: bool = False  # hybrid_cron.log exists
     issues: list[str] = field(default_factory=list)
 
 
@@ -230,6 +236,7 @@ class SchedulerDiagnosticsReport:
 # Helpers
 # ---------------------------------------------------------------------------
 
+
 def _run(cmd: list[str], timeout: int = 10) -> tuple[int, str, str]:
     try:
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
@@ -238,7 +245,9 @@ def _run(cmd: list[str], timeout: int = 10) -> tuple[int, str, str]:
         return -1, "", str(e)
 
 
-def _parse_btm_disposition(disposition: str) -> tuple[Optional[bool], Optional[bool], Optional[bool]]:
+def _parse_btm_disposition(
+    disposition: str,
+) -> tuple[Optional[bool], Optional[bool], Optional[bool]]:
     """
     Parse BTM disposition string into (enabled, allowed, notified) booleans.
 
@@ -262,6 +271,7 @@ def _parse_btm_disposition(disposition: str) -> tuple[Optional[bool], Optional[b
 # Audit functions
 # ---------------------------------------------------------------------------
 
+
 def audit_crontab() -> CrontabAudit:
     rc, stdout, stderr = _run([CRONTAB_BINARY, "-l"])
 
@@ -284,7 +294,11 @@ def audit_crontab() -> CrontabAudit:
     # Check for CRLF before splitlines() strips the \r
     has_crlf = "\r" in stdout
 
-    lines = [ln for ln in stdout.splitlines() if ln.strip() and not ln.strip().startswith("#")]
+    lines = [
+        ln
+        for ln in stdout.splitlines()
+        if ln.strip() and not ln.strip().startswith("#")
+    ]
     if not lines:
         return CrontabAudit(
             raw_entry=stdout,
@@ -319,7 +333,9 @@ def audit_crontab() -> CrontabAudit:
     if hour_field != str(EXPECTED_CRON_HOUR):
         issues.append(f"Unexpected hour: {hour_field} (expected {EXPECTED_CRON_HOUR})")
     if minute_field != str(EXPECTED_CRON_MINUTE):
-        issues.append(f"Unexpected minute: {minute_field} (expected {EXPECTED_CRON_MINUTE})")
+        issues.append(
+            f"Unexpected minute: {minute_field} (expected {EXPECTED_CRON_MINUTE})"
+        )
     if dow_field != EXPECTED_CRON_DOW:
         issues.append(f"Unexpected DOW: {dow_field} (expected {EXPECTED_CRON_DOW})")
 
@@ -342,7 +358,9 @@ def audit_crontab() -> CrontabAudit:
     if not log_path:
         issues.append("hybrid_cron.log redirect not found in cron command")
 
-    status = CrontabStatus.INSTALLED_VALID if not issues else CrontabStatus.INSTALLED_SUSPECT
+    status = (
+        CrontabStatus.INSTALLED_VALID if not issues else CrontabStatus.INSTALLED_SUSPECT
+    )
 
     return CrontabAudit(
         raw_entry=entry,
@@ -389,7 +407,9 @@ def audit_daemon() -> DaemonAudit:
             scheduler_trigger_status=SchedulerTriggerStatus.NOT_OBSERVED,
         )
 
-    rc2, ps_out, _ = _run(["ps", "-p", str(pid), "-o", "pid,ppid,uid,stat,start,etime,command"])
+    rc2, ps_out, _ = _run(
+        ["ps", "-p", str(pid), "-o", "pid,ppid,uid,stat,start,etime,command"]
+    )
 
     rc3, lc_out, _ = _run(["launchctl", "print", f"system/{LAUNCHD_LABEL}"])
     launchd_state = None
@@ -534,9 +554,13 @@ def audit_btm() -> BTMAudit:
         if cron_disposition:
             enabled, allowed, notified = _parse_btm_disposition(cron_disposition)
 
-        if cron_disposition and ("block" in cron_disposition.lower() or "denied" in cron_disposition.lower()):
+        if cron_disposition and (
+            "block" in cron_disposition.lower() or "denied" in cron_disposition.lower()
+        ):
             status = BTMStatus.BLOCKED
-            issues.append(f"BTM entry found but disposition is BLOCKED: {cron_disposition}")
+            issues.append(
+                f"BTM entry found but disposition is BLOCKED: {cron_disposition}"
+            )
         elif notified is False:
             # enabled + allowed but not notified
             status = BTMStatus.PRESENT_NOT_NOTIFIED
@@ -619,7 +643,9 @@ def audit_environment(project_root: Optional[Path] = None) -> EnvironmentAudit:
     )
 
 
-def audit_execution_evidence(project_root: Optional[Path] = None) -> CronExecutionEvidenceReport:
+def audit_execution_evidence(
+    project_root: Optional[Path] = None,
+) -> CronExecutionEvidenceReport:
     """
     Build an execution evidence report from available filesystem artifacts.
 
@@ -686,6 +712,7 @@ def audit_execution_evidence(project_root: Optional[Path] = None) -> CronExecuti
 # ---------------------------------------------------------------------------
 # Classification
 # ---------------------------------------------------------------------------
+
 
 def classify_failure(
     crontab: CrontabAudit,
@@ -757,7 +784,9 @@ def classify_failure(
     if btm.status == BTMStatus.BLOCKED:
         # BTM explicitly blocking: direct evidence of authorization failure
         evidence.append(f"BTM entry found, disposition BLOCKED: {btm.cron_disposition}")
-        evidence.append("cronBTMCheck will return 'not authorized' — job fork silently skipped")
+        evidence.append(
+            "cronBTMCheck will return 'not authorized' — job fork silently skipped"
+        )
         return FailureClassification(
             primary=FailureClass.BTM_AUTHORIZATION_MISSING,
             secondary=FailureClass.SCHEDULER_NOT_TRIGGERING,
@@ -773,7 +802,9 @@ def classify_failure(
 
     if btm.status == BTMStatus.NOT_REGISTERED:
         # Indirect: entry absent, but whether this blocks execution is undocumented
-        evidence.append(f"BTM database: {btm.total_entries} entries, NO cron entry found")
+        evidence.append(
+            f"BTM database: {btm.total_entries} entries, NO cron entry found"
+        )
         evidence.append(
             "cron binary calls cronBTMCheck before fork (confirmed from binary strings)"
         )
@@ -872,7 +903,8 @@ def classify_failure(
         primary=FailureClass.ROOT_CAUSE_INCONCLUSIVE,
         secondary=None,
         confidence="INSUFFICIENT",
-        evidence=evidence or ["All checked preconditions pass; root cause not identified"],
+        evidence=evidence
+        or ["All checked preconditions pass; root cause not identified"],
         proposed_fix=(
             "Run isolated probe test (cron_probe.py --execute) to verify scheduler trigger."
         ),
@@ -884,6 +916,7 @@ def classify_failure(
 # ---------------------------------------------------------------------------
 # Entry point
 # ---------------------------------------------------------------------------
+
 
 def run_diagnostics(project_root: Optional[Path] = None) -> SchedulerDiagnosticsReport:
     crontab = audit_crontab()

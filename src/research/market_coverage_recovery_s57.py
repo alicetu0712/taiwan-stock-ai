@@ -23,31 +23,31 @@ from datetime import datetime, timezone
 from enum import Enum
 from typing import List
 
-
 # ── Enums ──────────────────────────────────────────────────────────────────────
 
+
 class GapClassification(str, Enum):
-    DATE_MISSING = "DATE_MISSING"                       # 0 rows in daily_prices
-    BENCHMARK_ONLY = "BENCHMARK_ONLY"                   # only 0050 (1 row)
-    PARTIAL_COVERAGE = "PARTIAL_COVERAGE"               # rows exist but incomplete
-    FULL_COVERAGE = "FULL_COVERAGE"                     # complete OHLCV, all universe
-    HISTORICAL_BACKFILL = "HISTORICAL_BACKFILL"         # pre-focus-window (Oct08–Oct27)
+    DATE_MISSING = "DATE_MISSING"  # 0 rows in daily_prices
+    BENCHMARK_ONLY = "BENCHMARK_ONLY"  # only 0050 (1 row)
+    PARTIAL_COVERAGE = "PARTIAL_COVERAGE"  # rows exist but incomplete
+    FULL_COVERAGE = "FULL_COVERAGE"  # complete OHLCV, all universe
+    HISTORICAL_BACKFILL = "HISTORICAL_BACKFILL"  # pre-focus-window (Oct08–Oct27)
 
 
 class RecoveryTier(str, Enum):
-    T1_RESEARCH_SNAPSHOT = "T1_RESEARCH_SNAPSHOT"       # S50 manual verification data
-    T2_TWSE_SINGLE_STOCK = "T2_TWSE_SINGLE_STOCK"       # per-stock historical API
-    T3_TWSE_BULK_HIST = "T3_TWSE_BULK_HIST"             # bulk API (broken)
-    T4_TPEX_BULK = "T4_TPEX_BULK"                       # TPEx bulk (date ignored)
-    T5_MANUAL = "T5_MANUAL"                             # manual entry
+    T1_RESEARCH_SNAPSHOT = "T1_RESEARCH_SNAPSHOT"  # S50 manual verification data
+    T2_TWSE_SINGLE_STOCK = "T2_TWSE_SINGLE_STOCK"  # per-stock historical API
+    T3_TWSE_BULK_HIST = "T3_TWSE_BULK_HIST"  # bulk API (broken)
+    T4_TPEX_BULK = "T4_TPEX_BULK"  # TPEx bulk (date ignored)
+    T5_MANUAL = "T5_MANUAL"  # manual entry
     NOT_AVAILABLE = "NOT_AVAILABLE"
 
 
 class RecoveryFeasibility(str, Enum):
-    FEASIBLE_VERIFIED = "FEASIBLE_VERIFIED"             # proven working
-    FEASIBLE_WITH_CAUTION = "FEASIBLE_WITH_CAUTION"     # works but risk/cost
-    FEASIBLE_PARTIAL = "FEASIBLE_PARTIAL"               # only subset possible
-    NOT_FEASIBLE = "NOT_FEASIBLE"                       # confirmed broken
+    FEASIBLE_VERIFIED = "FEASIBLE_VERIFIED"  # proven working
+    FEASIBLE_WITH_CAUTION = "FEASIBLE_WITH_CAUTION"  # works but risk/cost
+    FEASIBLE_PARTIAL = "FEASIBLE_PARTIAL"  # only subset possible
+    NOT_FEASIBLE = "NOT_FEASIBLE"  # confirmed broken
     UNVERIFIED = "UNVERIFIED"
 
 
@@ -60,19 +60,20 @@ class AuthorizationStatus(str, Enum):
 
 # ── Data Gap Inventory ─────────────────────────────────────────────────────────
 
+
 @dataclass
 class DailyPriceGapEntry:
-    date: str                           # YYYY-MM-DD
+    date: str  # YYYY-MM-DD
     total_rows: int
     gap_classification: GapClassification
-    ordinary_4d_rows: int               # 1000-9999 prefix only
-    etf_rows: int                       # 00x prefix
-    warrant_rows: int                   # 7xx/02x prefix
-    volume_null_rows: int               # rows with NULL volume
+    ordinary_4d_rows: int  # 1000-9999 prefix only
+    etf_rows: int  # 00x prefix
+    warrant_rows: int  # 7xx/02x prefix
+    volume_null_rows: int  # rows with NULL volume
     best_recovery_tier: RecoveryTier
     recovery_feasibility: RecoveryFeasibility
-    pit_universe_estimate: int          # expected ordinary stock count
-    s50_records_available: int          # records in _VERIFIED_RECORDS for this date
+    pit_universe_estimate: int  # expected ordinary stock count
+    s50_records_available: int  # records in _VERIFIED_RECORDS for this date
     authorization_status: AuthorizationStatus
     notes: str
 
@@ -312,6 +313,7 @@ def build_gap_inventory() -> List[DailyPriceGapEntry]:
 
 # ── Root Cause Evidence Ledger ─────────────────────────────────────────────────
 
+
 @dataclass
 class RootCauseEntry:
     code: str
@@ -435,6 +437,7 @@ def build_root_cause_ledger() -> List[RootCauseEntry]:
 
 # ── Recovery Feasibility Matrix ────────────────────────────────────────────────
 
+
 @dataclass
 class RecoveryFeasibilityRow:
     date: str
@@ -542,6 +545,7 @@ def compute_total_recovery_estimate(matrix: List[RecoveryFeasibilityRow]) -> dic
 
 # ── Pipeline Reliability Architecture ─────────────────────────────────────────
 
+
 @dataclass
 class PipelineHealthCheck:
     check_id: str
@@ -635,6 +639,7 @@ def build_pipeline_health_checks() -> List[PipelineHealthCheck]:
 
 # ── Warrant Contamination Analysis ────────────────────────────────────────────
 
+
 @dataclass
 class UniverseContaminationReport:
     date: str
@@ -669,6 +674,7 @@ def build_contamination_report() -> UniverseContaminationReport:
 
 
 # ── Main Report ────────────────────────────────────────────────────────────────
+
 
 @dataclass
 class CoverageRecoveryReport:

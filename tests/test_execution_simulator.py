@@ -37,12 +37,12 @@ import pytest
 from src.research.execution_simulator import (
     ENTRY_CONFIRMED_NEXT_OPEN,
     ENTRY_DIRECT_NEXT_OPEN,
-    EXPIRY_DAYS,
     EXIT_AMBIGUOUS_STOP,
     EXIT_GAP_STOP,
     EXIT_HOLD_EXPIRY,
     EXIT_STOP,
     EXIT_TARGET,
+    EXPIRY_DAYS,
     FEES_PCT,
     HOLD_DAYS,
     MA20_TRIGGER_BUFFER,
@@ -53,8 +53,8 @@ from src.research.execution_simulator import (
     EntryTimingExecutionSimulator,
 )
 
-
 # ── Helpers ───────────────────────────────────────────────────────────────────
+
 
 def _make_ohlcv(
     start_date: date,
@@ -69,20 +69,24 @@ def _make_ohlcv(
     rows = []
     for i in range(n):
         d = start_date + timedelta(days=i)
-        rows.append({
-            "date": d,
-            "open": open_price,
-            "high": close_price + high_offset,
-            "low": close_price + low_offset,
-            "close": close_price,
-            "volume": volume,
-        })
+        rows.append(
+            {
+                "date": d,
+                "open": open_price,
+                "high": close_price + high_offset,
+                "low": close_price + low_offset,
+                "close": close_price,
+                "volume": volume,
+            }
+        )
     return pd.DataFrame(rows)
 
 
 def _custom_ohlcv(rows):
     """Build OHLCV from list of (date, open, high, low, close, volume)."""
-    return pd.DataFrame(rows, columns=["date", "open", "high", "low", "close", "volume"])
+    return pd.DataFrame(
+        rows, columns=["date", "open", "high", "low", "close", "volume"]
+    )
 
 
 sim = EntryTimingExecutionSimulator()
@@ -91,10 +95,13 @@ SIGNAL_DATE = date(2026, 6, 1)
 
 # ── Basic Entry Tests ─────────────────────────────────────────────────────────
 
+
 class TestV1Entry:
     def test_ES01_v1_next_open_entry(self):
         ohlcv = _make_ohlcv(SIGNAL_DATE + timedelta(days=1), 25, open_price=102.0)
-        t = sim.simulate_v1(SIGNAL_DATE, "T01", stop_price=90.0, target_price=130.0, ohlcv=ohlcv)
+        t = sim.simulate_v1(
+            SIGNAL_DATE, "T01", stop_price=90.0, target_price=130.0, ohlcv=ohlcv
+        )
         assert t.filled is True
         assert t.fill_date == SIGNAL_DATE + timedelta(days=1)
         assert t.fill_price == 102.0
@@ -102,28 +109,37 @@ class TestV1Entry:
     def test_ES02_v2_entry_ready_same_as_v1(self):
         ohlcv = _make_ohlcv(SIGNAL_DATE + timedelta(days=1), 25, open_price=105.0)
         t = sim.simulate_v2(
-            SIGNAL_DATE, "T02", "ENTRY_READY",
-            planned_entry=103.0, stop_price=90.0, target_price=130.0, ohlcv=ohlcv,
+            SIGNAL_DATE,
+            "T02",
+            "ENTRY_READY",
+            planned_entry=103.0,
+            stop_price=90.0,
+            target_price=130.0,
+            ohlcv=ohlcv,
         )
         assert t.filled is True
         assert t.fill_price == 105.0
         assert t.fill_date == SIGNAL_DATE + timedelta(days=1)
 
     def test_ES14_no_ohlcv_no_fill(self):
-        t = sim.simulate_v1(SIGNAL_DATE, "T14", stop_price=90.0, target_price=130.0,
-                            ohlcv=pd.DataFrame())
+        t = sim.simulate_v1(
+            SIGNAL_DATE,
+            "T14",
+            stop_price=90.0,
+            target_price=130.0,
+            ohlcv=pd.DataFrame(),
+        )
         assert t.filled is False
         assert t.no_fill_reason == NO_FILL_NO_HIST
 
 
 # ── WAIT_FOR_PULLBACK Tests ────────────────────────────────────────────────────
 
+
 class TestWaitForPullback:
     def test_ES03_pullback_trigger_sa1(self):
         """Fill when LOW ≤ MA20_est × 1.03. MA20_est = stop / 0.97."""
-        stop = 92.23  # MA20 = 95.08, threshold = 97.93
-        ma20_est = stop / 0.97
-        threshold = ma20_est * 1.03  # ≈97.9
+        stop = 92.23  # MA20 = 95.08, trigger threshold = stop/0.97*1.03 ≈ 97.9
 
         # Day 1: low = 100 (above threshold), no trigger
         # Day 2: low = 97.0 (below threshold), trigger
@@ -138,9 +154,14 @@ class TestWaitForPullback:
         ]
         ohlcv = _custom_ohlcv(rows)
         t = sim.simulate_v2(
-            SIGNAL_DATE, "T03", "WAIT_FOR_PULLBACK",
-            planned_entry=103.0, stop_price=stop, target_price=130.0,
-            ohlcv=ohlcv, expiry_days=EXPIRY_DAYS,
+            SIGNAL_DATE,
+            "T03",
+            "WAIT_FOR_PULLBACK",
+            planned_entry=103.0,
+            stop_price=stop,
+            target_price=130.0,
+            ohlcv=ohlcv,
+            expiry_days=EXPIRY_DAYS,
         )
         assert t.filled is True
         # Entry is at OPEN of bar AFTER the trigger bar (day 3 = day+3)
@@ -151,52 +172,51 @@ class TestWaitForPullback:
     def test_ES04_pullback_expires(self):
         """No trigger within expiry_days → no fill / EXPIRED."""
         ohlcv = _make_ohlcv(
-            SIGNAL_DATE + timedelta(days=1), 30,
-            open_price=110.0, close_price=110.0,
-            high_offset=2.0, low_offset=-2.0,  # low = 108, well above pullback zone
+            SIGNAL_DATE + timedelta(days=1),
+            30,
+            open_price=110.0,
+            close_price=110.0,
+            high_offset=2.0,
+            low_offset=-2.0,  # low = 108, well above pullback zone
         )
         t = sim.simulate_v2(
-            SIGNAL_DATE, "T04", "WAIT_FOR_PULLBACK",
-            planned_entry=103.0, stop_price=92.0, target_price=130.0,
-            ohlcv=ohlcv, expiry_days=EXPIRY_DAYS,
+            SIGNAL_DATE,
+            "T04",
+            "WAIT_FOR_PULLBACK",
+            planned_entry=103.0,
+            stop_price=92.0,
+            target_price=130.0,
+            ohlcv=ohlcv,
+            expiry_days=EXPIRY_DAYS,
         )
         assert t.filled is False
         assert t.no_fill_reason == NO_FILL_EXPIRED
 
     def test_ES20_pullback_trigger_on_second_day(self):
-        """Trigger on day 2, not day 1 (first day has low above threshold)."""
-        stop = 90.0
-        ma20_est = stop / 0.97
-        threshold = ma20_est * 1.03  # ≈95.56
+        """Trigger on day 2, not day 1 (first day has low above threshold).
 
-        rows = [
-            (SIGNAL_DATE + timedelta(days=1), 100.0, 102.0, 97.0, 100.0, 1_000_000),  # low=97>95.56? 97>95.56 yes → triggers
-        ]
-        # Actually 97 > 95.56, so it SHOULD trigger on day 1.
-        # To have day-2 trigger: need day 1 low > 95.56
-        rows = [
-            (SIGNAL_DATE + timedelta(days=1), 100.0, 102.0, 96.5, 100.0, 1_000_000),  # 96.5 > 95.56 → triggers
-        ]
-        # 96.5 > 95.56 triggers too. Need a higher threshold to avoid day-1 trigger.
-        stop2 = 85.0
-        ma20_est2 = stop2 / 0.97  # ≈87.6
-        threshold2 = ma20_est2 * 1.03  # ≈90.2
-
+        stop2=85 → threshold=85/0.97*1.03≈90.2; day1 low=95>90.2 no trigger.
+        """
         # Day 1 low = 95.0 > 90.2 → no trigger
         # Day 2 low = 89.0 < 90.2 → trigger
         rows2 = [
             (SIGNAL_DATE + timedelta(days=1), 100.0, 102.0, 95.0, 100.0, 1_000_000),
-            (SIGNAL_DATE + timedelta(days=2), 100.0, 101.0, 89.0,  99.0, 1_000_000),
-            (SIGNAL_DATE + timedelta(days=3),  98.0, 110.0, 97.0, 108.0, 1_000_000),
+            (SIGNAL_DATE + timedelta(days=2), 100.0, 101.0, 89.0, 99.0, 1_000_000),
+            (SIGNAL_DATE + timedelta(days=3), 98.0, 110.0, 97.0, 108.0, 1_000_000),
         ] + [
             (SIGNAL_DATE + timedelta(days=4 + i), 108.0, 110.0, 106.0, 109.0, 1_000_000)
             for i in range(25)
         ]
         ohlcv2 = _custom_ohlcv(rows2)
         t = sim.simulate_v2(
-            SIGNAL_DATE, "T20", "WAIT_FOR_PULLBACK",
-            planned_entry=100.0, stop_price=85.0, target_price=130.0,
-            ohlcv=ohlcv2, expiry_days=EXPIRY_DAYS,
+            SIGNAL_DATE,
+            "T20",
+            "WAIT_FOR_PULLBACK",
+            planned_entry=100.0,
+            stop_price=85.0,
+            target_price=130.0,
+            ohlcv=ohlcv2,
+            expiry_days=EXPIRY_DAYS,
         )
         assert t.filled is True
         # Entry bar is day 3 (bar after day-2 trigger)
@@ -204,6 +224,7 @@ class TestWaitForPullback:
 
 
 # ── WAIT_FOR_BREAKOUT Tests ────────────────────────────────────────────────────
+
 
 class TestWaitForBreakout:
     def test_ES05_breakout_trigger_sa2(self):
@@ -222,9 +243,15 @@ class TestWaitForBreakout:
         ]
         ohlcv = _custom_ohlcv(rows)
         t = sim.simulate_v2(
-            SIGNAL_DATE, "T05", "WAIT_FOR_BREAKOUT",
-            planned_entry=105.0, stop_price=90.0, target_price=130.0,
-            ohlcv=ohlcv, prior_20d_high=prior_high, expiry_days=EXPIRY_DAYS,
+            SIGNAL_DATE,
+            "T05",
+            "WAIT_FOR_BREAKOUT",
+            planned_entry=105.0,
+            stop_price=90.0,
+            target_price=130.0,
+            ohlcv=ohlcv,
+            prior_20d_high=prior_high,
+            expiry_days=EXPIRY_DAYS,
         )
         assert t.filled is True
         # Entry: OPEN of bar after breakout trigger (day 3)
@@ -236,9 +263,15 @@ class TestWaitForBreakout:
         """No close > prior_20d_high within expiry → no fill / EXPIRED."""
         ohlcv = _make_ohlcv(SIGNAL_DATE + timedelta(days=1), 20, close_price=100.0)
         t = sim.simulate_v2(
-            SIGNAL_DATE, "T06", "WAIT_FOR_BREAKOUT",
-            planned_entry=100.0, stop_price=90.0, target_price=130.0,
-            ohlcv=ohlcv, prior_20d_high=110.0, expiry_days=EXPIRY_DAYS,
+            SIGNAL_DATE,
+            "T06",
+            "WAIT_FOR_BREAKOUT",
+            planned_entry=100.0,
+            stop_price=90.0,
+            target_price=130.0,
+            ohlcv=ohlcv,
+            prior_20d_high=110.0,
+            expiry_days=EXPIRY_DAYS,
         )
         assert t.filled is False
         assert t.no_fill_reason == NO_FILL_EXPIRED
@@ -246,22 +279,34 @@ class TestWaitForBreakout:
 
 # ── Skip Labels ────────────────────────────────────────────────────────────────
 
+
 class TestSkipLabels:
-    @pytest.mark.parametrize("label", [
-        "TOO_EXTENDED", "NO_VALID_SETUP",
-        "RISK_REWARD_UNFAVORABLE", "INSUFFICIENT_DATA",
-    ])
+    @pytest.mark.parametrize(
+        "label",
+        [
+            "TOO_EXTENDED",
+            "NO_VALID_SETUP",
+            "RISK_REWARD_UNFAVORABLE",
+            "INSUFFICIENT_DATA",
+        ],
+    )
     def test_ES07_skip_labels_no_fill(self, label):
         ohlcv = _make_ohlcv(SIGNAL_DATE + timedelta(days=1), 30)
         t = sim.simulate_v2(
-            SIGNAL_DATE, "T07", label,
-            planned_entry=100.0, stop_price=90.0, target_price=130.0, ohlcv=ohlcv,
+            SIGNAL_DATE,
+            "T07",
+            label,
+            planned_entry=100.0,
+            stop_price=90.0,
+            target_price=130.0,
+            ohlcv=ohlcv,
         )
         assert t.filled is False
         assert t.no_fill_reason == NO_FILL_SKIP_LABEL
 
 
 # ── Exit Rules ────────────────────────────────────────────────────────────────
+
 
 class TestExitRules:
     def test_ES08_stop_hit(self):
@@ -270,12 +315,35 @@ class TestExitRules:
         target = 130.0
         # Entry at 100, then price falls below stop on day 3
         rows = [
-            (SIGNAL_DATE + timedelta(days=1), 100.0, 105.0, 98.0, 102.0, 1_000_000),  # entry day
-            (SIGNAL_DATE + timedelta(days=2), 102.0, 104.0, 95.0, 101.0, 1_000_000),  # hold day 1
-            (SIGNAL_DATE + timedelta(days=3), 100.0, 102.0, 88.0,  89.0, 1_000_000),  # hold day 2: low < stop
+            (
+                SIGNAL_DATE + timedelta(days=1),
+                100.0,
+                105.0,
+                98.0,
+                102.0,
+                1_000_000,
+            ),  # entry day
+            (
+                SIGNAL_DATE + timedelta(days=2),
+                102.0,
+                104.0,
+                95.0,
+                101.0,
+                1_000_000,
+            ),  # hold day 1
+            (
+                SIGNAL_DATE + timedelta(days=3),
+                100.0,
+                102.0,
+                88.0,
+                89.0,
+                1_000_000,
+            ),  # hold day 2: low < stop
         ]
         ohlcv = _custom_ohlcv(rows)
-        t = sim.simulate_v1(SIGNAL_DATE, "T08", stop_price=stop, target_price=target, ohlcv=ohlcv)
+        t = sim.simulate_v1(
+            SIGNAL_DATE, "T08", stop_price=stop, target_price=target, ohlcv=ohlcv
+        )
         assert t.filled is True
         assert t.stop_hit is True
         assert t.exit_reason == EXIT_STOP
@@ -286,11 +354,27 @@ class TestExitRules:
         stop = 90.0
         target = 115.0
         rows = [
-            (SIGNAL_DATE + timedelta(days=1), 100.0, 102.0, 98.0, 101.0, 1_000_000),  # entry
-            (SIGNAL_DATE + timedelta(days=2), 101.0, 116.0, 100.0, 114.0, 1_000_000),  # high > target
+            (
+                SIGNAL_DATE + timedelta(days=1),
+                100.0,
+                102.0,
+                98.0,
+                101.0,
+                1_000_000,
+            ),  # entry
+            (
+                SIGNAL_DATE + timedelta(days=2),
+                101.0,
+                116.0,
+                100.0,
+                114.0,
+                1_000_000,
+            ),  # high > target
         ]
         ohlcv = _custom_ohlcv(rows)
-        t = sim.simulate_v1(SIGNAL_DATE, "T09", stop_price=stop, target_price=target, ohlcv=ohlcv)
+        t = sim.simulate_v1(
+            SIGNAL_DATE, "T09", stop_price=stop, target_price=target, ohlcv=ohlcv
+        )
         assert t.filled is True
         assert t.target_hit is True
         assert t.exit_reason == EXIT_TARGET
@@ -301,11 +385,27 @@ class TestExitRules:
         stop = 90.0
         target = 115.0
         rows = [
-            (SIGNAL_DATE + timedelta(days=1), 100.0, 102.0, 98.0, 100.0, 1_000_000),  # entry
-            (SIGNAL_DATE + timedelta(days=2), 100.0, 118.0, 88.0, 100.0, 1_000_000),  # ambiguous!
+            (
+                SIGNAL_DATE + timedelta(days=1),
+                100.0,
+                102.0,
+                98.0,
+                100.0,
+                1_000_000,
+            ),  # entry
+            (
+                SIGNAL_DATE + timedelta(days=2),
+                100.0,
+                118.0,
+                88.0,
+                100.0,
+                1_000_000,
+            ),  # ambiguous!
         ]
         ohlcv = _custom_ohlcv(rows)
-        t = sim.simulate_v1(SIGNAL_DATE, "T10", stop_price=stop, target_price=target, ohlcv=ohlcv)
+        t = sim.simulate_v1(
+            SIGNAL_DATE, "T10", stop_price=stop, target_price=target, ohlcv=ohlcv
+        )
         assert t.filled is True
         assert t.ambiguous_day is True
         assert t.stop_hit is True
@@ -316,10 +416,19 @@ class TestExitRules:
         """SA-4: OPEN ≤ stop on entry day → exit at open."""
         stop = 95.0
         rows = [
-            (SIGNAL_DATE + timedelta(days=1), 93.0, 97.0, 91.0, 94.0, 1_000_000),  # open < stop
+            (
+                SIGNAL_DATE + timedelta(days=1),
+                93.0,
+                97.0,
+                91.0,
+                94.0,
+                1_000_000,
+            ),  # open < stop
         ]
         ohlcv = _custom_ohlcv(rows)
-        t = sim.simulate_v1(SIGNAL_DATE, "T11", stop_price=stop, target_price=130.0, ohlcv=ohlcv)
+        t = sim.simulate_v1(
+            SIGNAL_DATE, "T11", stop_price=stop, target_price=130.0, ohlcv=ohlcv
+        )
         assert t.filled is True
         assert t.gap_slippage is True
         assert t.exit_reason == EXIT_GAP_STOP
@@ -329,12 +438,35 @@ class TestExitRules:
         """SA-4: gap down through stop on a hold day → exit at open."""
         stop = 95.0
         rows = [
-            (SIGNAL_DATE + timedelta(days=1), 100.0, 102.0, 98.0, 100.0, 1_000_000),  # entry ok
-            (SIGNAL_DATE + timedelta(days=2), 100.0, 103.0, 97.0, 101.0, 1_000_000),  # hold day 1 ok
-            (SIGNAL_DATE + timedelta(days=3),  93.0,  95.0,  91.0, 92.0, 1_000_000),  # hold day 2: open < stop
+            (
+                SIGNAL_DATE + timedelta(days=1),
+                100.0,
+                102.0,
+                98.0,
+                100.0,
+                1_000_000,
+            ),  # entry ok
+            (
+                SIGNAL_DATE + timedelta(days=2),
+                100.0,
+                103.0,
+                97.0,
+                101.0,
+                1_000_000,
+            ),  # hold day 1 ok
+            (
+                SIGNAL_DATE + timedelta(days=3),
+                93.0,
+                95.0,
+                91.0,
+                92.0,
+                1_000_000,
+            ),  # hold day 2: open < stop
         ]
         ohlcv = _custom_ohlcv(rows)
-        t = sim.simulate_v1(SIGNAL_DATE, "T12", stop_price=stop, target_price=130.0, ohlcv=ohlcv)
+        t = sim.simulate_v1(
+            SIGNAL_DATE, "T12", stop_price=stop, target_price=130.0, ohlcv=ohlcv
+        )
         assert t.filled is True
         assert t.gap_slippage is True
         assert t.exit_reason == EXIT_GAP_STOP
@@ -345,16 +477,21 @@ class TestExitRules:
         ohlcv = _make_ohlcv(
             SIGNAL_DATE + timedelta(days=1),
             HOLD_DAYS + 5,  # more than enough
-            open_price=100.0, close_price=105.0,
-            high_offset=2.0, low_offset=-2.0,  # high=107, low=103 — not stop/target
+            open_price=100.0,
+            close_price=105.0,
+            high_offset=2.0,
+            low_offset=-2.0,  # high=107, low=103 — not stop/target
         )
-        t = sim.simulate_v1(SIGNAL_DATE, "T13", stop_price=80.0, target_price=200.0, ohlcv=ohlcv)
+        t = sim.simulate_v1(
+            SIGNAL_DATE, "T13", stop_price=80.0, target_price=200.0, ohlcv=ohlcv
+        )
         assert t.filled is True
         assert t.exit_reason == EXIT_HOLD_EXPIRY
         assert t.days_held == HOLD_DAYS
 
 
 # ── P&L and Risk Metrics ───────────────────────────────────────────────────────
+
 
 class TestPnlMetrics:
     def test_ES15_net_return_deducts_fees(self):
@@ -366,7 +503,9 @@ class TestPnlMetrics:
             for i in range(HOLD_DAYS)
         ]
         ohlcv = _custom_ohlcv(rows)
-        t = sim.simulate_v1(SIGNAL_DATE, "T15", stop_price=80.0, target_price=200.0, ohlcv=ohlcv)
+        t = sim.simulate_v1(
+            SIGNAL_DATE, "T15", stop_price=80.0, target_price=200.0, ohlcv=ohlcv
+        )
         assert t.filled is True
         assert t.exit_reason == EXIT_HOLD_EXPIRY
         assert t.gross_return_pct is not None
@@ -378,14 +517,29 @@ class TestPnlMetrics:
         fill = 100.0
         worst_low = 92.0  # MAE = (100 - 92) / 100 * 100 = 8%
         rows = [
-            (SIGNAL_DATE + timedelta(days=1), fill, fill + 2, fill - 2, fill, 1_000_000),
+            (
+                SIGNAL_DATE + timedelta(days=1),
+                fill,
+                fill + 2,
+                fill - 2,
+                fill,
+                1_000_000,
+            ),
         ] + [
-            (SIGNAL_DATE + timedelta(days=2 + i),
-             fill, fill + 2, worst_low if i == 3 else fill - 2, fill, 1_000_000)
+            (
+                SIGNAL_DATE + timedelta(days=2 + i),
+                fill,
+                fill + 2,
+                worst_low if i == 3 else fill - 2,
+                fill,
+                1_000_000,
+            )
             for i in range(HOLD_DAYS)
         ]
         ohlcv = _custom_ohlcv(rows)
-        t = sim.simulate_v1(SIGNAL_DATE, "T16", stop_price=80.0, target_price=200.0, ohlcv=ohlcv)
+        t = sim.simulate_v1(
+            SIGNAL_DATE, "T16", stop_price=80.0, target_price=200.0, ohlcv=ohlcv
+        )
         assert t.filled is True
         assert t.mae_pct is not None
         assert abs(t.mae_pct - 8.0) < 0.01
@@ -395,14 +549,29 @@ class TestPnlMetrics:
         fill = 100.0
         best_high = 115.0  # MFE = (115 - 100) / 100 * 100 = 15%
         rows = [
-            (SIGNAL_DATE + timedelta(days=1), fill, fill + 2, fill - 2, fill, 1_000_000),
+            (
+                SIGNAL_DATE + timedelta(days=1),
+                fill,
+                fill + 2,
+                fill - 2,
+                fill,
+                1_000_000,
+            ),
         ] + [
-            (SIGNAL_DATE + timedelta(days=2 + i),
-             fill, best_high if i == 5 else fill + 2, fill - 2, fill, 1_000_000)
+            (
+                SIGNAL_DATE + timedelta(days=2 + i),
+                fill,
+                best_high if i == 5 else fill + 2,
+                fill - 2,
+                fill,
+                1_000_000,
+            )
             for i in range(HOLD_DAYS)
         ]
         ohlcv = _custom_ohlcv(rows)
-        t = sim.simulate_v1(SIGNAL_DATE, "T17", stop_price=80.0, target_price=200.0, ohlcv=ohlcv)
+        t = sim.simulate_v1(
+            SIGNAL_DATE, "T17", stop_price=80.0, target_price=200.0, ohlcv=ohlcv
+        )
         assert t.filled is True
         assert t.mfe_pct is not None
         assert abs(t.mfe_pct - 15.0) < 0.01
@@ -413,11 +582,27 @@ class TestPnlMetrics:
         stop = 90.0  # risk = 10
         target = 120.0  # reward = 20 → R=2.0
         rows = [
-            (SIGNAL_DATE + timedelta(days=1), fill, fill + 2, fill - 2, fill, 1_000_000),
-            (SIGNAL_DATE + timedelta(days=2), fill, 121.0, fill - 1, fill, 1_000_000),  # target hit
+            (
+                SIGNAL_DATE + timedelta(days=1),
+                fill,
+                fill + 2,
+                fill - 2,
+                fill,
+                1_000_000,
+            ),
+            (
+                SIGNAL_DATE + timedelta(days=2),
+                fill,
+                121.0,
+                fill - 1,
+                fill,
+                1_000_000,
+            ),  # target hit
         ]
         ohlcv = _custom_ohlcv(rows)
-        t = sim.simulate_v1(SIGNAL_DATE, "T18", stop_price=stop, target_price=target, ohlcv=ohlcv)
+        t = sim.simulate_v1(
+            SIGNAL_DATE, "T18", stop_price=stop, target_price=target, ohlcv=ohlcv
+        )
         assert t.filled is True
         assert t.target_hit is True
         # R-multiple = (120 - 100) / (100 - 90) = 2.0
@@ -425,6 +610,7 @@ class TestPnlMetrics:
 
 
 # ── No Look-ahead Tests ───────────────────────────────────────────────────────
+
 
 class TestNoLookAhead:
     def test_ES19_no_lookahead_trigger_requires_next_open_entry(self):
@@ -436,17 +622,36 @@ class TestNoLookAhead:
         # Day 1: close = 109 (breakout) but we cannot enter at 109.
         # Entry must be at OPEN of day 2.
         rows = [
-            (SIGNAL_DATE + timedelta(days=1), 107.0, 110.0, 105.0, 109.0, 1_200_000),  # trigger
-            (SIGNAL_DATE + timedelta(days=2), 111.0, 115.0, 109.0, 113.0, 1_000_000),  # entry here
+            (
+                SIGNAL_DATE + timedelta(days=1),
+                107.0,
+                110.0,
+                105.0,
+                109.0,
+                1_200_000,
+            ),  # trigger
+            (
+                SIGNAL_DATE + timedelta(days=2),
+                111.0,
+                115.0,
+                109.0,
+                113.0,
+                1_000_000,
+            ),  # entry here
         ] + [
             (SIGNAL_DATE + timedelta(days=3 + i), 113.0, 115.0, 111.0, 114.0, 1_000_000)
             for i in range(25)
         ]
         ohlcv = _custom_ohlcv(rows)
         t = sim.simulate_v2(
-            SIGNAL_DATE, "T19", "WAIT_FOR_BREAKOUT",
-            planned_entry=107.0, stop_price=90.0, target_price=130.0,
-            ohlcv=ohlcv, prior_20d_high=prior_high,
+            SIGNAL_DATE,
+            "T19",
+            "WAIT_FOR_BREAKOUT",
+            planned_entry=107.0,
+            stop_price=90.0,
+            target_price=130.0,
+            ohlcv=ohlcv,
+            prior_20d_high=prior_high,
         )
         assert t.filled is True
         # Entry must be on day 2, NOT day 1 (the trigger day)
@@ -463,11 +668,14 @@ class TestNoLookAhead:
 
 # ── Entry Order Type Tests (SA-1 clarification) ───────────────────────────────
 
+
 class TestEntryOrderType:
     def test_ES21_v1_direct_next_open(self):
         """V1 baseline uses DIRECT_NEXT_OPEN — no trigger condition."""
         ohlcv = _make_ohlcv(SIGNAL_DATE + timedelta(days=1), 25)
-        t = sim.simulate_v1(SIGNAL_DATE, "T21", stop_price=80.0, target_price=130.0, ohlcv=ohlcv)
+        t = sim.simulate_v1(
+            SIGNAL_DATE, "T21", stop_price=80.0, target_price=130.0, ohlcv=ohlcv
+        )
         assert t.entry_order_type == ENTRY_DIRECT_NEXT_OPEN
 
     def test_ES22_wait_pullback_confirmed_next_open(self):
@@ -477,7 +685,14 @@ class TestEntryOrderType:
         threshold = EntryTimingExecutionSimulator.ma20_trigger_price(stop)
         # Trigger on day 1 (low < threshold), entry on day 2
         rows = [
-            (SIGNAL_DATE + timedelta(days=1), 100.0, 102.0, threshold - 1.0, 100.0, 1_000_000),
+            (
+                SIGNAL_DATE + timedelta(days=1),
+                100.0,
+                102.0,
+                threshold - 1.0,
+                100.0,
+                1_000_000,
+            ),
             (SIGNAL_DATE + timedelta(days=2), 100.0, 102.0, 98.0, 100.0, 1_000_000),
         ] + [
             (SIGNAL_DATE + timedelta(days=3 + i), 100.0, 102.0, 98.0, 100.0, 1_000_000)
@@ -485,9 +700,13 @@ class TestEntryOrderType:
         ]
         ohlcv = _custom_ohlcv(rows)
         t = sim.simulate_v2(
-            SIGNAL_DATE, "T22", "WAIT_FOR_PULLBACK",
+            SIGNAL_DATE,
+            "T22",
+            "WAIT_FOR_PULLBACK",
             planned_entry=stop / (1 - STOP_BUFFER),  # MA20_estimate
-            stop_price=stop, target_price=130.0, ohlcv=ohlcv,
+            stop_price=stop,
+            target_price=130.0,
+            ohlcv=ohlcv,
         )
         assert t.entry_order_type == ENTRY_CONFIRMED_NEXT_OPEN
 

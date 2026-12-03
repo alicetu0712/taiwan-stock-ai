@@ -5,6 +5,7 @@ Descriptive stats for V3-rejected signals and counterfactual analysis.
 Causal inference is IMPOSSIBLE without randomized assignment; we document
 the limitation explicitly.
 """
+
 from __future__ import annotations
 
 import sqlite3
@@ -23,22 +24,24 @@ class CausalVerdict(str, Enum):
 class SubgroupStats:
     v3_decision: str
     n_signals: int
-    mean_net_alpha_vs_a_direct: float   # D_v3 net - A_direct net (paired, correct metric)
+    mean_net_alpha_vs_a_direct: (
+        float  # D_v3 net - A_direct net (paired, correct metric)
+    )
     mean_net_alpha_vs_benchmark: float  # D_v3 net - 0050 net (what S40 doc reported)
     median_net_alpha: float
-    mean_a_direct_return: float         # what A_direct got for these signals
-    mean_v3_return: float               # 0.0 for AVOID_CHASING / NO_ENTRY (no fill)
+    mean_a_direct_return: float  # what A_direct got for these signals
+    mean_v3_return: float  # 0.0 for AVOID_CHASING / NO_ENTRY (no fill)
     std_a_direct_return: float
-    n_a_direct_negative: int            # how many had negative A_direct return
+    n_a_direct_negative: int  # how many had negative A_direct return
     pct_a_direct_negative: float
-    s40_doc_note: str                   # clarify S40 mislabel if applicable
+    s40_doc_note: str  # clarify S40 mislabel if applicable
 
 
 @dataclass(frozen=True)
 class AvoidChasingReport:
     session: int
     subgroups: tuple[SubgroupStats, ...]
-    total_avoided: int                  # AVOID_CHASING + NO_ENTRY combined
+    total_avoided: int  # AVOID_CHASING + NO_ENTRY combined
     total_signals: int
     avoidance_rate: float
     combined_mean_alpha: float
@@ -48,12 +51,12 @@ class AvoidChasingReport:
 
 
 def build_avoid_chasing_report(conn: sqlite3.Connection) -> AvoidChasingReport:
-    from research.v3_comparison_engine import V3ComparisonEngine
     import numpy as np
+
+    from research.v3_comparison_engine import V3ComparisonEngine
 
     engine = V3ComparisonEngine(conn)
     result = engine.run_comparison(horizon_days=5)
-
 
     # Build lookup for A_direct and D_v3 returns per signal
     a_direct: dict[tuple, float] = {}
@@ -101,24 +104,27 @@ def build_avoid_chasing_report(conn: sqlite3.Connection) -> AvoidChasingReport:
 
         n = len(pairs)
         n_neg = sum(1 for a in a_rets if a < 0)
-        subgroups.append(SubgroupStats(
-            v3_decision=decision,
-            n_signals=n,
-            mean_net_alpha_vs_a_direct=float(np.mean(alphas_vs_adirect)),
-            mean_net_alpha_vs_benchmark=float(np.mean(alphas_vs_bench)),
-            median_net_alpha=float(np.median(alphas_vs_adirect)),
-            mean_a_direct_return=float(np.mean(a_rets)),
-            mean_v3_return=float(np.mean(v3_rets)),
-            std_a_direct_return=float(np.std(a_rets, ddof=1)) if n > 1 else 0.0,
-            n_a_direct_negative=n_neg,
-            pct_a_direct_negative=n_neg / n if n > 0 else 0.0,
-            s40_doc_note=s40_mislabel_note.get(decision, ""),
-        ))
+        subgroups.append(
+            SubgroupStats(
+                v3_decision=decision,
+                n_signals=n,
+                mean_net_alpha_vs_a_direct=float(np.mean(alphas_vs_adirect)),
+                mean_net_alpha_vs_benchmark=float(np.mean(alphas_vs_bench)),
+                median_net_alpha=float(np.median(alphas_vs_adirect)),
+                mean_a_direct_return=float(np.mean(a_rets)),
+                mean_v3_return=float(np.mean(v3_rets)),
+                std_a_direct_return=float(np.std(a_rets, ddof=1)) if n > 1 else 0.0,
+                n_a_direct_negative=n_neg,
+                pct_a_direct_negative=n_neg / n if n > 0 else 0.0,
+                s40_doc_note=s40_mislabel_note.get(decision, ""),
+            )
+        )
 
     # Combined stats for avoided signals (AVOID_CHASING + NO_ENTRY)
     avoided_decisions = {"AVOID_CHASING", "NO_ENTRY"}
     avoided_pairs = [
-        p for decision, pairs in by_decision.items()
+        p
+        for decision, pairs in by_decision.items()
         if decision in avoided_decisions
         for p in pairs
     ]

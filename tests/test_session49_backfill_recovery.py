@@ -5,6 +5,7 @@ Test suite — TC01 through TC35 (35 test categories).
 SAFETY: All tests use READ-ONLY access to production SQLite or in-memory SQLite.
 No production writes. data/platform.db not modified.
 """
+
 from __future__ import annotations
 
 import sqlite3
@@ -15,41 +16,36 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from src.research.source_verification_s49 import (
-    BackfillAuthorizationPackage,
-    BackfillConflictRisk,
-    BackfillReadiness,
-    ClusterImpact,
-    SourceAvailability,
-    SourceVerificationMatrix,
-    SourceVerificationRecord,
-    TempSQLiteIdempotencyResult,
-    build_backfill_authorization_package,
-    build_source_verification_matrix,
-    compute_post_backfill_proxy_counts,
-    get_strict_promotion_summary_after_backfill,
-    simulate_idempotency_in_temp_sqlite,
-)
 from src.research.pipeline_recovery_s49 import (
+    _CORRECT_5TD,
+    _CORRECT_20TD,
+    _S46_5TD,
+    _S46_20TD,
     Authorization20DPackage,
     AuthorizationReadiness20D,
     CalendarContractIntegration,
-    CalendarCorrectionRecord,
     CalendarCorrectionStatus,
     PipelineRecoveryValidation,
     Readiness5DCluster,
     RecoveryScenario,
     RecoveryVerdict,
-    StrictClusterReadiness5D,
     build_20d_authorization_readiness,
     build_calendar_contract_integration,
     build_strict_recovery_readiness,
     get_corrected_calendar_exit,
     run_pipeline_recovery_validation,
-    _CORRECT_5TD,
-    _CORRECT_20TD,
-    _S46_5TD,
-    _S46_20TD,
+)
+from src.research.source_verification_s49 import (
+    BackfillAuthorizationPackage,
+    BackfillConflictRisk,
+    BackfillReadiness,
+    SourceAvailability,
+    SourceVerificationMatrix,
+    build_backfill_authorization_package,
+    build_source_verification_matrix,
+    compute_post_backfill_proxy_counts,
+    get_strict_promotion_summary_after_backfill,
+    simulate_idempotency_in_temp_sqlite,
 )
 
 REAL_DB_PATH = "data/platform.db"
@@ -57,7 +53,12 @@ REAL_DB_PATH = "data/platform.db"
 
 @pytest.fixture(scope="module")
 def conn():
-    c = sqlite3.connect(REAL_DB_PATH)
+    try:
+        c = sqlite3.connect(REAL_DB_PATH)
+    except AssertionError as exc:
+        if "ISOLATION GUARD" in str(exc):
+            pytest.skip("production DB not available (isolation guard active)")
+        raise
     yield c
     c.close()
 
@@ -94,6 +95,7 @@ def auth_20d():
 
 # ── TC01: Source matrix basic structure ───────────────────────────────────────
 
+
 class TestTC01_SourceMatrixBasicStructure:
     def test_returns_source_verification_matrix(self, source_matrix):
         assert isinstance(source_matrix, SourceVerificationMatrix)
@@ -108,14 +110,16 @@ class TestTC01_SourceMatrixBasicStructure:
         assert isinstance(source_matrix.summary, str) and len(source_matrix.summary) > 0
 
     def test_priority_dates_subset_of_insert_only(self, source_matrix):
-        insert_only = {r.date for r in source_matrix.records
-                       if r.backfill_readiness == BackfillReadiness.INSERT_ONLY_CANDIDATE}
+        insert_only = {
+            r.date
+            for r in source_matrix.records
+            if r.backfill_readiness == BackfillReadiness.INSERT_ONLY_CANDIDATE
+        }
         assert set(source_matrix.priority_dates).issubset(insert_only)
 
 
-
-
 # ── TC02: Backfill readiness classification ───────────────────────────────────
+
 
 class TestTC02_BackfillReadinessClassification:
     def test_9_insert_only_candidates(self, source_matrix):
@@ -140,9 +144,8 @@ class TestTC02_BackfillReadinessClassification:
         assert rec.backfill_readiness == BackfillReadiness.INSERT_ONLY_CANDIDATE
 
 
-
-
 # ── TC03: Source availability classification ──────────────────────────────────
+
 
 class TestTC03_SourceAvailability:
     def test_insert_only_candidates_are_source_partial(self, source_matrix):
@@ -164,9 +167,8 @@ class TestTC03_SourceAvailability:
             assert r.source_availability != SourceAvailability.SOURCE_UNAVAILABLE
 
 
-
-
 # ── TC04: Conflict risk classification ───────────────────────────────────────
+
 
 class TestTC04_ConflictRisk:
     def test_insert_only_dates_have_low_risk(self, source_matrix):
@@ -180,12 +182,14 @@ class TestTC04_ConflictRisk:
                 assert r.conflict_risk == BackfillConflictRisk.HIGH
 
     def test_no_medium_risk_dates(self, source_matrix):
-        assert all(r.conflict_risk != BackfillConflictRisk.MEDIUM for r in source_matrix.records)
-
-
+        assert all(
+            r.conflict_risk != BackfillConflictRisk.MEDIUM
+            for r in source_matrix.records
+        )
 
 
 # ── TC05: Existing stock counts from production DB ────────────────────────────
+
 
 class TestTC05_ExistingStockCounts:
     def test_oct29_has_1_existing_stock(self, source_matrix):
@@ -207,9 +211,8 @@ class TestTC05_ExistingStockCounts:
                 assert r.has_proxy_0050
 
 
-
-
 # ── TC06: Cluster promotion impact ───────────────────────────────────────────
+
 
 class TestTC06_ClusterPromotionImpact:
     def test_oct29_affects_strict_promotion(self, source_matrix):
@@ -235,9 +238,8 @@ class TestTC06_ClusterPromotionImpact:
         assert "2026-10-30" in source_matrix.priority_dates
 
 
-
-
 # ── TC07: Backfill Authorization Package structure ────────────────────────────
+
 
 class TestTC07_AuthorizationPackageStructure:
     def test_returns_package(self, auth_package):
@@ -265,9 +267,8 @@ class TestTC07_AuthorizationPackageStructure:
         assert "2026-11-09" in auth_package.blocked_dates
 
 
-
-
 # ── TC08: Safety constraints ──────────────────────────────────────────────────
+
 
 class TestTC08_SafetyConstraints:
     def test_has_at_least_5_constraints(self, auth_package):
@@ -278,20 +279,23 @@ class TestTC08_SafetyConstraints:
         assert "SAFETY-01" in ids
 
     def test_safety02_local_sqlite_only(self, auth_package):
-        c = next(x for x in auth_package.safety_constraints if x.constraint_id == "SAFETY-02")
+        c = next(
+            x for x in auth_package.safety_constraints if x.constraint_id == "SAFETY-02"
+        )
         assert "LOCAL" in c.description or "Neon" in c.description
 
     def test_safety03_nov06_nov09_blocked(self, auth_package):
-        c = next(x for x in auth_package.safety_constraints if x.constraint_id == "SAFETY-03")
+        c = next(
+            x for x in auth_package.safety_constraints if x.constraint_id == "SAFETY-03"
+        )
         assert "2026-11-06" in c.applies_to or "Nov 06" in c.description
 
     def test_authorization_status_pending(self, auth_package):
         assert "PENDING" in auth_package.authorization_status
 
 
-
-
 # ── TC09: Idempotency simulation ──────────────────────────────────────────────
+
 
 class TestTC09_IdempotencySimulation:
     def test_simulate_returns_results(self, source_matrix):
@@ -326,43 +330,65 @@ class TestTC09_IdempotencySimulation:
         assert results[0].conflict_risk_actual == BackfillConflictRisk.LOW
 
 
-
-
 # ── TC10: Post-backfill proxy count computation ───────────────────────────────
+
 
 class TestTC10_PostBackfillProxyCounts:
     def test_returns_dict_for_all_fills(self):
-        base = {"2026-10-13": 7, "2026-10-14": 6, "2026-10-16": 5,
-                "2026-10-21": 4, "2026-10-22": 3, "2026-10-28": 2}
+        base = {
+            "2026-10-13": 7,
+            "2026-10-14": 6,
+            "2026-10-16": 5,
+            "2026-10-21": 4,
+            "2026-10-22": 3,
+            "2026-10-28": 2,
+        }
         result = compute_post_backfill_proxy_counts(base, ["2026-10-29"])
         assert len(result) == 6
 
     def test_oct28_reaches_5_after_p1_backfill(self):
-        base = {"2026-10-13": 7, "2026-10-14": 6, "2026-10-16": 5,
-                "2026-10-21": 4, "2026-10-22": 3, "2026-10-28": 2}
+        base = {
+            "2026-10-13": 7,
+            "2026-10-14": 6,
+            "2026-10-16": 5,
+            "2026-10-21": 4,
+            "2026-10-22": 3,
+            "2026-10-28": 2,
+        }
         result = compute_post_backfill_proxy_counts(
             base, ["2026-10-29", "2026-10-30", "2026-11-02"]
         )
         assert result["2026-10-28"] >= 5
 
     def test_oct21_reaches_5_after_oct29_backfill(self):
-        base = {"2026-10-13": 7, "2026-10-14": 6, "2026-10-16": 5,
-                "2026-10-21": 4, "2026-10-22": 3, "2026-10-28": 2}
+        base = {
+            "2026-10-13": 7,
+            "2026-10-14": 6,
+            "2026-10-16": 5,
+            "2026-10-21": 4,
+            "2026-10-22": 3,
+            "2026-10-28": 2,
+        }
         result = compute_post_backfill_proxy_counts(base, ["2026-10-29"])
         assert result["2026-10-21"] >= 5
 
     def test_strict_fills_maintain_proxy_above_5(self):
-        base = {"2026-10-13": 7, "2026-10-14": 6, "2026-10-16": 5,
-                "2026-10-21": 4, "2026-10-22": 3, "2026-10-28": 2}
+        base = {
+            "2026-10-13": 7,
+            "2026-10-14": 6,
+            "2026-10-16": 5,
+            "2026-10-21": 4,
+            "2026-10-22": 3,
+            "2026-10-28": 2,
+        }
         result = compute_post_backfill_proxy_counts(base, [])
         assert result["2026-10-13"] >= 5
         assert result["2026-10-14"] >= 5
         assert result["2026-10-16"] >= 5
 
 
-
-
 # ── TC11: Strict promotion summary ────────────────────────────────────────────
+
 
 class TestTC11_StrictPromotionSummary:
     def test_p1_backfill_promotes_all_3_incomplete(self):
@@ -382,9 +408,8 @@ class TestTC11_StrictPromotionSummary:
             assert "INCOMPLETE" in summary[fd]
 
 
-
-
 # ── TC12: Pipeline recovery validation basic structure ───────────────────────
+
 
 class TestTC12_PipelineRecoveryBasicStructure:
     def test_returns_validation(self, recovery_validation):
@@ -400,9 +425,8 @@ class TestTC12_PipelineRecoveryBasicStructure:
         assert isinstance(recovery_validation.validation_verdict, str)
 
 
-
-
 # ── TC13: Recovery scenario SC01 — PROXY_ONLY_INSERT ─────────────────────────
+
 
 class TestTC13_SC01ProxyOnlyInsert:
     def test_sc01_scenario_enum(self, recovery_validation):
@@ -422,9 +446,8 @@ class TestTC13_SC01ProxyOnlyInsert:
         assert "tsmc=True" in sc01.actual_outcome
 
 
-
-
 # ── TC14: Recovery scenario SC02 — ZERO_ROW_INSERT ───────────────────────────
+
 
 class TestTC14_SC02ZeroRowInsert:
     def test_sc02_scenario_enum(self, recovery_validation):
@@ -436,9 +459,8 @@ class TestTC14_SC02ZeroRowInsert:
         assert sc02.verdict == RecoveryVerdict.PASS
 
 
-
-
 # ── TC15: Recovery scenario SC03 — CONFLICT_SKIP ─────────────────────────────
+
 
 class TestTC15_SC03ConflictSkip:
     def test_sc03_passes(self, recovery_validation):
@@ -450,9 +472,8 @@ class TestTC15_SC03ConflictSkip:
         assert "3" in sc03.actual_outcome
 
 
-
-
 # ── TC16: Recovery scenario SC04 — IDEMPOTENT_REPEAT ─────────────────────────
+
 
 class TestTC16_SC04IdempotentRepeat:
     def test_sc04_scenario_enum(self, recovery_validation):
@@ -468,9 +489,8 @@ class TestTC16_SC04IdempotentRepeat:
         assert "second=0" in sc04.actual_outcome
 
 
-
-
 # ── TC17: Recovery scenario SC05 — TSMC_PRESENT_POST_INSERT ──────────────────
+
 
 class TestTC17_SC05TsmcPresent:
     def test_sc05_passes(self, recovery_validation):
@@ -483,9 +503,8 @@ class TestTC17_SC05TsmcPresent:
         assert "after=1" in sc05.actual_outcome
 
 
-
-
 # ── TC18: Recovery scenario SC06 — TSMC_ABSENT_POST_INSERT ───────────────────
+
 
 class TestTC18_SC06TsmcAbsent:
     def test_sc06_passes(self, recovery_validation):
@@ -493,9 +512,8 @@ class TestTC18_SC06TsmcAbsent:
         assert sc06.verdict == RecoveryVerdict.PASS
 
 
-
-
 # ── TC19: Recovery scenario SC07 — QG_PASS ───────────────────────────────────
+
 
 class TestTC19_SC07QGPass:
     def test_sc07_passes(self, recovery_validation):
@@ -507,9 +525,8 @@ class TestTC19_SC07QGPass:
         assert "qg_pass=True" in sc07.actual_outcome
 
 
-
-
 # ── TC20: Recovery scenario SC08 — QG_FAIL ───────────────────────────────────
+
 
 class TestTC20_SC08QGFail:
     def test_sc08_passes(self, recovery_validation):
@@ -521,9 +538,8 @@ class TestTC20_SC08QGFail:
         assert "qg_fail=True" in sc08.actual_outcome
 
 
-
-
 # ── TC21: Recovery scenario SC09 — PARTIAL_DATA_INSERT ───────────────────────
+
 
 class TestTC21_SC09PartialDataInsert:
     def test_sc09_passes(self, recovery_validation):
@@ -536,9 +552,8 @@ class TestTC21_SC09PartialDataInsert:
         assert "after=655" in sc09.actual_outcome
 
 
-
-
 # ── TC22: Recovery scenario SC10 — CLUSTER_PROMOTION_ACHIEVED ────────────────
+
 
 class TestTC22_SC10ClusterPromotion:
     def test_sc10_passes(self, recovery_validation):
@@ -555,9 +570,8 @@ class TestTC22_SC10ClusterPromotion:
         assert "promoted=True" in sc10.actual_outcome
 
 
-
-
 # ── TC23: All 10 scenarios pass ───────────────────────────────────────────────
+
 
 class TestTC23_AllScenariosPass:
     def test_all_10_pass(self, recovery_validation):
@@ -570,9 +584,8 @@ class TestTC23_AllScenariosPass:
         assert "ALL_PASS" in recovery_validation.validation_verdict
 
 
-
-
 # ── TC24: Calendar correction records ─────────────────────────────────────────
+
 
 class TestTC24_CalendarCorrectionRecords:
     def test_returns_integration(self, calendar_integration):
@@ -588,58 +601,85 @@ class TestTC24_CalendarCorrectionRecords:
         assert calendar_integration.s46_5td_error_count == 3
 
 
-
-
 # ── TC25: 20D date corrections ────────────────────────────────────────────────
+
 
 class TestTC25_20DDateCorrections:
     def test_oct13_corrected_to_nov12(self, calendar_integration):
-        rec = next(r for r in calendar_integration.correction_records if r.fill_date == "2026-10-13")
+        rec = next(
+            r
+            for r in calendar_integration.correction_records
+            if r.fill_date == "2026-10-13"
+        )
         assert rec.correct_20td == "2026-11-12"
         assert rec.s46_20td == "2026-11-14"
         assert rec.status_20td == CalendarCorrectionStatus.CORRECTED
 
     def test_oct28_corrected_to_nov25(self, calendar_integration):
-        rec = next(r for r in calendar_integration.correction_records if r.fill_date == "2026-10-28")
+        rec = next(
+            r
+            for r in calendar_integration.correction_records
+            if r.fill_date == "2026-10-28"
+        )
         assert rec.correct_20td == "2026-11-25"
         assert rec.s46_20td == "2026-12-02"
         assert rec.delta_20td_days == -7
 
     def test_oct14_delta_minus4(self, calendar_integration):
-        rec = next(r for r in calendar_integration.correction_records if r.fill_date == "2026-10-14")
+        rec = next(
+            r
+            for r in calendar_integration.correction_records
+            if r.fill_date == "2026-10-14"
+        )
         assert rec.delta_20td_days == -4
 
     def test_all_20td_corrections_are_earlier(self, calendar_integration):
         for r in calendar_integration.correction_records:
-            assert r.delta_20td_days <= 0, f"{r.fill_date}: delta {r.delta_20td_days} should be ≤ 0"
-
-
+            assert (
+                r.delta_20td_days <= 0
+            ), f"{r.fill_date}: delta {r.delta_20td_days} should be ≤ 0"
 
 
 # ── TC26: 5D date corrections ─────────────────────────────────────────────────
 
+
 class TestTC26_5DDateCorrections:
     def test_oct13_corrected_to_oct20(self, calendar_integration):
-        rec = next(r for r in calendar_integration.correction_records if r.fill_date == "2026-10-13")
+        rec = next(
+            r
+            for r in calendar_integration.correction_records
+            if r.fill_date == "2026-10-13"
+        )
         assert rec.correct_5td == "2026-10-20"
         assert rec.status_5td == CalendarCorrectionStatus.CORRECTED
 
     def test_oct21_5td_unchanged(self, calendar_integration):
-        rec = next(r for r in calendar_integration.correction_records if r.fill_date == "2026-10-21")
+        rec = next(
+            r
+            for r in calendar_integration.correction_records
+            if r.fill_date == "2026-10-21"
+        )
         assert rec.status_5td == CalendarCorrectionStatus.UNCHANGED
 
     def test_oct22_5td_unchanged(self, calendar_integration):
-        rec = next(r for r in calendar_integration.correction_records if r.fill_date == "2026-10-22")
+        rec = next(
+            r
+            for r in calendar_integration.correction_records
+            if r.fill_date == "2026-10-22"
+        )
         assert rec.status_5td == CalendarCorrectionStatus.UNCHANGED
 
     def test_oct28_5td_unchanged(self, calendar_integration):
-        rec = next(r for r in calendar_integration.correction_records if r.fill_date == "2026-10-28")
+        rec = next(
+            r
+            for r in calendar_integration.correction_records
+            if r.fill_date == "2026-10-28"
+        )
         assert rec.status_5td == CalendarCorrectionStatus.UNCHANGED
 
 
-
-
 # ── TC27: get_corrected_calendar_exit ─────────────────────────────────────────
+
 
 class TestTC27_GetCorrectedCalendarExit:
     def test_5d_oct13_returns_oct20(self):
@@ -658,9 +698,8 @@ class TestTC27_GetCorrectedCalendarExit:
         assert get_corrected_calendar_exit("2026-10-13", 10) is None
 
 
-
-
 # ── TC28: Correct 5TD/20TD dict contents ──────────────────────────────────────
+
 
 class TestTC28_CalendarDictContents:
     def test_correct_5td_has_6_entries(self):
@@ -684,9 +723,8 @@ class TestTC28_CalendarDictContents:
         assert errors == 6  # All 6 corrected
 
 
-
-
 # ── TC29: Strict recovery readiness — no backfill ─────────────────────────────
+
 
 class TestTC29_StrictReadinessNoBackfill:
     def test_returns_6_records(self, strict_readiness):
@@ -717,9 +755,8 @@ class TestTC29_StrictReadinessNoBackfill:
         assert rec.readiness == Readiness5DCluster.WAITING_FOR_BACKFILL
 
 
-
-
 # ── TC30: Strict recovery readiness — with P1 backfill ───────────────────────
+
 
 class TestTC30_StrictReadinessWithBackfill:
     def test_p1_backfill_promotes_oct21(self):
@@ -743,13 +780,14 @@ class TestTC30_StrictReadinessWithBackfill:
     def test_6_strict_after_p1_backfill(self):
         p1 = ["2026-10-29", "2026-10-30", "2026-11-02", "2026-11-03"]
         recs = build_strict_recovery_readiness(p1)
-        n_strict = sum(1 for r in recs if r.readiness == Readiness5DCluster.STRICT_ELIGIBLE)
+        n_strict = sum(
+            1 for r in recs if r.readiness == Readiness5DCluster.STRICT_ELIGIBLE
+        )
         assert n_strict == 6
 
 
-
-
 # ── TC31: Strict readiness proxy counts ───────────────────────────────────────
+
 
 class TestTC31_StrictReadinessProxyCounts:
     def test_oct13_proxy_count_7(self, strict_readiness):
@@ -773,9 +811,8 @@ class TestTC31_StrictReadinessProxyCounts:
         assert rec.current_proxy_count == 2
 
 
-
-
 # ── TC32: 20D Authorization Package structure ─────────────────────────────────
+
 
 class TestTC32_Auth20DPackageStructure:
     def test_returns_package(self, auth_20d):
@@ -798,9 +835,8 @@ class TestTC32_Auth20DPackageStructure:
         assert "BLOCKED" in auth_20d.overall_readiness
 
 
-
-
 # ── TC33: AUTH01 status ────────────────────────────────────────────────────────
+
 
 class TestTC33_Auth01Status:
     def test_auth01_status_pending_by_default(self, auth_20d):
@@ -808,7 +844,9 @@ class TestTC33_Auth01Status:
 
     def test_auth01_granted_changes_status(self):
         pkg = build_20d_authorization_readiness("2026-11-09", auth01_granted=True)
-        assert pkg.auth01.status == AuthorizationReadiness20D.AUTH01_GRANTED_AUTH02_PENDING
+        assert (
+            pkg.auth01.status == AuthorizationReadiness20D.AUTH01_GRANTED_AUTH02_PENDING
+        )
 
     def test_auth01_has_prerequisites(self, auth_20d):
         assert len(auth_20d.auth01.prerequisites) >= 3
@@ -817,9 +855,8 @@ class TestTC33_Auth01Status:
         assert auth_20d.auth01.earliest_execution_date == "2026-11-09"
 
 
-
-
 # ── TC34: AUTH02 status ────────────────────────────────────────────────────────
+
 
 class TestTC34_Auth02Status:
     def test_auth02_blocked_pipeline_without_restoration(self, auth_20d):
@@ -842,9 +879,8 @@ class TestTC34_Auth02Status:
         assert len(auth_20d.critical_path) >= 5
 
 
-
-
 # ── TC35: Production fingerprints unchanged ───────────────────────────────────
+
 
 class TestTC35_ProductionFingerprintsUnchanged:
     def test_forward_signals_total_2605(self, conn):
@@ -866,14 +902,16 @@ class TestTC35_ProductionFingerprintsUnchanged:
     def test_strict_fills_proxy_count_gte5(self, conn):
         for fd in ["2026-10-13", "2026-10-14", "2026-10-16"]:
             cnt = conn.execute(
-                "SELECT COUNT(*) FROM daily_prices WHERE stock_id='2330' AND date > ?", (fd,)
+                "SELECT COUNT(*) FROM daily_prices WHERE stock_id='2330' AND date > ?",
+                (fd,),
             ).fetchone()[0]
             assert cnt >= 5, f"{fd} proxy count {cnt} < 5"
 
     def test_incomplete_fills_proxy_count_lt5(self, conn):
         for fd in ["2026-10-21", "2026-10-22", "2026-10-28"]:
             cnt = conn.execute(
-                "SELECT COUNT(*) FROM daily_prices WHERE stock_id='2330' AND date > ?", (fd,)
+                "SELECT COUNT(*) FROM daily_prices WHERE stock_id='2330' AND date > ?",
+                (fd,),
             ).fetchone()[0]
             assert cnt < 5, f"{fd} proxy count {cnt} should be < 5"
 
@@ -888,5 +926,3 @@ class TestTC35_ProductionFingerprintsUnchanged:
             "SELECT COUNT(*) FROM daily_prices WHERE date='2026-11-06'"
         ).fetchone()[0]
         assert n == 0
-
-

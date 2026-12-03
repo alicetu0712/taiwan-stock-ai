@@ -22,19 +22,19 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Dict, List, Optional
 
-
 # ── Constants ─────────────────────────────────────────────────────────────────
 
-SLOPE_RISING_THRESHOLD = 0.3    # MA slope % threshold to call "rising"
+SLOPE_RISING_THRESHOLD = 0.3  # MA slope % threshold to call "rising"
 SLOPE_FALLING_THRESHOLD = -0.3
 MA20_SLOPE_BARS = 10
-MIN_GROUP_SAMPLE = 10            # minimum n for bootstrap CI
-INSUFFICIENT_SAMPLE_N = 30       # minimum n for reliable conclusions
-MULTIPLE_TEST_N = 20             # approximate comparison count for Bonferroni note
-STOP_BUFFER = 0.03               # mirrors execution_simulator.STOP_BUFFER
+MIN_GROUP_SAMPLE = 10  # minimum n for bootstrap CI
+INSUFFICIENT_SAMPLE_N = 30  # minimum n for reliable conclusions
+MULTIPLE_TEST_N = 20  # approximate comparison count for Bonferroni note
+STOP_BUFFER = 0.03  # mirrors execution_simulator.STOP_BUFFER
 
 
 # ── Data model ────────────────────────────────────────────────────────────────
+
 
 @dataclass
 class EnrichedSignal:
@@ -60,23 +60,23 @@ class EnrichedSignal:
 
     # Trend state (computed from pre-signal price history)
     ma20_slope_pct: float = 0.0
-    ma20_trend: str = "flat"           # "rising" / "flat" / "falling"
+    ma20_trend: str = "flat"  # "rising" / "flat" / "falling"
     ma60: Optional[float] = None
     ma60_slope_pct: Optional[float] = None
     ma60_trend: Optional[str] = None
-    price_vs_ma20: str = "above"       # "above" / "below"
+    price_vs_ma20: str = "above"  # "above" / "below"
     price_vs_ma60: Optional[str] = None
-    ma20_gap_bucket: str = "0-2%"      # "<0%" / "0-2%" / "2-5%" / ">5%"
+    ma20_gap_bucket: str = "0-2%"  # "<0%" / "0-2%" / "2-5%" / ">5%"
 
     # Market regime on signal_date (derived from 0050)
-    market_regime: str = "unknown"     # "bull" / "neutral" / "bear" / "unknown"
+    market_regime: str = "unknown"  # "bull" / "neutral" / "bear" / "unknown"
 
     # Planned entry reference price
     planned_entry_price: float = 0.0
 
     # Simulation results — base parameters
     v1_ret: Optional[float] = None
-    v2_ret: Optional[float] = None     # actual fill return or 0.0 (SA-7)
+    v2_ret: Optional[float] = None  # actual fill return or 0.0 (SA-7)
     v2_filled: bool = False
     v2_no_fill_reason: Optional[str] = None
     v1_stop_hit: bool = False
@@ -91,15 +91,16 @@ class EnrichedSignal:
     paired_delta: Optional[float] = None
 
     # Data quality flags
-    is_matured: bool = True      # True if ≥22 forward bars existed at simulation time
+    is_matured: bool = True  # True if ≥22 forward bars existed at simulation time
     is_raw: bool = True
     is_dedup_kept: bool = True
 
     # MA20 audit
-    ma20_derived: float = 0.0    # stop_price / (1 - STOP_BUFFER) — for audit only
+    ma20_derived: float = 0.0  # stop_price / (1 - STOP_BUFFER) — for audit only
 
 
 # ── Utility functions ─────────────────────────────────────────────────────────
+
 
 def compute_ma_slope(closes: List[float], n_bars: int = MA20_SLOPE_BARS) -> float:
     """
@@ -186,6 +187,7 @@ def _stat_note(n: int) -> str:
 
 # ── Core analysis: group statistics ──────────────────────────────────────────
 
+
 def compute_group_stats(signals: List[EnrichedSignal], label: str = "") -> Dict:
     """
     Aggregate performance metrics for a filtered set of signals.
@@ -193,25 +195,35 @@ def compute_group_stats(signals: List[EnrichedSignal], label: str = "") -> Dict:
     Only uses signals where both v1_ret and v2_ret are populated (valid pairs).
     Callers must have already applied SA-7 (v2_ret = 0.0 for no-fill).
     """
-    valid = [
-        s for s in signals
-        if s.v1_ret is not None and s.v2_ret is not None
-    ]
+    valid = [s for s in signals if s.v1_ret is not None and s.v2_ret is not None]
     n = len(valid)
 
     if n == 0:
         return {
-            "label": label, "n": 0, "n_filled": 0, "fill_rate_pct": None,
-            "v1_mean": None, "v1_median": None,
-            "v2_mean": None, "v2_median": None,
-            "paired_delta_mean": None, "paired_delta_ci95": None,
-            "v1_win_rate": None, "v2_win_rate": None,
-            "v1_mae_mean": None, "v1_mfe_mean": None,
-            "v2_mae_mean": None, "v2_mfe_mean": None,
-            "v1_stop_rate": None, "v1_target_rate": None,
-            "v2_stop_rate": None, "v2_target_rate": None,
+            "label": label,
+            "n": 0,
+            "n_filled": 0,
+            "fill_rate_pct": None,
+            "v1_mean": None,
+            "v1_median": None,
+            "v2_mean": None,
+            "v2_median": None,
+            "paired_delta_mean": None,
+            "paired_delta_ci95": None,
+            "v1_win_rate": None,
+            "v2_win_rate": None,
+            "v1_mae_mean": None,
+            "v1_mfe_mean": None,
+            "v2_mae_mean": None,
+            "v2_mfe_mean": None,
+            "v1_stop_rate": None,
+            "v1_target_rate": None,
+            "v2_stop_rate": None,
+            "v2_target_rate": None,
             "avg_waiting_days": None,
-            "positive_missed_upside": None, "avoided_loss": None, "n_no_fill": 0,
+            "positive_missed_upside": None,
+            "avoided_loss": None,
+            "n_no_fill": 0,
             "insufficient_sample": True,
             "stat_note": "INSUFFICIENT SAMPLE (n=0, CI omitted)",
         }
@@ -234,7 +246,9 @@ def compute_group_stats(signals: List[EnrichedSignal], label: str = "") -> Dict:
     v2_maes = [s.v2_mae for s in valid if s.v2_filled and s.v2_mae is not None]
     v2_mfes = [s.v2_mfe for s in valid if s.v2_filled and s.v2_mfe is not None]
 
-    wait_days = [float(s.v2_waiting_days) for s in valid if s.v2_filled and s.v2_waiting_days > 0]
+    wait_days = [
+        float(s.v2_waiting_days) for s in valid if s.v2_filled and s.v2_waiting_days > 0
+    ]
 
     return {
         "label": label,
@@ -247,16 +261,32 @@ def compute_group_stats(signals: List[EnrichedSignal], label: str = "") -> Dict:
         "v2_median": _median(v2_rets),
         "paired_delta_mean": _mean(deltas),
         "paired_delta_ci95": _bootstrap_ci(deltas),
-        "v1_win_rate": round(sum(1 for r in v1_rets if r > 0) / n * 100, 2) if n else None,
-        "v2_win_rate": round(sum(1 for r in v2_rets if r > 0) / n * 100, 2) if n else None,
+        "v1_win_rate": (
+            round(sum(1 for r in v1_rets if r > 0) / n * 100, 2) if n else None
+        ),
+        "v2_win_rate": (
+            round(sum(1 for r in v2_rets if r > 0) / n * 100, 2) if n else None
+        ),
         "v1_mae_mean": _mean(v1_maes),
         "v1_mfe_mean": _mean(v1_mfes),
         "v2_mae_mean": _mean(v2_maes),
         "v2_mfe_mean": _mean(v2_mfes),
-        "v1_stop_rate": round(sum(1 for s in valid if s.v1_stop_hit) / n * 100, 2) if n else None,
-        "v1_target_rate": round(sum(1 for s in valid if s.v1_target_hit) / n * 100, 2) if n else None,
-        "v2_stop_rate": round(sum(1 for s in valid if s.v2_stop_hit) / n_filled * 100, 2) if n_filled else None,
-        "v2_target_rate": round(sum(1 for s in valid if s.v2_target_hit) / n_filled * 100, 2) if n_filled else None,
+        "v1_stop_rate": (
+            round(sum(1 for s in valid if s.v1_stop_hit) / n * 100, 2) if n else None
+        ),
+        "v1_target_rate": (
+            round(sum(1 for s in valid if s.v1_target_hit) / n * 100, 2) if n else None
+        ),
+        "v2_stop_rate": (
+            round(sum(1 for s in valid if s.v2_stop_hit) / n_filled * 100, 2)
+            if n_filled
+            else None
+        ),
+        "v2_target_rate": (
+            round(sum(1 for s in valid if s.v2_target_hit) / n_filled * 100, 2)
+            if n_filled
+            else None
+        ),
         "avg_waiting_days": _mean(wait_days),
         "positive_missed_upside": _mean(pos_missed),
         "avoided_loss": _mean(neg_missed),
@@ -267,6 +297,7 @@ def compute_group_stats(signals: List[EnrichedSignal], label: str = "") -> Dict:
 
 
 # ── Part A: Data Integrity Audit ──────────────────────────────────────────────
+
 
 def run_data_integrity_audit(raw_signals: List[EnrichedSignal]) -> Dict:
     """
@@ -312,12 +343,15 @@ def run_data_integrity_audit(raw_signals: List[EnrichedSignal]) -> Dict:
         "regime_dist": regime_dist,
         "missing_maturity_count": len(deduped) - total_matured,
         "dedup_removed": len(raw_signals) - len(deduped),
-        "concentration_warning": (top1_count / total_matured > 0.15) if total_matured else False,
+        "concentration_warning": (
+            (top1_count / total_matured > 0.15) if total_matured else False
+        ),
         "primary_dataset": "dedup_matured_valid",
     }
 
 
 # ── Part A2: MA20 Audit ───────────────────────────────────────────────────────
+
 
 def run_ma20_audit(signals: List[EnrichedSignal]) -> Dict:
     """
@@ -347,23 +381,30 @@ def run_ma20_audit(signals: List[EnrichedSignal]) -> Dict:
 
     diffs = [s.ma20 - s.ma20_derived for s in auditable]
     abs_diffs = [abs(d) for d in diffs]
-    rel_abs_diffs = [abs(s.ma20 - s.ma20_derived) / s.ma20 * 100 for s in auditable if s.ma20 > 0]
+    rel_abs_diffs = [
+        abs(s.ma20 - s.ma20_derived) / s.ma20 * 100 for s in auditable if s.ma20 > 0
+    ]
 
-    pct_within = round(sum(1 for d in rel_abs_diffs if d < 1.0) / len(rel_abs_diffs) * 100, 2)
+    pct_within = round(
+        sum(1 for d in rel_abs_diffs if d < 1.0) / len(rel_abs_diffs) * 100, 2
+    )
     mean_abs = round(sum(abs_diffs) / n, 4)
     max_abs = round(max(abs_diffs), 4)
     sorted_diffs = sorted(diffs)
-    median_diff = round(sorted_diffs[n // 2], 4) if n % 2 else round(
-        (sorted_diffs[n // 2 - 1] + sorted_diffs[n // 2]) / 2, 4
+    median_diff = (
+        round(sorted_diffs[n // 2], 4)
+        if n % 2
+        else round((sorted_diffs[n // 2 - 1] + sorted_diffs[n // 2]) / 2, 4)
     )
 
     # WAIT_FOR_PULLBACK sub-audit
-    wp_sigs = [s for s in auditable if s.entry_label == "WAIT_FOR_PULLBACK" and s.ma20 > 0]
-    wp_entry_diffs = [
-        (s.planned_entry_price - s.ma20) / s.ma20 * 100
-        for s in wp_sigs
+    wp_sigs = [
+        s for s in auditable if s.entry_label == "WAIT_FOR_PULLBACK" and s.ma20 > 0
     ]
-    wp_mean_diff = round(sum(wp_entry_diffs) / len(wp_entry_diffs), 4) if wp_entry_diffs else None
+    wp_entry_diffs = [(s.planned_entry_price - s.ma20) / s.ma20 * 100 for s in wp_sigs]
+    wp_mean_diff = (
+        round(sum(wp_entry_diffs) / len(wp_entry_diffs), 4) if wp_entry_diffs else None
+    )
 
     # Assessment: mean relative error
     mean_rel = sum(rel_abs_diffs) / len(rel_abs_diffs) if rel_abs_diffs else 0.0
@@ -400,6 +441,7 @@ def run_ma20_audit(signals: List[EnrichedSignal]) -> Dict:
 
 # ── Part B: Group Analysis ────────────────────────────────────────────────────
 
+
 def run_group_analysis(signals: List[EnrichedSignal]) -> Dict:
     """
     Stratified performance comparison across all analysis dimensions.
@@ -409,9 +451,12 @@ def run_group_analysis(signals: List[EnrichedSignal]) -> Dict:
     hypothesis-generating only and must not be used to select parameters.
     """
     base = [
-        s for s in signals
-        if s.is_dedup_kept and s.is_matured
-        and s.v1_ret is not None and s.v2_ret is not None
+        s
+        for s in signals
+        if s.is_dedup_kept
+        and s.is_matured
+        and s.v1_ret is not None
+        and s.v2_ret is not None
     ]
 
     def _by(key_fn) -> Dict:
@@ -445,6 +490,7 @@ def run_group_analysis(signals: List[EnrichedSignal]) -> Dict:
 
 # ── Part C: Walk-forward Validation ──────────────────────────────────────────
 
+
 def run_walk_forward(
     signals: List[EnrichedSignal],
     windows: List[Dict],
@@ -463,45 +509,64 @@ def run_walk_forward(
       INSUFFICIENT_DATA — n < MIN_GROUP_SAMPLE
     """
     base = [
-        s for s in signals
-        if s.is_dedup_kept and s.is_matured
-        and s.v1_ret is not None and s.v2_ret is not None
+        s
+        for s in signals
+        if s.is_dedup_kept
+        and s.is_matured
+        and s.v1_ret is not None
+        and s.v2_ret is not None
     ]
 
     results = []
     for w in windows:
-        t_start = w["test_start"] if isinstance(w["test_start"], date) else date.fromisoformat(w["test_start"])
-        t_end = w["test_end"] if isinstance(w["test_end"], date) else date.fromisoformat(w["test_end"])
+        t_start = (
+            w["test_start"]
+            if isinstance(w["test_start"], date)
+            else date.fromisoformat(w["test_start"])
+        )
+        t_end = (
+            w["test_end"]
+            if isinstance(w["test_end"], date)
+            else date.fromisoformat(w["test_end"])
+        )
 
         window_sigs = [s for s in base if t_start <= s.signal_date <= t_end]
         stats = compute_group_stats(window_sigs, label=w["name"])
 
         # Dominant regime in this window
         regime_counts = Counter(s.market_regime for s in window_sigs)
-        dominant_regime = regime_counts.most_common(1)[0][0] if regime_counts else "unknown"
+        dominant_regime = (
+            regime_counts.most_common(1)[0][0] if regime_counts else "unknown"
+        )
 
         if stats["n"] < MIN_GROUP_SAMPLE:
             pass_fail = "INSUFFICIENT_DATA"
-        elif stats["paired_delta_mean"] is not None and stats["paired_delta_mean"] >= -1.0:
+        elif (
+            stats["paired_delta_mean"] is not None
+            and stats["paired_delta_mean"] >= -1.0
+        ):
             pass_fail = "PASS"
         else:
             pass_fail = "FAIL"
 
-        results.append({
-            "name": w["name"],
-            "test_start": str(t_start),
-            "test_end": str(t_end),
-            "is_oos": w.get("is_oos", False),
-            "embargo_days": w.get("embargo_days", 0),
-            "dominant_regime": dominant_regime,
-            "pass_fail": pass_fail,
-            **stats,
-        })
+        results.append(
+            {
+                "name": w["name"],
+                "test_start": str(t_start),
+                "test_end": str(t_end),
+                "is_oos": w.get("is_oos", False),
+                "embargo_days": w.get("embargo_days", 0),
+                "dominant_regime": dominant_regime,
+                "pass_fail": pass_fail,
+                **stats,
+            }
+        )
 
     return results
 
 
 # ── Part D: Sensitivity Matrix ────────────────────────────────────────────────
+
 
 def run_sensitivity_matrix(
     variants: List[Dict],
@@ -544,32 +609,36 @@ def run_sensitivity_matrix(
         elif stats["n"] < INSUFFICIENT_SAMPLE_N:
             note = stats["stat_note"]
 
-        results.append({
-            "variant": v["name"],
-            "description": v.get("description", ""),
-            "n": stats["n"],
-            "paired_delta_mean": delta,
-            "v1_mean": stats.get("v1_mean"),
-            "v2_mean": stats.get("v2_mean"),
-            "fill_rate_pct": stats.get("fill_rate_pct"),
-            "paired_delta_ci95": stats.get("paired_delta_ci95"),
-            "is_fragile": is_fragile,
-            "note": note,
-        })
+        results.append(
+            {
+                "variant": v["name"],
+                "description": v.get("description", ""),
+                "n": stats["n"],
+                "paired_delta_mean": delta,
+                "v1_mean": stats.get("v1_mean"),
+                "v2_mean": stats.get("v2_mean"),
+                "fill_rate_pct": stats.get("fill_rate_pct"),
+                "paired_delta_ci95": stats.get("paired_delta_ci95"),
+                "is_fragile": is_fragile,
+                "note": note,
+            }
+        )
 
     overall_robustness = "FRAGILE" if fragile_count > len(results) // 2 else "ROBUST"
     # Attach overall assessment to last entry for easy retrieval
-    results.append({
-        "variant": "_overall",
-        "description": "Overall sensitivity robustness assessment",
-        "n": None,
-        "paired_delta_mean": None,
-        "v1_mean": None,
-        "v2_mean": None,
-        "fill_rate_pct": None,
-        "paired_delta_ci95": None,
-        "is_fragile": fragile_count > 0,
-        "note": f"{overall_robustness}: {fragile_count}/{len(results)-1} variants are fragile",
-    })
+    results.append(
+        {
+            "variant": "_overall",
+            "description": "Overall sensitivity robustness assessment",
+            "n": None,
+            "paired_delta_mean": None,
+            "v1_mean": None,
+            "v2_mean": None,
+            "fill_rate_pct": None,
+            "paired_delta_ci95": None,
+            "is_fragile": fragile_count > 0,
+            "note": f"{overall_robustness}: {fragile_count}/{len(results)-1} variants are fragile",
+        }
+    )
 
     return results

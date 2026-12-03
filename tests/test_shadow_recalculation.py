@@ -17,7 +17,6 @@ Tests:
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta
-from unittest.mock import MagicMock, patch
 
 import pytest
 from sqlalchemy import create_engine
@@ -30,8 +29,8 @@ from src.research.shadow_recalculation_service import (
     ShadowRecalculationService,
 )
 
-
 # ── Fixtures ─────────────────────────────────────────────────────────────────
+
 
 @pytest.fixture(scope="module")
 def prod_engine():
@@ -60,15 +59,22 @@ def ResearchSession(research_engine):
 def _add_price_bars(session, stock_id: str, start: date, n: int, base: float = 100.0):
     for i in range(n):
         d = start + timedelta(days=i)
-        session.add(DailyPrice(
-            stock_id=stock_id, date=d,
-            close=base + i, high=base + i + 1,
-            low=base + i - 1, volume=1_000_000,
-        ))
+        session.add(
+            DailyPrice(
+                stock_id=stock_id,
+                date=d,
+                close=base + i,
+                high=base + i + 1,
+                low=base + i - 1,
+                volume=1_000_000,
+            )
+        )
     session.commit()
 
 
-def _add_v1_signal(session, trade_date: date, stock_id: str, entry_label: str = "WAIT_FOR_PULLBACK"):
+def _add_v1_signal(
+    session, trade_date: date, stock_id: str, entry_label: str = "WAIT_FOR_PULLBACK"
+):
     row = V2ShadowSignal(
         trade_date=trade_date,
         stock_id=stock_id,
@@ -84,6 +90,7 @@ def _add_v1_signal(session, trade_date: date, stock_id: str, entry_label: str = 
 
 
 # ── Tests ─────────────────────────────────────────────────────────────────────
+
 
 class TestShadowRecalculation:
     svc = ShadowRecalculationService()
@@ -102,10 +109,15 @@ class TestShadowRecalculation:
             report = self.svc.recalculate(rs, ps, trade_date, trade_date)
 
         with ResearchSession() as rs:
-            v2 = rs.query(V2ShadowSignal).filter_by(
-                stock_id=stock_id, trade_date=trade_date,
-                research_version="v2_research_v2"
-            ).first()
+            v2 = (
+                rs.query(V2ShadowSignal)
+                .filter_by(
+                    stock_id=stock_id,
+                    trade_date=trade_date,
+                    research_version="v2_research_v2",
+                )
+                .first()
+            )
             assert v2 is not None
             assert v2.is_legacy is False
 
@@ -131,10 +143,15 @@ class TestShadowRecalculation:
         assert report2.processed == 0
 
         with ResearchSession() as rs:
-            count = rs.query(V2ShadowSignal).filter_by(
-                stock_id=stock_id, trade_date=trade_date,
-                research_version="v2_research_v2"
-            ).count()
+            count = (
+                rs.query(V2ShadowSignal)
+                .filter_by(
+                    stock_id=stock_id,
+                    trade_date=trade_date,
+                    research_version="v2_research_v2",
+                )
+                .count()
+            )
             assert count == 1  # not duplicated
 
     def test_SR03_label_changes_recorded(self, ResearchSession, ProdSession):
@@ -159,7 +176,9 @@ class TestShadowRecalculation:
         assert change.v1_label == "__FAKE_LABEL__"
         assert change.v2_label is not None  # whatever the analyzer returns
 
-    def test_SR04_insufficient_history_counts_as_error(self, ResearchSession, ProdSession):
+    def test_SR04_insufficient_history_counts_as_error(
+        self, ResearchSession, ProdSession
+    ):
         """Stocks with < 21 bars → errors += 1, not processed."""
         stock_id = "SR04"
         trade_date = date(2026, 2, 4)
@@ -192,10 +211,15 @@ class TestShadowRecalculation:
         assert report.dry_run is True
 
         with ResearchSession() as rs:
-            v2 = rs.query(V2ShadowSignal).filter_by(
-                stock_id=stock_id, trade_date=trade_date,
-                research_version="v2_research_v2"
-            ).first()
+            v2 = (
+                rs.query(V2ShadowSignal)
+                .filter_by(
+                    stock_id=stock_id,
+                    trade_date=trade_date,
+                    research_version="v2_research_v2",
+                )
+                .first()
+            )
             assert v2 is None  # dry run → not written
 
     def test_SR06_date_range_filter(self, ResearchSession, ProdSession):
@@ -212,20 +236,28 @@ class TestShadowRecalculation:
             _add_v1_signal(rs, date_out, stock_out)
 
         with ResearchSession() as rs, ProdSession() as ps:
-            report = self.svc.recalculate(rs, ps, date_in, date_in)
+            self.svc.recalculate(rs, ps, date_in, date_in)
 
         with ResearchSession() as rs:
-            assert rs.query(V2ShadowSignal).filter_by(
-                stock_id=stock_in, research_version="v2_research_v2"
-            ).count() == 1
-            assert rs.query(V2ShadowSignal).filter_by(
-                stock_id=stock_out, research_version="v2_research_v2"
-            ).count() == 0
+            assert (
+                rs.query(V2ShadowSignal)
+                .filter_by(stock_id=stock_in, research_version="v2_research_v2")
+                .count()
+                == 1
+            )
+            assert (
+                rs.query(V2ShadowSignal)
+                .filter_by(stock_id=stock_out, research_version="v2_research_v2")
+                .count()
+                == 0
+            )
 
     def test_SR07_summary_contains_key_fields(self, ResearchSession, ProdSession):
         """RecalcReport.summary() returns a string with key metrics."""
         report = RecalcReport(
-            processed=5, skipped=2, errors=1,
+            processed=5,
+            skipped=2,
+            errors=1,
             calculation_ts=datetime(2026, 11, 1, 12, 0, 0),
             input_data_cutoff=date(2026, 10, 31),
         )
@@ -245,12 +277,15 @@ class TestShadowRecalculation:
         with ResearchSession() as rs:
             _add_v1_signal(rs, trade_date, stock_id)
             # Pre-create v2 row
-            rs.add(V2ShadowSignal(
-                trade_date=trade_date, stock_id=stock_id,
-                research_version="v2_research_v2",
-                entry_label="PRE_EXISTING",
-                created_at=datetime.utcnow(),
-            ))
+            rs.add(
+                V2ShadowSignal(
+                    trade_date=trade_date,
+                    stock_id=stock_id,
+                    research_version="v2_research_v2",
+                    entry_label="PRE_EXISTING",
+                    created_at=datetime.utcnow(),
+                )
+            )
             rs.commit()
 
         with ResearchSession() as rs, ProdSession() as ps:
@@ -258,9 +293,11 @@ class TestShadowRecalculation:
 
         assert report.skipped == 1
         with ResearchSession() as rs:
-            rows = rs.query(V2ShadowSignal).filter_by(
-                stock_id=stock_id, research_version="v2_research_v2"
-            ).all()
+            rows = (
+                rs.query(V2ShadowSignal)
+                .filter_by(stock_id=stock_id, research_version="v2_research_v2")
+                .all()
+            )
             assert len(rows) == 1
             assert rows[0].entry_label == "PRE_EXISTING"  # not overwritten
 
@@ -281,9 +318,11 @@ class TestShadowRecalculation:
 
         # label_changes only has entries where labels DIFFER
         with ResearchSession() as rs:
-            v2 = rs.query(V2ShadowSignal).filter_by(
-                stock_id=stock_id, research_version="v2_research_v2"
-            ).first()
+            v2 = (
+                rs.query(V2ShadowSignal)
+                .filter_by(stock_id=stock_id, research_version="v2_research_v2")
+                .first()
+            )
             assert v2 is not None
             # If the computed label matches "WAIT_FOR_PULLBACK", label_changes is empty
             # If it differs, it appears in label_changes — both are valid outcomes

@@ -12,6 +12,7 @@ Each dimension is scored 0-10:
 
 Overall score translates to an activation readiness verdict.
 """
+
 from __future__ import annotations
 
 import sqlite3
@@ -43,10 +44,10 @@ class QualityGrade(str, Enum):
 @dataclass(frozen=True)
 class QualityDimensionRecord:
     dimension: QualityDimension
-    score: float                     # 0-10
+    score: float  # 0-10
     grade: QualityGrade
-    s42_score: float | None          # reference from S42
-    delta: float | None              # improvement (+) or regression (-)
+    s42_score: float | None  # reference from S42
+    delta: float | None  # improvement (+) or regression (-)
     key_finding: str
     limiting_factors: tuple[str, ...]
     next_action: str
@@ -221,9 +222,7 @@ _DIMENSION_DATA = [
             "v6.0 signals fully excluded from comparison pool. "
             "NonTradingDayAuditor confirms 100% of non-TD signals are v6.0."
         ),
-        limiting_factors=(
-            "ETF contamination ~0.7% remains (G10 CONDITIONAL)",
-        ),
+        limiting_factors=("ETF contamination ~0.7% remains (G10 CONDITIONAL)",),
         next_action="Optionally filter ETF stocks when stocks table gains stock_type column",
     ),
     QualityDimensionRecord(
@@ -263,7 +262,9 @@ _DIMENSION_DATA = [
 ]
 
 
-def build_evidence_quality_report(conn: sqlite3.Connection) -> ExecutionDateEvidenceQualityReport:
+def build_evidence_quality_report(
+    conn: sqlite3.Connection,
+) -> ExecutionDateEvidenceQualityReport:
     records = tuple(_DIMENSION_DATA)
 
     scores = [r.score for r in records]
@@ -271,7 +272,11 @@ def build_evidence_quality_report(conn: sqlite3.Connection) -> ExecutionDateEvid
 
     sorted_scores = sorted(scores)
     n = len(sorted_scores)
-    median_score = (sorted_scores[n // 2 - 1] + sorted_scores[n // 2]) / 2 if n % 2 == 0 else sorted_scores[n // 2]
+    median_score = (
+        (sorted_scores[n // 2 - 1] + sorted_scores[n // 2]) / 2
+        if n % 2 == 0
+        else sorted_scores[n // 2]
+    )
 
     n_strong = sum(1 for r in records if r.grade == QualityGrade.STRONG)
     n_adequate = sum(1 for r in records if r.grade == QualityGrade.ADEQUATE)

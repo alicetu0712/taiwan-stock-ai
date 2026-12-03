@@ -7,6 +7,7 @@ Coverage:
   CP21–CP27  Scheduler diagnostics integration
   CP28–CP30  Safety (no DB / network / cron mutation)
 """
+
 from __future__ import annotations
 
 import ast
@@ -24,7 +25,6 @@ from scripts.diagnostics.cron_probe import (
     _build_record,
     main,
 )
-
 
 # ---------------------------------------------------------------------------
 # CP01–CP10  Dry-run mode
@@ -136,8 +136,17 @@ def test_CP15_execute_output_has_all_fields(tmp_path):
     main(["--execute", "--output-dir", str(tmp_path)])
     f = next(tmp_path.glob("cron_probe_*.json"))
     record = json.loads(f.read_text())
-    required = {"probe_version", "test_id", "utc_timestamp", "taiwan_timestamp",
-                "pid", "uid", "python_executable", "working_directory", "exit_code"}
+    required = {
+        "probe_version",
+        "test_id",
+        "utc_timestamp",
+        "taiwan_timestamp",
+        "pid",
+        "uid",
+        "python_executable",
+        "working_directory",
+        "exit_code",
+    }
     assert required <= record.keys()
 
 
@@ -230,12 +239,20 @@ def test_CP27_probe_version_constant():
 
 def test_CP28_no_database_import():
     """Probe must not import any trading module or database connector."""
-    probe_path = Path(__file__).parent.parent / "scripts" / "diagnostics" / "cron_probe.py"
+    probe_path = (
+        Path(__file__).parent.parent / "scripts" / "diagnostics" / "cron_probe.py"
+    )
     source = probe_path.read_text()
     forbidden = [
-        "sqlite3", "psycopg2", "sqlalchemy", "neon",
-        "forward_signals", "hybrid", "daily_prices",
-        "platform.db", "DB_PATH",
+        "sqlite3",
+        "psycopg2",
+        "sqlalchemy",
+        "neon",
+        "forward_signals",
+        "hybrid",
+        "daily_prices",
+        "platform.db",
+        "DB_PATH",
     ]
     for term in forbidden:
         assert term not in source, f"Forbidden term '{term}' found in cron_probe.py"
@@ -243,7 +260,9 @@ def test_CP28_no_database_import():
 
 def test_CP29_no_network_import():
     """Probe must not import requests, httpx, aiohttp, or urllib.request."""
-    probe_path = Path(__file__).parent.parent / "scripts" / "diagnostics" / "cron_probe.py"
+    probe_path = (
+        Path(__file__).parent.parent / "scripts" / "diagnostics" / "cron_probe.py"
+    )
     tree = ast.parse(probe_path.read_text())
     imported = set()
     for node in ast.walk(tree):
@@ -260,8 +279,12 @@ def test_CP29_no_network_import():
 
 def test_CP30_probe_does_not_modify_crontab():
     """Probe source must not contain crontab-modifying calls."""
-    probe_path = Path(__file__).parent.parent / "scripts" / "diagnostics" / "cron_probe.py"
+    probe_path = (
+        Path(__file__).parent.parent / "scripts" / "diagnostics" / "cron_probe.py"
+    )
     source = probe_path.read_text()
     forbidden_calls = ["crontab", "launchctl", "launchd", "subprocess", "os.system"]
     for call in forbidden_calls:
-        assert call not in source, f"Probe contains '{call}' — crontab modification prohibited"
+        assert (
+            call not in source
+        ), f"Probe contains '{call}' — crontab modification prohibited"

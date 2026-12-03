@@ -28,6 +28,7 @@ from typing import Dict, List, Optional
 
 # ── Evidence Enums ─────────────────────────────────────────────────────────────
 
+
 class PipelineTier(str, Enum):
     TIER_655_FILL = "TIER_655_FILL"
     """Oct 13–28: main pipeline + yfinance fallback; ~655 stocks per date."""
@@ -77,6 +78,7 @@ class EvidenceLevel(str, Enum):
 
 # ── Calendar Audit Enums ───────────────────────────────────────────────────────
 
+
 class CalendarCallSiteStatus(str, Enum):
     SSOT_COMPLIANT = "SSOT_COMPLIANT"
     """Uses get_corrected_exit() from calendar_contract_s50 — the SSOT."""
@@ -92,6 +94,7 @@ class CalendarCallSiteStatus(str, Enum):
 
 
 # ── Stage Evidence ─────────────────────────────────────────────────────────────
+
 
 @dataclass
 class StageEvidence:
@@ -123,7 +126,7 @@ class TierDiagnosis:
 class CalendarCallSite:
     file_path: str
     function_or_dict: str  # e.g. "_CALENDAR_5TD" / "get_corrected_exit"
-    line_reference: str    # description of usage
+    line_reference: str  # description of usage
     status: CalendarCallSiteStatus
     is_frozen_module: bool
     note: str = ""
@@ -154,6 +157,7 @@ class PipelineRootCauseEvidenceMatrix:
 
 # ── Builder ────────────────────────────────────────────────────────────────────
 
+
 def build_pipeline_root_cause_matrix(
     db_path: Optional[str] = None,
 ) -> PipelineRootCauseEvidenceMatrix:
@@ -162,7 +166,8 @@ def build_pipeline_root_cause_matrix(
     if db_path is None:
         db_path = os.path.join(
             os.path.dirname(os.path.dirname(os.path.dirname(__file__))),
-            "data", "platform.db",
+            "data",
+            "platform.db",
         )
 
     # Verify production fingerprints (read-only)
@@ -188,11 +193,16 @@ def build_pipeline_root_cause_matrix(
 
 # ── Tier builders ──────────────────────────────────────────────────────────────
 
+
 def _build_tier_655_fill() -> TierDiagnosis:
     """Oct 13–28: main pipeline + yfinance fallback."""
     dates = [
-        "2026-10-13", "2026-10-14", "2026-10-16",
-        "2026-10-21", "2026-10-22", "2026-10-28",
+        "2026-10-13",
+        "2026-10-14",
+        "2026-10-16",
+        "2026-10-21",
+        "2026-10-22",
+        "2026-10-28",
     ]
     stages = [
         StageEvidence(
@@ -615,6 +625,7 @@ def _build_tier_blocked_stale_data() -> TierDiagnosis:
 
 # ── Calendar Call-site Audit (PART C) ─────────────────────────────────────────
 
+
 def _build_calendar_call_site_audit() -> List[CalendarCallSite]:
     """
     Enumerate known calendar call-sites across research modules.
@@ -628,77 +639,92 @@ def _build_calendar_call_site_audit() -> List[CalendarCallSite]:
     sites: List[CalendarCallSite] = []
 
     # ── S46: prospective_comparison_s46.py (FROZEN) ──────────────────────────
-    sites.append(CalendarCallSite(
-        file_path="src/research/prospective_comparison_s46.py",
-        function_or_dict="_CALENDAR_5TD",
-        line_reference="line ~146: erroneous 5TD exit dates (S46 vintage)",
-        status=CalendarCallSiteStatus.LEGACY_FROZEN,
-        is_frozen_module=True,
-        note="FROZEN — must NOT be imported by new research code. Contains known wrong dates.",
-    ))
-    sites.append(CalendarCallSite(
-        file_path="src/research/prospective_comparison_s46.py",
-        function_or_dict="_CALENDAR_20TD",
-        line_reference="line ~336: erroneous 20TD exit dates (S46 vintage)",
-        status=CalendarCallSiteStatus.LEGACY_FROZEN,
-        is_frozen_module=True,
-        note="FROZEN — erroneous 20TD exits (2–7 trading days too late per cluster).",
-    ))
+    sites.append(
+        CalendarCallSite(
+            file_path="src/research/prospective_comparison_s46.py",
+            function_or_dict="_CALENDAR_5TD",
+            line_reference="line ~146: erroneous 5TD exit dates (S46 vintage)",
+            status=CalendarCallSiteStatus.LEGACY_FROZEN,
+            is_frozen_module=True,
+            note="FROZEN — must NOT be imported by new research code. Contains known wrong dates.",
+        )
+    )
+    sites.append(
+        CalendarCallSite(
+            file_path="src/research/prospective_comparison_s46.py",
+            function_or_dict="_CALENDAR_20TD",
+            line_reference="line ~336: erroneous 20TD exit dates (S46 vintage)",
+            status=CalendarCallSiteStatus.LEGACY_FROZEN,
+            is_frozen_module=True,
+            note="FROZEN — erroneous 20TD exits (2–7 trading days too late per cluster).",
+        )
+    )
 
     # ── S47: cluster_eligibility_expansion_s47.py (FROZEN) ───────────────────
-    sites.append(CalendarCallSite(
-        file_path="src/research/cluster_eligibility_expansion_s47.py",
-        function_or_dict="_CALENDAR_5TD/_CALENDAR_20TD reference",
-        line_reference="line ~16/27: documents S46 errors; does not import S46 dicts",
-        status=CalendarCallSiteStatus.LEGACY_FROZEN,
-        is_frozen_module=True,
-        note="FROZEN — references S46 errors for documentation only; does not call _CALENDAR_*.",
-    ))
+    sites.append(
+        CalendarCallSite(
+            file_path="src/research/cluster_eligibility_expansion_s47.py",
+            function_or_dict="_CALENDAR_5TD/_CALENDAR_20TD reference",
+            line_reference="line ~16/27: documents S46 errors; does not import S46 dicts",
+            status=CalendarCallSiteStatus.LEGACY_FROZEN,
+            is_frozen_module=True,
+            note="FROZEN — references S46 errors for documentation only; does not call _CALENDAR_*.",
+        )
+    )
 
     # ── S48: calendar_contract_s48.py (FROZEN SSOT predecessor) ──────────────
-    sites.append(CalendarCallSite(
-        file_path="src/research/calendar_contract_s48.py",
-        function_or_dict="_CORRECT_5TD / _CORRECT_20TD",
-        line_reference="Introduces corrected calendar dicts; S50 is now the SSOT",
-        status=CalendarCallSiteStatus.LEGACY_FROZEN,
-        is_frozen_module=True,
-        note="FROZEN — correct values; superseded by calendar_contract_s50 as SSOT.",
-    ))
+    sites.append(
+        CalendarCallSite(
+            file_path="src/research/calendar_contract_s48.py",
+            function_or_dict="_CORRECT_5TD / _CORRECT_20TD",
+            line_reference="Introduces corrected calendar dicts; S50 is now the SSOT",
+            status=CalendarCallSiteStatus.LEGACY_FROZEN,
+            is_frozen_module=True,
+            note="FROZEN — correct values; superseded by calendar_contract_s50 as SSOT.",
+        )
+    )
 
     # ── S49: pipeline_recovery_s49.py (FROZEN) ───────────────────────────────
-    sites.append(CalendarCallSite(
-        file_path="src/research/pipeline_recovery_s49.py",
-        function_or_dict="get_corrected_calendar_exit()",
-        line_reference="line 559: wraps S48 _CORRECT_5TD/_CORRECT_20TD",
-        status=CalendarCallSiteStatus.LEGACY_FROZEN,
-        is_frozen_module=True,
-        note="FROZEN — correct wrapper; new S51 code uses get_corrected_exit() from S50 instead.",
-    ))
+    sites.append(
+        CalendarCallSite(
+            file_path="src/research/pipeline_recovery_s49.py",
+            function_or_dict="get_corrected_calendar_exit()",
+            line_reference="line 559: wraps S48 _CORRECT_5TD/_CORRECT_20TD",
+            status=CalendarCallSiteStatus.LEGACY_FROZEN,
+            is_frozen_module=True,
+            note="FROZEN — correct wrapper; new S51 code uses get_corrected_exit() from S50 instead.",
+        )
+    )
 
     # ── S50: calendar_contract_s50.py (ACTIVE SSOT) ──────────────────────────
-    sites.append(CalendarCallSite(
-        file_path="src/research/calendar_contract_s50.py",
-        function_or_dict="get_corrected_exit()",
-        line_reference="line 374: single source of truth for 5TD and 20TD exit dates",
-        status=CalendarCallSiteStatus.SSOT_COMPLIANT,
-        is_frozen_module=False,
-        note="SSOT — all new callers must use this. Never modify frozen predecessors.",
-    ))
+    sites.append(
+        CalendarCallSite(
+            file_path="src/research/calendar_contract_s50.py",
+            function_or_dict="get_corrected_exit()",
+            line_reference="line 374: single source of truth for 5TD and 20TD exit dates",
+            status=CalendarCallSiteStatus.SSOT_COMPLIANT,
+            is_frozen_module=False,
+            note="SSOT — all new callers must use this. Never modify frozen predecessors.",
+        )
+    )
 
     # ── S51: pipeline_root_cause_s51.py (THIS FILE) ───────────────────────────
-    sites.append(CalendarCallSite(
-        file_path="src/research/pipeline_root_cause_s51.py",
-        function_or_dict="No calendar offset calls",
-        line_reference="S51 root cause module; does not compute TD offsets",
-        status=CalendarCallSiteStatus.NO_TRADING_DAY_OFFSET,
-        is_frozen_module=False,
-        note="No trading-day calendar arithmetic in this module.",
-    ))
+    sites.append(
+        CalendarCallSite(
+            file_path="src/research/pipeline_root_cause_s51.py",
+            function_or_dict="No calendar offset calls",
+            line_reference="S51 root cause module; does not compute TD offsets",
+            status=CalendarCallSiteStatus.NO_TRADING_DAY_OFFSET,
+            is_frozen_module=False,
+            note="No trading-day calendar arithmetic in this module.",
+        )
+    )
 
     return sites
 
 
 # ── Fingerprint verification (read-only) ──────────────────────────────────────
+
 
 def _verify_fingerprints(db_path: str) -> bool:
     """Read-only check: forward_signals and daily_prices unchanged."""
@@ -715,6 +741,7 @@ def _verify_fingerprints(db_path: str) -> bool:
 
 
 # ── Convenience queries (read-only) ───────────────────────────────────────────
+
 
 def get_tier_stock_counts(db_path: str) -> Dict[str, int]:
     """Return non-0050 stock counts for each tier's representative date."""
@@ -752,8 +779,15 @@ def get_shadow_run_summary(db_path: str) -> List[dict]:
             ORDER BY id DESC
         """).fetchall()
         conn.close()
-        keys = ["run_id", "trade_date", "started_at", "status",
-                "inserted_count", "skipped_count", "error_summary"]
+        keys = [
+            "run_id",
+            "trade_date",
+            "started_at",
+            "status",
+            "inserted_count",
+            "skipped_count",
+            "error_summary",
+        ]
         return [dict(zip(keys, r)) for r in rows]
     except Exception:
         return []

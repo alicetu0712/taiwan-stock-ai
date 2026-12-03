@@ -174,7 +174,7 @@ class TestLoadHistoryNewestFirst:
 
         # as_of falls on an odd day (not in DB)
         last_bar_date = start + timedelta(days=118)  # last even-day bar
-        as_of = start + timedelta(days=119)          # odd day — not in DB
+        as_of = start + timedelta(days=119)  # odd day — not in DB
 
         df = svc._load_history(session, stock_id, as_of, lookback=30)
 

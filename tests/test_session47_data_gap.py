@@ -4,6 +4,7 @@ Session 47 test suite — Historical Data Gap Closure & Strict Cluster Eligibili
 32 test categories per PART J specification.
 Tests confirm research findings without modifying any production system.
 """
+
 import hashlib
 import sqlite3
 import subprocess
@@ -16,14 +17,14 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from src.research.canonical_5d_baseline_s44 import build_canonical_5d_baseline
 from src.research.cluster_eligibility_expansion_s47 import (
+    _CORRECT_5TD,
+    _CORRECT_20TD,
+    _HOLD_WINDOWS_5D,
+    _S46_5TD,
+    _S46_20TD,
     ClusterEligibilityVerdict,
     ComparisonVerdict,
     MaturityStatus,
-    _CORRECT_20TD,
-    _CORRECT_5TD,
-    _HOLD_WINDOWS_5D,
-    _S46_20TD,
-    _S46_5TD,
     build_20d_maturity_matrix_s47,
     build_g04_overlap_analysis,
     build_strict_cluster_eligibility_s47,
@@ -40,9 +41,15 @@ from src.research.historical_data_gap_s47 import (
 # Fixtures
 # ---------------------------------------------------------------------------
 
+
 @pytest.fixture(scope="module")
 def conn():
-    c = sqlite3.connect("data/platform.db")
+    try:
+        c = sqlite3.connect("data/platform.db")
+    except AssertionError as exc:
+        if "ISOLATION GUARD" in str(exc):
+            pytest.skip("production DB not available (isolation guard active)")
+        raise
     yield c
     c.close()
 
@@ -63,7 +70,7 @@ def maturity_matrix(conn):
 
 
 @pytest.fixture(scope="module")
-def g04(conn):
+def g04():
     return build_g04_overlap_analysis()
 
 
@@ -76,17 +83,33 @@ def baseline(conn):
 # TC01 — Official Trading Calendar
 # ---------------------------------------------------------------------------
 
+
 class TestTC01_OfficialTradingCalendar:
     _EXPECTED_TRADING = {
-        "2026-11-02", "2026-11-03", "2026-11-04", "2026-11-05",
-        "2026-10-13", "2026-10-14", "2026-10-16",
-        "2026-10-21", "2026-10-22", "2026-10-28",
-        "2026-10-15", "2026-10-19", "2026-10-20", "2026-10-27",
-        "2026-10-29", "2026-10-30",
+        "2026-11-02",
+        "2026-11-03",
+        "2026-11-04",
+        "2026-11-05",
+        "2026-10-13",
+        "2026-10-14",
+        "2026-10-16",
+        "2026-10-21",
+        "2026-10-22",
+        "2026-10-28",
+        "2026-10-15",
+        "2026-10-19",
+        "2026-10-20",
+        "2026-10-27",
+        "2026-10-29",
+        "2026-10-30",
     }
     _EXPECTED_NON_TRADING = {
-        "2026-10-23", "2026-10-24", "2026-10-25", "2026-10-26",
-        "2026-10-31", "2026-11-01",
+        "2026-10-23",
+        "2026-10-24",
+        "2026-10-25",
+        "2026-10-26",
+        "2026-10-31",
+        "2026-11-01",
     }
 
     def test_tc01_nov02_is_trading_day(self, gap_matrix):
@@ -110,6 +133,7 @@ class TestTC01_OfficialTradingCalendar:
 # ---------------------------------------------------------------------------
 # TC02 — Nov 02 Coverage
 # ---------------------------------------------------------------------------
+
 
 class TestTC02_Nov02Coverage:
     def test_tc02_nov02_stock_count_is_1(self, conn):
@@ -140,6 +164,7 @@ class TestTC02_Nov02Coverage:
 # TC03 — Nov 03 Coverage
 # ---------------------------------------------------------------------------
 
+
 class TestTC03_Nov03Coverage:
     def test_tc03_nov03_stock_count_is_1(self, conn):
         cnt = conn.execute(
@@ -159,6 +184,7 @@ class TestTC03_Nov03Coverage:
 # ---------------------------------------------------------------------------
 # TC04 — Missing Date Detection
 # ---------------------------------------------------------------------------
+
 
 class TestTC04_MissingDateDetection:
     def test_tc04_nov06_missing(self, gap_matrix):
@@ -183,11 +209,18 @@ class TestTC04_MissingDateDetection:
 # TC05 — Partial Coverage Detection
 # ---------------------------------------------------------------------------
 
+
 class TestTC05_PartialCoverageDetection:
     _EXPECTED_PARTIAL = {
-        "2026-10-08", "2026-10-15", "2026-10-19", "2026-10-20",
-        "2026-10-27", "2026-10-29", "2026-10-30",
-        "2026-11-02", "2026-11-03",
+        "2026-10-08",
+        "2026-10-15",
+        "2026-10-19",
+        "2026-10-20",
+        "2026-10-27",
+        "2026-10-29",
+        "2026-10-30",
+        "2026-11-02",
+        "2026-11-03",
     }
 
     def test_tc05_partial_count_is_9(self, gap_matrix):
@@ -207,50 +240,70 @@ class TestTC05_PartialCoverageDetection:
 # TC06 — Benchmark Missing
 # ---------------------------------------------------------------------------
 
+
 class TestTC06_BenchmarkMissing:
     def test_tc06_0050_present_on_all_trading_days(self, gap_matrix):
         # 0050 is used as the placeholder; should be present on all trading days
         for rec in gap_matrix.records:
-            if rec.is_trading_day and rec.coverage_status != DateCoverageStatus.DATE_MISSING:
+            if (
+                rec.is_trading_day
+                and rec.coverage_status != DateCoverageStatus.DATE_MISSING
+            ):
                 assert rec.has_0050, f"0050 missing on trading day {rec.date_str}"
 
     def test_tc06_tsmc_present_on_complete_days(self, gap_matrix):
-        complete_dates = {r.date_str for r in gap_matrix.records
-                         if r.coverage_status == DateCoverageStatus.COMPLETE}
+        complete_dates = {
+            r.date_str
+            for r in gap_matrix.records
+            if r.coverage_status == DateCoverageStatus.COMPLETE
+        }
         for rec in gap_matrix.records:
             if rec.date_str in complete_dates and rec.stock_count > 100:
                 assert rec.has_tsmc, f"TSMC missing on complete date {rec.date_str}"
 
     def test_tc06_tsmc_absent_on_partial_dates(self, gap_matrix):
-        partial_records = [r for r in gap_matrix.records
-                           if r.coverage_status == DateCoverageStatus.PARTIAL_COVERAGE]
+        partial_records = [
+            r
+            for r in gap_matrix.records
+            if r.coverage_status == DateCoverageStatus.PARTIAL_COVERAGE
+        ]
         for rec in partial_records:
-            assert not rec.has_tsmc, f"TSMC unexpectedly present on partial date {rec.date_str}"
+            assert (
+                not rec.has_tsmc
+            ), f"TSMC unexpectedly present on partial date {rec.date_str}"
 
 
 # ---------------------------------------------------------------------------
 # TC07 — Verified Price Recovery
 # ---------------------------------------------------------------------------
 
+
 class TestTC07_VerifiedPriceRecovery:
     def test_tc07_overall_recovery_blocked(self, gap_matrix):
-        assert gap_matrix.overall_recovery_verdict == RecoveryFeasibility.RECOVERY_BLOCKED
+        assert (
+            gap_matrix.overall_recovery_verdict == RecoveryFeasibility.RECOVERY_BLOCKED
+        )
 
     def test_tc07_all_gaps_are_blocked(self, gap_matrix):
         for rec in gap_matrix.records:
-            if rec.coverage_status in (DateCoverageStatus.PARTIAL_COVERAGE,
-                                        DateCoverageStatus.DATE_MISSING):
+            if rec.coverage_status in (
+                DateCoverageStatus.PARTIAL_COVERAGE,
+                DateCoverageStatus.DATE_MISSING,
+            ):
                 assert rec.recovery_feasibility == RecoveryFeasibility.RECOVERY_BLOCKED
 
     def test_tc07_complete_dates_no_recovery_needed(self, gap_matrix):
         for rec in gap_matrix.records:
             if rec.coverage_status == DateCoverageStatus.COMPLETE:
-                assert rec.recovery_feasibility == RecoveryFeasibility.NO_RECOVERY_NEEDED
+                assert (
+                    rec.recovery_feasibility == RecoveryFeasibility.NO_RECOVERY_NEEDED
+                )
 
 
 # ---------------------------------------------------------------------------
 # TC08 — Invalid OHLC Rejection
 # ---------------------------------------------------------------------------
+
 
 class TestTC08_InvalidOHLCRejection:
     def test_tc08_no_zero_close_prices(self, conn):
@@ -277,6 +330,7 @@ class TestTC08_InvalidOHLCRejection:
 # TC09 — Corporate Action Handling
 # ---------------------------------------------------------------------------
 
+
 class TestTC09_CorporateActionHandling:
     def test_tc09_no_corp_action_table_modifications(self, conn):
         # Verify daily_prices has no negative close values (adjusted price anomaly check)
@@ -297,6 +351,7 @@ class TestTC09_CorporateActionHandling:
 # TC10/TC11 — Research Snapshot Isolation / No Production Write
 # ---------------------------------------------------------------------------
 
+
 class TestTC10_ResearchSnapshotIsolation:
     def test_tc10_gap_matrix_read_only(self, conn, gap_matrix):
         # Verify no writes happened — row count should be stable
@@ -316,6 +371,7 @@ class TestTC10_ResearchSnapshotIsolation:
 # TC12 — Signal / Fill Date Mapping
 # ---------------------------------------------------------------------------
 
+
 class TestTC12_SignalFillDateMapping:
     # signal_date → fill_date (execution_date)
     _MAPPING = {
@@ -331,9 +387,9 @@ class TestTC12_SignalFillDateMapping:
         for rec in eligibility.clusters:
             expected_fill = self._MAPPING.get(rec.signal_date)
             if expected_fill:
-                assert rec.fill_date == expected_fill, (
-                    f"signal {rec.signal_date} → expected fill {expected_fill}, got {rec.fill_date}"
-                )
+                assert (
+                    rec.fill_date == expected_fill
+                ), f"signal {rec.signal_date} → expected fill {expected_fill}, got {rec.fill_date}"
 
     def test_tc12_fill_date_not_equal_signal_date(self, eligibility):
         for rec in eligibility.clusters:
@@ -343,6 +399,7 @@ class TestTC12_SignalFillDateMapping:
 # ---------------------------------------------------------------------------
 # TC13 — Oct 21 Cluster
 # ---------------------------------------------------------------------------
+
 
 class TestTC13_Oct21Cluster:
     def test_tc13_oct21_proxy_exit_days(self, eligibility):
@@ -366,6 +423,7 @@ class TestTC13_Oct21Cluster:
 # TC14 — Oct 22 Cluster
 # ---------------------------------------------------------------------------
 
+
 class TestTC14_Oct22Cluster:
     def test_tc14_oct22_proxy_exit_days(self, eligibility):
         rec = next(r for r in eligibility.clusters if r.fill_date == "2026-10-22")
@@ -383,6 +441,7 @@ class TestTC14_Oct22Cluster:
 # ---------------------------------------------------------------------------
 # TC15 — Oct 28 Cluster
 # ---------------------------------------------------------------------------
+
 
 class TestTC15_Oct28Cluster:
     def test_tc15_oct28_proxy_exit_days(self, eligibility):
@@ -402,6 +461,7 @@ class TestTC15_Oct28Cluster:
 # TC16 — Strict Eligibility
 # ---------------------------------------------------------------------------
 
+
 class TestTC16_StrictEligibility:
     def test_tc16_n_strict_is_3(self, eligibility):
         assert eligibility.n_strict == 3
@@ -411,7 +471,9 @@ class TestTC16_StrictEligibility:
 
     def test_tc16_strict_fill_dates(self, eligibility):
         assert set(eligibility.frozen_strict_fill_dates) == {
-            "2026-10-13", "2026-10-14", "2026-10-16"
+            "2026-10-13",
+            "2026-10-14",
+            "2026-10-16",
         }
 
     def test_tc16_no_new_eligible_clusters(self, eligibility):
@@ -422,6 +484,7 @@ class TestTC16_StrictEligibility:
 # ---------------------------------------------------------------------------
 # TC17 — Frozen Baseline Reproduction
 # ---------------------------------------------------------------------------
+
 
 class TestTC17_FrozenBaselineReproduction:
     def test_tc17_grand_mean_delta(self, baseline):
@@ -434,19 +497,24 @@ class TestTC17_FrozenBaselineReproduction:
         assert baseline.result_vs_a_direct.ci_upper > 0.0
 
     def test_tc17_verdict_inconclusive(self, baseline):
-        assert baseline.result_vs_a_direct.statistical_verdict == "SIGNIFICANCE_INCONCLUSIVE"
+        assert (
+            baseline.result_vs_a_direct.statistical_verdict
+            == "SIGNIFICANCE_INCONCLUSIVE"
+        )
 
     def test_tc17_strict_cluster_count_3(self, baseline):
         assert baseline.n_strict_clusters == 3
 
     def test_tc17_baseline_reproduced(self, baseline):
         from src.research.canonical_5d_baseline_s44 import BaselineVerdict
+
         assert baseline.verdict == BaselineVerdict.BASELINE_REPRODUCED
 
 
 # ---------------------------------------------------------------------------
 # TC18 — Expanded Baseline Versioning
 # ---------------------------------------------------------------------------
+
 
 class TestTC18_ExpandedBaselineVersioning:
     def test_tc18_no_new_eligible(self, eligibility):
@@ -455,13 +523,16 @@ class TestTC18_ExpandedBaselineVersioning:
     def test_tc18_frozen_strict_dates_unchanged(self, eligibility):
         # Must be exactly the same 3 clusters as S44/S45/S46
         assert set(eligibility.frozen_strict_fill_dates) == {
-            "2026-10-13", "2026-10-14", "2026-10-16"
+            "2026-10-13",
+            "2026-10-14",
+            "2026-10-16",
         }
 
 
 # ---------------------------------------------------------------------------
 # TC19 — Matched Pair Integrity
 # ---------------------------------------------------------------------------
+
 
 class TestTC19_MatchedPairIntegrity:
     def test_tc19_cluster_deltas_immutable(self, baseline):
@@ -479,6 +550,7 @@ class TestTC19_MatchedPairIntegrity:
 # TC20 — Small Cluster Inference
 # ---------------------------------------------------------------------------
 
+
 class TestTC20_SmallClusterInference:
     def test_tc20_n_strict_below_threshold(self, baseline):
         assert baseline.n_strict_clusters < 10
@@ -494,6 +566,7 @@ class TestTC20_SmallClusterInference:
 # ---------------------------------------------------------------------------
 # TC21/TC22 — 20D Maturity Dates
 # ---------------------------------------------------------------------------
+
 
 class TestTC21_TwentyDEarliestMaturity:
     def test_tc21_earliest_exit_is_nov12(self, maturity_matrix):
@@ -523,6 +596,7 @@ class TestTC22_TwentyDLatestMaturity:
 # ---------------------------------------------------------------------------
 # TC23 — Off-by-one Trading Session
 # ---------------------------------------------------------------------------
+
 
 class TestTC23_OffByOne:
     def test_tc23_5td_oct13_correct_vs_s46(self):
@@ -559,6 +633,7 @@ class TestTC23_OffByOne:
 # TC24 — Maturity vs Data Completeness
 # ---------------------------------------------------------------------------
 
+
 class TestTC24_MaturityVsDataCompleteness:
     def test_tc24_all_clusters_not_yet_mature(self, maturity_matrix):
         assert maturity_matrix.all_not_yet_mature is True
@@ -574,6 +649,7 @@ class TestTC24_MaturityVsDataCompleteness:
 # ---------------------------------------------------------------------------
 # TC25 — G03 Cluster Count
 # ---------------------------------------------------------------------------
+
 
 class TestTC25_G03ClusterCount:
     def test_tc25_g03_strict_count(self, baseline):
@@ -591,6 +667,7 @@ class TestTC25_G03ClusterCount:
 # ---------------------------------------------------------------------------
 # TC26 — G04 Overlap Formula
 # ---------------------------------------------------------------------------
+
 
 class TestTC26_G04OverlapFormula:
     def test_tc26_max_overlap_80pct(self, g04):
@@ -619,8 +696,11 @@ class TestTC26_G04OverlapFormula:
 
     def test_tc26_oct21_oct22_pair_also_80pct(self, g04):
         pair = next(
-            (p for p in g04.all_pairs
-             if p.fill_a == "2026-10-21" and p.fill_b == "2026-10-22"),
+            (
+                p
+                for p in g04.all_pairs
+                if p.fill_a == "2026-10-21" and p.fill_b == "2026-10-22"
+            ),
             None,
         )
         assert pair is not None
@@ -629,7 +709,8 @@ class TestTC26_G04OverlapFormula:
     def test_tc26_overlap_count_check(self, g04):
         # Oct 13/Oct 14: intersection = {Oct 15, 16, 19, 20} = 4 days
         pair = next(
-            p for p in g04.all_pairs
+            p
+            for p in g04.all_pairs
             if p.fill_a == "2026-10-13" and p.fill_b == "2026-10-14"
         )
         assert len(pair.intersection) == 4
@@ -638,6 +719,7 @@ class TestTC26_G04OverlapFormula:
 # ---------------------------------------------------------------------------
 # TC27 — Prospective Signal Immutability
 # ---------------------------------------------------------------------------
+
 
 class TestTC27_ProspectiveSignalImmutability:
     def test_tc27_all_non_null_locked_before_exec(self, conn):
@@ -649,9 +731,9 @@ class TestTC27_ProspectiveSignalImmutability:
         for exec_d, locked_at in rows:
             if locked_at:
                 locked_date = locked_at[:10]
-                assert locked_date < exec_d, (
-                    f"locked_at {locked_date} not < exec_date {exec_d}"
-                )
+                assert (
+                    locked_date < exec_d
+                ), f"locked_at {locked_date} not < exec_date {exec_d}"
 
     def test_tc27_null_exec_date_cluster_excluded(self, eligibility):
         # Oct 28 signal (trade_date=Oct 28) with NULL exec is not in comparison
@@ -662,6 +744,7 @@ class TestTC27_ProspectiveSignalImmutability:
 # ---------------------------------------------------------------------------
 # TC28 — No Look-ahead Reconstruction
 # ---------------------------------------------------------------------------
+
 
 class TestTC28_NoLookaheadReconstruction:
     def test_tc28_no_post_hoc_signal_backdating(self, conn):
@@ -691,9 +774,11 @@ class TestTC28_NoLookaheadReconstruction:
 # TC29 — Frozen Strategy Hash
 # ---------------------------------------------------------------------------
 
+
 class TestTC29_FrozenStrategyHash:
     def test_tc29_v3_param_hash_unchanged(self):
         from src.research.v3_prospective_shadow import V3_PARAMETER_HASH
+
         assert V3_PARAMETER_HASH == "be43e8ca977d9fdd"
 
     def test_tc29_model_version_v80_unchanged(self, conn):
@@ -708,10 +793,11 @@ class TestTC29_FrozenStrategyHash:
 # TC30 — Crontab Hash
 # ---------------------------------------------------------------------------
 
+
 class TestTC30_CrontabHash:
     def test_tc30_crontab_hash_unchanged(self):
         result = subprocess.run(["crontab", "-l"], capture_output=True, text=True)
-        if result.returncode != 0:
+        if result.returncode != 0 or not result.stdout.strip():
             pytest.skip("No crontab accessible")
         h = hashlib.md5(result.stdout.encode()).hexdigest()
         assert h == "3acaf480cb5dcdd44f40dd9d464955a1"
@@ -719,7 +805,7 @@ class TestTC30_CrontabHash:
     def test_tc30_crontab_not_modified_by_session47(self):
         # Verify the crontab still points to hybrid_shadow_cron.py
         result = subprocess.run(["crontab", "-l"], capture_output=True, text=True)
-        if result.returncode != 0:
+        if result.returncode != 0 or not result.stdout.strip():
             pytest.skip("No crontab accessible")
         assert "hybrid_shadow_cron.py" in result.stdout
 
@@ -727,6 +813,7 @@ class TestTC30_CrontabHash:
 # ---------------------------------------------------------------------------
 # TC31 — ForwardSignals Integrity
 # ---------------------------------------------------------------------------
+
 
 class TestTC31_ForwardSignalsIntegrity:
     def test_tc31_total_count_2605(self, conn):
@@ -750,6 +837,7 @@ class TestTC31_ForwardSignalsIntegrity:
 # ---------------------------------------------------------------------------
 # TC32 — No 20D Outcome Execution
 # ---------------------------------------------------------------------------
+
 
 class TestTC32_No20DOutcomeExecution:
     def test_tc32_no_20d_outcome_columns_modified(self, conn):

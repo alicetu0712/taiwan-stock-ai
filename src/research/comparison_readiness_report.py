@@ -7,12 +7,12 @@ whether a credible ranking of V1/V2/V3 is currently possible.
 Also contains HistoricalResearchEligibilityGate (12 checks) and
 StrategyComparisonFramework (paired/portfolio/coverage comparison).
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum
 from typing import List, Optional
-
 
 REPORT_VERSION = "v1.0"
 SOURCE_SESSION = "session39"
@@ -45,6 +45,7 @@ class ComparabilityVerdict(str, Enum):
 # HistoricalResearchEligibilityGate — 12 checks
 # ---------------------------------------------------------------------------
 
+
 @dataclass(frozen=True)
 class EligibilityCheck:
     check_id: str
@@ -75,173 +76,197 @@ def run_historical_eligibility_gate() -> EligibilityGateReport:
     checks: List[EligibilityCheck] = []
 
     # EG-01: Official security classification
-    checks.append(EligibilityCheck(
-        check_id="EG-01",
-        check_name="Official security classification",
-        verdict=EligibilityVerdict.ELIGIBLE,
-        finding="100% of FS v8.0 unique stocks classified by official TWSE/TPEx API (Session 38).",
-        threshold="All stock_ids classifiable by official source",
-        actual="410/410 classified; 368 TWSE common, 42 ETF, 0 unknown",
-    ))
+    checks.append(
+        EligibilityCheck(
+            check_id="EG-01",
+            check_name="Official security classification",
+            verdict=EligibilityVerdict.ELIGIBLE,
+            finding="100% of FS v8.0 unique stocks classified by official TWSE/TPEx API (Session 38).",
+            threshold="All stock_ids classifiable by official source",
+            actual="410/410 classified; 368 TWSE common, 42 ETF, 0 unknown",
+        )
+    )
 
     # EG-02: Point-in-time universe
-    checks.append(EligibilityCheck(
-        check_id="EG-02",
-        check_name="Point-in-time universe",
-        verdict=EligibilityVerdict.INELIGIBLE,
-        finding=(
-            "stocks master has NO listing_date column. Cannot verify which stocks "
-            "were listed on each backtest signal date. Stocks that IPO'd in Jan 2025 "
-            "may appear in Jul 2024 backtest signals."
-        ),
-        threshold="Backtest filters candidates to stocks listed ≥ 1 day before signal date",
-        actual="POINT_IN_TIME_UNIVERSE_UNVERIFIED — no listing_date in schema",
-        note="POINT_IN_TIME_UNIVERSE_UNVERIFIED — do not infer current listing status as past status",
-    ))
+    checks.append(
+        EligibilityCheck(
+            check_id="EG-02",
+            check_name="Point-in-time universe",
+            verdict=EligibilityVerdict.INELIGIBLE,
+            finding=(
+                "stocks master has NO listing_date column. Cannot verify which stocks "
+                "were listed on each backtest signal date. Stocks that IPO'd in Jan 2025 "
+                "may appear in Jul 2024 backtest signals."
+            ),
+            threshold="Backtest filters candidates to stocks listed ≥ 1 day before signal date",
+            actual="POINT_IN_TIME_UNIVERSE_UNVERIFIED — no listing_date in schema",
+            note="POINT_IN_TIME_UNIVERSE_UNVERIFIED — do not infer current listing status as past status",
+        )
+    )
 
     # EG-03: Trading date validity
-    checks.append(EligibilityCheck(
-        check_id="EG-03",
-        check_name="Trading date validity",
-        verdict=EligibilityVerdict.CONDITIONAL,
-        finding=(
-            "v8.0 signal dates: Oct 12–28, 2026 (7 dates). "
-            "These are valid TWSE trading days confirmed by TradingCalendarService. "
-            "v6.0 signal dates (Oct 9–11) are invalid (is_valid=False). "
-            "Backtest era (Jul 2024–May 2026): trading calendar validated."
-        ),
-        threshold="All signal dates are valid TWSE trading days",
-        actual="CONDITIONAL — v8.0 valid, v6.0 invalid (excluded), backtest era OK",
-    ))
+    checks.append(
+        EligibilityCheck(
+            check_id="EG-03",
+            check_name="Trading date validity",
+            verdict=EligibilityVerdict.CONDITIONAL,
+            finding=(
+                "v8.0 signal dates: Oct 12–28, 2026 (7 dates). "
+                "These are valid TWSE trading days confirmed by TradingCalendarService. "
+                "v6.0 signal dates (Oct 9–11) are invalid (is_valid=False). "
+                "Backtest era (Jul 2024–May 2026): trading calendar validated."
+            ),
+            threshold="All signal dates are valid TWSE trading days",
+            actual="CONDITIONAL — v8.0 valid, v6.0 invalid (excluded), backtest era OK",
+        )
+    )
 
     # EG-04: Market data coverage
-    checks.append(EligibilityCheck(
-        check_id="EG-04",
-        check_name="Market data coverage on signal dates",
-        verdict=EligibilityVerdict.CONDITIONAL,
-        finding=(
-            "Oct 12–28, 2026 (forward era): 394–395 of 826 master stocks (48%). "
-            "Backtest era (Jul 2024–May 2026): 713–724 stocks/day (~87%). "
-            "48% forward coverage creates universe bias vs 87% backtest coverage."
-        ),
-        threshold="≥ 80% of training-era stock count per date",
-        actual="Forward era: 48% — CONDITIONAL; Backtest era: 87% — OK",
-    ))
+    checks.append(
+        EligibilityCheck(
+            check_id="EG-04",
+            check_name="Market data coverage on signal dates",
+            verdict=EligibilityVerdict.CONDITIONAL,
+            finding=(
+                "Oct 12–28, 2026 (forward era): 394–395 of 826 master stocks (48%). "
+                "Backtest era (Jul 2024–May 2026): 713–724 stocks/day (~87%). "
+                "48% forward coverage creates universe bias vs 87% backtest coverage."
+            ),
+            threshold="≥ 80% of training-era stock count per date",
+            actual="Forward era: 48% — CONDITIONAL; Backtest era: 87% — OK",
+        )
+    )
 
     # EG-05: Benchmark availability
-    checks.append(EligibilityCheck(
-        check_id="EG-05",
-        check_name="Benchmark (0050) availability",
-        verdict=EligibilityVerdict.CONDITIONAL,
-        finding=(
-            "0050 price data exists in daily_prices for backtest era and partial forward era. "
-            "0050 is an ETF (confirmed Session 38) — using it as benchmark is valid, "
-            "but it is ALSO in the signal pool as a contamination source."
-        ),
-        threshold="0050 prices available for all signal dates + 20D outlook",
-        actual="CONDITIONAL — available, but 0050 also contaminates FS v8.0",
-    ))
+    checks.append(
+        EligibilityCheck(
+            check_id="EG-05",
+            check_name="Benchmark (0050) availability",
+            verdict=EligibilityVerdict.CONDITIONAL,
+            finding=(
+                "0050 price data exists in daily_prices for backtest era and partial forward era. "
+                "0050 is an ETF (confirmed Session 38) — using it as benchmark is valid, "
+                "but it is ALSO in the signal pool as a contamination source."
+            ),
+            threshold="0050 prices available for all signal dates + 20D outlook",
+            actual="CONDITIONAL — available, but 0050 also contaminates FS v8.0",
+        )
+    )
 
     # EG-06: Price freshness
-    checks.append(EligibilityCheck(
-        check_id="EG-06",
-        check_name="Price freshness (source_price_date)",
-        verdict=EligibilityVerdict.UNVERIFIED,
-        finding=(
-            "source_price_date column exists in forward_signals schema. "
-            "Population rate for v8.0 not verified in this session. "
-            "Stale prices at signal computation create look-ahead or stale-data bias."
-        ),
-        threshold="100% of v8.0 signals have non-NULL source_price_date",
-        actual="UNVERIFIED — population rate requires DB query",
-    ))
+    checks.append(
+        EligibilityCheck(
+            check_id="EG-06",
+            check_name="Price freshness (source_price_date)",
+            verdict=EligibilityVerdict.UNVERIFIED,
+            finding=(
+                "source_price_date column exists in forward_signals schema. "
+                "Population rate for v8.0 not verified in this session. "
+                "Stale prices at signal computation create look-ahead or stale-data bias."
+            ),
+            threshold="100% of v8.0 signals have non-NULL source_price_date",
+            actual="UNVERIFIED — population rate requires DB query",
+        )
+    )
 
     # EG-07: Corporate action adjustment
-    checks.append(EligibilityCheck(
-        check_id="EG-07",
-        check_name="Corporate action adjustment",
-        verdict=EligibilityVerdict.UNVERIFIED,
-        finding=(
-            "Whether daily_prices are adjusted for dividends, splits, rights is unknown. "
-            "Unadjusted prices distort 20D/60D return calculations when corporate "
-            "actions occur within the holding period."
-        ),
-        threshold="Prices confirmed adjusted OR adjustment impact quantified",
-        actual="UNVERIFIED — data provider documentation not available",
-    ))
+    checks.append(
+        EligibilityCheck(
+            check_id="EG-07",
+            check_name="Corporate action adjustment",
+            verdict=EligibilityVerdict.UNVERIFIED,
+            finding=(
+                "Whether daily_prices are adjusted for dividends, splits, rights is unknown. "
+                "Unadjusted prices distort 20D/60D return calculations when corporate "
+                "actions occur within the holding period."
+            ),
+            threshold="Prices confirmed adjusted OR adjustment impact quantified",
+            actual="UNVERIFIED — data provider documentation not available",
+        )
+    )
 
     # EG-08: Missing outcomes (fwd_return)
-    checks.append(EligibilityCheck(
-        check_id="EG-08",
-        check_name="Missing outcomes (fwd_return_20d)",
-        verdict=EligibilityVerdict.INELIGIBLE,
-        finding=(
-            "0 of 2236 v8.0 ForwardSignals have fwd_return_20d populated. "
-            "20D window expires 2026-12-02 earliest. "
-            "No return data available for any v8.0 signal."
-        ),
-        threshold="≥ 1 signal with fwd_return_20d for outcome analysis",
-        actual="0/2236 non-NULL — INELIGIBLE for outcome-based comparison",
-    ))
+    checks.append(
+        EligibilityCheck(
+            check_id="EG-08",
+            check_name="Missing outcomes (fwd_return_20d)",
+            verdict=EligibilityVerdict.INELIGIBLE,
+            finding=(
+                "0 of 2236 v8.0 ForwardSignals have fwd_return_20d populated. "
+                "20D window expires 2026-12-02 earliest. "
+                "No return data available for any v8.0 signal."
+            ),
+            threshold="≥ 1 signal with fwd_return_20d for outcome analysis",
+            actual="0/2236 non-NULL — INELIGIBLE for outcome-based comparison",
+        )
+    )
 
     # EG-09: Duplicate signals
-    checks.append(EligibilityCheck(
-        check_id="EG-09",
-        check_name="Duplicate signals",
-        verdict=EligibilityVerdict.ELIGIBLE,
-        finding=(
-            "Session 37 confirmed: 0 duplicate (stock_id, trade_date, model_version) "
-            "combinations in forward_signals. Count reconciled: 2605=2236+369."
-        ),
-        threshold="0 duplicate (stock_id, trade_date, model_version) rows",
-        actual="0 duplicates — ELIGIBLE",
-    ))
+    checks.append(
+        EligibilityCheck(
+            check_id="EG-09",
+            check_name="Duplicate signals",
+            verdict=EligibilityVerdict.ELIGIBLE,
+            finding=(
+                "Session 37 confirmed: 0 duplicate (stock_id, trade_date, model_version) "
+                "combinations in forward_signals. Count reconciled: 2605=2236+369."
+            ),
+            threshold="0 duplicate (stock_id, trade_date, model_version) rows",
+            actual="0 duplicates — ELIGIBLE",
+        )
+    )
 
     # EG-10: Overlapping samples
-    checks.append(EligibilityCheck(
-        check_id="EG-10",
-        check_name="Overlapping hold-period samples",
-        verdict=EligibilityVerdict.CONDITIONAL,
-        finding=(
-            "v8.0 signals span Oct 12–28 (7 dates). With 20D hold, signals from Oct 12 "
-            "and Oct 28 have overlapping outcome windows (Oct 12+20D = Nov 11, "
-            "Oct 28+20D = Nov 25). "
-            "Cluster-aware inference required for significance testing."
-        ),
-        threshold="Non-overlapping samples OR cluster-robust standard errors used",
-        actual="CONDITIONAL — overlapping windows; cluster inference required",
-    ))
+    checks.append(
+        EligibilityCheck(
+            check_id="EG-10",
+            check_name="Overlapping hold-period samples",
+            verdict=EligibilityVerdict.CONDITIONAL,
+            finding=(
+                "v8.0 signals span Oct 12–28 (7 dates). With 20D hold, signals from Oct 12 "
+                "and Oct 28 have overlapping outcome windows (Oct 12+20D = Nov 11, "
+                "Oct 28+20D = Nov 25). "
+                "Cluster-aware inference required for significance testing."
+            ),
+            threshold="Non-overlapping samples OR cluster-robust standard errors used",
+            actual="CONDITIONAL — overlapping windows; cluster inference required",
+        )
+    )
 
     # EG-11: Look-ahead bias
-    checks.append(EligibilityCheck(
-        check_id="EG-11",
-        check_name="Look-ahead bias",
-        verdict=EligibilityVerdict.CONDITIONAL,
-        finding=(
-            "NEXT_OPEN execution (execution_price_type verified in schema) reduces "
-            "close-price look-ahead bias. However: (a) point-in-time listing dates "
-            "not verified (EG-02), (b) source_price_date not verified (EG-06). "
-            "Market regime inputs may use same-day data."
-        ),
-        threshold="No look-ahead in security selection, prices, or regime inputs",
-        actual="CONDITIONAL — NEXT_OPEN entry verified; two look-ahead sources UNVERIFIED",
-    ))
+    checks.append(
+        EligibilityCheck(
+            check_id="EG-11",
+            check_name="Look-ahead bias",
+            verdict=EligibilityVerdict.CONDITIONAL,
+            finding=(
+                "NEXT_OPEN execution (execution_price_type verified in schema) reduces "
+                "close-price look-ahead bias. However: (a) point-in-time listing dates "
+                "not verified (EG-02), (b) source_price_date not verified (EG-06). "
+                "Market regime inputs may use same-day data."
+            ),
+            threshold="No look-ahead in security selection, prices, or regime inputs",
+            actual="CONDITIONAL — NEXT_OPEN entry verified; two look-ahead sources UNVERIFIED",
+        )
+    )
 
     # EG-12: Survivorship bias
-    checks.append(EligibilityCheck(
-        check_id="EG-12",
-        check_name="Survivorship bias",
-        verdict=EligibilityVerdict.INELIGIBLE,
-        finding=(
-            "stocks master has 0 delisted_date records. "
-            "99 probable delistings in master (Session 38). "
-            "96 have 0 price data (delisted before Jul 2024). "
-            "3 delisted mid-era (2867, 6806, 6288) — handling unverified. "
-            "Selection pool excludes ALL delisted stocks, inflating historical returns."
-        ),
-        threshold="Delisted stocks during study period documented + handled",
-        actual="INELIGIBLE — 0 delisted_date records; 99 probable delistings unhandled",
-    ))
+    checks.append(
+        EligibilityCheck(
+            check_id="EG-12",
+            check_name="Survivorship bias",
+            verdict=EligibilityVerdict.INELIGIBLE,
+            finding=(
+                "stocks master has 0 delisted_date records. "
+                "99 probable delistings in master (Session 38). "
+                "96 have 0 price data (delisted before Jul 2024). "
+                "3 delisted mid-era (2867, 6806, 6288) — handling unverified. "
+                "Selection pool excludes ALL delisted stocks, inflating historical returns."
+            ),
+            threshold="Delisted stocks during study period documented + handled",
+            actual="INELIGIBLE — 0 delisted_date records; 99 probable delistings unhandled",
+        )
+    )
 
     # Overall verdict
     ineligible = sum(1 for c in checks if c.verdict == EligibilityVerdict.INELIGIBLE)
@@ -259,8 +284,7 @@ def run_historical_eligibility_gate() -> EligibilityGateReport:
         overall = EligibilityVerdict.ELIGIBLE
 
     point_in_time_flag = any(
-        "POINT_IN_TIME_UNIVERSE_UNVERIFIED" in (c.note or "")
-        for c in checks
+        "POINT_IN_TIME_UNIVERSE_UNVERIFIED" in (c.note or "") for c in checks
     )
 
     summary = (
@@ -283,12 +307,14 @@ def run_historical_eligibility_gate() -> EligibilityGateReport:
 # StrategyComparisonFramework — fair comparison contract
 # ---------------------------------------------------------------------------
 
+
 @dataclass(frozen=True)
 class ComparisonContract:
     """
     Shared framework constraints for a valid V1/V2/V3 comparison.
     All three versions MUST use these when comparing results.
     """
+
     eligible_universe: str
     evaluation_period: str
     benchmark: str
@@ -304,11 +330,12 @@ class ComparisonContract:
 @dataclass
 class PairedComparisonResult:
     """Result of comparing two strategy versions on the same (stock_id, date) sample."""
+
     v1_id: str
     v2_id: str
     matched_pairs: int
-    v1_only: int      # signals in V1 not in V2 (V2 filtered out)
-    v2_only: int      # signals in V2 not in V1 (V1 didn't generate)
+    v1_only: int  # signals in V1 not in V2 (V2 filtered out)
+    v2_only: int  # signals in V2 not in V1 (V1 didn't generate)
     verdict: ComparabilityVerdict
     note: str
 
@@ -316,6 +343,7 @@ class PairedComparisonResult:
 @dataclass
 class CoverageComparison:
     """Counts trading opportunities per version on a common universe."""
+
     version_id: str
     total_signals: int
     eligible_signals: int
@@ -327,11 +355,12 @@ class CoverageComparison:
 @dataclass
 class MissingnessAnalysis:
     """Documents which samples cannot be compared due to missing data."""
+
     total_signals: int
-    missing_outcome: int      # fwd_return_20d is NULL
-    missing_prices: int       # no daily_prices for the stock/date
-    etf_contaminated: int     # stock_id is ETF
-    universe_mismatch: int    # signal date has < 50% coverage
+    missing_outcome: int  # fwd_return_20d is NULL
+    missing_prices: int  # no daily_prices for the stock/date
+    etf_contaminated: int  # stock_id is ETF
+    universe_mismatch: int  # signal date has < 50% coverage
     comparable_signals: int
     comparability_verdict: ComparabilityVerdict
     note: str
@@ -371,10 +400,10 @@ class StrategyComparisonFramework:
         All inputs from prior data gathering — no DB reads.
         """
         total_v8 = 2236
-        etf = 213                    # Session 38: 9.52% ETF contamination
-        missing_outcome = 2236       # 0 fwd_return_20d available
-        universe_mismatch = 0        # Can't quantify without outcome data
-        missing_prices = 0           # Prices exist for signal dates
+        etf = 213  # Session 38: 9.52% ETF contamination
+        missing_outcome = 2236  # 0 fwd_return_20d available
+        universe_mismatch = 0  # Can't quantify without outcome data
+        missing_prices = 0  # Prices exist for signal dates
 
         comparable = total_v8 - etf - missing_outcome
 
@@ -398,6 +427,7 @@ class StrategyComparisonFramework:
 # ---------------------------------------------------------------------------
 # V1V2V3ComparisonReadinessReport
 # ---------------------------------------------------------------------------
+
 
 @dataclass(frozen=True)
 class ReadinessDimension:
@@ -543,8 +573,7 @@ def build_session39_readiness_report() -> V1V2V3ComparisonReadinessReport:
     ranking_supported = blocked_count == 0
 
     overall = (
-        "RANKING_NOT_SUPPORTED" if not ranking_supported
-        else "RANKING_CONDITIONAL"
+        "RANKING_NOT_SUPPORTED" if not ranking_supported else "RANKING_CONDITIONAL"
     )
 
     improvements: List[str] = [

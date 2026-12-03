@@ -65,6 +65,7 @@ from src.research.execution_simulator import (
     SimulatedTrade,
 )
 from src.research.v3_entry_strategy import (
+    _REGIME_PARAMS,
     AVOID_CHASING,
     DIRECT_ENTRY,
     INSUFFICIENT_DATA,
@@ -78,7 +79,6 @@ from src.research.v3_entry_strategy import (
     WAIT_MA60_SUPPORT,
     V3EntryDecision,
     V3EntryTimingAnalyzer,
-    _REGIME_PARAMS,
 )
 
 logger = logging.getLogger(__name__)
@@ -89,9 +89,9 @@ ENGINE_VERSION = "v3_backtest_v1"
 
 # ── Maturation status ──────────────────────────────────────────────────────────
 
-MATURED_FULL = "FULL"      # >= HOLD_DAYS forward trading bars available
+MATURED_FULL = "FULL"  # >= HOLD_DAYS forward trading bars available
 MATURED_PARTIAL = "PARTIAL"  # 1 to HOLD_DAYS-1 forward bars
-MATURED_NONE = "NO_DATA"   # 0 forward bars
+MATURED_NONE = "NO_DATA"  # 0 forward bars
 
 # ── Decisions that skip execution ─────────────────────────────────────────────
 
@@ -119,15 +119,14 @@ def _compute_parameter_hash() -> str:
         "hold_days": HOLD_DAYS,
         "expiry_days": EXPIRY_DAYS,
     }
-    return hashlib.sha256(
-        json.dumps(params, sort_keys=True).encode()
-    ).hexdigest()[:16]
+    return hashlib.sha256(json.dumps(params, sort_keys=True).encode()).hexdigest()[:16]
 
 
 PARAMETER_HASH = _compute_parameter_hash()
 
 
 # ── Input / output dataclasses ─────────────────────────────────────────────────
+
 
 @dataclass
 class V3SignalInput:
@@ -145,12 +144,12 @@ class V3BacktestRow:
 
     signal: V3SignalInput
     v3_decision: V3EntryDecision
-    exec_label: str           # execution label derived from V3 decision
-    trade: SimulatedTrade     # filled or no-fill SimulatedTrade
-    maturation_status: str    # FULL / PARTIAL / NO_DATA
-    n_forward_bars: int       # actual forward bars available
+    exec_label: str  # execution label derived from V3 decision
+    trade: SimulatedTrade  # filled or no-fill SimulatedTrade
+    maturation_status: str  # FULL / PARTIAL / NO_DATA
+    n_forward_bars: int  # actual forward bars available
     benchmark_return_20d: Optional[float] = None  # 0050 gross return over same window
-    alpha_20d: Optional[float] = None             # trade.net_return_pct - benchmark gross
+    alpha_20d: Optional[float] = None  # trade.net_return_pct - benchmark gross
 
 
 @dataclass
@@ -166,14 +165,14 @@ class V3BacktestResult:
     # Input counts
     n_input: int = 0
     n_analyzed: int = 0
-    n_skipped_no_history: int = 0   # insufficient OHLCV bars before signal_date
-    n_skipped_decision: int = 0     # AVOID_CHASING / NO_ENTRY / INSUFFICIENT_DATA
+    n_skipped_no_history: int = 0  # insufficient OHLCV bars before signal_date
+    n_skipped_decision: int = 0  # AVOID_CHASING / NO_ENTRY / INSUFFICIENT_DATA
 
     # Trade fill counts
     n_filled: int = 0
-    n_no_fill_expired: int = 0      # waited but trigger never fired
-    n_full_matured: int = 0          # filled + >= HOLD_DAYS forward bars
-    n_partial_matured: int = 0       # filled + 1 to HOLD_DAYS-1 forward bars
+    n_no_fill_expired: int = 0  # waited but trigger never fired
+    n_full_matured: int = 0  # filled + >= HOLD_DAYS forward bars
+    n_partial_matured: int = 0  # filled + 1 to HOLD_DAYS-1 forward bars
 
     # Distributions
     decision_distribution: Dict[str, int] = field(default_factory=dict)
@@ -190,6 +189,7 @@ class V3BacktestResult:
 
 
 # ── Main engine ────────────────────────────────────────────────────────────────
+
 
 class V3BacktestEngine:
     """
@@ -226,9 +226,7 @@ class V3BacktestEngine:
                 continue
 
             # ── 2. Run V3 analyzer ────────────────────────────────────────────
-            v3 = self._analyzer.analyze(
-                signal.stock_id, history, signal.market_regime
-            )
+            v3 = self._analyzer.analyze(signal.stock_id, history, signal.market_regime)
             result.n_analyzed += 1
 
             dec = v3.entry_decision
@@ -251,23 +249,25 @@ class V3BacktestEngine:
                     no_fill_reason=NO_FILL_SKIP_LABEL,
                     simulation_note=f"V3 decision={dec}; no entry attempted",
                 )
-                result.rows.append(V3BacktestRow(
-                    signal=signal,
-                    v3_decision=v3,
-                    exec_label=dec,
-                    trade=skip_trade,
-                    maturation_status=MATURED_NONE,
-                    n_forward_bars=0,
-                ))
+                result.rows.append(
+                    V3BacktestRow(
+                        signal=signal,
+                        v3_decision=v3,
+                        exec_label=dec,
+                        trade=skip_trade,
+                        maturation_status=MATURED_NONE,
+                        n_forward_bars=0,
+                    )
+                )
                 continue
 
             # ── 4. Load post-signal OHLCV ─────────────────────────────────────
             post_ohlcv = self._load_post_signal(signal.stock_id, signal.signal_date)
             n_forward = len(post_ohlcv)
             maturation = (
-                MATURED_FULL if n_forward >= HOLD_DAYS
-                else MATURED_PARTIAL if n_forward > 0
-                else MATURED_NONE
+                MATURED_FULL
+                if n_forward >= HOLD_DAYS
+                else MATURED_PARTIAL if n_forward > 0 else MATURED_NONE
             )
 
             # ── 5. Simulate trade ─────────────────────────────────────────────
@@ -292,16 +292,18 @@ class V3BacktestEngine:
                 if bm_return is not None and trade.net_return_pct is not None:
                     alpha = round(trade.net_return_pct - bm_return, 4)
 
-            result.rows.append(V3BacktestRow(
-                signal=signal,
-                v3_decision=v3,
-                exec_label=exec_label,
-                trade=trade,
-                maturation_status=maturation,
-                n_forward_bars=n_forward,
-                benchmark_return_20d=bm_return,
-                alpha_20d=alpha,
-            ))
+            result.rows.append(
+                V3BacktestRow(
+                    signal=signal,
+                    v3_decision=v3,
+                    exec_label=exec_label,
+                    trade=trade,
+                    maturation_status=maturation,
+                    n_forward_bars=n_forward,
+                    benchmark_return_20d=bm_return,
+                    alpha_20d=alpha,
+                )
+            )
 
         # ── 7. Aggregate performance ──────────────────────────────────────────
         filled_returns = [
@@ -318,7 +320,8 @@ class V3BacktestEngine:
             sorted_rets = sorted(filled_returns)
             mid = n // 2
             result.median_net_return = (
-                sorted_rets[mid] if n % 2 == 1
+                sorted_rets[mid]
+                if n % 2 == 1
                 else round((sorted_rets[mid - 1] + sorted_rets[mid]) / 2, 4)
             )
 
@@ -326,9 +329,7 @@ class V3BacktestEngine:
             row.alpha_20d for row in result.rows if row.alpha_20d is not None
         ]
         if alpha_values:
-            result.mean_alpha_20d = round(
-                sum(alpha_values) / len(alpha_values), 4
-            )
+            result.mean_alpha_20d = round(sum(alpha_values) / len(alpha_values), 4)
 
         return result
 
@@ -349,7 +350,9 @@ class V3BacktestEngine:
 
         stop_price = v3.stop_price or 0.0
         # If target unavailable, use sentinel so target never fires spuriously.
-        target_price = v3.target_price if (v3.target_price and v3.target_price > 0) else 999999.0
+        target_price = (
+            v3.target_price if (v3.target_price and v3.target_price > 0) else 999999.0
+        )
 
         trade = SimulatedTrade(
             signal_date=signal.signal_date,
@@ -384,7 +387,9 @@ class V3BacktestEngine:
             limit_price = v3.proposed_limit_price
             if not limit_price or limit_price <= 0:
                 trade.no_fill_reason = NO_FILL_NO_HIST
-                trade.simulation_note = "WAIT_MA20_PULLBACK: proposed_limit_price not set"
+                trade.simulation_note = (
+                    "WAIT_MA20_PULLBACK: proposed_limit_price not set"
+                )
                 return exec_label, trade
             self._simulate_wait_level(trade, post_ohlcv, limit_price)
 
@@ -394,7 +399,9 @@ class V3BacktestEngine:
             limit_price = v3.proposed_limit_price
             if not limit_price or limit_price <= 0:
                 trade.no_fill_reason = NO_FILL_NO_HIST
-                trade.simulation_note = "WAIT_MA60_SUPPORT: proposed_limit_price not set (no MA60)"
+                trade.simulation_note = (
+                    "WAIT_MA60_SUPPORT: proposed_limit_price not set (no MA60)"
+                )
                 return exec_label, trade
             self._simulate_wait_level(trade, post_ohlcv, limit_price)
 
@@ -467,8 +474,7 @@ class V3BacktestEngine:
 
         trade.no_fill_reason = NO_FILL_EXPIRED
         trade.simulation_note = (
-            f"V3 level trigger: no LOW ≤ {trigger_price:.2f}"
-            f" in {expiry_days} bars"
+            f"V3 level trigger: no LOW ≤ {trigger_price:.2f}" f" in {expiry_days} bars"
         )
 
     # ── Data loading ───────────────────────────────────────────────────────────
@@ -532,14 +538,15 @@ class V3BacktestEngine:
         ).fetchall()
         if len(rows) < 2:
             return None
-        entry_price = float(rows[0][1])   # open of fill_date
-        exit_price = float(rows[-1][2])   # close of exit_date
+        entry_price = float(rows[0][1])  # open of fill_date
+        exit_price = float(rows[-1][2])  # close of exit_date
         if entry_price <= 0:
             return None
         return round((exit_price - entry_price) / entry_price * 100.0, 4)
 
 
 # ── Convenience loader ─────────────────────────────────────────────────────────
+
 
 def load_buy_signals_for_backtest(conn: sqlite3.Connection) -> List[V3SignalInput]:
     """

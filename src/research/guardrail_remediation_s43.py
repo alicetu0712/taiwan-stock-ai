@@ -26,6 +26,7 @@ S43 remediations:
   G03: still 3-4 strict clusters; not remediable without more data
   G04: 5D windows from adjacent fill dates still overlap
 """
+
 from __future__ import annotations
 
 import sqlite3
@@ -254,19 +255,33 @@ _REMEDIATION_DATA = [
         s43_status=GuardrailStatus.CONDITIONAL,
         s43_finding="CONDITIONAL maintained. ETF proxy rate remains ~0.7%. Under 5% threshold.",
         remediation_status=RemediationStatus.NO_ACTION_NEEDED,
-        remaining_blockers=("stocks table lacks stock_type column for precise ETF classification.",),
+        remaining_blockers=(
+            "stocks table lacks stock_type column for precise ETF classification.",
+        ),
         notes="Minor issue; below 5% threshold.",
     ),
 ]
 
 
-def build_guardrail_remediation_report(conn: sqlite3.Connection) -> GuardrailRemediationReport:
+def build_guardrail_remediation_report(
+    conn: sqlite3.Connection,
+) -> GuardrailRemediationReport:
     records = tuple(_REMEDIATION_DATA)
 
-    n_full = sum(1 for r in records if r.remediation_status == RemediationStatus.FULLY_REMEDIATED)
-    n_part = sum(1 for r in records if r.remediation_status == RemediationStatus.PARTIALLY_REMEDIATED)
-    n_no = sum(1 for r in records if r.remediation_status == RemediationStatus.NOT_REMEDIABLE)
-    n_na = sum(1 for r in records if r.remediation_status == RemediationStatus.NO_ACTION_NEEDED)
+    n_full = sum(
+        1 for r in records if r.remediation_status == RemediationStatus.FULLY_REMEDIATED
+    )
+    n_part = sum(
+        1
+        for r in records
+        if r.remediation_status == RemediationStatus.PARTIALLY_REMEDIATED
+    )
+    n_no = sum(
+        1 for r in records if r.remediation_status == RemediationStatus.NOT_REMEDIABLE
+    )
+    n_na = sum(
+        1 for r in records if r.remediation_status == RemediationStatus.NO_ACTION_NEEDED
+    )
     n_pass = sum(1 for r in records if r.s43_status == GuardrailStatus.PASS)
     n_fail = sum(1 for r in records if r.s43_status == GuardrailStatus.FAIL)
     n_cond = sum(1 for r in records if r.s43_status == GuardrailStatus.CONDITIONAL)

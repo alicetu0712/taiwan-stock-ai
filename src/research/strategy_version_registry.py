@@ -12,12 +12,12 @@ the scoring engine generates BUY/STRONG_BUY signals.
 The user's "V1/V2/V3" question is therefore about entry timing optimization,
 not scoring model improvement.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum
 from typing import Dict, List, Optional
-
 
 REGISTRY_VERSION = "v1.0"
 SOURCE_SESSION = "session39"
@@ -53,10 +53,10 @@ class StrategyVersion:
     component_type: ComponentType
 
     # Strategy logic
-    scoring_engine: str           # e.g. "foe_v1 / MODEL_VERSION v8.0"
-    entry_rule: str               # e.g. "BUY/STRONG_BUY → NEXT_OPEN"
-    exit_rule: str                # e.g. "stop_price or target1 or 20D horizon"
-    holding_period: str           # e.g. "max 20 trading days"
+    scoring_engine: str  # e.g. "foe_v1 / MODEL_VERSION v8.0"
+    entry_rule: str  # e.g. "BUY/STRONG_BUY → NEXT_OPEN"
+    exit_rule: str  # e.g. "stop_price or target1 or 20D horizon"
+    holding_period: str  # e.g. "max 20 trading days"
 
     # Verification
     parameter_hash: Optional[str]
@@ -109,16 +109,19 @@ class StrategyVersionRegistry:
         return list(self._versions.values())
 
     def verified_versions(self) -> List[StrategyVersion]:
-        return [v for v in self._versions.values()
-                if v.status == VersionStatus.VERIFIED]
+        return [
+            v for v in self._versions.values() if v.status == VersionStatus.VERIFIED
+        ]
 
     def can_compare(self, v1_id: str, v2_id: str) -> bool:
         """True only if BOTH versions are at least PARTIAL status."""
         try:
             a = self.get(v1_id)
             b = self.get(v2_id)
-            return (a.status != VersionStatus.UNVERIFIED
-                    and b.status != VersionStatus.UNVERIFIED)
+            return (
+                a.status != VersionStatus.UNVERIFIED
+                and b.status != VersionStatus.UNVERIFIED
+            )
         except KeyError:
             return False
 
@@ -156,7 +159,6 @@ class StrategyVersionRegistry:
                     "Transaction cost assumptions not explicitly documented for V1",
                 ],
             ),
-
             "v2_entry_timing": StrategyVersion(
                 version_id="v2_entry_timing",
                 display_name="V2 — Entry Timing Filtered",
@@ -192,7 +194,6 @@ class StrategyVersionRegistry:
                     "current code if entry_timing.py was modified",
                 ],
             ),
-
             "hybrid_v1": StrategyVersion(
                 version_id="hybrid_v1",
                 display_name="Hybrid V1 — P1–P4 Rules (Frozen)",
@@ -222,7 +223,6 @@ class StrategyVersionRegistry:
                 ],
                 unverified_items=[],
             ),
-
             "v3_entry_timing": StrategyVersion(
                 version_id="v3_entry_timing",
                 display_name="V3 — Advanced Entry Timing (Research)",
@@ -260,6 +260,7 @@ class StrategyVersionRegistry:
 # Version comparison eligibility check
 # ---------------------------------------------------------------------------
 
+
 @dataclass
 class VersionPairComparability:
     v1_id: str
@@ -282,9 +283,13 @@ def assess_version_pair(
         v2 = registry.get(v2_id)
     except KeyError as e:
         return VersionPairComparability(
-            v1_id=v1_id, v2_id=v2_id, is_comparable=False,
-            shared_scoring_engine=False, shared_data_source=False,
-            shared_exit_rule=False, status="VERSION_NOT_FOUND",
+            v1_id=v1_id,
+            v2_id=v2_id,
+            is_comparable=False,
+            shared_scoring_engine=False,
+            shared_data_source=False,
+            shared_exit_rule=False,
+            status="VERSION_NOT_FOUND",
             blockers=[str(e)],
         )
 
@@ -298,17 +303,15 @@ def assess_version_pair(
 
     # Both must have unverified_items resolved for a strict comparison
     if v1.unverified_items:
-        blockers.append(
-            f"{v1_id}: {len(v1.unverified_items)} unverified parameters"
-        )
+        blockers.append(f"{v1_id}: {len(v1.unverified_items)} unverified parameters")
     if v2.unverified_items:
-        blockers.append(
-            f"{v2_id}: {len(v2.unverified_items)} unverified parameters"
-        )
+        blockers.append(f"{v2_id}: {len(v2.unverified_items)} unverified parameters")
 
     shared_scoring = v1.scoring_engine == v2.scoring_engine
     if not shared_scoring:
-        blockers.append("Different scoring engines — comparison conflates scoring vs timing")
+        blockers.append(
+            "Different scoring engines — comparison conflates scoring vs timing"
+        )
 
     shared_exit = v1.exit_rule == v2.exit_rule
     shared_data = True  # all versions use the same ForwardSignals source

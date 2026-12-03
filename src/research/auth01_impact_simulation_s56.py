@@ -23,8 +23,8 @@ from datetime import datetime, timezone
 from enum import Enum
 from typing import Dict, List, Optional
 
-
 # ── Enums ──────────────────────────────────────────────────────────────────────
+
 
 class RecordAction(str, Enum):
     INSERT_CANDIDATE = "INSERT_CANDIDATE"
@@ -35,10 +35,10 @@ class RecordAction(str, Enum):
 
 
 class OHLCVCompleteness(str, Enum):
-    CLOSE_ONLY = "CLOSE_ONLY"           # only close verified (S50 state)
-    FULL_OHLCV = "FULL_OHLCV"           # full OHLCV verified
-    ESTIMATED = "ESTIMATED"             # OHLC estimated from close
-    MISSING = "MISSING"                 # no data
+    CLOSE_ONLY = "CLOSE_ONLY"  # only close verified (S50 state)
+    FULL_OHLCV = "FULL_OHLCV"  # full OHLCV verified
+    ESTIMATED = "ESTIMATED"  # OHLC estimated from close
+    MISSING = "MISSING"  # no data
 
 
 class CoverageVerdict(str, Enum):
@@ -84,12 +84,12 @@ REFERENCE_TOTAL_UNIVERSE = 6957
 
 # AUTH01 priority dates
 _AUTH01_DATES = [
-    ("2026-10-29", "P1", True),   # (date, priority, is_trading_day)
+    ("2026-10-29", "P1", True),  # (date, priority, is_trading_day)
     ("2026-10-30", "P1", True),
     ("2026-11-02", "P1", True),
     ("2026-11-03", "P1", True),
-    ("2026-11-04", "P1", True),   # SKIP_EXISTING
-    ("2026-11-05", "P1", True),   # SKIP_EXISTING
+    ("2026-11-04", "P1", True),  # SKIP_EXISTING
+    ("2026-11-05", "P1", True),  # SKIP_EXISTING
     ("2026-11-06", "P2", True),
     ("2026-11-09", "P2", True),
 ]
@@ -97,12 +97,13 @@ _AUTH01_DATES = [
 
 # ── B1: Record-level Detail ────────────────────────────────────────────────────
 
+
 @dataclass
 class RecordDetail:
     date: str
     security_id: str
     exchange: str
-    point_in_time_type: str      # "ordinary_stock", "etf", "unknown"
+    point_in_time_type: str  # "ordinary_stock", "etf", "unknown"
     open_price: Optional[float]  # None if not verified
     high_price: Optional[float]
     low_price: Optional[float]
@@ -115,11 +116,11 @@ class RecordDetail:
     source_hash: str
     ohlcv_completeness: OHLCVCompleteness
     validation_result: str
-    existing_row_state: str      # "PRESENT" or "ABSENT"
-    conflict_state: str          # "NO_CONFLICT", "VALUE_CONFLICT", "UNKNOWN"
+    existing_row_state: str  # "PRESENT" or "ABSENT"
+    conflict_state: str  # "NO_CONFLICT", "VALUE_CONFLICT", "UNKNOWN"
     proposed_action: RecordAction
     corporate_action_checked: bool
-    ohlc_consistency: str        # "PASS", "ESTIMATED_ONLY", "UNCHECKED"
+    ohlc_consistency: str  # "PASS", "ESTIMATED_ONLY", "UNCHECKED"
 
 
 def build_record_manifest(conn: sqlite3.Connection) -> List[RecordDetail]:
@@ -128,81 +129,107 @@ def build_record_manifest(conn: sqlite3.Connection) -> List[RecordDetail]:
     for date, priority, is_trading_day in _AUTH01_DATES:
         existing_count = conn.execute(
             "SELECT COUNT(*) FROM daily_prices WHERE date=? AND stock_id!='0050'",
-            (date,)
+            (date,),
         ).fetchone()[0]
 
         verified = _S50_VERIFIED_PRICES.get(date, {})
 
         if existing_count > 0:
             # SKIP_EXISTING: Nov04/05
-            records.append(RecordDetail(
-                date=date, security_id="*", exchange="TWSE+TPEx",
-                point_in_time_type="mixed",
-                open_price=None, high_price=None, low_price=None,
-                close_price=None, volume=None,
-                source_provider="DB_EXISTING",
-                source_request_date=date, source_returned_date=date,
-                source_timestamp="", source_hash="",
-                ohlcv_completeness=OHLCVCompleteness.FULL_OHLCV,
-                validation_result=f"SKIP: {existing_count} non-0050 rows exist",
-                existing_row_state="PRESENT",
-                conflict_state="NO_CONFLICT",
-                proposed_action=RecordAction.SKIP_EXISTING,
-                corporate_action_checked=False,
-                ohlc_consistency="UNCHECKED",
-            ))
+            records.append(
+                RecordDetail(
+                    date=date,
+                    security_id="*",
+                    exchange="TWSE+TPEx",
+                    point_in_time_type="mixed",
+                    open_price=None,
+                    high_price=None,
+                    low_price=None,
+                    close_price=None,
+                    volume=None,
+                    source_provider="DB_EXISTING",
+                    source_request_date=date,
+                    source_returned_date=date,
+                    source_timestamp="",
+                    source_hash="",
+                    ohlcv_completeness=OHLCVCompleteness.FULL_OHLCV,
+                    validation_result=f"SKIP: {existing_count} non-0050 rows exist",
+                    existing_row_state="PRESENT",
+                    conflict_state="NO_CONFLICT",
+                    proposed_action=RecordAction.SKIP_EXISTING,
+                    corporate_action_checked=False,
+                    ohlc_consistency="UNCHECKED",
+                )
+            )
         elif not verified:
             # SOURCE_MISSING: no S50 prices and no existing data
-            records.append(RecordDetail(
-                date=date, security_id="UNIVERSE", exchange="UNKNOWN",
-                point_in_time_type="unknown",
-                open_price=None, high_price=None, low_price=None,
-                close_price=None, volume=None,
-                source_provider="NONE",
-                source_request_date=date, source_returned_date="",
-                source_timestamp="", source_hash="",
-                ohlcv_completeness=OHLCVCompleteness.MISSING,
-                validation_result="SOURCE_MISSING: no S50 prices, no existing data",
-                existing_row_state="ABSENT",
-                conflict_state="UNKNOWN",
-                proposed_action=RecordAction.SOURCE_MISSING,
-                corporate_action_checked=False,
-                ohlc_consistency="UNCHECKED",
-            ))
+            records.append(
+                RecordDetail(
+                    date=date,
+                    security_id="UNIVERSE",
+                    exchange="UNKNOWN",
+                    point_in_time_type="unknown",
+                    open_price=None,
+                    high_price=None,
+                    low_price=None,
+                    close_price=None,
+                    volume=None,
+                    source_provider="NONE",
+                    source_request_date=date,
+                    source_returned_date="",
+                    source_timestamp="",
+                    source_hash="",
+                    ohlcv_completeness=OHLCVCompleteness.MISSING,
+                    validation_result="SOURCE_MISSING: no S50 prices, no existing data",
+                    existing_row_state="ABSENT",
+                    conflict_state="UNKNOWN",
+                    proposed_action=RecordAction.SOURCE_MISSING,
+                    corporate_action_checked=False,
+                    ohlc_consistency="UNCHECKED",
+                )
+            )
         else:
             for stock_id, close in verified.items():
                 # CLOSE only verified; OHLCV estimated
-                close_hash = hashlib.md5(f"{date}:{stock_id}:{close}".encode()).hexdigest()
-                records.append(RecordDetail(
-                    date=date, security_id=stock_id, exchange="TWSE",
-                    point_in_time_type="ordinary_stock",
-                    open_price=None,   # NOT verified
-                    high_price=None,   # NOT verified
-                    low_price=None,    # NOT verified
-                    close_price=close,
-                    volume=None,       # NOT verified
-                    source_provider="TWSE_SINGLE_STOCK_S50",
-                    source_request_date=date, source_returned_date=date,
-                    source_timestamp="2026-11-Session50-manual",
-                    source_hash=close_hash,
-                    ohlcv_completeness=OHLCVCompleteness.CLOSE_ONLY,
-                    validation_result="CLOSE_VERIFIED_TWSE_S50; OHLV_NOT_VERIFIED",
-                    existing_row_state="ABSENT",
-                    conflict_state="NO_CONFLICT",
-                    proposed_action=RecordAction.INSERT_CANDIDATE,
-                    corporate_action_checked=False,
-                    ohlc_consistency="ESTIMATED_ONLY",
-                ))
+                close_hash = hashlib.md5(
+                    f"{date}:{stock_id}:{close}".encode()
+                ).hexdigest()
+                records.append(
+                    RecordDetail(
+                        date=date,
+                        security_id=stock_id,
+                        exchange="TWSE",
+                        point_in_time_type="ordinary_stock",
+                        open_price=None,  # NOT verified
+                        high_price=None,  # NOT verified
+                        low_price=None,  # NOT verified
+                        close_price=close,
+                        volume=None,  # NOT verified
+                        source_provider="TWSE_SINGLE_STOCK_S50",
+                        source_request_date=date,
+                        source_returned_date=date,
+                        source_timestamp="2026-11-Session50-manual",
+                        source_hash=close_hash,
+                        ohlcv_completeness=OHLCVCompleteness.CLOSE_ONLY,
+                        validation_result="CLOSE_VERIFIED_TWSE_S50; OHLV_NOT_VERIFIED",
+                        existing_row_state="ABSENT",
+                        conflict_state="NO_CONFLICT",
+                        proposed_action=RecordAction.INSERT_CANDIDATE,
+                        corporate_action_checked=False,
+                        ohlc_consistency="ESTIMATED_ONLY",
+                    )
+                )
 
     return records
 
 
 # ── B2: Source Integrity ───────────────────────────────────────────────────────
 
+
 @dataclass
 class SourceIntegrityCheck:
     check_name: str
-    status: str         # "PASS", "FAIL", "UNVERIFIED", "WARNING"
+    status: str  # "PASS", "FAIL", "UNVERIFIED", "WARNING"
     finding: str
     evidence: str
 
@@ -211,122 +238,147 @@ def run_source_integrity_checks(conn: sqlite3.Connection) -> List[SourceIntegrit
     checks = []
 
     # TWSE Official Source
-    checks.append(SourceIntegrityCheck(
-        "TWSE_OFFICIAL_SOURCE",
-        "PASS",
-        "2330/2454/2317 verified via TWSE single-stock API in S50",
-        "Session 50 manual API calls; prices plausible for 2026-10-29",
-    ))
+    checks.append(
+        SourceIntegrityCheck(
+            "TWSE_OFFICIAL_SOURCE",
+            "PASS",
+            "2330/2454/2317 verified via TWSE single-stock API in S50",
+            "Session 50 manual API calls; prices plausible for 2026-10-29",
+        )
+    )
 
     # TPEx Official Source
-    checks.append(SourceIntegrityCheck(
-        "TPEX_OFFICIAL_SOURCE",
-        "UNVERIFIED",
-        "No TPEx single-stock calls performed in S50 for AUTH01 dates",
-        "TPEx patch not deployed; api_date mismatch not propagated to errors",
-    ))
+    checks.append(
+        SourceIntegrityCheck(
+            "TPEX_OFFICIAL_SOURCE",
+            "UNVERIFIED",
+            "No TPEx single-stock calls performed in S50 for AUTH01 dates",
+            "TPEx patch not deployed; api_date mismatch not propagated to errors",
+        )
+    )
 
     # Provider Date Semantics
-    checks.append(SourceIntegrityCheck(
-        "PROVIDER_DATE_SEMANTICS",
-        "PASS",
-        "TWSE request_date == returned_date for S50 verified records",
-        "source_request_date=source_returned_date in _S50_VERIFIED_PRICES",
-    ))
+    checks.append(
+        SourceIntegrityCheck(
+            "PROVIDER_DATE_SEMANTICS",
+            "PASS",
+            "TWSE request_date == returned_date for S50 verified records",
+            "source_request_date=source_returned_date in _S50_VERIFIED_PRICES",
+        )
+    )
 
     # Trading Calendar
-    checks.append(SourceIntegrityCheck(
-        "TRADING_CALENDAR",
-        "PASS",
-        "Oct29/30/Nov02/03/Nov06/09 confirmed trading days (TaiwanTradingCalendar_v1)",
-        "calendar_contract_s50.py TaiwanTradingCalendar_v1",
-    ))
+    checks.append(
+        SourceIntegrityCheck(
+            "TRADING_CALENDAR",
+            "PASS",
+            "Oct29/30/Nov02/03/Nov06/09 confirmed trading days (TaiwanTradingCalendar_v1)",
+            "calendar_contract_s50.py TaiwanTradingCalendar_v1",
+        )
+    )
 
     # Corporate Actions
-    checks.append(SourceIntegrityCheck(
-        "CORPORATE_ACTIONS",
-        "UNVERIFIED",
-        "No corporate action check performed for 2330/2454/2317 on AUTH01 dates",
-        "Required: check for splits, dividends, rights issues for Oct29–Nov09 period",
-    ))
+    checks.append(
+        SourceIntegrityCheck(
+            "CORPORATE_ACTIONS",
+            "UNVERIFIED",
+            "No corporate action check performed for 2330/2454/2317 on AUTH01 dates",
+            "Required: check for splits, dividends, rights issues for Oct29–Nov09 period",
+        )
+    )
 
     # Suspensions
-    checks.append(SourceIntegrityCheck(
-        "SUSPENSIONS",
-        "UNVERIFIED",
-        "No suspension check performed for AUTH01 dates",
-        "TWSE suspension data not queried for these dates",
-    ))
+    checks.append(
+        SourceIntegrityCheck(
+            "SUSPENSIONS",
+            "UNVERIFIED",
+            "No suspension check performed for AUTH01 dates",
+            "TWSE suspension data not queried for these dates",
+        )
+    )
 
     # ETF Contamination
-    checks.append(SourceIntegrityCheck(
-        "ETF_CONTAMINATION",
-        "PASS",
-        "2330=台積電, 2454=聯發科, 2317=鴻海 are ordinary_stock (confirmed stocks table)",
-        "stocks table: market=TWSE, all 3 confirmed not ETF",
-    ))
+    checks.append(
+        SourceIntegrityCheck(
+            "ETF_CONTAMINATION",
+            "PASS",
+            "2330=台積電, 2454=聯發科, 2317=鴻海 are ordinary_stock (confirmed stocks table)",
+            "stocks table: market=TWSE, all 3 confirmed not ETF",
+        )
+    )
 
     # Unknown Security Type
-    checks.append(SourceIntegrityCheck(
-        "UNKNOWN_SECURITY_TYPE",
-        "PASS",
-        "All 3 verified S50 stocks confirmed TWSE ordinary stock",
-        "stocks.market=TWSE for 2330, 2454, 2317",
-    ))
+    checks.append(
+        SourceIntegrityCheck(
+            "UNKNOWN_SECURITY_TYPE",
+            "PASS",
+            "All 3 verified S50 stocks confirmed TWSE ordinary stock",
+            "stocks.market=TWSE for 2330, 2454, 2317",
+        )
+    )
 
     # Duplicate Rows
     for date in ["2026-10-29", "2026-10-30", "2026-11-02", "2026-11-03"]:
         c = conn.execute(
             "SELECT COUNT(*) FROM daily_prices WHERE date=? AND stock_id IN ('2330','2454','2317')",
-            (date,)
+            (date,),
         ).fetchone()[0]
-        checks.append(SourceIntegrityCheck(
-            f"DUPLICATE_CHECK_{date}",
-            "PASS" if c == 0 else "WARNING",
-            f"Existing rows for verified stocks on {date}: {c}",
-            "0 = no conflict; >0 = conflict review needed",
-        ))
+        checks.append(
+            SourceIntegrityCheck(
+                f"DUPLICATE_CHECK_{date}",
+                "PASS" if c == 0 else "WARNING",
+                f"Existing rows for verified stocks on {date}: {c}",
+                "0 = no conflict; >0 = conflict review needed",
+            )
+        )
 
     # OHLCV Consistency
-    checks.append(SourceIntegrityCheck(
-        "OHLCV_CONSISTENCY",
-        "FAIL",
-        "Only CLOSE verified; OPEN/HIGH/LOW/VOLUME are NOT available from S50",
-        "S50 API calls returned close price only; full OHLCV requires separate provider call",
-    ))
+    checks.append(
+        SourceIntegrityCheck(
+            "OHLCV_CONSISTENCY",
+            "FAIL",
+            "Only CLOSE verified; OPEN/HIGH/LOW/VOLUME are NOT available from S50",
+            "S50 API calls returned close price only; full OHLCV requires separate provider call",
+        )
+    )
 
     # Volume Validity
-    checks.append(SourceIntegrityCheck(
-        "VOLUME_VALIDITY",
-        "FAIL",
-        "Volume NOT verified for any AUTH01 candidate record",
-        "daily_prices schema requires volume; must be sourced or omitted",
-    ))
+    checks.append(
+        SourceIntegrityCheck(
+            "VOLUME_VALIDITY",
+            "FAIL",
+            "Volume NOT verified for any AUTH01 candidate record",
+            "daily_prices schema requires volume; must be sourced or omitted",
+        )
+    )
 
     # Security Mapping
-    checks.append(SourceIntegrityCheck(
-        "SECURITY_MAPPING",
-        "PASS",
-        "Stock IDs (2330, 2454, 2317) confirmed in platform stocks table",
-        "stocks table: 2330=台積電 TWSE, 2454=聯發科 TWSE, 2317=鴻海 TWSE",
-    ))
+    checks.append(
+        SourceIntegrityCheck(
+            "SECURITY_MAPPING",
+            "PASS",
+            "Stock IDs (2330, 2454, 2317) confirmed in platform stocks table",
+            "stocks table: 2330=台積電 TWSE, 2454=聯發科 TWSE, 2317=鴻海 TWSE",
+        )
+    )
 
     return checks
 
 
 # ── B3: Coverage Simulation ────────────────────────────────────────────────────
 
+
 @dataclass
 class CoverageRow:
     date: str
     existing_valid: int
-    candidate_valid: int   # S50-verified records (INSERT_CANDIDATE only)
+    candidate_valid: int  # S50-verified records (INSERT_CANDIDATE only)
     simulated_total: int
     expected_universe: int
     coverage_before_pct: float
     coverage_after_pct: float
     twse_coverage_after_pct: float
-    tpex_coverage_after_pct: float   # UNVERIFIED
+    tpex_coverage_after_pct: float  # UNVERIFIED
     qg_verdict: str
     coverage_verdict: CoverageVerdict
 
@@ -336,17 +388,19 @@ def build_coverage_matrix(conn: sqlite3.Connection) -> List[CoverageRow]:
     for date, priority, _ in _AUTH01_DATES:
         existing = conn.execute(
             "SELECT COUNT(*) FROM daily_prices WHERE date=? AND stock_id!='0050'",
-            (date,)
+            (date,),
         ).fetchone()[0]
 
         verified = _S50_VERIFIED_PRICES.get(date, {})
         # Only count as candidates if stock not already in DB
         candidates = sum(
-            1 for sid in verified
+            1
+            for sid in verified
             if conn.execute(
                 "SELECT COUNT(*) FROM daily_prices WHERE date=? AND stock_id=?",
-                (date, sid)
-            ).fetchone()[0] == 0
+                (date, sid),
+            ).fetchone()[0]
+            == 0
         )
 
         expected = REFERENCE_ORDINARY_UNIVERSE  # 1969
@@ -368,24 +422,27 @@ def build_coverage_matrix(conn: sqlite3.Connection) -> List[CoverageRow]:
             qg = "QG_FAIL_NO_DATA"
             verdict = CoverageVerdict.COVERAGE_UNVERIFIED
 
-        rows.append(CoverageRow(
-            date=date,
-            existing_valid=existing,
-            candidate_valid=candidates,
-            simulated_total=total_after,
-            expected_universe=expected,
-            coverage_before_pct=cov_before,
-            coverage_after_pct=cov_after,
-            twse_coverage_after_pct=twse_cov_after,
-            tpex_coverage_after_pct=0.0,  # UNVERIFIED
-            qg_verdict=qg,
-            coverage_verdict=verdict,
-        ))
+        rows.append(
+            CoverageRow(
+                date=date,
+                existing_valid=existing,
+                candidate_valid=candidates,
+                simulated_total=total_after,
+                expected_universe=expected,
+                coverage_before_pct=cov_before,
+                coverage_after_pct=cov_after,
+                twse_coverage_after_pct=twse_cov_after,
+                tpex_coverage_after_pct=0.0,  # UNVERIFIED
+                qg_verdict=qg,
+                coverage_verdict=verdict,
+            )
+        )
 
     return rows
 
 
 # ── B4: QG Counterfactual ──────────────────────────────────────────────────────
+
 
 @dataclass
 class QGCounterfactual:
@@ -403,83 +460,108 @@ def build_qg_counterfactual(conn: sqlite3.Connection) -> List[QGCounterfactual]:
     for date, _, _ in _AUTH01_DATES:
         existing = conn.execute(
             "SELECT COUNT(*) FROM daily_prices WHERE date=? AND stock_id!='0050'",
-            (date,)
+            (date,),
         ).fetchone()[0]
         candidates = len(_S50_VERIFIED_PRICES.get(date, {}))
 
         # S6.1: Current state
-        results.append(QGCounterfactual(
-            date=date, scenario=QGScenario.CURRENT,
-            ordinary_stock_rows=existing,
-            has_benchmark=(existing > 0 or conn.execute(
-                "SELECT COUNT(*) FROM daily_prices WHERE date=? AND stock_id='0050'", (date,)
-            ).fetchone()[0] > 0),
-            tpex_error_propagated=False,
-            qg_pass=(existing > 100),
-            qg_note=f"existing={existing}; QG requires >100 ordinary stocks",
-        ))
+        results.append(
+            QGCounterfactual(
+                date=date,
+                scenario=QGScenario.CURRENT,
+                ordinary_stock_rows=existing,
+                has_benchmark=(
+                    existing > 0
+                    or conn.execute(
+                        "SELECT COUNT(*) FROM daily_prices WHERE date=? AND stock_id='0050'",
+                        (date,),
+                    ).fetchone()[0]
+                    > 0
+                ),
+                tpex_error_propagated=False,
+                qg_pass=(existing > 100),
+                qg_note=f"existing={existing}; QG requires >100 ordinary stocks",
+            )
+        )
 
         # S6.2: Backfill only (S50 records added, no patch)
         after_backfill = existing + candidates
-        results.append(QGCounterfactual(
-            date=date, scenario=QGScenario.BACKFILL_ONLY,
-            ordinary_stock_rows=after_backfill,
-            has_benchmark=True,
-            tpex_error_propagated=False,
-            qg_pass=(after_backfill > 100),
-            qg_note=f"after_backfill={after_backfill}; still <<1969; QG still fails",
-        ))
+        results.append(
+            QGCounterfactual(
+                date=date,
+                scenario=QGScenario.BACKFILL_ONLY,
+                ordinary_stock_rows=after_backfill,
+                has_benchmark=True,
+                tpex_error_propagated=False,
+                qg_pass=(after_backfill > 100),
+                qg_note=f"after_backfill={after_backfill}; still <<1969; QG still fails",
+            )
+        )
 
         # S6.3: Backfill + patch
-        results.append(QGCounterfactual(
-            date=date, scenario=QGScenario.BACKFILL_PLUS_PATCH,
-            ordinary_stock_rows=after_backfill,
-            has_benchmark=True,
-            tpex_error_propagated=True,
-            qg_pass=(after_backfill > 100),
-            qg_note="TPEx patch adds error observability only; does NOT add price rows",
-        ))
+        results.append(
+            QGCounterfactual(
+                date=date,
+                scenario=QGScenario.BACKFILL_PLUS_PATCH,
+                ordinary_stock_rows=after_backfill,
+                has_benchmark=True,
+                tpex_error_propagated=True,
+                qg_pass=(after_backfill > 100),
+                qg_note="TPEx patch adds error observability only; does NOT add price rows",
+            )
+        )
 
         # S6.4: Missing source
-        results.append(QGCounterfactual(
-            date=date, scenario=QGScenario.MISSING_SOURCE,
-            ordinary_stock_rows=0, has_benchmark=False,
-            tpex_error_propagated=False,
-            qg_pass=False,
-            qg_note="No source → no rows → QG FAIL",
-        ))
+        results.append(
+            QGCounterfactual(
+                date=date,
+                scenario=QGScenario.MISSING_SOURCE,
+                ordinary_stock_rows=0,
+                has_benchmark=False,
+                tpex_error_propagated=False,
+                qg_pass=False,
+                qg_note="No source → no rows → QG FAIL",
+            )
+        )
 
         # S6.5: Conflict scenario
-        results.append(QGCounterfactual(
-            date=date, scenario=QGScenario.CONFLICT_SOURCE,
-            ordinary_stock_rows=existing,
-            has_benchmark=True,
-            tpex_error_propagated=False,
-            qg_pass=False,
-            qg_note="Conflict requires CONFLICT_REVIEW; blocked from INSERT",
-        ))
+        results.append(
+            QGCounterfactual(
+                date=date,
+                scenario=QGScenario.CONFLICT_SOURCE,
+                ordinary_stock_rows=existing,
+                has_benchmark=True,
+                tpex_error_propagated=False,
+                qg_pass=False,
+                qg_note="Conflict requires CONFLICT_REVIEW; blocked from INSERT",
+            )
+        )
 
         # S6.6: TPEx stale
-        results.append(QGCounterfactual(
-            date=date, scenario=QGScenario.TPEX_STALE,
-            ordinary_stock_rows=existing,
-            has_benchmark=True,
-            tpex_error_propagated=False,  # without patch
-            qg_pass=False,
-            qg_note="TPEx stale w/o patch → silent wrong date; QG may PASS with wrong data",
-        ))
+        results.append(
+            QGCounterfactual(
+                date=date,
+                scenario=QGScenario.TPEX_STALE,
+                ordinary_stock_rows=existing,
+                has_benchmark=True,
+                tpex_error_propagated=False,  # without patch
+                qg_pass=False,
+                qg_note="TPEx stale w/o patch → silent wrong date; QG may PASS with wrong data",
+            )
+        )
 
     return results
 
 
 # ── B5: Research Impact ────────────────────────────────────────────────────────
 
+
 @dataclass
 class ResearchImpact:
     category: str
     before_auth01: str
-    after_auth01_partial: str   # S50 verified records only
-    after_auth01_full: str      # hypothetical full universe
+    after_auth01_partial: str  # S50 verified records only
+    after_auth01_full: str  # hypothetical full universe
     note: str
 
 
@@ -525,6 +607,7 @@ def build_research_impact() -> List[ResearchImpact]:
 
 # ── B6: AUTH01 Decision Package ────────────────────────────────────────────────
 
+
 @dataclass
 class Auth01DecisionPackage:
     target_database: str
@@ -532,7 +615,7 @@ class Auth01DecisionPackage:
     target_dates: List[str]
     target_stock_ids: Dict[str, List[str]]  # date → [stock_ids]
     verified_insert_count: int
-    missing_count: int           # stocks without verified source
+    missing_count: int  # stocks without verified source
     conflict_count: int
     ohlcv_limitation: str
     source_evidence: str
@@ -549,7 +632,9 @@ class Auth01DecisionPackage:
 
 def build_auth01_decision_package(conn: sqlite3.Connection) -> Auth01DecisionPackage:
     target_dates_p1 = ["2026-10-29", "2026-10-30", "2026-11-02", "2026-11-03"]
-    target_stock_ids = {d: list(_S50_VERIFIED_PRICES.get(d, {}).keys()) for d in target_dates_p1}
+    target_stock_ids = {
+        d: list(_S50_VERIFIED_PRICES.get(d, {}).keys()) for d in target_dates_p1
+    }
     verified_insert = sum(len(v) for v in target_stock_ids.values())
 
     # OHLCV limitation: open, high, low, volume are NOT verified
@@ -628,6 +713,7 @@ def build_auth01_decision_package(conn: sqlite3.Connection) -> Auth01DecisionPac
 
 # ── Idempotency Dry-run ────────────────────────────────────────────────────────
 
+
 def run_coverage_dry_run(conn: sqlite3.Connection) -> dict:
     """Simulate AUTH01 backfill in temp SQLite and verify idempotency."""
     results = {}
@@ -649,7 +735,7 @@ def run_coverage_dry_run(conn: sqlite3.Connection) -> dict:
         for date, _, _ in _AUTH01_DATES:
             tconn.execute(
                 "INSERT OR IGNORE INTO daily_prices (stock_id, date, open, high, low, close, volume) VALUES (?,?,?,?,?,?,?)",
-                ("0050", date, 100.0, 101.0, 99.0, 100.5, 1000000)
+                ("0050", date, 100.0, 101.0, 99.0, 100.5, 1000000),
             )
         tconn.commit()
 
@@ -661,8 +747,15 @@ def run_coverage_dry_run(conn: sqlite3.Connection) -> dict:
             for sid, close in prices.items():
                 cur = tconn.execute(
                     "INSERT OR IGNORE INTO daily_prices (stock_id, date, open, high, low, close, volume) VALUES (?,?,?,?,?,?,?)",
-                    (sid, date, round(close * 0.99, 1), round(close * 1.01, 1),
-                     round(close * 0.98, 1), close, 0.0)
+                    (
+                        sid,
+                        date,
+                        round(close * 0.99, 1),
+                        round(close * 1.01, 1),
+                        round(close * 0.98, 1),
+                        close,
+                        0.0,
+                    ),
                 )
                 inserted += cur.rowcount
         tconn.commit()
@@ -677,8 +770,15 @@ def run_coverage_dry_run(conn: sqlite3.Connection) -> dict:
             for sid, close in prices.items():
                 cur = tconn.execute(
                     "INSERT OR IGNORE INTO daily_prices (stock_id, date, open, high, low, close, volume) VALUES (?,?,?,?,?,?,?)",
-                    (sid, date, round(close * 0.99, 1), round(close * 1.01, 1),
-                     round(close * 0.98, 1), close, 0.0)
+                    (
+                        sid,
+                        date,
+                        round(close * 0.99, 1),
+                        round(close * 1.01, 1),
+                        round(close * 0.98, 1),
+                        close,
+                        0.0,
+                    ),
                 )
                 inserted2 += cur.rowcount
         tconn.commit()
@@ -689,7 +789,7 @@ def run_coverage_dry_run(conn: sqlite3.Connection) -> dict:
         try:
             tconn.execute(
                 "INSERT INTO daily_prices (stock_id, date, open, high, low, close, volume) VALUES (?,?,?,?,?,?,?)",
-                ("2330", "2026-10-29", 9999.0, 9999.0, 9999.0, 9999.0, 0)
+                ("2330", "2026-10-29", 9999.0, 9999.0, 9999.0, 9999.0, 0),
             )
         except sqlite3.IntegrityError:
             conflict_raised = True
@@ -701,13 +801,15 @@ def run_coverage_dry_run(conn: sqlite3.Connection) -> dict:
             tconn.execute("BEGIN")
             tconn.execute(
                 "INSERT INTO daily_prices (stock_id, date, open, high, low, close, volume) VALUES (?,?,?,?,?,?,?)",
-                ("2330", "2026-10-29", 9999.0, 9999.0, 9999.0, 9999.0, 0)
+                ("2330", "2026-10-29", 9999.0, 9999.0, 9999.0, 9999.0, 0),
             )
             raise ValueError("forced rollback")
         except (sqlite3.IntegrityError, ValueError):
             tconn.execute("ROLLBACK")
         tconn.isolation_level = ""  # restore default
-        cnt = tconn.execute("SELECT COUNT(*) FROM daily_prices WHERE stock_id='2330' AND date='2026-10-29' AND close=9999.0").fetchone()[0]
+        cnt = tconn.execute(
+            "SELECT COUNT(*) FROM daily_prices WHERE stock_id='2330' AND date='2026-10-29' AND close=9999.0"
+        ).fetchone()[0]
         results["test4_rollback"] = cnt == 0
 
         # Test 5: Read-back verification
@@ -719,7 +821,8 @@ def run_coverage_dry_run(conn: sqlite3.Connection) -> dict:
         # Test 6: Coverage calculation
         for date in ["2026-10-29", "2026-10-30", "2026-11-02", "2026-11-03"]:
             cnt = tconn.execute(
-                "SELECT COUNT(*) FROM daily_prices WHERE date=? AND stock_id!='0050'", (date,)
+                "SELECT COUNT(*) FROM daily_prices WHERE date=? AND stock_id!='0050'",
+                (date,),
             ).fetchone()[0]
             results[f"test6_coverage_{date}"] = cnt
 
@@ -736,6 +839,7 @@ def run_coverage_dry_run(conn: sqlite3.Connection) -> dict:
 
 # ── Main report entry point ────────────────────────────────────────────────────
 
+
 @dataclass
 class Auth01ImpactReport:
     audit_timestamp: str
@@ -751,7 +855,7 @@ class Auth01ImpactReport:
     decision_package: Auth01DecisionPackage
     dry_run_results: dict
     verdict: Auth01Verdict
-    not_executed: str    # always "AUTH01_NOT_EXECUTED"
+    not_executed: str  # always "AUTH01_NOT_EXECUTED"
 
 
 def build_auth01_impact_report(conn: sqlite3.Connection) -> Auth01ImpactReport:
@@ -763,6 +867,7 @@ def build_auth01_impact_report(conn: sqlite3.Connection) -> Auth01ImpactReport:
     db_size = 0
     try:
         import os
+
         db_size = os.path.getsize("data/platform.db")
     except Exception:
         pass

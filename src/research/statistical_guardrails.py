@@ -5,6 +5,7 @@ PART H: Research Statistical Guardrails — Session 42.
 Each returns PASS, CONDITIONAL, or FAIL.
 Guardrails are research-quality gates, not production gates.
 """
+
 from __future__ import annotations
 
 import sqlite3
@@ -63,7 +64,9 @@ def _make_guardrail(
     )
 
 
-def build_statistical_guardrails_report(conn: sqlite3.Connection) -> StatisticalGuardrailsReport:
+def build_statistical_guardrails_report(
+    conn: sqlite3.Connection,
+) -> StatisticalGuardrailsReport:
     # G01: Trading Calendar Integrity
     q_non_td = """
         SELECT COUNT(*) FROM forward_signals
@@ -84,10 +87,15 @@ def build_statistical_guardrails_report(conn: sqlite3.Connection) -> Statistical
     pct_non_td = n_non_td / n_total if n_total > 0 else 0.0
 
     g01 = _make_guardrail(
-        "G01", "Trading Calendar Integrity",
+        "G01",
+        "Trading Calendar Integrity",
         "No signal should have a trade_date on a non-trading day (holiday/weekend)",
-        GuardrailStatus.FAIL if pct_non_td > 0.05 else (
-            GuardrailStatus.CONDITIONAL if pct_non_td > 0 else GuardrailStatus.PASS
+        (
+            GuardrailStatus.FAIL
+            if pct_non_td > 0.05
+            else (
+                GuardrailStatus.CONDITIONAL if pct_non_td > 0 else GuardrailStatus.PASS
+            )
         ),
         f"{n_non_td}/{n_total} ({pct_non_td:.1%}) signals on non-trading days (Oct 09, 10, 11)",
         "< 5% signals on non-trading days",
@@ -97,7 +105,8 @@ def build_statistical_guardrails_report(conn: sqlite3.Connection) -> Statistical
 
     # G02: Metric Label Integrity
     g02 = _make_guardrail(
-        "G02", "Metric Label Integrity",
+        "G02",
+        "Metric Label Integrity",
         "Alpha labels must distinguish 'vs benchmark' from 'vs paired strategy'",
         GuardrailStatus.PASS,
         "S41 corrected all 3 mislabeled alpha metrics (CR-B01, CR-B02, CR-B03); labels now explicit",
@@ -108,7 +117,8 @@ def build_statistical_guardrails_report(conn: sqlite3.Connection) -> Statistical
 
     # G03: Cluster Count Adequacy
     g03 = _make_guardrail(
-        "G03", "Cluster Count Adequacy",
+        "G03",
+        "Cluster Count Adequacy",
         "Must have ≥10 independent trading-date clusters for reliable t-test inference",
         GuardrailStatus.FAIL,
         "5 fill-date clusters (S42); 4 pure trading-day clusters; far below threshold of 10",
@@ -119,7 +129,8 @@ def build_statistical_guardrails_report(conn: sqlite3.Connection) -> Statistical
 
     # G04: Holding Period Overlap
     g04 = _make_guardrail(
-        "G04", "Holding Period Non-Overlap",
+        "G04",
+        "Holding Period Non-Overlap",
         "5D holding windows for adjacent clusters must not overlap",
         GuardrailStatus.FAIL,
         (
@@ -134,7 +145,8 @@ def build_statistical_guardrails_report(conn: sqlite3.Connection) -> Statistical
 
     # G05: Signal Independence
     g05 = _make_guardrail(
-        "G05", "Signal Independence",
+        "G05",
+        "Signal Independence",
         "Signals within the same cluster must not be assumed independent in statistical tests",
         GuardrailStatus.PASS,
         "S42 uses fill-date cluster means (not signal-level), satisfying within-cluster aggregation",
@@ -145,7 +157,8 @@ def build_statistical_guardrails_report(conn: sqlite3.Connection) -> Statistical
 
     # G06: Outcome Contamination
     g06 = _make_guardrail(
-        "G06", "Outcome Contamination (20D)",
+        "G06",
+        "Outcome Contamination (20D)",
         "5D return analysis must not be confused with 20D outcome claims",
         GuardrailStatus.PASS,
         "5D and 20D analyses are separate; 20D outcomes not yet mature (all NULL fwd_return_20d)",
@@ -155,9 +168,12 @@ def build_statistical_guardrails_report(conn: sqlite3.Connection) -> Statistical
     )
 
     # G07: Benchmark Consistency
-    q_max_dp = conn.execute("SELECT MAX(date) FROM daily_prices").fetchone()[0] or "unknown"
+    q_max_dp = (
+        conn.execute("SELECT MAX(date) FROM daily_prices").fetchone()[0] or "unknown"
+    )
     g07 = _make_guardrail(
-        "G07", "Benchmark Consistency",
+        "G07",
+        "Benchmark Consistency",
         "0050 benchmark must be computed from the same dates as the signal comparison",
         GuardrailStatus.PASS,
         f"S42 recomputed 0050 benchmark from actual fill dates (Oct 12/13/14/16/21) instead of S40 doc dates. daily_prices as of {q_max_dp}",
@@ -168,7 +184,8 @@ def build_statistical_guardrails_report(conn: sqlite3.Connection) -> Statistical
 
     # G08: Multiple Comparison Correction
     g08 = _make_guardrail(
-        "G08", "Multiple Comparison Correction",
+        "G08",
+        "Multiple Comparison Correction",
         "With 3 simultaneous comparisons (A/B/C), family-wise error rate inflates if uncorrected",
         GuardrailStatus.CONDITIONAL,
         (
@@ -183,7 +200,8 @@ def build_statistical_guardrails_report(conn: sqlite3.Connection) -> Statistical
 
     # G09: Data Leakage (look-ahead)
     g09 = _make_guardrail(
-        "G09", "No Look-Ahead Leakage",
+        "G09",
+        "No Look-Ahead Leakage",
         "Signal generation must not use information available after the signal date",
         GuardrailStatus.PASS,
         "V3 decisions use same foe_v1 engine as V1/V2; no future price data in signal generation. ForwardSignal.execution_price uses NEXT_OPEN architecture.",
@@ -194,23 +212,20 @@ def build_statistical_guardrails_report(conn: sqlite3.Connection) -> Statistical
 
     # G10: Sample Universe Stability
     # ETF proxy: stock_ids starting with "00" are almost all ETFs in Taiwan
-    q_etf_signals = conn.execute(
-        """SELECT COUNT(*) FROM forward_signals fs
+    q_etf_signals = conn.execute("""SELECT COUNT(*) FROM forward_signals fs
            WHERE fs.trade_date BETWEEN '2026-10-09' AND '2026-10-16'
              AND fs.trade_signal IN ('buy','strong_buy')
-             AND fs.stock_id LIKE '00%'"""
-    ).fetchone()
-    q_total_comp = conn.execute(
-        """SELECT COUNT(*) FROM forward_signals fs
+             AND fs.stock_id LIKE '00%'""").fetchone()
+    q_total_comp = conn.execute("""SELECT COUNT(*) FROM forward_signals fs
            WHERE fs.trade_date BETWEEN '2026-10-09' AND '2026-10-16'
-             AND fs.trade_signal IN ('buy','strong_buy')"""
-    ).fetchone()
+             AND fs.trade_signal IN ('buy','strong_buy')""").fetchone()
     n_etf_signals = q_etf_signals[0] if q_etf_signals else 0
     n_total_comp = q_total_comp[0] if q_total_comp else 274
     pct_etf_signals = n_etf_signals / n_total_comp if n_total_comp > 0 else 0.0
 
     g10 = _make_guardrail(
-        "G10", "Sample Universe Stability",
+        "G10",
+        "Sample Universe Stability",
         "ETFs and non-common stocks should be excluded from forward signal comparison pool",
         GuardrailStatus.CONDITIONAL,
         (

@@ -12,7 +12,6 @@ DESIGN CONSTRAINTS:
 from __future__ import annotations
 
 from datetime import date as _date
-from typing import Optional
 
 import streamlit as st
 
@@ -130,9 +129,7 @@ def data_freshness_banner(
     d_str = str(as_of_date)[:10]
 
     if staleness_days == 0:
-        inner = (
-            f'<span class="fr-current">✓ {source_label}截至：{d_str}</span>'
-        )
+        inner = f'<span class="fr-current">✓ {source_label}截至：{d_str}</span>'
         wrapper_class = "fr-anchor"
     elif staleness_days == 1:
         inner = (
@@ -263,7 +260,9 @@ def chart_freshness_header(
     lag = _staleness_days(chart_max_date)
 
     if lag == 0:
-        price_part = f'<span class="fr-current">K 線資料截至：<b>{d_str}</b> 收盤</span>'
+        price_part = (
+            f'<span class="fr-current">K 線資料截至：<b>{d_str}</b> 收盤</span>'
+        )
         stale_msg = ""
     elif lag == 1:
         price_part = f'<span class="fr-stale">K 線資料截至：<b>{d_str}</b> 收盤</span>'
@@ -272,15 +271,15 @@ def chart_freshness_header(
         price_part = f'<span class="fr-stale">K 線資料截至：<b>{d_str}</b> 收盤</span>'
         stale_msg = f' · <span class="fr-stale">⚠ 落後 {lag} 天</span>'
     else:
-        price_part = f'<span class="fr-unknown">K 線資料截至：{d_str}（日期格式未確認）</span>'
+        price_part = (
+            f'<span class="fr-unknown">K 線資料截至：{d_str}（日期格式未確認）</span>'
+        )
         stale_msg = ""
 
     analysis_part = ""
     if analysis_date is not None:
         a_str = str(analysis_date)[:10]
-        analysis_part = (
-            f' · <span style="color:#78909c">技術分析：{a_str}</span>'
-        )
+        analysis_part = f' · <span style="color:#78909c">技術分析：{a_str}</span>'
 
     st.markdown(
         f'<div class="fr-anchor">'

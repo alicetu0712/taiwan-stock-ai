@@ -23,8 +23,8 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import List, Optional
 
-
 # ── Enums ──────────────────────────────────────────────────────────────────────
+
 
 class T2ComplianceVerdict(str, Enum):
     T2_COMPLIANCE_VERIFIED = "T2_COMPLIANCE_VERIFIED"
@@ -55,6 +55,7 @@ class ComplianceEvidenceLevel(str, Enum):
 
 
 # ── TWSE T2 Compliance (Part D) ────────────────────────────────────────────────
+
 
 @dataclass
 class ComplianceEvidenceEntry:
@@ -157,6 +158,7 @@ def build_compliance_evidence() -> List[ComplianceEvidenceEntry]:
 
 # ── TWSE Request Budget (Part D3) ─────────────────────────────────────────────
 
+
 @dataclass
 class RequestBudgetEntry:
     item: str
@@ -182,9 +184,9 @@ class T2RequestBudget:
 
 
 def build_t2_request_budget() -> T2RequestBudget:
-    eligible = 712           # active 4-digit non-ETF TWSE in 2026 (from live DB query)
-    months = 2               # October 2026 and November 2026
-    total_requests = eligible * months   # 1,424
+    eligible = 712  # active 4-digit non-ETF TWSE in 2026 (from live DB query)
+    months = 2  # October 2026 and November 2026
+    total_requests = eligible * months  # 1,424
     # S58 had 599 (v8.0 research universe) × 2 = 1,198 → S59 uses 712 (more accurate current)
     # S58's 599 came from S50's sample; S59 uses actual DB count
 
@@ -231,7 +233,7 @@ def build_t2_request_budget() -> T2RequestBudget:
         eligible_stocks=eligible,
         months_to_recover=months,
         unique_stock_month_requests=total_requests,
-        existing_cached_responses=0,     # no full month caches
+        existing_cached_responses=0,  # no full month caches
         net_requests_needed=total_requests,
         retry_budget_per_request=3,
         delay_seconds=2.0,
@@ -248,12 +250,13 @@ def build_t2_request_budget() -> T2RequestBudget:
 
 # ── Monthly Recovery Manifest (Part E) ────────────────────────────────────────
 
+
 @dataclass
 class StockMonthRequest:
     stock_id: str
     exchange: str
     security_type: str
-    request_month: str           # YYYYMM
+    request_month: str  # YYYYMM
     required_dates: List[str]
     existing_in_db: bool
     ohlcv_verified: bool
@@ -272,52 +275,67 @@ def build_stock_month_manifest() -> List[StockMonthRequest]:
     verified_entries = [
         # October month (Oct29/Oct30 targets)
         StockMonthRequest(
-            stock_id="2330", exchange="TWSE", security_type="ordinary",
+            stock_id="2330",
+            exchange="TWSE",
+            security_type="ordinary",
             request_month="202610",
             required_dates=["2026-10-29", "2026-10-30"],
             existing_in_db=False,
-            ohlcv_verified=True, volume_verified=True,
+            ohlcv_verified=True,
+            volume_verified=True,
             source_session="S58 P01 / S50",
             authorization_status="AUTH01_PENDING",
             notes="Oct29: O=2420/H=2425/L=2390/C=2415/V=18.4M; Oct30: O=2380/H=2380/L=2360/C=2370/V=36.6M",
         ),
         StockMonthRequest(
-            stock_id="2454", exchange="TWSE", security_type="ordinary",
+            stock_id="2454",
+            exchange="TWSE",
+            security_type="ordinary",
             request_month="202610",
             required_dates=["2026-10-29", "2026-10-30"],
             existing_in_db=False,
-            ohlcv_verified=True, volume_verified=True,
+            ohlcv_verified=True,
+            volume_verified=True,
             source_session="S58 P03",
             authorization_status="AUTH01_PENDING",
             notes="Oct29: O=4205/H=4225/L=4000/C=4045/V=6.9M; Oct30: O=3820/H=3990/L=3805/C=3915/V=13M",
         ),
         StockMonthRequest(
-            stock_id="1301", exchange="TWSE", security_type="ordinary",
+            stock_id="1301",
+            exchange="TWSE",
+            security_type="ordinary",
             request_month="202610",
             required_dates=["2026-10-29", "2026-10-30"],
             existing_in_db=False,
-            ohlcv_verified=True, volume_verified=True,
+            ohlcv_verified=True,
+            volume_verified=True,
             source_session="S58 P04",
             authorization_status="AUTH01_PENDING",
             notes="Oct29: O=75.3/H=76.1/L=73.8/C=73.9/V=19.1M; Oct30: O=72.2/H=72.8/L=70.3/C=72.5/V=25.2M",
         ),
         # November month (Nov02/03/06/09 targets)
         StockMonthRequest(
-            stock_id="2317", exchange="TWSE", security_type="ordinary",
+            stock_id="2317",
+            exchange="TWSE",
+            security_type="ordinary",
             request_month="202611",
             required_dates=["2026-11-02", "2026-11-03", "2026-11-06", "2026-11-09"],
             existing_in_db=False,
-            ohlcv_verified=True, volume_verified=True,
+            ohlcv_verified=True,
+            volume_verified=True,
             source_session="S58 P02",
             authorization_status="AUTH01_PENDING",
             notes="Nov03 close=245.5 CONFIRMED. Nov06/09 FULL OHLCV. Nov02: O=244.5/C=251/V=50M",
         ),
         StockMonthRequest(
-            stock_id="2882", exchange="TWSE", security_type="ordinary",
+            stock_id="2882",
+            exchange="TWSE",
+            security_type="ordinary",
             request_month="202611",
             required_dates=["2026-11-02", "2026-11-03", "2026-11-06", "2026-11-09"],
             existing_in_db=False,
-            ohlcv_verified=True, volume_verified=True,
+            ohlcv_verified=True,
+            volume_verified=True,
             source_session="S58 P05",
             authorization_status="AUTH01_PENDING",
             notes="Nov02: O=117/C=116/V=28M; Nov03: O=116/C=113/V=30M; Nov06/09: FULL OHLCV",
@@ -327,21 +345,27 @@ def build_stock_month_manifest() -> List[StockMonthRequest]:
     # Representative unverified (would need actual retrieval)
     unverified_examples = [
         StockMonthRequest(
-            stock_id="1101", exchange="TWSE", security_type="ordinary",
+            stock_id="1101",
+            exchange="TWSE",
+            security_type="ordinary",
             request_month="202610",
             required_dates=["2026-10-29", "2026-10-30"],
             existing_in_db=False,
-            ohlcv_verified=False, volume_verified=False,
+            ohlcv_verified=False,
+            volume_verified=False,
             source_session=None,
             authorization_status="AUTH01_PENDING — retrieval not yet authorized",
             notes="In stocks table with market=TWSE. Has data for other dates. Gap dates missing.",
         ),
         StockMonthRequest(
-            stock_id="2002", exchange="TWSE", security_type="ordinary",
+            stock_id="2002",
+            exchange="TWSE",
+            security_type="ordinary",
             request_month="202611",
             required_dates=["2026-11-02", "2026-11-03", "2026-11-06", "2026-11-09"],
             existing_in_db=False,
-            ohlcv_verified=False, volume_verified=False,
+            ohlcv_verified=False,
+            volume_verified=False,
             source_session=None,
             authorization_status="AUTH01_PENDING — retrieval not yet authorized",
             notes="Representative of ~707 unverified TWSE stocks needing retrieval.",
@@ -354,7 +378,7 @@ def build_stock_month_manifest() -> List[StockMonthRequest]:
 @dataclass
 class CoverageEstimate:
     gap_date: str
-    existing_rows: int           # from live DB (read-only query)
+    existing_rows: int  # from live DB (read-only query)
     manifest_verified_rows: int  # from S58 manifest
     universe_denominator: int
     coverage_before_pct: float
@@ -365,10 +389,16 @@ class CoverageEstimate:
     authorization_needed: str
 
 
-def build_coverage_estimates(db_path: str = "data/platform.db") -> List[CoverageEstimate]:
+def build_coverage_estimates(
+    db_path: str = "data/platform.db",
+) -> List[CoverageEstimate]:
     gap_dates = [
-        ("2026-10-29", 7), ("2026-10-30", 3), ("2026-11-02", 3),
-        ("2026-11-03", 2), ("2026-11-06", 4), ("2026-11-09", 4),
+        ("2026-10-29", 7),
+        ("2026-10-30", 3),
+        ("2026-11-02", 3),
+        ("2026-11-03", 2),
+        ("2026-11-06", 4),
+        ("2026-11-09", 4),
     ]
     universe = 712  # active TWSE stocks (S59 corrected)
 
@@ -386,18 +416,20 @@ def build_coverage_estimates(db_path: str = "data/platform.db") -> List[Coverage
         cov_after_manifest = round((existing + manifest_rows) / universe * 100, 2)
         cov_full_t2 = 100.0  # full recovery covers all
 
-        results.append(CoverageEstimate(
-            gap_date=d,
-            existing_rows=existing,
-            manifest_verified_rows=manifest_rows,
-            universe_denominator=universe,
-            coverage_before_pct=cov_before,
-            coverage_after_manifest_pct=cov_after_manifest,
-            full_t2_estimate_pct=cov_full_t2,
-            qg_before="FAIL" if cov_before < 95 else "PASS",
-            qg_after_full_t2="PASS_LIKELY",
-            authorization_needed="AUTH01",
-        ))
+        results.append(
+            CoverageEstimate(
+                gap_date=d,
+                existing_rows=existing,
+                manifest_verified_rows=manifest_rows,
+                universe_denominator=universe,
+                coverage_before_pct=cov_before,
+                coverage_after_manifest_pct=cov_after_manifest,
+                full_t2_estimate_pct=cov_full_t2,
+                qg_before="FAIL" if cov_before < 95 else "PASS",
+                qg_after_full_t2="PASS_LIKELY",
+                authorization_needed="AUTH01",
+            )
+        )
 
     conn.close()
     return results
@@ -405,15 +437,16 @@ def build_coverage_estimates(db_path: str = "data/platform.db") -> List[Coverage
 
 # ── 20D Data Readiness (Part F) ───────────────────────────────────────────────
 
+
 @dataclass
 class TwentyDClusterDetail:
     cluster_id: str
     trade_dates: List[str]
     execution_dates: List[str]
-    signal_counts: dict            # execution_date → count
+    signal_counts: dict  # execution_date → count
     total_signals: int
     exit_td: int
-    exit_date_estimates: dict      # execution_date → estimated exit date
+    exit_date_estimates: dict  # execution_date → estimated exit date
     earliest_exit: str
     latest_exit: str
     db_max_date: str
@@ -422,14 +455,16 @@ class TwentyDClusterDetail:
     entry_prices_available: bool
     exit_prices_in_db: bool
     benchmark_exit_in_db: bool
-    fwd_return_computed: int       # count with non-NULL fwd_return_20d
+    fwd_return_computed: int  # count with non-NULL fwd_return_20d
     readiness: TwentyDReadiness
     authorization_status: str
     auth02_scope: str
     notes: str
 
 
-def build_twenty_d_clusters_live(db_path: str = "data/platform.db") -> List[TwentyDClusterDetail]:
+def build_twenty_d_clusters_live(
+    db_path: str = "data/platform.db",
+) -> List[TwentyDClusterDetail]:
     conn = sqlite3.connect(db_path)
     cur = conn.cursor()
 
@@ -480,7 +515,7 @@ def build_twenty_d_clusters_live(db_path: str = "data/platform.db") -> List[Twen
         db_max_date=db_max,
         td_in_db_from_earliest_exec=td_avail,
         td_missing=max(0, 20 - td_avail),
-        entry_prices_available=True,   # execution_price populated for all 1091
+        entry_prices_available=True,  # execution_price populated for all 1091
         exit_prices_in_db=(earliest_oct13 != "UNKNOWN" and earliest_oct13 <= db_max),
         benchmark_exit_in_db=(earliest_oct13 != "UNKNOWN" and db_max >= earliest_oct13),
         fwd_return_computed=oct13_computed,
@@ -585,6 +620,7 @@ def build_twenty_d_clusters_live(db_path: str = "data/platform.db") -> List[Twen
 
 # ── 20D False Deadline Note ────────────────────────────────────────────────────
 
+
 @dataclass
 class TwentyDDeadlineAnalysis:
     is_nov12_a_hard_deadline: bool
@@ -621,6 +657,7 @@ def build_deadline_analysis() -> TwentyDDeadlineAnalysis:
 
 
 # ── Main Reports ───────────────────────────────────────────────────────────────
+
 
 @dataclass
 class T2ComplianceReport:
@@ -664,7 +701,9 @@ def build_t2_compliance_report() -> T2ComplianceReport:
     )
 
 
-def build_monthly_recovery_report(db_path: str = "data/platform.db") -> MonthlyRecoveryReport:
+def build_monthly_recovery_report(
+    db_path: str = "data/platform.db",
+) -> MonthlyRecoveryReport:
     manifest = build_stock_month_manifest()
     coverage = build_coverage_estimates(db_path)
     return MonthlyRecoveryReport(
@@ -675,7 +714,9 @@ def build_monthly_recovery_report(db_path: str = "data/platform.db") -> MonthlyR
     )
 
 
-def build_twenty_d_readiness_report(db_path: str = "data/platform.db") -> TwentyDReadinessReport:
+def build_twenty_d_readiness_report(
+    db_path: str = "data/platform.db",
+) -> TwentyDReadinessReport:
     clusters = build_twenty_d_clusters_live(db_path)
     deadline = build_deadline_analysis()
     return TwentyDReadinessReport(

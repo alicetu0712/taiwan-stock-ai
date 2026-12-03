@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import inspect as _inspect
 from datetime import date, timedelta
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -34,8 +35,8 @@ from src.analyzers.entry_timing import (
 from src.research.hybrid_trading_calendar import TradingCalendar
 from src.research.models import ResearchBase, V2ShadowSignal
 
-
 # ── Helpers ───────────────────────────────────────────────────────────────────
+
 
 def _make_ohlcv(n: int = 90, base: float = 100.0, slope: float = 0.5) -> pd.DataFrame:
     """
@@ -45,13 +46,15 @@ def _make_ohlcv(n: int = 90, base: float = 100.0, slope: float = 0.5) -> pd.Data
     """
     dates = [date(2026, 1, 1) + timedelta(days=i) for i in range(n)]
     closes = [base + slope * i for i in range(n)]
-    return pd.DataFrame({
-        "date": dates,
-        "close": closes,
-        "high": [c + 1.0 for c in closes],
-        "low":  [c - 1.0 for c in closes],
-        "volume": [1_000_000] * n,
-    })
+    return pd.DataFrame(
+        {
+            "date": dates,
+            "close": closes,
+            "high": [c + 1.0 for c in closes],
+            "low": [c - 1.0 for c in closes],
+            "volume": [1_000_000] * n,
+        }
+    )
 
 
 def _make_breakout_ohlcv(n: int = 90) -> pd.DataFrame:
@@ -66,41 +69,46 @@ def _make_breakout_ohlcv(n: int = 90) -> pd.DataFrame:
     highs[-1] = 103.0
     volumes = [1_000_000] * n
     volumes[-1] = 2_000_000
-    return pd.DataFrame({
-        "date": dates,
-        "close": closes,
-        "high": highs,
-        "low": [c - 1.0 for c in closes],
-        "volume": volumes,
-    })
+    return pd.DataFrame(
+        {
+            "date": dates,
+            "close": closes,
+            "high": highs,
+            "low": [c - 1.0 for c in closes],
+            "volume": volumes,
+        }
+    )
 
 
 # ── RA-01: Call graph equivalence ─────────────────────────────────────────────
+
 
 class TestCallGraphEquivalence:
     def test_RA01_research_service_uses_entry_timing_analyzer(self):
         """EntryTimingResearchService.run_for_date must import and call EntryTimingAnalyzer."""
         import src.research.entry_timing_research_service as svc_mod
+
         src = _inspect.getsource(svc_mod.EntryTimingResearchService.run_for_date)
-        assert "EntryTimingAnalyzer" in src, (
-            "run_for_date must instantiate EntryTimingAnalyzer"
-        )
-        assert "analyzer.analyze" in src, (
-            "run_for_date must call analyzer.analyze()"
-        )
+        assert (
+            "EntryTimingAnalyzer" in src
+        ), "run_for_date must instantiate EntryTimingAnalyzer"
+        assert "analyzer.analyze" in src, "run_for_date must call analyzer.analyze()"
 
     def test_RA01_shadow_recalc_uses_entry_timing_analyzer(self):
         """ShadowRecalculationService.recalculate must import and call EntryTimingAnalyzer."""
         import src.research.shadow_recalculation_service as svc_mod
+
         src = _inspect.getsource(svc_mod.ShadowRecalculationService.recalculate)
         assert "EntryTimingAnalyzer" in src
         assert "analyzer.analyze" in src
 
     def test_RA01_both_import_same_class(self):
         """Both services must import the SAME EntryTimingAnalyzer class."""
-        from src.analyzers.entry_timing import EntryTimingAnalyzer as A1
         # Dynamically import analyzer as used by each service
         import importlib
+
+        from src.analyzers.entry_timing import EntryTimingAnalyzer as A1
+
         # Both services do: from src.analyzers.entry_timing import EntryTimingAnalyzer
         mod = importlib.import_module("src.analyzers.entry_timing")
         A2 = getattr(mod, "EntryTimingAnalyzer")
@@ -108,6 +116,7 @@ class TestCallGraphEquivalence:
 
 
 # ── RA-02: _load_history semantic equivalence ─────────────────────────────────
+
 
 class TestLoadHistoryEquivalence:
     def test_RA02_both_use_desc_limit_reverse(self):
@@ -118,7 +127,10 @@ class TestLoadHistoryEquivalence:
         v1_src = _inspect.getsource(v1_mod.EntryTimingResearchService._load_history)
         v2_src = _inspect.getsource(v2_mod.ShadowRecalculationService._load_history)
 
-        for src_code, name in [(v1_src, "EntryTimingResearchService"), (v2_mod, "ShadowRecalculationService")]:
+        for src_code, name in [
+            (v1_src, "EntryTimingResearchService"),
+            (v2_mod, "ShadowRecalculationService"),
+        ]:
             # Check DESC is used
             assert "desc(" in v1_src, "EntryTimingResearchService must use desc()"
             assert "desc(" in v2_src, "ShadowRecalculationService must use desc()"
@@ -126,8 +138,12 @@ class TestLoadHistoryEquivalence:
             assert ".limit(" in v1_src, "EntryTimingResearchService must use .limit()"
             assert ".limit(" in v2_src, "ShadowRecalculationService must use .limit()"
             # Check reversed() is used
-            assert "reversed(" in v1_src, "EntryTimingResearchService must use reversed()"
-            assert "reversed(" in v2_src, "ShadowRecalculationService must use reversed()"
+            assert (
+                "reversed(" in v1_src
+            ), "EntryTimingResearchService must use reversed()"
+            assert (
+                "reversed(" in v2_src
+            ), "ShadowRecalculationService must use reversed()"
             break  # only need to check the strings, not iterate service objects
 
     def test_RA02_lookback_default_90(self):
@@ -138,11 +154,16 @@ class TestLoadHistoryEquivalence:
         v1_src = _inspect.getsource(v1_mod.EntryTimingResearchService._load_history)
         v2_src = _inspect.getsource(v2_mod.ShadowRecalculationService._load_history)
 
-        assert "lookback: int = 90" in v1_src, "V1 _load_history default lookback must be 90"
-        assert "lookback: int = 90" in v2_src, "V2 _load_history default lookback must be 90"
+        assert (
+            "lookback: int = 90" in v1_src
+        ), "V1 _load_history default lookback must be 90"
+        assert (
+            "lookback: int = 90" in v2_src
+        ), "V2 _load_history default lookback must be 90"
 
 
 # ── RA-03: Determinism ────────────────────────────────────────────────────────
+
 
 class TestAnalyzerDeterminism:
     def test_RA03_same_input_same_output(self):
@@ -169,12 +190,13 @@ class TestAnalyzerDeterminism:
         analyzer.analyze("A", h1)
         r2 = analyzer.analyze("B", h2)
         # With breakout data, r2 should be ENTRY_READY; with gentle slope, r1 likely WAIT_*
-        assert r2.entry_label == ENTRY_READY, (
-            "Breakout + volume should trigger ENTRY_READY"
-        )
+        assert (
+            r2.entry_label == ENTRY_READY
+        ), "Breakout + volume should trigger ENTRY_READY"
 
 
 # ── RA-04: Zero field differences when inputs are identical ───────────────────
+
 
 class TestZeroFieldDifferences:
     def test_RA04_identical_input_produces_zero_field_diff(self):
@@ -193,13 +215,18 @@ class TestZeroFieldDifferences:
         assert v1_result.entry_label == v2_result.entry_label, "Label must match"
         assert v1_result.entry_price == v2_result.entry_price, "Entry price must match"
         assert v1_result.stop_price == v2_result.stop_price, "Stop price must match"
-        assert v1_result.target_price == v2_result.target_price, "Target price must match"
+        assert (
+            v1_result.target_price == v2_result.target_price
+        ), "Target price must match"
         assert v1_result.rr_ratio == v2_result.rr_ratio, "RR ratio must match"
-        assert v1_result.prior_20d_high == v2_result.prior_20d_high, "Prior high must match"
+        assert (
+            v1_result.prior_20d_high == v2_result.prior_20d_high
+        ), "Prior high must match"
         assert v1_result.ma20_gap_pct == v2_result.ma20_gap_pct, "MA20 gap must match"
 
 
 # ── RA-05: ShadowRecalculationService calls analyzer, does not copy V1 ────────
+
 
 class TestNoCopyPaste:
     def test_RA05_recalc_calls_analyze_not_copy(self):
@@ -208,25 +235,26 @@ class TestNoCopyPaste:
         call analyzer.analyze() with fresh OHLCV, NOT copy fields from V1 row.
         """
         import src.research.shadow_recalculation_service as svc_mod
+
         src_code = _inspect.getsource(svc_mod.ShadowRecalculationService.recalculate)
 
         # Must load history from prod_session (not copy from v1)
-        assert "self._load_history(" in src_code, (
-            "recalculate must call _load_history to get fresh OHLCV"
-        )
+        assert (
+            "self._load_history(" in src_code
+        ), "recalculate must call _load_history to get fresh OHLCV"
         # Must call result = analyzer.analyze(...)
-        assert "result = analyzer.analyze(" in src_code, (
-            "recalculate must call analyzer.analyze() for fresh computation"
-        )
+        assert (
+            "result = analyzer.analyze(" in src_code
+        ), "recalculate must call analyzer.analyze() for fresh computation"
         # entry_label must come from result, not from v1
-        assert "result.entry_label" in src_code, (
-            "entry_label written to V2 must come from analyzer result, not V1 copy"
-        )
+        assert (
+            "result.entry_label" in src_code
+        ), "entry_label written to V2 must come from analyzer result, not V1 copy"
         # Key fields must reference result.*
         for field in ("entry_price", "stop_price", "target_price", "rr_ratio"):
-            assert f"result.{field}" in src_code, (
-                f"{field} written to V2 must come from analyzer result"
-            )
+            assert (
+                f"result.{field}" in src_code
+            ), f"{field} written to V2 must come from analyzer result"
 
     def test_RA05_no_v1_copy_pattern(self):
         """
@@ -235,29 +263,32 @@ class TestNoCopyPaste:
         but must NOT appear as the value assigned to the V2 row.
         """
         import src.research.shadow_recalculation_service as svc_mod
+
         src_code = _inspect.getsource(svc_mod.ShadowRecalculationService.recalculate)
         # The V2 row must set entry_label from result, not from v1
-        assert "entry_label=result.entry_label" in src_code, (
-            "V2 row must assign entry_label=result.entry_label (from analyzer)"
-        )
+        assert (
+            "entry_label=result.entry_label" in src_code
+        ), "V2 row must assign entry_label=result.entry_label (from analyzer)"
         # v1.entry_label may appear in the diff-check line:
         # "if result.entry_label != v1.entry_label:" — that is correct
         # But it must NOT appear as "entry_label=v1.entry_label"
-        assert "entry_label=v1.entry_label" not in src_code, (
-            "V2 row must NOT copy entry_label directly from v1 row"
-        )
+        assert (
+            "entry_label=v1.entry_label" not in src_code
+        ), "V2 row must NOT copy entry_label directly from v1 row"
 
 
 # ── RA-06: Look-ahead check ───────────────────────────────────────────────────
+
 
 class TestNoLookahead:
     def test_RA06_prior_20d_high_excludes_today(self):
         """prior_20d_high must use high[-21:-1], which excludes today's bar."""
         import src.analyzers.entry_timing as at_mod
+
         src_code = _inspect.getsource(at_mod.EntryTimingAnalyzer.analyze)
-        assert "high[-21:-1]" in src_code, (
-            "prior_20d_high must use high[-21:-1] to exclude today (no look-ahead)"
-        )
+        assert (
+            "high[-21:-1]" in src_code
+        ), "prior_20d_high must use high[-21:-1] to exclude today (no look-ahead)"
 
     def test_RA06_prior_high_does_not_include_last_bar(self):
         """
@@ -269,14 +300,18 @@ class TestNoLookahead:
         dates = [date(2026, 1, 1) + timedelta(days=i) for i in range(n)]
         closes = [50.0] * n
         highs = [51.0] * n
-        highs[-1] = 999.0  # today's bar has an extreme high — must NOT affect prior_20d_high
-        df = pd.DataFrame({
-            "date": dates,
-            "close": closes,
-            "high": highs,
-            "low": [49.0] * n,
-            "volume": [1_000_000] * n,
-        })
+        highs[-1] = (
+            999.0  # today's bar has an extreme high — must NOT affect prior_20d_high
+        )
+        df = pd.DataFrame(
+            {
+                "date": dates,
+                "close": closes,
+                "high": highs,
+                "low": [49.0] * n,
+                "volume": [1_000_000] * n,
+            }
+        )
         result = analyzer.analyze("TEST", df)
         # prior_20d_high should be 51.0 (from day -21 to day -1), NOT 999.0
         assert result.prior_20d_high == 51.0, (
@@ -290,12 +325,13 @@ class TestNoLookahead:
         history = _make_ohlcv(n=90, base=100.0)
         result = analyzer.analyze("TEST", history)
         last_close = float(history["close"].iloc[-1])
-        assert result.entry_price == last_close, (
-            f"entry_price={result.entry_price} must equal signal-day close={last_close}"
-        )
+        assert (
+            result.entry_price == last_close
+        ), f"entry_price={result.entry_price} must equal signal-day close={last_close}"
 
 
 # ── RA-07: Maturity gate ──────────────────────────────────────────────────────
+
 
 class TestMaturityGate:
     """Uses TradingCalendar.from_dates() (research-only, no DB)."""
@@ -304,13 +340,26 @@ class TestMaturityGate:
     def cal(self):
         """Known Taiwan trading days Oct-Nov 2026 (from Neon 0050 proxy)."""
         known_days = [
-            date(2026, 10, 1), date(2026, 10, 2), date(2026, 10, 5),
-            date(2026, 10, 6), date(2026, 10, 7), date(2026, 10, 8),
-            date(2026, 10, 9), date(2026, 10, 12), date(2026, 10, 13),
-            date(2026, 10, 14), date(2026, 10, 16), date(2026, 10, 21),
-            date(2026, 10, 22), date(2026, 10, 28), date(2026, 10, 29),
-            date(2026, 10, 30), date(2026, 11, 2), date(2026, 11, 3),
-            date(2026, 11, 4), date(2026, 11, 5),
+            date(2026, 10, 1),
+            date(2026, 10, 2),
+            date(2026, 10, 5),
+            date(2026, 10, 6),
+            date(2026, 10, 7),
+            date(2026, 10, 8),
+            date(2026, 10, 9),
+            date(2026, 10, 12),
+            date(2026, 10, 13),
+            date(2026, 10, 14),
+            date(2026, 10, 16),
+            date(2026, 10, 21),
+            date(2026, 10, 22),
+            date(2026, 10, 28),
+            date(2026, 10, 29),
+            date(2026, 10, 30),
+            date(2026, 11, 2),
+            date(2026, 11, 3),
+            date(2026, 11, 4),
+            date(2026, 11, 5),
         ]
         return TradingCalendar.from_dates(known_days)
 
@@ -337,7 +386,9 @@ class TestMaturityGate:
         # Oct 10, 2026 is not in our calendar (National Day / weekend)
         result = cal.add_trading_days(date(2026, 10, 10), 0)
         # Oct 12 is the next trading day after Oct 10
-        assert result == date(2026, 10, 12), f"Expected Oct 12 as next day from Oct 10, got {result}"
+        assert result == date(
+            2026, 10, 12
+        ), f"Expected Oct 12 as next day from Oct 10, got {result}"
 
     def test_RA07_count_trading_days_correct(self, cal):
         """count_trading_days between Oct 29 and Nov 5 = 6 (inclusive)."""
@@ -347,6 +398,7 @@ class TestMaturityGate:
 
 
 # ── RA-08: Prospective classification ─────────────────────────────────────────
+
 
 class TestProspectiveClassification:
     """
@@ -366,9 +418,9 @@ class TestProspectiveClassification:
         # Rule: prospective requires signal_date + 1 trading day >= created_at.date()
         # (captured before or on the execution day)
         is_prospective = created_at.date() <= signal_trade_date + timedelta(days=1)
-        assert not is_prospective, (
-            "Approval B/C rows created Nov 5 for Oct 29 signal must be RETROSPECTIVE"
-        )
+        assert (
+            not is_prospective
+        ), "Approval B/C rows created Nov 5 for Oct 29 signal must be RETROSPECTIVE"
 
     def test_RA08_all_approval_bc_dates_are_retrospective(self):
         """
@@ -408,6 +460,7 @@ class TestProspectiveClassification:
 
 # ── RA-09: V1_ALREADY_CONTAINS_V2_FIX (zero label changes) ───────────────────
 
+
 class TestResearchIdentity:
     def test_RA09_zero_label_changes_when_same_logic(self):
         """
@@ -416,9 +469,10 @@ class TestResearchIdentity:
         """
         from sqlalchemy import create_engine
         from sqlalchemy.orm import sessionmaker
+
         from src.database import DailyPrice, init_db
-        from src.research.shadow_recalculation_service import ShadowRecalculationService
         from src.research.models import ResearchBase
+        from src.research.shadow_recalculation_service import ShadowRecalculationService
 
         # Set up isolated test DBs
         prod_eng = create_engine("sqlite:///:memory:")
@@ -435,38 +489,51 @@ class TestResearchIdentity:
         # Add 90 price bars
         with ProdS() as ps:
             for i in range(n):
-                ps.add(DailyPrice(
-                    stock_id=stock_id,
-                    date=date(2026, 1, 1) + timedelta(days=i),
-                    close=100.0 + i * 0.3,
-                    high=100.0 + i * 0.3 + 1,
-                    low=100.0 + i * 0.3 - 1,
-                    volume=1_000_000,
-                ))
+                ps.add(
+                    DailyPrice(
+                        stock_id=stock_id,
+                        date=date(2026, 1, 1) + timedelta(days=i),
+                        close=100.0 + i * 0.3,
+                        high=100.0 + i * 0.3 + 1,
+                        low=100.0 + i * 0.3 - 1,
+                        volume=1_000_000,
+                    )
+                )
             ps.commit()
 
         # Create V1 row using same analyzer (simulating what Approval B did)
-        from src.analyzers.entry_timing import EntryTimingAnalyzer
         import pandas as pd
 
+        from src.analyzers.entry_timing import EntryTimingAnalyzer
+
         with ProdS() as ps:
-            rows = ps.query(DailyPrice).filter(
-                DailyPrice.stock_id == stock_id,
-                DailyPrice.date <= trade_date,
-            ).all()
-        df = pd.DataFrame([{
-            "date": r.date,
-            "close": r.close,
-            "high": r.high,
-            "low": r.low,
-            "volume": r.volume,
-        } for r in rows])
+            rows = (
+                ps.query(DailyPrice)
+                .filter(
+                    DailyPrice.stock_id == stock_id,
+                    DailyPrice.date <= trade_date,
+                )
+                .all()
+            )
+        df = pd.DataFrame(
+            [
+                {
+                    "date": r.date,
+                    "close": r.close,
+                    "high": r.high,
+                    "low": r.low,
+                    "volume": r.volume,
+                }
+                for r in rows
+            ]
+        )
 
         analyzer = EntryTimingAnalyzer()
         v1_result = analyzer.analyze(stock_id, df)
 
         # Store V1 row in research DB
         from datetime import datetime
+
         with ResS() as rs:
             v1_row = V2ShadowSignal(
                 trade_date=trade_date,
@@ -506,12 +573,14 @@ class TestResearchIdentity:
         If V1 had old (stale) data but V2 has fresh data, label_changes > 0.
         This shows the recalc pipeline is functional, not stuck.
         """
+        from datetime import datetime
+
         from sqlalchemy import create_engine
         from sqlalchemy.orm import sessionmaker
+
         from src.database import DailyPrice, init_db
-        from src.research.shadow_recalculation_service import ShadowRecalculationService
         from src.research.models import ResearchBase
-        from datetime import datetime
+        from src.research.shadow_recalculation_service import ShadowRecalculationService
 
         prod_eng = create_engine("sqlite:///:memory:")
         init_db(prod_eng)
@@ -535,28 +604,32 @@ class TestResearchIdentity:
                     close = 103.0  # breaks above prior 20d high
                     high = 104.0
                     volume = 2_500_000  # vol surge
-                ps.add(DailyPrice(
-                    stock_id=stock_id,
-                    date=date(2026, 1, 1) + timedelta(days=i),
-                    close=close,
-                    high=high,
-                    low=close - 1.0,
-                    volume=volume,
-                ))
+                ps.add(
+                    DailyPrice(
+                        stock_id=stock_id,
+                        date=date(2026, 1, 1) + timedelta(days=i),
+                        close=close,
+                        high=high,
+                        low=close - 1.0,
+                        volume=volume,
+                    )
+                )
             ps.commit()
 
         # Store a V1 row with a DIFFERENT label (simulating stale old-code output)
         with ResS() as rs:
-            rs.add(V2ShadowSignal(
-                trade_date=trade_date,
-                stock_id=stock_id,
-                research_version="v2_research_v1",
-                is_legacy=True,  # intentionally mark as old to test scenario
-                entry_label="WAIT_FOR_PULLBACK",  # deliberately wrong label
-                entry_price=100.0,
-                data_bars=90,
-                created_at=datetime.utcnow(),
-            ))
+            rs.add(
+                V2ShadowSignal(
+                    trade_date=trade_date,
+                    stock_id=stock_id,
+                    research_version="v2_research_v1",
+                    is_legacy=True,  # intentionally mark as old to test scenario
+                    entry_label="WAIT_FOR_PULLBACK",  # deliberately wrong label
+                    entry_price=100.0,
+                    data_bars=90,
+                    created_at=datetime.utcnow(),
+                )
+            )
             rs.commit()
 
         # Recalculate — V2 will compute ENTRY_READY based on fresh data
@@ -586,6 +659,7 @@ class TestResearchIdentity:
 
 # ── RA-10: ResearchBase isolation ─────────────────────────────────────────────
 
+
 class TestResearchBaseIsolation:
     def test_RA10_no_shared_tables_with_production(self):
         """ResearchBase tables must not appear in production Base."""
@@ -594,17 +668,19 @@ class TestResearchBaseIsolation:
         research_tables = set(ResearchBase.metadata.tables.keys())
         prod_tables = set(ProdBase.metadata.tables.keys())
         overlap = research_tables & prod_tables
-        assert not overlap, (
-            f"Research and production share tables (isolation violation): {overlap}"
-        )
+        assert (
+            not overlap
+        ), f"Research and production share tables (isolation violation): {overlap}"
 
     def test_RA10_v2_shadow_signal_not_in_production_base(self):
         """v2_shadow_signals specifically must not be in production Base."""
         from src.database import Base as ProdBase
+
         assert "v2_shadow_signals" not in ProdBase.metadata.tables
 
 
 # ── RA-11: is_legacy default is False ─────────────────────────────────────────
+
 
 class TestIsLegacyDefault:
     def test_RA11_v2_research_v1_created_with_fix_has_is_legacy_false(self):
@@ -614,6 +690,7 @@ class TestIsLegacyDefault:
         The model default is False and the service does not override it.
         """
         import src.research.entry_timing_research_service as svc_mod
+
         src_code = _inspect.getsource(svc_mod.EntryTimingResearchService.run_for_date)
         # The service must NOT set is_legacy=True (it relies on default=False)
         assert "is_legacy=True" not in src_code, (
@@ -626,12 +703,13 @@ class TestIsLegacyDefault:
         # Get the column default from the ORM model
         col = V2ShadowSignal.__table__.columns["is_legacy"]
         # The default should be False
-        assert col.default.arg is False or col.default is not None, (
-            "V2ShadowSignal.is_legacy must default to False"
-        )
+        assert (
+            col.default.arg is False or col.default is not None
+        ), "V2ShadowSignal.is_legacy must default to False"
 
 
 # ── RA-12: NO_MEANINGFUL_STRATEGY_DIFFERENCE ──────────────────────────────────
+
 
 class TestNoMeaningfulDifference:
     def test_RA12_identical_return_series_gives_zero_paired_delta(self):
@@ -647,12 +725,12 @@ class TestNoMeaningfulDifference:
         paired_deltas = [v2 - v1 for v2, v1 in zip(v2_returns, v1_returns)]
         mean_delta = sum(paired_deltas) / len(paired_deltas)
 
-        assert mean_delta == 0.0, (
-            f"Identical strategies must have zero paired delta, got {mean_delta}"
-        )
-        assert all(d == 0.0 for d in paired_deltas), (
-            "All paired deltas must be zero for identical strategy results"
-        )
+        assert (
+            mean_delta == 0.0
+        ), f"Identical strategies must have zero paired delta, got {mean_delta}"
+        assert all(
+            d == 0.0 for d in paired_deltas
+        ), "All paired deltas must be zero for identical strategy results"
 
     def test_RA12_zero_variance_paired_delta_cannot_be_significant(self):
         """
@@ -662,9 +740,9 @@ class TestNoMeaningfulDifference:
         paired_deltas = [0.0] * 1021  # 1021 = actual Approval C pairs
 
         variance = np.var(paired_deltas)
-        assert variance == 0.0, (
-            "Zero variance: cannot compute meaningful t-statistic or CI"
-        )
+        assert (
+            variance == 0.0
+        ), "Zero variance: cannot compute meaningful t-statistic or CI"
         # std deviation is 0 → t-statistic undefined (division by zero)
         std = np.std(paired_deltas)
         assert std == 0.0

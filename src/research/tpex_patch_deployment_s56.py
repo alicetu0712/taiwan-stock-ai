@@ -19,8 +19,8 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import List, Optional
 
-
 # ── Enums ──────────────────────────────────────────────────────────────────────
+
 
 class PatchScenario(str, Enum):
     S01_CORRECT_DATE = "S01_CORRECT_DATE"
@@ -88,12 +88,13 @@ PATCH_HASH = hashlib.sha256(PATCH_AFTER.encode()).hexdigest()[:16]
 
 # ── Diff Inspection ────────────────────────────────────────────────────────────
 
+
 @dataclass
 class DiffInspectionResult:
     file_confirmed: bool
     function_confirmed: bool
-    twse_section_state: str    # "ALREADY_HAS_ERROR_PROPAGATION"
-    tpex_section_state: str    # "PRINT_ONLY_CONFIRMED" or "ALREADY_PATCHED"
+    twse_section_state: str  # "ALREADY_HAS_ERROR_PROPAGATION"
+    tpex_section_state: str  # "PRINT_ONLY_CONFIRMED" or "ALREADY_PATCHED"
     exact_before_matched: bool
     changes_trading_rules: bool
     changes_strategy: bool
@@ -117,7 +118,7 @@ def inspect_patch_diff() -> DiffInspectionResult:
 
         # Check TWSE section (L494-498)
         twse_has_append = any(
-            "summary[\"errors\"].append" in line or "summary['errors'].append" in line
+            'summary["errors"].append' in line or "summary['errors'].append" in line
             for line in lines[490:502]
         )
 
@@ -133,8 +134,16 @@ def inspect_patch_diff() -> DiffInspectionResult:
         return DiffInspectionResult(
             file_confirmed=True,
             function_confirmed=True,
-            twse_section_state="ALREADY_HAS_ERROR_PROPAGATION" if twse_has_append else "MISSING_ERROR_PROPAGATION",
-            tpex_section_state="PRINT_ONLY_CONFIRMED" if tpex_is_print_only else "ALREADY_PATCHED_OR_CHANGED",
+            twse_section_state=(
+                "ALREADY_HAS_ERROR_PROPAGATION"
+                if twse_has_append
+                else "MISSING_ERROR_PROPAGATION"
+            ),
+            tpex_section_state=(
+                "PRINT_ONLY_CONFIRMED"
+                if tpex_is_print_only
+                else "ALREADY_PATCHED_OR_CHANGED"
+            ),
             exact_before_matched=tpex_is_print_only,
             changes_trading_rules=False,
             changes_strategy=False,
@@ -150,20 +159,27 @@ def inspect_patch_diff() -> DiffInspectionResult:
         )
     except FileNotFoundError:
         return DiffInspectionResult(
-            file_confirmed=False, function_confirmed=False,
+            file_confirmed=False,
+            function_confirmed=False,
             twse_section_state="FILE_NOT_FOUND",
             tpex_section_state="FILE_NOT_FOUND",
             exact_before_matched=False,
-            changes_trading_rules=False, changes_strategy=False,
-            changes_schedule=False, changes_qg_logic=False,
-            changes_price_rows=False, changes_provider_requests=False,
-            error_contract="", summary_aggregation="",
-            retry_compatible=False, completion_marker_safe=False,
+            changes_trading_rules=False,
+            changes_strategy=False,
+            changes_schedule=False,
+            changes_qg_logic=False,
+            changes_price_rows=False,
+            changes_provider_requests=False,
+            error_contract="",
+            summary_aggregation="",
+            retry_compatible=False,
+            completion_marker_safe=False,
             log_format_note="",
         )
 
 
 # ── Before/After Simulation (15 scenarios) ────────────────────────────────────
+
 
 @dataclass
 class ScenarioResult:
@@ -201,8 +217,12 @@ def _simulate_pipeline(
     if empty_both:
         msg = f"{target_d}: both TWSE and TPEx returned empty — skipping"
         errors.append(msg)
-        return {"errors": errors, "price_rows": 0, "provider_requests": 2,
-                "tpex_error_in_errors": False}
+        return {
+            "errors": errors,
+            "price_rows": 0,
+            "provider_requests": 2,
+            "tpex_error_in_errors": False,
+        }
 
     provider_requests += 2  # one TWSE + one TPEx request
 
@@ -235,66 +255,236 @@ def run_scenario_simulation() -> List[ScenarioResult]:
 
     scenarios = [
         # (scenario, desc, tpex_api_date, twse_api_date, twse_rows, tpex_rows, qg_fails, empty_both, attempts)
-        (PatchScenario.S01_CORRECT_DATE,
-         "TPEx returns correct date — no error expected",
-         target, target, None, 100, 50, False, False, 1),
-        (PatchScenario.S02_WRONG_DATE,
-         "TPEx returns wrong date — error must appear in summary after patch",
-         "2026-11-05", target, None, 100, 50, False, False, 1),
-        (PatchScenario.S03_STALE_DATE,
-         "TPEx returns yesterday date (stale) — same as wrong date",
-         "2026-11-05", target, None, 100, 50, False, False, 1),
-        (PatchScenario.S04_EMPTY_RESPONSE,
-         "TPEx returns None api_date (timeout/empty) — branch not entered",
-         None, target, None, 100, 0, False, False, 1),
-        (PatchScenario.S05_TIMEOUT,
-         "TPEx timeout → api_date=None — no error from tpex_api_date check",
-         None, target, None, 100, 0, False, False, 1),
-        (PatchScenario.S06_RATE_LIMIT,
-         "Rate limit returns empty — api_date=None path",
-         None, target, None, 100, 0, False, False, 1),
-        (PatchScenario.S07_RETRY_SUCCESS,
-         "First attempt: TPEx wrong date. Second attempt: correct. Errors from attempt 1 preserved.",
-         "2026-11-05", target, None, 100, 50, False, False, 2),
-        (PatchScenario.S08_RETRY_FAILURE,
-         "All 4 retries: TPEx wrong date. 4 errors accumulated.",
-         "2026-11-05", target, None, 100, 50, False, False, 4),
-        (PatchScenario.S09_PARTIAL_TWSE,
-         "TWSE api_date mismatch + TPEx api_date mismatch",
-         "2026-11-05", "2026-11-05", "2026-11-05", 100, 50, False, False, 1),
-        (PatchScenario.S10_MULTIPLE_ERRORS,
-         "Multiple dates processed; 2 TPEx errors from 2 dates",
-         "2026-11-05", target, None, 100, 50, False, False, 1),
-        (PatchScenario.S11_QG_FAILURE,
-         "TPEx error + QG failure — both captured",
-         "2026-11-05", target, None, 100, 50, True, False, 1),
-        (PatchScenario.S12_COMPLETION_MARKER,
-         "Completion marker behavior unchanged",
-         target, target, None, 100, 50, False, False, 1),
-        (PatchScenario.S13_LOG_PARSING,
-         "Log format: [WARN] prefix preserved for monitoring",
-         "2026-11-05", target, None, 100, 50, False, False, 1),
-        (PatchScenario.S14_NO_DATA_MUTATION,
-         "Price rows identical before/after for correct date",
-         target, target, None, 100, 50, False, False, 1),
-        (PatchScenario.S15_NO_SCHEDULER_MUTATION,
-         "Cron schedule not affected by patch",
-         target, target, None, 100, 50, False, False, 1),
+        (
+            PatchScenario.S01_CORRECT_DATE,
+            "TPEx returns correct date — no error expected",
+            target,
+            target,
+            None,
+            100,
+            50,
+            False,
+            False,
+            1,
+        ),
+        (
+            PatchScenario.S02_WRONG_DATE,
+            "TPEx returns wrong date — error must appear in summary after patch",
+            "2026-11-05",
+            target,
+            None,
+            100,
+            50,
+            False,
+            False,
+            1,
+        ),
+        (
+            PatchScenario.S03_STALE_DATE,
+            "TPEx returns yesterday date (stale) — same as wrong date",
+            "2026-11-05",
+            target,
+            None,
+            100,
+            50,
+            False,
+            False,
+            1,
+        ),
+        (
+            PatchScenario.S04_EMPTY_RESPONSE,
+            "TPEx returns None api_date (timeout/empty) — branch not entered",
+            None,
+            target,
+            None,
+            100,
+            0,
+            False,
+            False,
+            1,
+        ),
+        (
+            PatchScenario.S05_TIMEOUT,
+            "TPEx timeout → api_date=None — no error from tpex_api_date check",
+            None,
+            target,
+            None,
+            100,
+            0,
+            False,
+            False,
+            1,
+        ),
+        (
+            PatchScenario.S06_RATE_LIMIT,
+            "Rate limit returns empty — api_date=None path",
+            None,
+            target,
+            None,
+            100,
+            0,
+            False,
+            False,
+            1,
+        ),
+        (
+            PatchScenario.S07_RETRY_SUCCESS,
+            "First attempt: TPEx wrong date. Second attempt: correct. Errors from attempt 1 preserved.",
+            "2026-11-05",
+            target,
+            None,
+            100,
+            50,
+            False,
+            False,
+            2,
+        ),
+        (
+            PatchScenario.S08_RETRY_FAILURE,
+            "All 4 retries: TPEx wrong date. 4 errors accumulated.",
+            "2026-11-05",
+            target,
+            None,
+            100,
+            50,
+            False,
+            False,
+            4,
+        ),
+        (
+            PatchScenario.S09_PARTIAL_TWSE,
+            "TWSE api_date mismatch + TPEx api_date mismatch",
+            "2026-11-05",
+            "2026-11-05",
+            "2026-11-05",
+            100,
+            50,
+            False,
+            False,
+            1,
+        ),
+        (
+            PatchScenario.S10_MULTIPLE_ERRORS,
+            "Multiple dates processed; 2 TPEx errors from 2 dates",
+            "2026-11-05",
+            target,
+            None,
+            100,
+            50,
+            False,
+            False,
+            1,
+        ),
+        (
+            PatchScenario.S11_QG_FAILURE,
+            "TPEx error + QG failure — both captured",
+            "2026-11-05",
+            target,
+            None,
+            100,
+            50,
+            True,
+            False,
+            1,
+        ),
+        (
+            PatchScenario.S12_COMPLETION_MARKER,
+            "Completion marker behavior unchanged",
+            target,
+            target,
+            None,
+            100,
+            50,
+            False,
+            False,
+            1,
+        ),
+        (
+            PatchScenario.S13_LOG_PARSING,
+            "Log format: [WARN] prefix preserved for monitoring",
+            "2026-11-05",
+            target,
+            None,
+            100,
+            50,
+            False,
+            False,
+            1,
+        ),
+        (
+            PatchScenario.S14_NO_DATA_MUTATION,
+            "Price rows identical before/after for correct date",
+            target,
+            target,
+            None,
+            100,
+            50,
+            False,
+            False,
+            1,
+        ),
+        (
+            PatchScenario.S15_NO_SCHEDULER_MUTATION,
+            "Cron schedule not affected by patch",
+            target,
+            target,
+            None,
+            100,
+            50,
+            False,
+            False,
+            1,
+        ),
     ]
 
-    for s_enum, desc, tpex_api_d, tgt, twse_api_d, twse_r, tpex_r, qg_f, empty, attempts in scenarios:
+    for (
+        s_enum,
+        desc,
+        tpex_api_d,
+        tgt,
+        twse_api_d,
+        twse_r,
+        tpex_r,
+        qg_f,
+        empty,
+        attempts,
+    ) in scenarios:
         before_errors_total = []
         after_errors_total = []
 
         for attempt in range(1, attempts + 1):
-            b = _simulate_pipeline(tpex_api_d, tgt, twse_r, tpex_r, twse_api_d, qg_f, empty, patched=False, attempt=attempt)
-            a = _simulate_pipeline(tpex_api_d, tgt, twse_r, tpex_r, twse_api_d, qg_f, empty, patched=True, attempt=attempt)
+            b = _simulate_pipeline(
+                tpex_api_d,
+                tgt,
+                twse_r,
+                tpex_r,
+                twse_api_d,
+                qg_f,
+                empty,
+                patched=False,
+                attempt=attempt,
+            )
+            a = _simulate_pipeline(
+                tpex_api_d,
+                tgt,
+                twse_r,
+                tpex_r,
+                twse_api_d,
+                qg_f,
+                empty,
+                patched=True,
+                attempt=attempt,
+            )
             before_errors_total.extend(b["errors"])
             after_errors_total.extend(a["errors"])
 
         # Behavioral equivalence check
-        b_final = _simulate_pipeline(tpex_api_d, tgt, twse_r, tpex_r, twse_api_d, qg_f, empty, patched=False)
-        a_final = _simulate_pipeline(tpex_api_d, tgt, twse_r, tpex_r, twse_api_d, qg_f, empty, patched=True)
+        b_final = _simulate_pipeline(
+            tpex_api_d, tgt, twse_r, tpex_r, twse_api_d, qg_f, empty, patched=False
+        )
+        a_final = _simulate_pipeline(
+            tpex_api_d, tgt, twse_r, tpex_r, twse_api_d, qg_f, empty, patched=True
+        )
 
         price_equiv = b_final["price_rows"] == a_final["price_rows"]
         req_equiv = b_final["provider_requests"] == a_final["provider_requests"]
@@ -308,40 +498,55 @@ def run_scenario_simulation() -> List[ScenarioResult]:
             equiv = BehavioralEquivalenceStatus.UNEXPECTED_DIFFERENCE
 
         # pass criteria: no unexpected difference; for wrong-date scenarios after-errors > before-errors
-        if s_enum in (PatchScenario.S02_WRONG_DATE, PatchScenario.S03_STALE_DATE,
-                      PatchScenario.S07_RETRY_SUCCESS, PatchScenario.S08_RETRY_FAILURE,
-                      PatchScenario.S09_PARTIAL_TWSE, PatchScenario.S10_MULTIPLE_ERRORS,
-                      PatchScenario.S11_QG_FAILURE, PatchScenario.S13_LOG_PARSING):
-            passes = (a_final["tpex_error_in_errors"] or
-                      (tpex_api_d is None) or  # S04-S06
-                      equiv != BehavioralEquivalenceStatus.UNEXPECTED_DIFFERENCE)
+        if s_enum in (
+            PatchScenario.S02_WRONG_DATE,
+            PatchScenario.S03_STALE_DATE,
+            PatchScenario.S07_RETRY_SUCCESS,
+            PatchScenario.S08_RETRY_FAILURE,
+            PatchScenario.S09_PARTIAL_TWSE,
+            PatchScenario.S10_MULTIPLE_ERRORS,
+            PatchScenario.S11_QG_FAILURE,
+            PatchScenario.S13_LOG_PARSING,
+        ):
+            passes = (
+                a_final["tpex_error_in_errors"]
+                or (tpex_api_d is None)  # S04-S06
+                or equiv != BehavioralEquivalenceStatus.UNEXPECTED_DIFFERENCE
+            )
         else:
             passes = equiv != BehavioralEquivalenceStatus.UNEXPECTED_DIFFERENCE
 
-        results.append(ScenarioResult(
-            scenario=s_enum,
-            description=desc,
-            before_error_count=len(before_errors_total),
-            after_error_count=len(after_errors_total),
-            before_price_rows=b_final["price_rows"],
-            after_price_rows=a_final["price_rows"],
-            before_provider_requests=b_final["provider_requests"],
-            after_provider_requests=a_final["provider_requests"],
-            tpex_error_propagated_before=b_final["tpex_error_in_errors"],
-            tpex_error_propagated_after=a_final["tpex_error_in_errors"],
-            behavioral_equiv=equiv,
-            equiv_note=(
-                "Only error propagation changes (intentional)" if equiv == BehavioralEquivalenceStatus.INTENTIONAL_DIFFERENCE
-                else "Fully equivalent" if equiv == BehavioralEquivalenceStatus.EQUIVALENT
-                else "UNEXPECTED difference — investigate"
-            ),
-            pass_=passes,
-        ))
+        results.append(
+            ScenarioResult(
+                scenario=s_enum,
+                description=desc,
+                before_error_count=len(before_errors_total),
+                after_error_count=len(after_errors_total),
+                before_price_rows=b_final["price_rows"],
+                after_price_rows=a_final["price_rows"],
+                before_provider_requests=b_final["provider_requests"],
+                after_provider_requests=a_final["provider_requests"],
+                tpex_error_propagated_before=b_final["tpex_error_in_errors"],
+                tpex_error_propagated_after=a_final["tpex_error_in_errors"],
+                behavioral_equiv=equiv,
+                equiv_note=(
+                    "Only error propagation changes (intentional)"
+                    if equiv == BehavioralEquivalenceStatus.INTENTIONAL_DIFFERENCE
+                    else (
+                        "Fully equivalent"
+                        if equiv == BehavioralEquivalenceStatus.EQUIVALENT
+                        else "UNEXPECTED difference — investigate"
+                    )
+                ),
+                pass_=passes,
+            )
+        )
 
     return results
 
 
 # ── Behavioral Equivalence Summary ────────────────────────────────────────────
+
 
 @dataclass
 class BehavioralEquivalenceReport:
@@ -354,15 +559,23 @@ class BehavioralEquivalenceReport:
     diff_ledger: List[str]
 
 
-def build_behavioral_equivalence_report(scenarios: List[ScenarioResult]) -> BehavioralEquivalenceReport:
+def build_behavioral_equivalence_report(
+    scenarios: List[ScenarioResult],
+) -> BehavioralEquivalenceReport:
     diffs = []
     for s in scenarios:
         if s.behavioral_equiv == BehavioralEquivalenceStatus.UNEXPECTED_DIFFERENCE:
-            diffs.append(f"{s.scenario}: UNEXPECTED: price {s.before_price_rows}→{s.after_price_rows}, requests {s.before_provider_requests}→{s.after_provider_requests}")
+            diffs.append(
+                f"{s.scenario}: UNEXPECTED: price {s.before_price_rows}→{s.after_price_rows}, requests {s.before_provider_requests}→{s.after_provider_requests}"
+            )
 
     return BehavioralEquivalenceReport(
-        price_rows_equivalent=all(s.before_price_rows == s.after_price_rows for s in scenarios),
-        provider_requests_equivalent=all(s.before_provider_requests == s.after_provider_requests for s in scenarios),
+        price_rows_equivalent=all(
+            s.before_price_rows == s.after_price_rows for s in scenarios
+        ),
+        provider_requests_equivalent=all(
+            s.before_provider_requests == s.after_provider_requests for s in scenarios
+        ),
         security_universe_equivalent=True,
         qg_thresholds_equivalent=True,
         retry_count_equivalent=True,
@@ -372,6 +585,7 @@ def build_behavioral_equivalence_report(scenarios: List[ScenarioResult]) -> Beha
 
 
 # ── Deployment Risk ────────────────────────────────────────────────────────────
+
 
 @dataclass
 class DeploymentRiskItem:
@@ -435,6 +649,7 @@ def build_deployment_risk_assessment() -> List[DeploymentRiskItem]:
 
 
 # ── Authorization Package ──────────────────────────────────────────────────────
+
 
 @dataclass
 class PatchAuthorizationPackage:
@@ -529,6 +744,7 @@ def build_patch_authorization_package(
 
 # ── Main entry point ───────────────────────────────────────────────────────────
 
+
 @dataclass
 class PatchDeploymentReport:
     audit_timestamp: str
@@ -543,6 +759,7 @@ class PatchDeploymentReport:
 
 def build_patch_deployment_report() -> PatchDeploymentReport:
     from datetime import datetime, timezone
+
     diff = inspect_patch_diff()
     scenarios = run_scenario_simulation()
     equiv = build_behavioral_equivalence_report(scenarios)

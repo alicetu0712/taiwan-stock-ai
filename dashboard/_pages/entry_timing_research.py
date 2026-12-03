@@ -227,8 +227,10 @@ def page_entry_timing_research() -> None:
                 " V1 與 V2 使用相同演算法 — 請見下方等價聲明。"
             )
         else:
-            st.success("v2_research_v2：重算版本（Approval C，2026-11-05），is_legacy=False。"
-                       " 與 v2_research_v1 使用相同邏輯，結果完全一致。")
+            st.success(
+                "v2_research_v2：重算版本（Approval C，2026-11-05），is_legacy=False。"
+                " 與 v2_research_v1 使用相同邏輯，結果完全一致。"
+            )
 
     # V1/V2 EQUIVALENCE NOTICE — always shown
     st.warning(
@@ -240,13 +242,15 @@ def page_entry_timing_research() -> None:
         "Forward return 驗證最早於 2026-11-26（Oct 29 訊號 20D 成熟日）後開始。"
     )
 
-    tab1, tab2, tab3, tab4, tab5 = st.tabs([
-        "📋 訊號列表",
-        "📊 完整回測（FOS）",
-        "🔬 有效性分析",
-        "🔀 Hybrid 策略",
-        "⚠️ 已知限制",
-    ])
+    tab1, tab2, tab3, tab4, tab5 = st.tabs(
+        [
+            "📋 訊號列表",
+            "📊 完整回測（FOS）",
+            "🔬 有效性分析",
+            "🔀 Hybrid 策略",
+            "⚠️ 已知限制",
+        ]
+    )
 
     with tab1:
         _render_signal_list(research_version)
@@ -323,7 +327,9 @@ def _render_signal_list(research_version: str) -> None:
 
     # Filters
     all_labels = sorted(set(r["entry_label"] for r in rows))
-    sel_labels = st.multiselect("篩選 V2 標籤", all_labels, default=all_labels, key="et_label_filter")
+    sel_labels = st.multiselect(
+        "篩選 V2 標籤", all_labels, default=all_labels, key="et_label_filter"
+    )
     filtered = [r for r in rows if r["entry_label"] in sel_labels]
 
     import pandas as pd
@@ -333,21 +339,31 @@ def _render_signal_list(research_version: str) -> None:
         st.caption("無符合條件的資料")
         return
 
-    df_display = df[[
-        "trade_date", "stock_id", "v1_label", "entry_label",
-        "entry_price", "stop_price", "target_price",
-        "rr_ratio", "vol_ratio",
-    ]].rename(columns={
-        "trade_date": "日期",
-        "stock_id": "股票",
-        "v1_label": "V1 標籤",
-        "entry_label": "V2 進場標籤",
-        "entry_price": "進場價",
-        "stop_price": "停損價",
-        "target_price": "目標價",
-        "rr_ratio": "R/R",
-        "vol_ratio": "量比",
-    })
+    df_display = df[
+        [
+            "trade_date",
+            "stock_id",
+            "v1_label",
+            "entry_label",
+            "entry_price",
+            "stop_price",
+            "target_price",
+            "rr_ratio",
+            "vol_ratio",
+        ]
+    ].rename(
+        columns={
+            "trade_date": "日期",
+            "stock_id": "股票",
+            "v1_label": "V1 標籤",
+            "entry_label": "V2 進場標籤",
+            "entry_price": "進場價",
+            "stop_price": "停損價",
+            "target_price": "目標價",
+            "rr_ratio": "R/R",
+            "vol_ratio": "量比",
+        }
+    )
 
     for col in ["進場價", "停損價", "目標價", "R/R", "量比"]:
         df_display[col] = df_display[col].apply(_fmt_float)
@@ -413,7 +429,9 @@ def _render_full_backtest(research_version: str) -> None:
         st.metric("V2 可嘗試進場", result["v2_fillable_count"])
     with m3:
         fill_rate = result.get("fill_rate_pct")
-        st.metric("成交率（Fill Rate）", f"{fill_rate:.1f}%" if fill_rate is not None else "—")
+        st.metric(
+            "成交率（Fill Rate）", f"{fill_rate:.1f}%" if fill_rate is not None else "—"
+        )
     with m4:
         avg_wait = result.get("avg_waiting_days")
         st.metric("平均等待天數", f"{avg_wait:.1f}d" if avg_wait is not None else "—")
@@ -592,9 +610,11 @@ def _render_full_backtest(research_version: str) -> None:
 def _load_effectiveness_json() -> dict:
     import json
     import os
+
     path = os.path.join(
         os.path.dirname(os.path.dirname(os.path.dirname(__file__))),
-        "data", "effectiveness_analysis.json",
+        "data",
+        "effectiveness_analysis.json",
     )
     if not os.path.exists(path):
         return {}
@@ -614,23 +634,28 @@ def _verdict_color(verdict: str) -> str:
 def _render_group_table(groups: dict) -> None:
     """Render a group-performance dict as a colour-coded table."""
     import pandas as pd
+
     rows = []
     for label, s in groups.items():
         n = s.get("n", 0)
         delta = s.get("paired_delta_mean")
         ci = s.get("paired_delta_ci95")
-        rows.append({
-            "分組": label,
-            "N": n,
-            "V1 均值": _fmt_pct(s.get("v1_mean")),
-            "V2 FOS 均值": _fmt_pct(s.get("v2_mean")),
-            "配對 Delta": _fmt_pct(delta),
-            "95% CI": (
-                f"[{_fmt_pct(ci['lo'])}, {_fmt_pct(ci['hi'])}]" if ci else "—"
-            ),
-            "成交率": f"{s.get('fill_rate_pct'):.1f}%" if s.get("fill_rate_pct") else "—",
-            "樣本": "⚠️ 不足" if s.get("insufficient_sample") else "OK",
-        })
+        rows.append(
+            {
+                "分組": label,
+                "N": n,
+                "V1 均值": _fmt_pct(s.get("v1_mean")),
+                "V2 FOS 均值": _fmt_pct(s.get("v2_mean")),
+                "配對 Delta": _fmt_pct(delta),
+                "95% CI": (
+                    f"[{_fmt_pct(ci['lo'])}, {_fmt_pct(ci['hi'])}]" if ci else "—"
+                ),
+                "成交率": (
+                    f"{s.get('fill_rate_pct'):.1f}%" if s.get("fill_rate_pct") else "—"
+                ),
+                "樣本": "⚠️ 不足" if s.get("insufficient_sample") else "OK",
+            }
+        )
     if rows:
         st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
 
@@ -684,24 +709,36 @@ def _render_effectiveness_analysis() -> None:
     with m3:
         delta = summary.get("overall_paired_delta")
         color = "normal" if (delta or 0) >= 0 else "inverse"
-        st.metric("整體 Paired Delta（V2-V1）", _fmt_pct(delta), delta=_fmt_pct(delta), delta_color=color,
-                  help="V2 FOS 相較 V1 OHLC 平均每訊號多賺/少賺")
+        st.metric(
+            "整體 Paired Delta（V2-V1）",
+            _fmt_pct(delta),
+            delta=_fmt_pct(delta),
+            delta_color=color,
+            help="V2 FOS 相較 V1 OHLC 平均每訊號多賺/少賺",
+        )
     with m4:
         oos = summary.get("oos_paired_delta")
         oos_color = "normal" if (oos or 0) >= 0 else "inverse"
-        st.metric("OOS Delta", _fmt_pct(oos), delta=_fmt_pct(oos), delta_color=oos_color,
-                  help="樣本外 (OOS) 2026-07 to 2026-09 的 Paired Delta")
+        st.metric(
+            "OOS Delta",
+            _fmt_pct(oos),
+            delta=_fmt_pct(oos),
+            delta_color=oos_color,
+            help="樣本外 (OOS) 2026-07 to 2026-09 的 Paired Delta",
+        )
     with m5:
-        st.metric("OOS 通過", summary.get("oos_pass_fail", "—"),
-                  help="PASS = delta ≥ -1pp；FAIL = delta < -1pp")
+        st.metric(
+            "OOS 通過",
+            summary.get("oos_pass_fail", "—"),
+            help="PASS = delta ≥ -1pp；FAIL = delta < -1pp",
+        )
 
     st.markdown("---")
 
     # Tabs for each analysis section
-    ea_tabs = st.tabs([
-        "📋 資料稽核", "🔍 MA20 稽核", "📊 分組分析",
-        "⏱ Walk-forward", "🔧 敏感度"
-    ])
+    ea_tabs = st.tabs(
+        ["📋 資料稽核", "🔍 MA20 稽核", "📊 分組分析", "⏱ Walk-forward", "🔧 敏感度"]
+    )
 
     # ── Tab 1: Data Integrity Audit ───────────────────────────────────────────
     with ea_tabs[0]:
@@ -723,10 +760,14 @@ def _render_effectiveness_analysis() -> None:
 
         col_l, col_r = st.columns(2)
         with col_l:
-            st.caption(f"獨立股票數：{audit.get('unique_stocks')} | "
-                       f"獨立交易日：{audit.get('unique_dates')}")
-            st.caption(f"去重移除：{audit.get('dedup_removed')} | "
-                       f"未成熟（無足夠後續資料）：{audit.get('missing_maturity_count')}")
+            st.caption(
+                f"獨立股票數：{audit.get('unique_stocks')} | "
+                f"獨立交易日：{audit.get('unique_dates')}"
+            )
+            st.caption(
+                f"去重移除：{audit.get('dedup_removed')} | "
+                f"未成熟（無足夠後續資料）：{audit.get('missing_maturity_count')}"
+            )
             if audit.get("concentration_warning"):
                 st.warning("⚠️ 集中度警告：單一股票超過 15% 的去重成熟訊號")
             else:
@@ -736,6 +777,7 @@ def _render_effectiveness_analysis() -> None:
             label_dist = audit.get("entry_label_dist", {})
             if label_dist:
                 import pandas as pd
+
                 df_dist = pd.DataFrame(
                     [{"進場標籤": k, "數量": v} for k, v in label_dist.items()]
                 )
@@ -744,14 +786,18 @@ def _render_effectiveness_analysis() -> None:
         monthly = audit.get("monthly_dist", {})
         if monthly:
             import pandas as pd
-            df_monthly = pd.DataFrame([{"月份": k, "訊號數": v} for k, v in monthly.items()])
+
+            df_monthly = pd.DataFrame(
+                [{"月份": k, "訊號數": v} for k, v in monthly.items()]
+            )
             st.markdown("**月份分布（去重成熟）**")
             st.bar_chart(df_monthly.set_index("月份"))
 
         regime_dist = audit.get("regime_dist", {})
         if regime_dist:
             st.caption(
-                "市場狀態分布：" + "  |  ".join(f"{k}: {v}" for k, v in regime_dist.items())
+                "市場狀態分布："
+                + "  |  ".join(f"{k}: {v}" for k, v in regime_dist.items())
             )
 
     # ── Tab 2: MA20 Audit ─────────────────────────────────────────────────────
@@ -763,7 +809,11 @@ def _render_effectiveness_analysis() -> None:
         )
         ma = data.get("ma20_audit", {})
         assessment = ma.get("assessment", "—")
-        ma_color = "#16a34a" if assessment == "ACCURATE" else "#ca8a04" if assessment == "MINOR_DEVIATION" else "#dc2626"
+        ma_color = (
+            "#16a34a"
+            if assessment == "ACCURATE"
+            else "#ca8a04" if assessment == "MINOR_DEVIATION" else "#dc2626"
+        )
         st.markdown(
             f'<span style="background:{ma_color}20;border:1px solid {ma_color};'
             f'padding:4px 12px;border-radius:4px;font-weight:600;color:{ma_color}">'
@@ -774,9 +824,18 @@ def _render_effectiveness_analysis() -> None:
         with ma1:
             st.metric("稽核訊號數", ma.get("n_audited", "—"))
         with ma2:
-            st.metric("1% 以內比例", f"{ma.get('pct_within_1pct')}%" if ma.get("pct_within_1pct") is not None else "—")
+            st.metric(
+                "1% 以內比例",
+                (
+                    f"{ma.get('pct_within_1pct')}%"
+                    if ma.get("pct_within_1pct") is not None
+                    else "—"
+                ),
+            )
         with ma3:
-            st.metric("平均絕對誤差", _fmt_float(ma.get("ma20_vs_derived_mean_abs_diff"), 4))
+            st.metric(
+                "平均絕對誤差", _fmt_float(ma.get("ma20_vs_derived_mean_abs_diff"), 4)
+            )
         with ma4:
             st.metric("WAIT_PULLBACK 筆數", ma.get("wait_pullback_n", "—"))
 
@@ -799,9 +858,9 @@ def _render_effectiveness_analysis() -> None:
         )
 
         ga = data.get("group_analysis", {})
-        g_tabs = st.tabs([
-            "進場類型", "MA20 趨勢", "MA60 趨勢", "MA20 Gap", "市場狀態", "整體"
-        ])
+        g_tabs = st.tabs(
+            ["進場類型", "MA20 趨勢", "MA60 趨勢", "MA20 Gap", "市場狀態", "整體"]
+        )
 
         with g_tabs[0]:
             st.caption(
@@ -819,9 +878,7 @@ def _render_effectiveness_analysis() -> None:
             _render_group_table(ga.get("by_ma20_trend", {}))
 
         with g_tabs[2]:
-            st.caption(
-                "**MA60 趨勢**：需 ≥70 bars 歷史才能計算。unknown = 歷史不足。"
-            )
+            st.caption("**MA60 趨勢**：需 ≥70 bars 歷史才能計算。unknown = 歷史不足。")
             _render_group_table(ga.get("by_ma60_trend", {}))
 
         with g_tabs[3]:
@@ -855,24 +912,32 @@ def _render_effectiveness_analysis() -> None:
         wf = data.get("walk_forward", [])
         if wf:
             import pandas as pd
+
             rows = []
             for w in wf:
                 pf = w.get("pass_fail", "—")
                 is_oos = w.get("is_oos", False)
-                rows.append({
-                    "視窗": ("🔵 OOS: " if is_oos else "") + w.get("name", "—"),
-                    "測試期間": f"{w.get('test_start')} ～ {w.get('test_end')}",
-                    "N": w.get("n", 0),
-                    "Paired Delta": _fmt_pct(w.get("paired_delta_mean")),
-                    "95% CI": (
-                        f"[{_fmt_pct(w.get('paired_delta_ci95', {}).get('lo'))}, "
-                        f"{_fmt_pct(w.get('paired_delta_ci95', {}).get('hi'))}]"
-                        if w.get("paired_delta_ci95") else "—"
-                    ),
-                    "成交率": f"{w.get('fill_rate_pct'):.1f}%" if w.get("fill_rate_pct") else "—",
-                    "主要 Regime": w.get("dominant_regime", "—"),
-                    "通過/失敗": pf,
-                })
+                rows.append(
+                    {
+                        "視窗": ("🔵 OOS: " if is_oos else "") + w.get("name", "—"),
+                        "測試期間": f"{w.get('test_start')} ～ {w.get('test_end')}",
+                        "N": w.get("n", 0),
+                        "Paired Delta": _fmt_pct(w.get("paired_delta_mean")),
+                        "95% CI": (
+                            f"[{_fmt_pct(w.get('paired_delta_ci95', {}).get('lo'))}, "
+                            f"{_fmt_pct(w.get('paired_delta_ci95', {}).get('hi'))}]"
+                            if w.get("paired_delta_ci95")
+                            else "—"
+                        ),
+                        "成交率": (
+                            f"{w.get('fill_rate_pct'):.1f}%"
+                            if w.get("fill_rate_pct")
+                            else "—"
+                        ),
+                        "主要 Regime": w.get("dominant_regime", "—"),
+                        "通過/失敗": pf,
+                    }
+                )
             df_wf = pd.DataFrame(rows)
             st.dataframe(df_wf, use_container_width=True, hide_index=True)
 
@@ -894,6 +959,7 @@ def _render_effectiveness_analysis() -> None:
         sens = data.get("sensitivity_matrix", [])
         if sens:
             import pandas as pd
+
             overall_row = next((r for r in sens if r["variant"] == "_overall"), None)
             if overall_row:
                 robustness = overall_row.get("note", "—")
@@ -910,18 +976,26 @@ def _render_effectiveness_analysis() -> None:
                 if v["variant"] == "_overall":
                     continue
                 is_fragile = v.get("is_fragile", False)
-                rows.append({
-                    "變體": v["variant"],
-                    "說明": v.get("description", ""),
-                    "N": v.get("n", "—"),
-                    "Paired Delta": _fmt_pct(v.get("paired_delta_mean")),
-                    "V1 均值": _fmt_pct(v.get("v1_mean")),
-                    "V2 均值": _fmt_pct(v.get("v2_mean")),
-                    "成交率": f"{v.get('fill_rate_pct'):.1f}%" if v.get("fill_rate_pct") else "—",
-                    "穩健性": "🔴 FRAGILE" if is_fragile else "✅ OK",
-                })
+                rows.append(
+                    {
+                        "變體": v["variant"],
+                        "說明": v.get("description", ""),
+                        "N": v.get("n", "—"),
+                        "Paired Delta": _fmt_pct(v.get("paired_delta_mean")),
+                        "V1 均值": _fmt_pct(v.get("v1_mean")),
+                        "V2 均值": _fmt_pct(v.get("v2_mean")),
+                        "成交率": (
+                            f"{v.get('fill_rate_pct'):.1f}%"
+                            if v.get("fill_rate_pct")
+                            else "—"
+                        ),
+                        "穩健性": "🔴 FRAGILE" if is_fragile else "✅ OK",
+                    }
+                )
             if rows:
-                st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
+                st.dataframe(
+                    pd.DataFrame(rows), use_container_width=True, hide_index=True
+                )
         st.caption("⚠️ 不得選擇表現最佳的參數版本作為正式設定。")
 
 
@@ -929,9 +1003,11 @@ def _render_effectiveness_analysis() -> None:
 def _load_hybrid_json() -> dict:
     import json
     import os
+
     path = os.path.join(
         os.path.dirname(os.path.dirname(os.path.dirname(__file__))),
-        "data", "hybrid_backtest.json",
+        "data",
+        "hybrid_backtest.json",
     )
     if not os.path.exists(path):
         return {}
@@ -947,10 +1023,10 @@ def _render_hybrid_analysis() -> None:
         '<div style="background:#fff7ed;border:2px solid #f97316;'
         'border-radius:6px;padding:10px 14px;margin-bottom:16px">'
         '<span style="color:#c2410c;font-weight:700">⚠️ RETROSPECTIVE / IN-SAMPLE</span><br>'
-        'Hybrid V1 規則由同一組 2024-10 至 2026-09 研究資料推導出。'
-        '所有回顧性結果均屬<strong>樣本內 (IN-SAMPLE)</strong>，無法視為獨立驗證。<br>'
-        '真正的 OOS 驗證 = 2026-11-05 規則凍結後的前瞻影子 (Forward Shadow)。'
-        '</div>',
+        "Hybrid V1 規則由同一組 2024-10 至 2026-09 研究資料推導出。"
+        "所有回顧性結果均屬<strong>樣本內 (IN-SAMPLE)</strong>，無法視為獨立驗證。<br>"
+        "真正的 OOS 驗證 = 2026-11-05 規則凍結後的前瞻影子 (Forward Shadow)。"
+        "</div>",
         unsafe_allow_html=True,
     )
 
@@ -971,25 +1047,51 @@ def _render_hybrid_analysis() -> None:
         col_a, col_b, col_c = st.columns(3)
         col_a.metric("規則版本", meta.get("rule_version", "—"))
         col_b.metric("規則凍結時間", meta.get("rule_frozen_at", "—")[:10])
-        col_c.metric("有效訊號數", f"{meta.get('n_valid_signals', '—'):,}" if isinstance(meta.get('n_valid_signals'), int) else "—")
-        st.caption(f"分析期間：{meta.get('signal_period', '—')} | 凍結 commit：{meta.get('rule_frozen_commit', '—')}")
+        col_c.metric(
+            "有效訊號數",
+            (
+                f"{meta.get('n_valid_signals', '—'):,}"
+                if isinstance(meta.get("n_valid_signals"), int)
+                else "—"
+            ),
+        )
+        st.caption(
+            f"分析期間：{meta.get('signal_period', '—')} | 凍結 commit：{meta.get('rule_frozen_commit', '—')}"
+        )
 
-    htabs = st.tabs(["📊 三策略比較", "🎯 動作分佈", "🔍 子群分析", "🔮 前瞻影子", "📋 規則說明"])
+    htabs = st.tabs(
+        ["📊 三策略比較", "🎯 動作分佈", "🔍 子群分析", "🔮 前瞻影子", "📋 規則說明"]
+    )
 
     # ── Tab: Three-strategy comparison ────────────────────────────────────────
     with htabs[0]:
         import pandas as pd
+
         comp = data.get("comparison", {})
         strategies = comp.get("strategies", {})
         if strategies:
             rows = []
             for key, s in strategies.items():
-                rows.append({
-                    "策略": {"v1": "V1 (立即進場)", "v2_fos": "V2 FOS (等待進場)", "hybrid": "Hybrid V1 (條件選擇)"}.get(key, key),
-                    "訊號數": s.get("n", "—"),
-                    "平均淨報酬": f"{s.get('mean_net_ret', 0):+.3f}%" if s.get('mean_net_ret') is not None else "—",
-                    "勝率": f"{s.get('win_rate', 0):.1f}%" if s.get('win_rate') is not None else "—",
-                })
+                rows.append(
+                    {
+                        "策略": {
+                            "v1": "V1 (立即進場)",
+                            "v2_fos": "V2 FOS (等待進場)",
+                            "hybrid": "Hybrid V1 (條件選擇)",
+                        }.get(key, key),
+                        "訊號數": s.get("n", "—"),
+                        "平均淨報酬": (
+                            f"{s.get('mean_net_ret', 0):+.3f}%"
+                            if s.get("mean_net_ret") is not None
+                            else "—"
+                        ),
+                        "勝率": (
+                            f"{s.get('win_rate', 0):.1f}%"
+                            if s.get("win_rate") is not None
+                            else "—"
+                        ),
+                    }
+                )
             st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
 
         deltas = comp.get("paired_deltas", {})
@@ -1005,23 +1107,50 @@ def _render_hybrid_analysis() -> None:
                 s = deltas.get(pair_key, {})
                 ci = s.get("ci_95") or {}
                 verdict = s.get("ci_verdict", "—")
-                verdict_icon = {"POSITIVE_CI": "✅", "NEGATIVE_CI": "🔴", "CI_SPANS_ZERO": "⚪"}.get(verdict, "—")
-                delta_rows.append({
-                    "比較": pair_label,
-                    "平均差值": f"{s.get('mean', 0):+.3f}%" if s.get('mean') is not None else "—",
-                    "95% CI 下界": f"{ci.get('lo', '—'):.3f}%" if isinstance(ci.get('lo'), float) else "—",
-                    "95% CI 上界": f"{ci.get('hi', '—'):.3f}%" if isinstance(ci.get('hi'), float) else "—",
-                    "結論": f"{verdict_icon} {verdict}",
-                })
-            st.dataframe(pd.DataFrame(delta_rows), use_container_width=True, hide_index=True)
+                verdict_icon = {
+                    "POSITIVE_CI": "✅",
+                    "NEGATIVE_CI": "🔴",
+                    "CI_SPANS_ZERO": "⚪",
+                }.get(verdict, "—")
+                delta_rows.append(
+                    {
+                        "比較": pair_label,
+                        "平均差值": (
+                            f"{s.get('mean', 0):+.3f}%"
+                            if s.get("mean") is not None
+                            else "—"
+                        ),
+                        "95% CI 下界": (
+                            f"{ci.get('lo', '—'):.3f}%"
+                            if isinstance(ci.get("lo"), float)
+                            else "—"
+                        ),
+                        "95% CI 上界": (
+                            f"{ci.get('hi', '—'):.3f}%"
+                            if isinstance(ci.get("hi"), float)
+                            else "—"
+                        ),
+                        "結論": f"{verdict_icon} {verdict}",
+                    }
+                )
+            st.dataframe(
+                pd.DataFrame(delta_rows), use_container_width=True, hide_index=True
+            )
 
         switch = data.get("switch_summary", {})
         if switch:
             st.markdown("#### Hybrid 動作切換摘要（WAIT_FOR_PULLBACK 訊號）")
             col1, col2, col3 = st.columns(3)
-            col1.metric("WAIT_FOR_PULLBACK 總數", switch.get("total_wait_for_pullback", "—"))
-            col2.metric("保持等待 (Bear/Flat → 維持V2)", switch.get("kept_waiting", "—"))
-            col3.metric("切換直接進場 (Bull/Rising → 改用V1)", switch.get("switched_to_direct", "—"))
+            col1.metric(
+                "WAIT_FOR_PULLBACK 總數", switch.get("total_wait_for_pullback", "—")
+            )
+            col2.metric(
+                "保持等待 (Bear/Flat → 維持V2)", switch.get("kept_waiting", "—")
+            )
+            col3.metric(
+                "切換直接進場 (Bull/Rising → 改用V1)",
+                switch.get("switched_to_direct", "—"),
+            )
 
         st.caption(
             "⚠️ 所有數字均為回顧性 (IN-SAMPLE)。Hybrid 規則由同一資料推導，無法視為 OOS。"
@@ -1030,6 +1159,7 @@ def _render_hybrid_analysis() -> None:
     # ── Tab: Action distribution ───────────────────────────────────────────────
     with htabs[1]:
         import pandas as pd
+
         dist = data.get("action_distribution", {})
         if not dist:
             st.info("無動作分佈資料。")
@@ -1038,9 +1168,13 @@ def _render_hybrid_analysis() -> None:
             ac = dist.get("action_counts", {})
             if ac:
                 st.markdown("#### 整體動作分佈")
-                rows = [{"動作": k, "數量": v, "佔比": f"{v / dist['total'] * 100:.1f}%"}
-                        for k, v in sorted(ac.items(), key=lambda x: -x[1])]
-                st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
+                rows = [
+                    {"動作": k, "數量": v, "佔比": f"{v / dist['total'] * 100:.1f}%"}
+                    for k, v in sorted(ac.items(), key=lambda x: -x[1])
+                ]
+                st.dataframe(
+                    pd.DataFrame(rows), use_container_width=True, hide_index=True
+                )
 
             by_label = dist.get("by_entry_label", {})
             if by_label:
@@ -1049,9 +1183,17 @@ def _render_hybrid_analysis() -> None:
                 for lbl, actions in sorted(by_label.items()):
                     total_lbl = sum(actions.values())
                     for action, cnt in sorted(actions.items()):
-                        rows.append({"Entry Label": lbl, "Hybrid 動作": action,
-                                     "數量": cnt, "佔比": f"{cnt/total_lbl*100:.1f}%"})
-                st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
+                        rows.append(
+                            {
+                                "Entry Label": lbl,
+                                "Hybrid 動作": action,
+                                "數量": cnt,
+                                "佔比": f"{cnt/total_lbl*100:.1f}%",
+                            }
+                        )
+                st.dataframe(
+                    pd.DataFrame(rows), use_container_width=True, hide_index=True
+                )
 
             by_regime = dist.get("by_market_regime", {})
             if by_regime:
@@ -1060,40 +1202,69 @@ def _render_hybrid_analysis() -> None:
                 for regime, actions in sorted(by_regime.items()):
                     total_r = sum(actions.values())
                     for action, cnt in sorted(actions.items()):
-                        rows.append({"市場狀態": regime, "Hybrid 動作": action,
-                                     "數量": cnt, "佔比": f"{cnt/total_r*100:.1f}%"})
-                st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
+                        rows.append(
+                            {
+                                "市場狀態": regime,
+                                "Hybrid 動作": action,
+                                "數量": cnt,
+                                "佔比": f"{cnt/total_r*100:.1f}%",
+                            }
+                        )
+                st.dataframe(
+                    pd.DataFrame(rows), use_container_width=True, hide_index=True
+                )
 
     # ── Tab: Subgroup analysis ─────────────────────────────────────────────────
     with htabs[2]:
         import pandas as pd
+
         sub = data.get("subgroup_analysis", {})
         if not sub:
             st.info("無子群分析資料。")
         else:
+
             def _render_sub_table(title: str, groups: dict) -> None:
                 st.markdown(f"#### {title}")
                 rows = []
                 for key, s in sorted(groups.items()):
                     ci = s.get("ci_95") or {}
                     verdict = s.get("ci_verdict", "—")
-                    verdict_icon = {"POSITIVE_CI": "✅", "NEGATIVE_CI": "🔴", "CI_SPANS_ZERO": "⚪", "INSUFFICIENT_SAMPLE": "⚫"}.get(verdict, "—")
-                    rows.append({
-                        "群組": key,
-                        "N": s.get("n", "—"),
-                        "Hybrid vs V1 均值": f"{s.get('mean_delta', 0):+.3f}%" if s.get('mean_delta') is not None else "—",
-                        "95% CI": f"[{ci.get('lo','—')}, {ci.get('hi','—')}]" if ci else "—",
-                        "結論": f"{verdict_icon} {verdict}",
-                    })
+                    verdict_icon = {
+                        "POSITIVE_CI": "✅",
+                        "NEGATIVE_CI": "🔴",
+                        "CI_SPANS_ZERO": "⚪",
+                        "INSUFFICIENT_SAMPLE": "⚫",
+                    }.get(verdict, "—")
+                    rows.append(
+                        {
+                            "群組": key,
+                            "N": s.get("n", "—"),
+                            "Hybrid vs V1 均值": (
+                                f"{s.get('mean_delta', 0):+.3f}%"
+                                if s.get("mean_delta") is not None
+                                else "—"
+                            ),
+                            "95% CI": (
+                                f"[{ci.get('lo', '—')}, {ci.get('hi', '—')}]"
+                                if ci
+                                else "—"
+                            ),
+                            "結論": f"{verdict_icon} {verdict}",
+                        }
+                    )
                 if rows:
-                    st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
+                    st.dataframe(
+                        pd.DataFrame(rows), use_container_width=True, hide_index=True
+                    )
 
             _render_sub_table("依 Hybrid 動作", sub.get("by_hybrid_action", {}))
             _render_sub_table("依市場狀態", sub.get("by_market_regime", {}))
             _render_sub_table("依 MA20 趨勢", sub.get("by_ma20_trend", {}))
             _render_sub_table("依 Entry Label", sub.get("by_entry_label", {}))
 
-        st.caption("⚠️ 所有子群分析均為 IN-SAMPLE。需 Bonferroni 校正（~20 次比較 → α=0.0025）。")
+        st.caption(
+            "⚠️ 所有子群分析均為 IN-SAMPLE。需 Bonferroni 校正（~20 次比較 → α=0.0025）。"
+        )
 
     # ── Tab: Forward shadow ────────────────────────────────────────────────────
     with htabs[3]:
@@ -1207,10 +1378,10 @@ def _render_storage_health_panel(db_path: str) -> None:
     tables_missing = health.get("tables_missing", [])
 
     status_display = {
-        StorageHealthStatus.HEALTHY:  "✅ HEALTHY",
+        StorageHealthStatus.HEALTHY: "✅ HEALTHY",
         StorageHealthStatus.DEGRADED: "⚠️ DEGRADED",
-        StorageHealthStatus.BLOCKED:  "🔴 BLOCKED",
-        StorageHealthStatus.UNKNOWN:  "❓ UNKNOWN",
+        StorageHealthStatus.BLOCKED: "🔴 BLOCKED",
+        StorageHealthStatus.UNKNOWN: "❓ UNKNOWN",
     }.get(status, f"❓ {status}")
 
     col1, col2, col3, col4 = st.columns(4)
@@ -1228,9 +1399,7 @@ def _render_storage_health_panel(db_path: str) -> None:
     if status == StorageHealthStatus.HEALTHY and not tables_missing:
         st.success("✅ 儲存系統正常 — 三個研究表均已存在，連線可用。")
 
-    st.caption(
-        "儲存路徑已遮蔽。資料庫不含正式交易資料，不連結正式 Neon PostgreSQL。"
-    )
+    st.caption("儲存路徑已遮蔽。資料庫不含正式交易資料，不連結正式 Neon PostgreSQL。")
 
 
 def _render_ohlc_continuity_panel(db_path: str) -> None:
@@ -1246,6 +1415,7 @@ def _render_ohlc_continuity_panel(db_path: str) -> None:
 
     try:
         from src.research.ohlc_continuity_gate import GateResult, OHLCContinuityGate
+
         conn = _sqlite3.connect(db_path)
         gate = OHLCContinuityGate()
         trade_date = _date.today()
@@ -1299,6 +1469,7 @@ def _render_ohlc_continuity_panel(db_path: str) -> None:
     # Feature audit table
     if report.feature_audits:
         import pandas as pd
+
         audit_rows = [
             {
                 "特徵": fa.feature_name,
@@ -1309,7 +1480,9 @@ def _render_ohlc_continuity_panel(db_path: str) -> None:
             }
             for fa in report.feature_audits
         ]
-        st.dataframe(pd.DataFrame(audit_rows), use_container_width=True, hide_index=True)
+        st.dataframe(
+            pd.DataFrame(audit_rows), use_container_width=True, hide_index=True
+        )
 
     st.caption(
         f"檢查基準：{trade_date} | 市場代理：0050 | 窗口：{report.continuity_window} 交易日 | "
@@ -1319,8 +1492,9 @@ def _render_ohlc_continuity_panel(db_path: str) -> None:
 
 def _render_hybrid_forward_shadow_status() -> None:
     """Display forward shadow operational health from hybrid_forward_decision/outcome tables."""
-    import sqlite3
     import os
+    import sqlite3
+
     import pandas as pd
 
     st.markdown("### 🔮 Hybrid 前瞻影子（True OOS）")
@@ -1332,7 +1506,8 @@ def _render_hybrid_forward_shadow_status() -> None:
 
     db_path = os.path.join(
         os.path.dirname(os.path.dirname(os.path.dirname(__file__))),
-        "data", "platform.db",
+        "data",
+        "platform.db",
     )
 
     # ── H. Storage health panel ───────────────────────────────────────────────
@@ -1351,9 +1526,12 @@ def _render_hybrid_forward_shadow_status() -> None:
     conn = sqlite3.connect(db_path)
     try:
         # Check new schema tables
-        tables = {r[0] for r in conn.execute(
-            "SELECT name FROM sqlite_master WHERE type='table'"
-        ).fetchall()}
+        tables = {
+            r[0]
+            for r in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            ).fetchall()
+        }
 
         has_new_schema = "hybrid_forward_decision" in tables
         has_old_schema = "hybrid_forward_shadow" in tables
@@ -1398,7 +1576,9 @@ def _render_hybrid_forward_shadow_status() -> None:
             pass
 
         _backup_dir = _Path(db_path).parent / "backups"
-        _backup_count = len(list(_backup_dir.glob("*.db.bak"))) if _backup_dir.exists() else 0
+        _backup_count = (
+            len(list(_backup_dir.glob("*.db.bak"))) if _backup_dir.exists() else 0
+        )
 
         # Load alert state
         _alert_state_file = _Path(db_path).parent / ".alert_state.json"
@@ -1408,8 +1588,10 @@ def _render_hybrid_forward_shadow_status() -> None:
                 _alert_data = _json.loads(_alert_state_file.read_text())
                 _today_str = str(date.today())
                 _active_alerts = [
-                    a for a in _alert_data.get("alerts", [])
-                    if not a.get("resolved", False) and a.get("trade_date") == _today_str
+                    a
+                    for a in _alert_data.get("alerts", [])
+                    if not a.get("resolved", False)
+                    and a.get("trade_date") == _today_str
                 ]
             except Exception:
                 pass
@@ -1430,7 +1612,14 @@ def _render_hybrid_forward_shadow_status() -> None:
         col3.metric("執行狀態", _cron_state.get("status", "—"))
         col4.metric("備份檔案數", _backup_count)
         col1b, col2b, col3b, col4b = st.columns(4)
-        col1b.metric("觸發來源", "排程觸發" if _trigger_src == "cron_scheduled" else ("手動" if _trigger_src == "manual" else _trigger_src))
+        col1b.metric(
+            "觸發來源",
+            (
+                "排程觸發"
+                if _trigger_src == "cron_scheduled"
+                else ("手動" if _trigger_src == "manual" else _trigger_src)
+            ),
+        )
         col2b.metric("Process Exit Code", _exit_display)
         col3b.metric("新鮮度重試次數", _retry_display)
         col4b.metric("今日未解警報", len(_active_alerts))
@@ -1461,12 +1650,18 @@ def _render_hybrid_forward_shadow_status() -> None:
             }
 
             _info_statuses = {
-                "BLOCKED_STALE_DATA", "SKIPPED_NON_TRADING_DAY",
-                "NON_TRADING_DAY", "BLOCKED_LOCK", "BLOCKED_PARTIAL_MARKET",
+                "BLOCKED_STALE_DATA",
+                "SKIPPED_NON_TRADING_DAY",
+                "NON_TRADING_DAY",
+                "BLOCKED_LOCK",
+                "BLOCKED_PARTIAL_MARKET",
                 "DATA_NOT_READY",
             }
 
-            if not _execute_flag and _last_status not in ("SKIPPED_NON_TRADING_DAY", "NON_TRADING_DAY"):
+            if not _execute_flag and _last_status not in (
+                "SKIPPED_NON_TRADING_DAY",
+                "NON_TRADING_DAY",
+            ):
                 st.warning(
                     "⚠️ 最後執行為 dry-run（無 `--execute` 旗標）。"
                     "請確認 crontab 包含 `--execute`。"
@@ -1475,7 +1670,9 @@ def _render_hybrid_forward_shadow_status() -> None:
                 st.success(f"✅ 最後執行成功。資料日期：{_last_data}")
             elif _last_status in _info_statuses:
                 _desc = _STATUS_DESCRIPTIONS.get(_last_status, _last_status)
-                _detail_str = f"  \n詳情：{_freshness_detail}" if _freshness_detail else ""
+                _detail_str = (
+                    f"  \n詳情：{_freshness_detail}" if _freshness_detail else ""
+                )
                 st.info(f"ℹ️ **{_last_status}** — {_desc}{_detail_str}")
             else:
                 _desc = _STATUS_DESCRIPTIONS.get(_last_status, "")
@@ -1486,7 +1683,10 @@ def _render_hybrid_forward_shadow_status() -> None:
                 )
 
             # Full-market freshness status caption
-            if _freshness_status and _freshness_status not in ("FULL_MARKET_FRESH", "MARKET_CLOSED"):
+            if _freshness_status and _freshness_status not in (
+                "FULL_MARKET_FRESH",
+                "MARKET_CLOSED",
+            ):
                 _freshness_labels = {
                     "BENCHMARK_ONLY_UPDATED": "🕐 0050 已更新，等待全市場資料（約 16:30 後到齊）",
                     "PARTIAL_MARKET_UPDATE": "⚠️ 部分股票資料已到齊，尚未達最低門檻",
@@ -1511,8 +1711,10 @@ def _render_hybrid_forward_shadow_status() -> None:
 
         # ── G1. Operational Health ─────────────────────────────────────────────
         from src.research.hybrid_forward_db import (
-            get_operational_summary, get_matured_performance
+            get_matured_performance,
+            get_operational_summary,
         )
+
         summary = get_operational_summary(conn)
 
         st.markdown("#### G1. 系統健康")
@@ -1520,7 +1722,11 @@ def _render_hybrid_forward_shadow_status() -> None:
         col1, col2, col3, col4 = st.columns(4)
         col1.metric("最新執行日", latest["trade_date"] if latest else "—")
         status_val = latest["status"] if latest else "—"
-        status_color = "✅" if status_val == "SUCCESS" else ("⚠️" if status_val in ("PARTIAL", "CONFLICT") else "🔴")
+        status_color = (
+            "✅"
+            if status_val == "SUCCESS"
+            else ("⚠️" if status_val in ("PARTIAL", "CONFLICT") else "🔴")
+        )
         col2.metric("執行狀態", f"{status_color} {status_val}")
         col3.metric("連續失敗次數", summary.get("consecutive_failures", 0))
         col4.metric("衝突計數", latest["conflict_count"] if latest else 0)
@@ -1528,7 +1734,9 @@ def _render_hybrid_forward_shadow_status() -> None:
         # Data freshness from run log
         if latest and latest.get("input_data_date"):
             last_data = latest["input_data_date"]
-            st.caption(f"資料日期：{last_data} | 規則版本：hybrid_v1 | 規則凍結 commit：6602c3b")
+            st.caption(
+                f"資料日期：{last_data} | 規則版本：hybrid_v1 | 規則凍結 commit：6602c3b"
+            )
 
         # ── G2. Forward Cohort ────────────────────────────────────────────────
         st.markdown("#### G2. 前瞻記錄池")
@@ -1543,7 +1751,9 @@ def _render_hybrid_forward_shadow_status() -> None:
         col1.metric("成熟 5D", summary.get("matured_5d", 0))
         col2.metric("成熟 10D", summary.get("matured_10d", 0))
         col3.metric("成熟 20D", summary.get("matured_20d", 0))
-        pending = summary.get("prospective_decisions", 0) - summary.get("matured_20d", 0)
+        pending = summary.get("prospective_decisions", 0) - summary.get(
+            "matured_20d", 0
+        )
         col4.metric("待成熟", max(0, pending))
 
         if summary.get("prospective_decisions", 0) > 0:
@@ -1559,10 +1769,10 @@ def _render_hybrid_forward_shadow_status() -> None:
             st.markdown(
                 '<div style="background:#f0f9ff;border:1px solid #0284c7;'
                 'border-radius:4px;padding:10px 14px;margin:8px 0">'
-                '📊 <strong>尚無足夠前瞻樣本，等待未來交易日資料成熟。</strong><br>'
-                '需要至少 50 個成熟 PROSPECTIVE 記錄才能顯示有統計意義的績效。<br>'
-                '每日執行 <code>run_hybrid_forward_shadow.py</code> 累積記錄。'
-                '</div>',
+                "📊 <strong>尚無足夠前瞻樣本，等待未來交易日資料成熟。</strong><br>"
+                "需要至少 50 個成熟 PROSPECTIVE 記錄才能顯示有統計意義的績效。<br>"
+                "每日執行 <code>run_hybrid_forward_shadow.py</code> 累積記錄。"
+                "</div>",
                 unsafe_allow_html=True,
             )
         else:
@@ -1572,17 +1782,35 @@ def _render_hybrid_forward_shadow_status() -> None:
                 if perf:
                     n = perf["n_matured"]
                     hyb_v1 = perf.get("hybrid_vs_v1_mean_delta")
-                    perf_rows.append({
-                        "持有期": h.upper(),
-                        "N（成熟）": n,
-                        "V1 均值": f"{perf.get('v1_mean_ret', 0):+.3f}%" if perf.get("v1_mean_ret") else "—",
-                        "V2 均值": f"{perf.get('v2_mean_ret', 0):+.3f}%" if perf.get("v2_mean_ret") else "—",
-                        "Hybrid 均值": f"{perf.get('hybrid_mean_ret', 0):+.3f}%" if perf.get("hybrid_mean_ret") else "—",
-                        "Hybrid vs V1 Δ": f"{hyb_v1:+.3f}%" if hyb_v1 is not None else "—",
-                        "統計意義": "樣本不足（<200）" if n < 200 else "需 CI 計算",
-                    })
+                    perf_rows.append(
+                        {
+                            "持有期": h.upper(),
+                            "N（成熟）": n,
+                            "V1 均值": (
+                                f"{perf.get('v1_mean_ret', 0):+.3f}%"
+                                if perf.get("v1_mean_ret")
+                                else "—"
+                            ),
+                            "V2 均值": (
+                                f"{perf.get('v2_mean_ret', 0):+.3f}%"
+                                if perf.get("v2_mean_ret")
+                                else "—"
+                            ),
+                            "Hybrid 均值": (
+                                f"{perf.get('hybrid_mean_ret', 0):+.3f}%"
+                                if perf.get("hybrid_mean_ret")
+                                else "—"
+                            ),
+                            "Hybrid vs V1 Δ": (
+                                f"{hyb_v1:+.3f}%" if hyb_v1 is not None else "—"
+                            ),
+                            "統計意義": "樣本不足（<200）" if n < 200 else "需 CI 計算",
+                        }
+                    )
             if perf_rows:
-                st.dataframe(pd.DataFrame(perf_rows), use_container_width=True, hide_index=True)
+                st.dataframe(
+                    pd.DataFrame(perf_rows), use_container_width=True, hide_index=True
+                )
                 if matured_20d < 200:
                     st.warning(
                         f"⚠️ 目前 OOS 20D 成熟樣本 ({matured_20d}) 不足 200，結果無統計意義。"
@@ -1599,17 +1827,21 @@ def _render_hybrid_forward_shadow_status() -> None:
         if runs:
             run_rows = []
             for r in runs:
-                run_rows.append({
-                    "日期": r[0],
-                    "狀態": r[1],
-                    "新增": r[3],
-                    "略過": r[4],
-                    "衝突": r[5],
-                    "錯誤": r[6],
-                    "結果回填": r[7],
-                    "說明": r[8] or "",
-                })
-            st.dataframe(pd.DataFrame(run_rows), use_container_width=True, hide_index=True)
+                run_rows.append(
+                    {
+                        "日期": r[0],
+                        "狀態": r[1],
+                        "新增": r[3],
+                        "略過": r[4],
+                        "衝突": r[5],
+                        "錯誤": r[6],
+                        "結果回填": r[7],
+                        "說明": r[8] or "",
+                    }
+                )
+            st.dataframe(
+                pd.DataFrame(run_rows), use_container_width=True, hide_index=True
+            )
         else:
             st.info("尚無執行記錄。")
 
@@ -1631,16 +1863,14 @@ def _render_hybrid_forward_shadow_status() -> None:
 
 def _render_hybrid_rule_reference() -> None:
     st.markdown("### 📋 Hybrid V1 規則說明")
-    st.markdown(
-        """
+    st.markdown("""
 | 優先級 | 條件 | Hybrid 動作 | 說明 |
 |--------|------|-------------|------|
 | P1（最高） | Bear 市場 + WAIT_FOR_PULLBACK | WAIT_PULLBACK | 熊市中繼續等待，避免買入下跌途中 |
 | P2 | Flat MA20 + WAIT_FOR_PULLBACK | WAIT_PULLBACK | 趨勢不明確時，回調進場更謹慎 |
 | P3 | Bull 市場 + Rising MA20 | DIRECT_NEXT_OPEN | 動能明確，直接進場捕捉上漲 |
 | P4（預設） | 其他所有情況 | DIRECT_NEXT_OPEN | 不符合 P1–P3 → 採 V1 立即進場 |
-        """
-    )
+        """)
     st.markdown("#### 規則凍結資訊")
     st.code(
         "rule_version:   hybrid_v1\n"
@@ -1671,7 +1901,7 @@ def _render_known_limitations() -> None:
         '<div style="background:#fef2f2;border:2px solid #dc2626;'
         'border-radius:6px;padding:10px 14px;margin-bottom:16px">'
         '<span style="color:#dc2626;font-weight:700">RESEARCH ONLY — NOT A LIVE BUY SIGNAL</span>'
-        '</div>',
+        "</div>",
         unsafe_allow_html=True,
     )
     for i, lim in enumerate(_KNOWN_LIMITATIONS, 1):

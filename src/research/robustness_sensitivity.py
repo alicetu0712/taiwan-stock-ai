@@ -3,6 +3,7 @@ PART G: Robustness & Sensitivity analysis.
 
 Leave-one-date-out (LODO), transaction cost sensitivity, micro-cluster sensitivity.
 """
+
 from __future__ import annotations
 
 import sqlite3
@@ -12,9 +13,11 @@ from enum import Enum
 
 
 class RobustnessVerdict(str, Enum):
-    RESULT_STABLE = "RESULT_STABLE"       # sign never changes in LODO
-    RESULT_UNSTABLE = "RESULT_UNSTABLE"   # sign changes in LODO for ≥1 date
-    DIRECTIONALLY_STABLE = "DIRECTIONALLY_STABLE"  # sign stable but CI always includes zero
+    RESULT_STABLE = "RESULT_STABLE"  # sign never changes in LODO
+    RESULT_UNSTABLE = "RESULT_UNSTABLE"  # sign changes in LODO for ≥1 date
+    DIRECTIONALLY_STABLE = (
+        "DIRECTIONALLY_STABLE"  # sign stable but CI always includes zero
+    )
 
 
 @dataclass(frozen=True)
@@ -32,12 +35,12 @@ class LodoEntry:
 
 @dataclass(frozen=True)
 class TxCostSensitivity:
-    fees_base: float    # 0.585%
-    fees_low: float     # 0.0% (zero cost)
-    fees_high: float    # 1.17% (double)
+    fees_base: float  # 0.585%
+    fees_low: float  # 0.0% (zero cost)
+    fees_high: float  # 1.17% (double)
     delta_base: float
-    delta_low: float    # delta with zero fees
-    delta_high: float   # delta with high fees
+    delta_low: float  # delta with zero fees
+    delta_high: float  # delta with high fees
     ranking_stable: bool  # does D_v3 still lead at high fees?
 
 
@@ -55,9 +58,10 @@ class RobustnessSensitivityReport:
 
 
 def build_robustness_report(conn: sqlite3.Connection) -> RobustnessSensitivityReport:
-    from research.v3_comparison_engine import V3ComparisonEngine
     import numpy as np
     from scipy import stats
+
+    from research.v3_comparison_engine import V3ComparisonEngine
 
     engine = V3ComparisonEngine(conn)
     result = engine.run_comparison(horizon_days=5)
@@ -102,17 +106,19 @@ def build_robustness_report(conn: sqlite3.Connection) -> RobustnessSensitivityRe
         if sign_chg:
             n_sign_changes += 1
 
-        lodo_entries.append(LodoEntry(
-            comparison="D_v3_vs_A_direct",
-            dropped_date=drop_date,
-            dropped_n=date_n[drop_date],
-            remaining_dates=n,
-            grand_mean_pct=gm * 100,
-            ci_lower_pct=ci_lo * 100,
-            ci_upper_pct=ci_hi * 100,
-            ci_includes_zero=ci_incl_zero,
-            sign_change=sign_chg,
-        ))
+        lodo_entries.append(
+            LodoEntry(
+                comparison="D_v3_vs_A_direct",
+                dropped_date=drop_date,
+                dropped_n=date_n[drop_date],
+                remaining_dates=n,
+                grand_mean_pct=gm * 100,
+                ci_lower_pct=ci_lo * 100,
+                ci_upper_pct=ci_hi * 100,
+                ci_includes_zero=ci_incl_zero,
+                sign_change=sign_chg,
+            )
+        )
 
     if n_sign_changes > 0:
         verdict = RobustnessVerdict.RESULT_UNSTABLE
@@ -127,11 +133,7 @@ def build_robustness_report(conn: sqlite3.Connection) -> RobustnessSensitivityRe
     # Transaction cost sensitivity
     fees_base = 0.00585
 
-    all_paired: list[float] = [
-        d_v3[k] - a_direct[k]
-        for k in d_v3
-        if k in a_direct
-    ]
+    all_paired: list[float] = [d_v3[k] - a_direct[k] for k in d_v3 if k in a_direct]
     base_delta = float(np.mean(all_paired)) if all_paired else 0.0
 
     delta_low = base_delta + fees_base  # zero fees → add back base fees

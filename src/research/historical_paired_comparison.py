@@ -18,6 +18,7 @@ Statistical safeguards:
   - Single-regime concentration must be noted.
   - Do NOT claim ranking without adequate power.
 """
+
 from __future__ import annotations
 
 import json
@@ -53,22 +54,23 @@ class PairedComparisonResult:
     """
     One V_candidate vs V_baseline comparison on one data source.
     """
-    candidate: str                          # e.g. "D_v3"
-    baseline: str                           # e.g. "A_direct"
-    data_source: str                        # e.g. "v3_comparison_engine_5d"
+
+    candidate: str  # e.g. "D_v3"
+    baseline: str  # e.g. "A_direct"
+    data_source: str  # e.g. "v3_comparison_engine_5d"
     horizon_days: int
     comparability: ComparabilityVerdict
     raw_n: int
-    effective_n: int                        # independent clusters (trading dates)
+    effective_n: int  # independent clusters (trading dates)
     n_independent_dates: int
-    mean_net_alpha: Optional[float]         # percentage points
+    mean_net_alpha: Optional[float]  # percentage points
     median_net_alpha: Optional[float]
-    ci_lower: Optional[float]              # bootstrap CI lower bound
-    ci_upper: Optional[float]              # bootstrap CI upper bound
-    ci_cluster_adjusted: bool              # True if cluster-adjusted
+    ci_lower: Optional[float]  # bootstrap CI lower bound
+    ci_upper: Optional[float]  # bootstrap CI upper bound
+    ci_cluster_adjusted: bool  # True if cluster-adjusted
     cohens_d: Optional[float]
     p_value: Optional[float]
-    verdict: str                            # e.g. "SIGNIFICANT_POSITIVE"
+    verdict: str  # e.g. "SIGNIFICANT_POSITIVE"
     statistical_confidence: StatisticalConfidence
     caveats: List[str] = field(default_factory=list)
 
@@ -78,6 +80,7 @@ class VersionComparisonReport:
     """
     Full historical comparison report for all V1/V2/V3 pairings.
     """
+
     generated_at: str
     data_sources: List[str]
     pairs: List[PairedComparisonResult]
@@ -88,8 +91,12 @@ class VersionComparisonReport:
         return [p for p in self.pairs if p.candidate == candidate]
 
     def comparable_pairs(self) -> List[PairedComparisonResult]:
-        return [p for p in self.pairs
-                if p.comparability in (ComparabilityVerdict.COMPARABLE, ComparabilityVerdict.CONDITIONAL)]
+        return [
+            p
+            for p in self.pairs
+            if p.comparability
+            in (ComparabilityVerdict.COMPARABLE, ComparabilityVerdict.CONDITIONAL)
+        ]
 
 
 _V1V2_ARTIFACT_PATH = os.path.join(
@@ -150,7 +157,9 @@ def _build_v1v2_pair(artifact: dict) -> PairedComparisonResult:
         comparability=ComparabilityVerdict.CONDITIONAL,
         raw_n=n_filled,
         effective_n=artifact.get("data_integrity_audit", {}).get("unique_dates", 0),
-        n_independent_dates=artifact.get("data_integrity_audit", {}).get("unique_dates", 0),
+        n_independent_dates=artifact.get("data_integrity_audit", {}).get(
+            "unique_dates", 0
+        ),
         mean_net_alpha=delta,
         median_net_alpha=overall.get("paired_delta_median"),
         ci_lower=ci_lo,
@@ -164,12 +173,15 @@ def _build_v1v2_pair(artifact: dict) -> PairedComparisonResult:
     )
 
 
-def _build_v3_pairs_from_engine(conn: sqlite3.Connection) -> List[PairedComparisonResult]:
+def _build_v3_pairs_from_engine(
+    conn: sqlite3.Connection,
+) -> List[PairedComparisonResult]:
     """Build V3 paired results using V3ComparisonEngine on live data."""
     try:
         import sys
+
         sys.path.insert(0, ".")
-        from src.research.v3_comparison_engine import V3ComparisonEngine, PARAMETER_HASH
+        from src.research.v3_comparison_engine import PARAMETER_HASH, V3ComparisonEngine
     except ImportError:
         return []
 
@@ -202,26 +214,32 @@ def _build_v3_pairs_from_engine(conn: sqlite3.Connection) -> List[PairedComparis
     for ps in result.paired_stats:
         c = ps.candidate
         b = ps.baseline
-        pairs.append(PairedComparisonResult(
-            candidate=c,
-            baseline=b,
-            data_source="v3_comparison_engine_5d_oct2026",
-            horizon_days=5,
-            comparability=ComparabilityVerdict.CONDITIONAL,
-            raw_n=ps.n_paired,
-            effective_n=n_dates,
-            n_independent_dates=n_dates,
-            mean_net_alpha=ps.mean_delta * 100 if ps.mean_delta is not None else None,
-            median_net_alpha=ps.median_delta * 100 if ps.median_delta is not None else None,
-            ci_lower=ps.ci_lower * 100 if ps.ci_lower is not None else None,
-            ci_upper=ps.ci_upper * 100 if ps.ci_upper is not None else None,
-            ci_cluster_adjusted=False,
-            cohens_d=ps.cohens_d,
-            p_value=ps.p_value_sign if hasattr(ps, "p_value_sign") else None,
-            verdict=ps.verdict,
-            statistical_confidence=StatisticalConfidence.UNVERIFIED,
-            caveats=base_caveats.copy(),
-        ))
+        pairs.append(
+            PairedComparisonResult(
+                candidate=c,
+                baseline=b,
+                data_source="v3_comparison_engine_5d_oct2026",
+                horizon_days=5,
+                comparability=ComparabilityVerdict.CONDITIONAL,
+                raw_n=ps.n_paired,
+                effective_n=n_dates,
+                n_independent_dates=n_dates,
+                mean_net_alpha=(
+                    ps.mean_delta * 100 if ps.mean_delta is not None else None
+                ),
+                median_net_alpha=(
+                    ps.median_delta * 100 if ps.median_delta is not None else None
+                ),
+                ci_lower=ps.ci_lower * 100 if ps.ci_lower is not None else None,
+                ci_upper=ps.ci_upper * 100 if ps.ci_upper is not None else None,
+                ci_cluster_adjusted=False,
+                cohens_d=ps.cohens_d,
+                p_value=ps.p_value_sign if hasattr(ps, "p_value_sign") else None,
+                verdict=ps.verdict,
+                statistical_confidence=StatisticalConfidence.UNVERIFIED,
+                caveats=base_caveats.copy(),
+            )
+        )
 
     return pairs
 
@@ -240,7 +258,9 @@ def build_session40_comparison_report(
     if v1v2_data:
         v1v2_pair = _build_v1v2_pair(v1v2_data)
         pairs.append(v1v2_pair)
-        sources.append("effectiveness_analysis_json (V1 vs V2, Oct 2024 – Sep 2026, N=2953)")
+        sources.append(
+            "effectiveness_analysis_json (V1 vs V2, Oct 2024 – Sep 2026, N=2953)"
+        )
 
     # Source 2: V3 comparison from engine
     v3_pairs = _build_v3_pairs_from_engine(conn)
@@ -257,9 +277,7 @@ def build_session40_comparison_report(
     # - in-sample foe_v1 signals
     # → cannot support definitive ranking
     any_significant = any(
-        p.verdict == "SIGNIFICANT_POSITIVE"
-        for p in pairs
-        if p.candidate == "D_v3"
+        p.verdict == "SIGNIFICANT_POSITIVE" for p in pairs if p.candidate == "D_v3"
     )
     if not any_significant:
         ranking_verdict = RankingVerdict.RANKING_NOT_SUPPORTED

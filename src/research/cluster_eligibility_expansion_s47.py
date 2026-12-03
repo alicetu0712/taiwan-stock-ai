@@ -36,16 +36,17 @@ Key findings:
   5. G04 80% overlap: adjacent-pair metric, formula = len(intersection) /
      window_size (5). Maximum overlap between Oct 13/Oct 14 pair = 4/5 = 80%.
 """
+
 from __future__ import annotations
 
 import sqlite3
 from dataclasses import dataclass
 from enum import Enum
 
-
 # ---------------------------------------------------------------------------
 # Enums
 # ---------------------------------------------------------------------------
+
 
 class ClusterEligibilityVerdict(str, Enum):
     STRICT_ELIGIBLE = "STRICT_ELIGIBLE"
@@ -70,6 +71,7 @@ class MaturityStatus(str, Enum):
 # ---------------------------------------------------------------------------
 # Cluster eligibility
 # ---------------------------------------------------------------------------
+
 
 @dataclass(frozen=True)
 class ClusterEligibilityRecord:
@@ -105,23 +107,23 @@ class StrictClusterEligibilityS47:
 # Correct calendar 5th TDs per TaiwanTradingCalendar (20 real TDs after fill_date)
 # Verified by: nth_td_after(fill_date, 5) using TaiwanTradingCalendar
 _CORRECT_5TD: dict[str, str] = {
-    "2026-10-13": "2026-10-20",   # S46 said Oct 21 (error: used Oct 21 incorrectly)
-    "2026-10-14": "2026-10-21",   # S46 said Oct 28 (error: used TSMC-proxy date)
-    "2026-10-16": "2026-10-27",   # S46 said Nov 05 (error: used TSMC-proxy date)
-    "2026-10-21": "2026-10-30",   # S46 Oct 30 ✓
-    "2026-10-22": "2026-11-02",   # S46 Nov 02 ✓
-    "2026-10-28": "2026-11-04",   # S46 Nov 04 ✓
+    "2026-10-13": "2026-10-20",  # S46 said Oct 21 (error: used Oct 21 incorrectly)
+    "2026-10-14": "2026-10-21",  # S46 said Oct 28 (error: used TSMC-proxy date)
+    "2026-10-16": "2026-10-27",  # S46 said Nov 05 (error: used TSMC-proxy date)
+    "2026-10-21": "2026-10-30",  # S46 Oct 30 ✓
+    "2026-10-22": "2026-11-02",  # S46 Nov 02 ✓
+    "2026-10-28": "2026-11-04",  # S46 Nov 04 ✓
 }
 
 # Correct calendar 20th TDs per TaiwanTradingCalendar
 # Verified by: nth_td_after(fill_date, 20) using TaiwanTradingCalendar
 _CORRECT_20TD: dict[str, str] = {
-    "2026-10-13": "2026-11-12",   # S46 said Nov 14 (error, Δ = -2 days)
-    "2026-10-14": "2026-11-13",   # S46 said Nov 17 (error, Δ = -4 days)
-    "2026-10-16": "2026-11-17",   # S46 matches
-    "2026-10-21": "2026-11-20",   # S46 said Nov 24 (error, Δ = -4 days)
-    "2026-10-22": "2026-11-23",   # S46 said Nov 25 (error, Δ = -2 days)
-    "2026-10-28": "2026-11-25",   # S46 said Dec 02 (error, Δ = -7 days)
+    "2026-10-13": "2026-11-12",  # S46 said Nov 14 (error, Δ = -2 days)
+    "2026-10-14": "2026-11-13",  # S46 said Nov 17 (error, Δ = -4 days)
+    "2026-10-16": "2026-11-17",  # S46 matches
+    "2026-10-21": "2026-11-20",  # S46 said Nov 24 (error, Δ = -4 days)
+    "2026-10-22": "2026-11-23",  # S46 said Nov 25 (error, Δ = -2 days)
+    "2026-10-28": "2026-11-25",  # S46 said Dec 02 (error, Δ = -7 days)
 }
 
 # S46 (incorrect) values for comparison
@@ -146,18 +148,55 @@ _S46_20TD: dict[str, str] = {
 # 5D holding windows (actual calendar trading days, not proxy-based)
 # window = {day_1, day_2, ..., day_5} where day_1 = first TD after fill_date
 _HOLD_WINDOWS_5D: dict[str, tuple[str, ...]] = {
-    "2026-10-13": ("2026-10-14", "2026-10-15", "2026-10-16", "2026-10-19", "2026-10-20"),
-    "2026-10-14": ("2026-10-15", "2026-10-16", "2026-10-19", "2026-10-20", "2026-10-21"),
-    "2026-10-16": ("2026-10-19", "2026-10-20", "2026-10-21", "2026-10-22", "2026-10-27"),
-    "2026-10-21": ("2026-10-22", "2026-10-27", "2026-10-28", "2026-10-29", "2026-10-30"),
-    "2026-10-22": ("2026-10-27", "2026-10-28", "2026-10-29", "2026-10-30", "2026-11-02"),
-    "2026-10-28": ("2026-10-29", "2026-10-30", "2026-11-02", "2026-11-03", "2026-11-04"),
+    "2026-10-13": (
+        "2026-10-14",
+        "2026-10-15",
+        "2026-10-16",
+        "2026-10-19",
+        "2026-10-20",
+    ),
+    "2026-10-14": (
+        "2026-10-15",
+        "2026-10-16",
+        "2026-10-19",
+        "2026-10-20",
+        "2026-10-21",
+    ),
+    "2026-10-16": (
+        "2026-10-19",
+        "2026-10-20",
+        "2026-10-21",
+        "2026-10-22",
+        "2026-10-27",
+    ),
+    "2026-10-21": (
+        "2026-10-22",
+        "2026-10-27",
+        "2026-10-28",
+        "2026-10-29",
+        "2026-10-30",
+    ),
+    "2026-10-22": (
+        "2026-10-27",
+        "2026-10-28",
+        "2026-10-29",
+        "2026-10-30",
+        "2026-11-02",
+    ),
+    "2026-10-28": (
+        "2026-10-29",
+        "2026-10-30",
+        "2026-11-02",
+        "2026-11-03",
+        "2026-11-04",
+    ),
 }
 
 
 # ---------------------------------------------------------------------------
 # 20D maturity
 # ---------------------------------------------------------------------------
+
 
 @dataclass(frozen=True)
 class TwentyDMaturityRecord:
@@ -193,6 +232,7 @@ class TwentyDMaturityMatrixS47:
 # G04 overlap
 # ---------------------------------------------------------------------------
 
+
 @dataclass(frozen=True)
 class WindowOverlapRecord:
     fill_a: str
@@ -221,6 +261,7 @@ class G04OverlapAnalysisS47:
 # ---------------------------------------------------------------------------
 # Build functions
 # ---------------------------------------------------------------------------
+
 
 def build_strict_cluster_eligibility_s47(
     conn: sqlite3.Connection,
@@ -281,21 +322,25 @@ def build_strict_cluster_eligibility_s47(
                 "Data for required dates unavailable in isolated environment."
             )
 
-        records.append(ClusterEligibilityRecord(
-            fill_date=fill_date,
-            signal_date=signal_date,
-            model_version=mv,
-            n_signals=n_sigs,
-            proxy_exit_days=proxy,
-            required_exit_days=5,
-            is_strict_now=is_strict,
-            verdict=verdict,
-            missing_dates_needed=missing,
-            upgrade_path=upgrade,
-        ))
+        records.append(
+            ClusterEligibilityRecord(
+                fill_date=fill_date,
+                signal_date=signal_date,
+                model_version=mv,
+                n_signals=n_sigs,
+                proxy_exit_days=proxy,
+                required_exit_days=5,
+                is_strict_now=is_strict,
+                verdict=verdict,
+                missing_dates_needed=missing,
+                upgrade_path=upgrade,
+            )
+        )
 
     n_strict = sum(1 for r in records if r.is_strict_now)
-    n_incomplete = sum(1 for r in records if r.verdict == ClusterEligibilityVerdict.DATA_INCOMPLETE)
+    n_incomplete = sum(
+        1 for r in records if r.verdict == ClusterEligibilityVerdict.DATA_INCOMPLETE
+    )
 
     return StrictClusterEligibilityS47(
         analysis_date=analysis_date,
@@ -340,6 +385,7 @@ def build_20d_maturity_matrix_s47(
 
         # s46_error_days: positive means S46 was later than correct date
         from datetime import date as _date
+
         def _days_between(a: str, b: str) -> int:
             ya, ma, da = map(int, a.split("-"))
             yb, mb, db_ = map(int, b.split("-"))
@@ -368,23 +414,33 @@ def build_20d_maturity_matrix_s47(
                 "S46 may have used TSMC-proxy dates or incorrect conventions."
             )
 
-        records.append(TwentyDMaturityRecord(
-            fill_date=fill_date,
-            signal_date=signal_date,
-            execution_date=fill_date,
-            correct_exit_date_20d=correct_exit,
-            s46_exit_date_20d=s46_exit,
-            s46_error_days=s46_error,
-            data_availability_date=correct_exit,
-            required_stock_count=_REQUIRED_STOCKS,
-            available_stock_count=avail_cnt,
-            maturity_status=status,
-            notes=notes,
-        ))
+        records.append(
+            TwentyDMaturityRecord(
+                fill_date=fill_date,
+                signal_date=signal_date,
+                execution_date=fill_date,
+                correct_exit_date_20d=correct_exit,
+                s46_exit_date_20d=s46_exit,
+                s46_error_days=s46_error,
+                data_availability_date=correct_exit,
+                required_stock_count=_REQUIRED_STOCKS,
+                available_stock_count=avail_cnt,
+                maturity_status=status,
+                notes=notes,
+            )
+        )
 
-    n_mature = sum(1 for r in records if r.maturity_status == MaturityStatus.MATURE_AND_COMPLETE)
-    n_incomplete = sum(1 for r in records if r.maturity_status == MaturityStatus.MATURE_BUT_DATA_INCOMPLETE)
-    n_not_mature = sum(1 for r in records if r.maturity_status == MaturityStatus.NOT_YET_MATURE)
+    n_mature = sum(
+        1 for r in records if r.maturity_status == MaturityStatus.MATURE_AND_COMPLETE
+    )
+    n_incomplete = sum(
+        1
+        for r in records
+        if r.maturity_status == MaturityStatus.MATURE_BUT_DATA_INCOMPLETE
+    )
+    n_not_mature = sum(
+        1 for r in records if r.maturity_status == MaturityStatus.NOT_YET_MATURE
+    )
 
     exits = [r.correct_exit_date_20d for r in records]
     earliest_exit = min(exits)
@@ -408,32 +464,38 @@ def build_20d_maturity_matrix_s47(
 def build_g04_overlap_analysis(
     analysis_date: str = "2026-11-09",
 ) -> G04OverlapAnalysisS47:
-    fill_dates = ["2026-10-13", "2026-10-14", "2026-10-16",
-                  "2026-10-21", "2026-10-22", "2026-10-28"]
+    fill_dates = [
+        "2026-10-13",
+        "2026-10-14",
+        "2026-10-16",
+        "2026-10-21",
+        "2026-10-22",
+        "2026-10-28",
+    ]
     adjacent_fills = set(zip(fill_dates, fill_dates[1:]))
 
     pairs: list[WindowOverlapRecord] = []
     for i, fa in enumerate(fill_dates):
-        for fb in fill_dates[i + 1:]:
+        for fb in fill_dates[i + 1 :]:
             wa = set(_HOLD_WINDOWS_5D.get(fa, ()))
             wb = set(_HOLD_WINDOWS_5D.get(fb, ()))
             inter = sorted(wa & wb)
             overlap = len(inter) / 5.0 * 100  # formula: intersection / window_size
             is_adj = (fa, fb) in adjacent_fills
-            pairs.append(WindowOverlapRecord(
-                fill_a=fa,
-                fill_b=fb,
-                window_a=_HOLD_WINDOWS_5D.get(fa, ()),
-                window_b=_HOLD_WINDOWS_5D.get(fb, ()),
-                intersection=tuple(inter),
-                overlap_pct=round(overlap, 1),
-                is_adjacent=is_adj,
-            ))
+            pairs.append(
+                WindowOverlapRecord(
+                    fill_a=fa,
+                    fill_b=fb,
+                    window_a=_HOLD_WINDOWS_5D.get(fa, ()),
+                    window_b=_HOLD_WINDOWS_5D.get(fb, ()),
+                    intersection=tuple(inter),
+                    overlap_pct=round(overlap, 1),
+                    is_adjacent=is_adj,
+                )
+            )
 
     max_overlap = max(p.overlap_pct for p in pairs)
-    max_pair = next(
-        (p.fill_a, p.fill_b) for p in pairs if p.overlap_pct == max_overlap
-    )
+    max_pair = next((p.fill_a, p.fill_b) for p in pairs if p.overlap_pct == max_overlap)
     adjacent_pairs = [p for p in pairs if p.is_adjacent]
 
     return G04OverlapAnalysisS47(

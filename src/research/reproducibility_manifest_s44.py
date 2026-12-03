@@ -6,6 +6,7 @@ Any two runs with identical manifests should produce identical results.
 
 Non-deterministic factors (e.g., scipy version changes) must be explicitly flagged.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -97,7 +98,7 @@ def build_reproducibility_manifest(
     for fd in all_fill_dates:
         n_exit = conn.execute(
             "SELECT COUNT(*) FROM daily_prices WHERE stock_id='2330' AND date > ? AND date <= '2026-11-30'",
-            (fd,)
+            (fd,),
         ).fetchone()[0]
         if n_exit >= 5:
             strict_fds.append(fd)
@@ -108,7 +109,7 @@ def build_reproducibility_manifest(
         rows = conn.execute(
             "SELECT DISTINCT trade_date FROM forward_signals WHERE execution_date=? "
             "AND model_version='v8.0' AND trade_signal IN ('buy','strong_buy')",
-            (fd,)
+            (fd,),
         ).fetchall()
         strict_sig_dates.extend(r[0] for r in rows)
     strict_sig_dates = sorted(set(strict_sig_dates))
@@ -120,7 +121,9 @@ def build_reproducibility_manifest(
         "dp_max": dp_max,
         "strict_fds": strict_fds,
     }
-    dataset_fp = hashlib.sha256(json.dumps(db_meta, sort_keys=True).encode()).hexdigest()[:16]
+    dataset_fp = hashlib.sha256(
+        json.dumps(db_meta, sort_keys=True).encode()
+    ).hexdigest()[:16]
 
     # Result fingerprint (from canonical S44 reference values)
     ref_values = result_data or {
@@ -130,7 +133,9 @@ def build_reproducibility_manifest(
         "verdict": "SIGNIFICANCE_INCONCLUSIVE",
         "n_strict_clusters": len(strict_fds),
     }
-    result_fp = hashlib.sha256(json.dumps(ref_values, sort_keys=True).encode()).hexdigest()[:16]
+    result_fp = hashlib.sha256(
+        json.dumps(ref_values, sort_keys=True).encode()
+    ).hexdigest()[:16]
 
     non_det_factors = (
         NonDeterministicFactor(

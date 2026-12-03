@@ -38,8 +38,8 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Dict, List, Optional
 
-
 # ── Error Code Enum ───────────────────────────────────────────────────────────
+
 
 class PipelineErrorCode(str, Enum):
     PROVIDER_DATE_MISMATCH = "PROVIDER_DATE_MISMATCH"
@@ -105,6 +105,7 @@ class BackfillVerdict(str, Enum):
 
 # ── PART C: Structured Error Contract ────────────────────────────────────────
 
+
 @dataclass
 class PipelineErrorEvent:
     """
@@ -112,6 +113,7 @@ class PipelineErrorEvent:
     Replaces ad-hoc print() calls; ensures errors are retained through retries
     and partial successes.
     """
+
     event_id: str
     timestamp: str
     provider: Provider
@@ -123,8 +125,8 @@ class PipelineErrorEvent:
     retryable: bool
     message: str
     source_evidence: str
-    correlation_id: str         # links events from the same cron run
-    attempt_number: int         # 0 = first attempt; 1-3 = retries
+    correlation_id: str  # links events from the same cron run
+    attempt_number: int  # 0 = first attempt; 1-3 = retries
 
 
 @dataclass
@@ -133,12 +135,13 @@ class PipelineRunSummary:
     Aggregated summary of all error events from one cron pipeline run.
     Errors persist across retries — not cleared on partial success.
     """
+
     run_date: str
     correlation_id: str
     target_dates: List[str]
     attempts: int
     errors: List[PipelineErrorEvent]
-    all_errors_propagated: bool   # True if no errors are stdout-only
+    all_errors_propagated: bool  # True if no errors are stdout-only
     tpex_errors_propagated: bool  # True if TPEx errors are in this summary
 
     @property
@@ -235,25 +238,29 @@ def build_nov09_run_summary() -> PipelineRunSummary:
     errors = []
 
     for attempt in range(4):
-        ts_map = ["2026-11-09T08:01:46Z", "2026-11-09T08:34:14Z",
-                  "2026-11-09T09:04:40Z", "2026-11-09T09:35:13Z"]
+        ts_map = [
+            "2026-11-09T08:01:46Z",
+            "2026-11-09T08:34:14Z",
+            "2026-11-09T09:04:40Z",
+            "2026-11-09T09:35:13Z",
+        ]
         ts = ts_map[attempt]
 
         # Nov06 target: TWSE returned Nov06 (passes), TPEx returned Nov09 (fails)
         # Only TPEx error — currently stdout-only
-        errors.append(build_tpex_error_event(
-            "2026-11-06", "2026-11-09", attempt, cid, ts
-        ))
+        errors.append(
+            build_tpex_error_event("2026-11-06", "2026-11-09", attempt, cid, ts)
+        )
 
         # Nov09 target: TWSE returned Nov06 (fails) — DIRECTLY_CONFIRMED
-        errors.append(build_twse_stale_error_event(
-            "2026-11-09", "2026-11-06", attempt, cid, ts
-        ))
+        errors.append(
+            build_twse_stale_error_event("2026-11-09", "2026-11-06", attempt, cid, ts)
+        )
 
         # Nov09 target: TPEx error (returned Nov09 current, still fails for new data)
-        errors.append(build_tpex_error_event(
-            "2026-11-09", "2026-11-09", attempt, cid, ts
-        ))
+        errors.append(
+            build_tpex_error_event("2026-11-09", "2026-11-09", attempt, cid, ts)
+        )
 
     return PipelineRunSummary(
         run_date="2026-11-09",
@@ -274,11 +281,17 @@ def build_nov10_run_summary() -> PipelineRunSummary:
         ts = ["2026-11-10T08:02:46Z", "2026-11-10T08:34:30Z"][attempt]
 
         # Nov06 target: TWSE returned Nov09 (fails) — DIRECTLY_CONFIRMED
-        errors.append(build_twse_stale_error_event("2026-11-06", "2026-11-09", attempt, cid, ts))
+        errors.append(
+            build_twse_stale_error_event("2026-11-06", "2026-11-09", attempt, cid, ts)
+        )
         # Nov09 target: TWSE matches → PASS; TPEx still wrong
-        errors.append(build_tpex_error_event("2026-11-09", "2026-11-10", attempt, cid, ts))
+        errors.append(
+            build_tpex_error_event("2026-11-09", "2026-11-10", attempt, cid, ts)
+        )
         # Nov10 target: TWSE returned Nov09 — DIRECTLY_CONFIRMED
-        errors.append(build_twse_stale_error_event("2026-11-10", "2026-11-09", attempt, cid, ts))
+        errors.append(
+            build_twse_stale_error_event("2026-11-10", "2026-11-09", attempt, cid, ts)
+        )
 
     return PipelineRunSummary(
         run_date="2026-11-10",
@@ -292,6 +305,7 @@ def build_nov10_run_summary() -> PipelineRunSummary:
 
 
 # ── PART C5: Production Patch Proposal ───────────────────────────────────────
+
 
 @dataclass
 class ProductionPatchProposal:
@@ -313,7 +327,7 @@ def build_production_patch_proposal() -> ProductionPatchProposal:
         line_after=(
             'summary["errors"].append('
             'f"{target_d}: TPEx api_date={tpex_api_date} != target — API returned wrong date"'
-            ')'
+            ")"
         ),
         description=(
             "TPEx api_date mismatch error currently goes only to stdout (print). "
@@ -340,6 +354,7 @@ def get_error_propagation_verdict() -> ErrorPropagationVerdict:
 
 
 # ── PART D: Pipeline Root Cause Matrix ───────────────────────────────────────
+
 
 @dataclass
 class RootCauseCandidate:
@@ -450,6 +465,7 @@ def get_root_cause_verdict() -> RootCauseVerdict:
 
 # ── PART E: AUTH01 Backfill Readiness ────────────────────────────────────────
 
+
 @dataclass
 class BackfillDateReadiness:
     target_date: str
@@ -457,15 +473,17 @@ class BackfillDateReadiness:
     twse_source_verified: bool
     tpex_source_verified: bool
     existing_non_0050_rows: int
-    action: str                # "INSERT_CANDIDATE" | "SKIP_EXISTING"
-    priority: str              # "P1" | "P2"
+    action: str  # "INSERT_CANDIDATE" | "SKIP_EXISTING"
+    priority: str  # "P1" | "P2"
     authorization_status: str  # "PENDING_USER_AUTHORIZATION" | "READY"
     twse_verified_prices: Dict[str, float]
     missing_tpex: bool
     full_coverage_possible: bool
 
 
-def build_backfill_readiness_matrix(conn: sqlite3.Connection) -> List[BackfillDateReadiness]:
+def build_backfill_readiness_matrix(
+    conn: sqlite3.Connection,
+) -> List[BackfillDateReadiness]:
     # S50 verified prices (TWSE single-stock, real API calls)
     s50_verified = {
         "2026-10-29": {"2330": 2415.0, "2454": 4045.0, "2317": 248.0},
@@ -476,31 +494,41 @@ def build_backfill_readiness_matrix(conn: sqlite3.Connection) -> List[BackfillDa
         "2026-11-09": {"2330": 2200.0, "2454": 3450.0},
     }
     dates = [
-        ("2026-10-29", "P1"), ("2026-10-30", "P1"),
-        ("2026-11-02", "P1"), ("2026-11-03", "P1"),
-        ("2026-11-04", "P1"), ("2026-11-05", "P1"),
-        ("2026-11-06", "P2"), ("2026-11-09", "P2"),
+        ("2026-10-29", "P1"),
+        ("2026-10-30", "P1"),
+        ("2026-11-02", "P1"),
+        ("2026-11-03", "P1"),
+        ("2026-11-04", "P1"),
+        ("2026-11-05", "P1"),
+        ("2026-11-06", "P2"),
+        ("2026-11-09", "P2"),
     ]
     result = []
     for target_date, priority in dates:
         existing = conn.execute(
             "SELECT COUNT(*) FROM daily_prices WHERE date=? AND stock_id!='0050'",
-            (target_date,)
+            (target_date,),
         ).fetchone()[0]
         already_covered = existing > 0
-        result.append(BackfillDateReadiness(
-            target_date=target_date,
-            is_trading_day=True,
-            twse_source_verified=target_date in s50_verified,
-            tpex_source_verified=False,
-            existing_non_0050_rows=existing,
-            action="SKIP_EXISTING" if already_covered else "INSERT_CANDIDATE",
-            priority=priority,
-            authorization_status="READY" if already_covered else "PENDING_USER_AUTHORIZATION",
-            twse_verified_prices=s50_verified.get(target_date, {}),
-            missing_tpex=True,
-            full_coverage_possible=(not already_covered and target_date in s50_verified),
-        ))
+        result.append(
+            BackfillDateReadiness(
+                target_date=target_date,
+                is_trading_day=True,
+                twse_source_verified=target_date in s50_verified,
+                tpex_source_verified=False,
+                existing_non_0050_rows=existing,
+                action="SKIP_EXISTING" if already_covered else "INSERT_CANDIDATE",
+                priority=priority,
+                authorization_status=(
+                    "READY" if already_covered else "PENDING_USER_AUTHORIZATION"
+                ),
+                twse_verified_prices=s50_verified.get(target_date, {}),
+                missing_tpex=True,
+                full_coverage_possible=(
+                    not already_covered and target_date in s50_verified
+                ),
+            )
+        )
     return result
 
 
@@ -525,14 +553,24 @@ def run_backfill_dry_run(dates: List[BackfillDateReadiness]) -> dict:
         sample_rows = []
         for dr in insert_candidates[:3]:
             for sid, close in dr.twse_verified_prices.items():
-                sample_rows.append((sid, dr.target_date, close * 0.99, close * 1.01, close * 0.98, close, 1000.0))
+                sample_rows.append(
+                    (
+                        sid,
+                        dr.target_date,
+                        close * 0.99,
+                        close * 1.01,
+                        close * 0.98,
+                        close,
+                        1000.0,
+                    )
+                )
 
         # Test: first insert
         inserted_first = 0
         for row in sample_rows:
             cur = conn.execute(
                 "INSERT OR IGNORE INTO daily_prices(stock_id,date,open,high,low,close,volume) VALUES(?,?,?,?,?,?,?)",
-                row
+                row,
             )
             inserted_first += cur.rowcount
         conn.commit()
@@ -543,19 +581,22 @@ def run_backfill_dry_run(dates: List[BackfillDateReadiness]) -> dict:
         for row in sample_rows:
             cur = conn.execute(
                 "INSERT OR IGNORE INTO daily_prices(stock_id,date,open,high,low,close,volume) VALUES(?,?,?,?,?,?,?)",
-                row
+                row,
             )
             inserted_repeat += cur.rowcount
         conn.commit()
         after_repeat = conn.execute("SELECT COUNT(*) FROM daily_prices").fetchone()[0]
 
         # Test: conflict with different value
-        conflict_rows = [(r[0], r[1], r[2]*2, r[3]*2, r[4]*2, r[5]*2, r[6]) for r in sample_rows]
+        conflict_rows = [
+            (r[0], r[1], r[2] * 2, r[3] * 2, r[4] * 2, r[5] * 2, r[6])
+            for r in sample_rows
+        ]
         inserted_conflict = 0
         for row in conflict_rows:
             cur = conn.execute(
                 "INSERT OR IGNORE INTO daily_prices(stock_id,date,open,high,low,close,volume) VALUES(?,?,?,?,?,?,?)",
-                row
+                row,
             )
             inserted_conflict += cur.rowcount
         conn.commit()
@@ -563,8 +604,12 @@ def run_backfill_dry_run(dates: List[BackfillDateReadiness]) -> dict:
 
         # Test: rollback
         conn.execute("BEGIN")
-        conn.execute("INSERT OR IGNORE INTO daily_prices VALUES('ROLLBACK_TEST','2026-01-01',1,2,0.5,1.5,100)")
-        before_rollback = conn.execute("SELECT COUNT(*) FROM daily_prices").fetchone()[0]
+        conn.execute(
+            "INSERT OR IGNORE INTO daily_prices VALUES('ROLLBACK_TEST','2026-01-01',1,2,0.5,1.5,100)"
+        )
+        before_rollback = conn.execute("SELECT COUNT(*) FROM daily_prices").fetchone()[
+            0
+        ]
         conn.rollback()
         after_rollback = conn.execute("SELECT COUNT(*) FROM daily_prices").fetchone()[0]
 
@@ -581,7 +626,8 @@ def run_backfill_dry_run(dates: List[BackfillDateReadiness]) -> dict:
         "after_repeat_count": after_repeat,
         "test_conflict_ignored": inserted_conflict == 0,
         "after_conflict_count": after_conflict,
-        "test_rollback": before_rollback > after_rollback and after_rollback == after_conflict,
+        "test_rollback": before_rollback > after_rollback
+        and after_rollback == after_conflict,
         "test_readback": readback == after_conflict,
         "readback_count": readback,
         "production_modified": False,
@@ -589,8 +635,12 @@ def run_backfill_dry_run(dates: List[BackfillDateReadiness]) -> dict:
 
 
 def get_backfill_verdict(dates: List[BackfillDateReadiness]) -> BackfillVerdict:
-    p1_pending = [d for d in dates if d.priority == "P1" and d.action == "INSERT_CANDIDATE"]
-    p2_pending = [d for d in dates if d.priority == "P2" and d.action == "INSERT_CANDIDATE"]
+    p1_pending = [
+        d for d in dates if d.priority == "P1" and d.action == "INSERT_CANDIDATE"
+    ]
+    p2_pending = [
+        d for d in dates if d.priority == "P2" and d.action == "INSERT_CANDIDATE"
+    ]
     if not p1_pending and not p2_pending:
         return BackfillVerdict.BACKFILL_READY_FOR_AUTHORIZATION
     if p1_pending or p2_pending:
@@ -599,6 +649,7 @@ def get_backfill_verdict(dates: List[BackfillDateReadiness]) -> BackfillVerdict:
 
 
 # ── Top-level report ──────────────────────────────────────────────────────────
+
 
 @dataclass
 class PipelineErrorPropagationReport:

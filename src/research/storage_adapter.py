@@ -54,14 +54,16 @@ __all__ = [
 
 # ── Health status constants ───────────────────────────────────────────────────
 
+
 class StorageHealthStatus:
-    HEALTHY  = "HEALTHY"
+    HEALTHY = "HEALTHY"
     DEGRADED = "DEGRADED"
-    BLOCKED  = "BLOCKED"
-    UNKNOWN  = "UNKNOWN"
+    BLOCKED = "BLOCKED"
+    UNKNOWN = "UNKNOWN"
 
 
 # ── Protocol (structural typing) ──────────────────────────────────────────────
+
 
 @runtime_checkable
 class ResearchStorageProtocol(Protocol):
@@ -75,6 +77,7 @@ class ResearchStorageProtocol(Protocol):
     def insert_outcome(self, outcome: HybridForwardOutcome) -> Optional[int]: ...
     def upsert_run_log(self, log: HybridForwardRunLog) -> None: ...
     def get_operational_summary(self) -> dict: ...
+
     def get_matured_performance(
         self, horizon: str = "20d", classification_filter: str = "PROSPECTIVE"
     ) -> Optional[dict]: ...
@@ -84,6 +87,7 @@ class ResearchStorageProtocol(Protocol):
 
 
 # ── SQLite implementation ─────────────────────────────────────────────────────
+
 
 class SQLiteResearchStorage:
     """
@@ -241,7 +245,7 @@ class SQLiteResearchStorage:
 
         return {
             "backend": "sqlite",
-            "db_name": db_name,              # filename only, not full path
+            "db_name": db_name,  # filename only, not full path
             "file_exists": file_exists,
             "file_size_kb": file_size_kb,
             "environment": "local_research",
@@ -250,6 +254,7 @@ class SQLiteResearchStorage:
 
 
 # ── PostgreSQL stub ───────────────────────────────────────────────────────────
+
 
 class PostgreSQLResearchStorage:
     """
@@ -361,6 +366,7 @@ class PostgreSQLResearchStorage:
 
 # ── Factory ───────────────────────────────────────────────────────────────────
 
+
 def get_research_storage(db_path: Optional[str] = None) -> SQLiteResearchStorage:
     """
     Factory that returns the appropriate storage backend.
@@ -394,5 +400,6 @@ def get_research_storage(db_path: Optional[str] = None) -> SQLiteResearchStorage
     # Default: SQLite
     if db_path is None:
         from config import DB_PATH as _db_path
+
         db_path = str(_db_path)
     return SQLiteResearchStorage(db_path)

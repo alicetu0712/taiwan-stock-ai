@@ -40,8 +40,8 @@ from src.research.v3_prospective_shadow import (
     check_outcome_maturity,
 )
 
-
 # ── Helpers ────────────────────────────────────────────────────────────────────
+
 
 def _make_full_market_db(trade_date: str = "2026-11-06") -> sqlite3.Connection:
     """In-memory DB with 0050 + 5002 non-0050 stocks on trade_date."""
@@ -59,13 +59,13 @@ def _make_full_market_db(trade_date: str = "2026-11-06") -> sqlite3.Connection:
     conn.execute(
         "INSERT INTO daily_prices (stock_id, date, open, high, low, close, volume, amount, change_pct) "
         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        ("0050", trade_date, 99.0, 100.0, 98.0, 99.5, 50000.0, 4975000.0, -0.5)
+        ("0050", trade_date, 99.0, 100.0, 98.0, 99.5, 50000.0, 4975000.0, -0.5),
     )
     for i in range(5002):
         conn.execute(
             "INSERT INTO daily_prices (stock_id, date, open, high, low, close, volume, amount, change_pct) "
             "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (f"{2000 + i}", trade_date, 50.0, 51.0, 49.0, 50.5, 1000.0, 50500.0, 0.0)
+            (f"{2000 + i}", trade_date, 50.0, 51.0, 49.0, 50.5, 1000.0, 50500.0, 0.0),
         )
     conn.commit()
     return conn
@@ -85,7 +85,7 @@ def _make_benchmark_only_db(trade_date: str = "2026-11-06") -> sqlite3.Connectio
     conn.execute(
         "INSERT INTO daily_prices (stock_id, date, open, high, low, close, volume, amount, change_pct) "
         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        ("0050", trade_date, 99.0, 100.0, 98.0, 99.5, 50000.0, 4975000.0, -0.5)
+        ("0050", trade_date, 99.0, 100.0, 98.0, 99.5, 50000.0, 4975000.0, -0.5),
     )
     conn.commit()
     return conn
@@ -118,19 +118,21 @@ def _make_twse_only_db(trade_date: str = "2026-11-06") -> sqlite3.Connection:
     conn.execute(
         "INSERT INTO daily_prices (stock_id, date, open, high, low, close, volume, amount, change_pct) "
         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        ("0050", trade_date, 99.0, 100.0, 98.0, 99.5, 50000.0, 4975000.0, -0.5)
+        ("0050", trade_date, 99.0, 100.0, 98.0, 99.5, 50000.0, 4975000.0, -0.5),
     )
     for i in range(1800):
         conn.execute(
             "INSERT INTO daily_prices (stock_id, date, open, high, low, close, volume, amount, change_pct) "
             "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (f"{2000 + i}", trade_date, 50.0, 51.0, 49.0, 50.5, 1000.0, 50500.0, 0.0)
+            (f"{2000 + i}", trade_date, 50.0, 51.0, 49.0, 50.5, 1000.0, 50500.0, 0.0),
         )
     conn.commit()
     return conn
 
 
-def _make_readonly_adapter_from_conn(conn: sqlite3.Connection) -> "ReadonlyProductionAdapter":
+def _make_readonly_adapter_from_conn(
+    conn: sqlite3.Connection,
+) -> "ReadonlyProductionAdapter":
     """Create a ReadonlyProductionAdapter wrapping an existing connection (for testing)."""
     adapter = ReadonlyProductionAdapter.__new__(ReadonlyProductionAdapter)
     adapter._path = ":memory:"
@@ -140,6 +142,7 @@ def _make_readonly_adapter_from_conn(conn: sqlite3.Connection) -> "ReadonlyProdu
 
 
 # ── AR-01..08: Data Integrity Gates ───────────────────────────────────────────
+
 
 def test_AR01_0050_gate_pass():
     """AR-01: 0050 gate PASS when data present for trade_date."""
@@ -208,17 +211,21 @@ def test_AR08_stale_data_capture_window():
 
 # ── AR-09..13: Cron Evidence ───────────────────────────────────────────────────
 
+
 def test_AR09_cron_trigger_source_cannot_distinguish_external():
     """AR-09: trigger_source='cron_scheduled' set by isatty() — not proof of OS scheduler."""
     from src.research.v3_activation_readiness import build_cron_acceptance_report
+
     # Build with no cron log and no prospective writes
     with patch("src.research.v3_activation_readiness._STATE_FILE") as mock_state:
         mock_state.exists.return_value = True
-        mock_state.read_text.return_value = json.dumps({
-            "trigger_source": "cron_scheduled",
-            "status": "BLOCKED_PARTIAL_MARKET",
-            "run_at": "2026-11-05T10:28:50.814302+00:00",
-        })
+        mock_state.read_text.return_value = json.dumps(
+            {
+                "trigger_source": "cron_scheduled",
+                "status": "BLOCKED_PARTIAL_MARKET",
+                "run_at": "2026-11-05T10:28:50.814302+00:00",
+            }
+        )
         with patch("src.research.v3_activation_readiness._CRON_LOG") as mock_log:
             mock_log.exists.return_value = False
             mock_log.stat.return_value.st_size = 0
@@ -234,7 +241,8 @@ def test_AR09_cron_trigger_source_cannot_distinguish_external():
             assert report.state_file_trigger_source == "cron_scheduled"
             assert not report.has_external_trigger_evidence
             assert report.acceptance_status in (
-                CronAcceptanceStatus.PENDING, CronAcceptanceStatus.PENDING_SCHEDULED_WINDOW
+                CronAcceptanceStatus.PENDING,
+                CronAcceptanceStatus.PENDING_SCHEDULED_WINDOW,
             )
             conn.close()
 
@@ -242,6 +250,7 @@ def test_AR09_cron_trigger_source_cannot_distinguish_external():
 def test_AR10_cron_pending_scheduled_window_before_1600():
     """AR-10: CRON_ACCEPTANCE_PENDING_SCHEDULED_WINDOW when Taiwan time < 16:00."""
     import pytz
+
     taiwan_tz = pytz.timezone("Asia/Taipei")
     before_cron = datetime(2026, 11, 6, 13, 0, 0, tzinfo=taiwan_tz)
     conn = sqlite3.connect(":memory:")
@@ -252,8 +261,10 @@ def test_AR10_cron_pending_scheduled_window_before_1600():
     """)
     conn.row_factory = sqlite3.Row
     adapter = _make_readonly_adapter_from_conn(conn)
-    with patch("src.research.v3_activation_readiness._STATE_FILE") as mock_state, \
-         patch("src.research.v3_activation_readiness._CRON_LOG") as mock_log:
+    with (
+        patch("src.research.v3_activation_readiness._STATE_FILE") as mock_state,
+        patch("src.research.v3_activation_readiness._CRON_LOG") as mock_log,
+    ):
         mock_state.exists.return_value = False
         mock_log.exists.return_value = False
         report = build_cron_acceptance_report(adapter, current_taiwan_time=before_cron)
@@ -273,8 +284,10 @@ def test_AR11_cron_acceptance_pass_with_prospective_writes():
     """)
     conn.row_factory = sqlite3.Row
     adapter = _make_readonly_adapter_from_conn(conn)
-    with patch("src.research.v3_activation_readiness._STATE_FILE") as mock_state, \
-         patch("src.research.v3_activation_readiness._CRON_LOG") as mock_log:
+    with (
+        patch("src.research.v3_activation_readiness._STATE_FILE") as mock_state,
+        patch("src.research.v3_activation_readiness._CRON_LOG") as mock_log,
+    ):
         mock_state.exists.return_value = False
         mock_log.exists.return_value = False
         report = build_cron_acceptance_report(adapter)
@@ -294,13 +307,17 @@ def test_AR12_cron_log_missing_means_no_external_trigger():
     """)
     conn.row_factory = sqlite3.Row
     adapter = _make_readonly_adapter_from_conn(conn)
-    with patch("src.research.v3_activation_readiness._STATE_FILE") as mock_state, \
-         patch("src.research.v3_activation_readiness._CRON_LOG") as mock_log:
+    with (
+        patch("src.research.v3_activation_readiness._STATE_FILE") as mock_state,
+        patch("src.research.v3_activation_readiness._CRON_LOG") as mock_log,
+    ):
         mock_state.exists.return_value = True
-        mock_state.read_text.return_value = json.dumps({
-            "trigger_source": "cron_scheduled",
-            "status": "BLOCKED_PARTIAL_MARKET",
-        })
+        mock_state.read_text.return_value = json.dumps(
+            {
+                "trigger_source": "cron_scheduled",
+                "status": "BLOCKED_PARTIAL_MARKET",
+            }
+        )
         mock_log.exists.return_value = False
         mock_log.stat.return_value.st_size = 0
         report = build_cron_acceptance_report(adapter)
@@ -325,13 +342,16 @@ def test_AR13_failed_retry_all_blocked():
     """)
     conn.row_factory = sqlite3.Row
     adapter = _make_readonly_adapter_from_conn(conn)
-    with patch("src.research.v3_activation_readiness._STATE_FILE") as mock_state, \
-         patch("src.research.v3_activation_readiness._CRON_LOG") as mock_log:
+    with (
+        patch("src.research.v3_activation_readiness._STATE_FILE") as mock_state,
+        patch("src.research.v3_activation_readiness._CRON_LOG") as mock_log,
+    ):
         mock_state.exists.return_value = False
         mock_log.exists.return_value = False
         report = build_cron_acceptance_report(adapter)
     assert report.acceptance_status in (
-        CronAcceptanceStatus.PENDING, CronAcceptanceStatus.PENDING_SCHEDULED_WINDOW
+        CronAcceptanceStatus.PENDING,
+        CronAcceptanceStatus.PENDING_SCHEDULED_WINDOW,
     )
     assert not report.has_prospective_writes
     conn.close()
@@ -339,9 +359,14 @@ def test_AR13_failed_retry_all_blocked():
 
 # ── AR-14..17: FM11 Related ────────────────────────────────────────────────────
 
+
 def test_AR14_fm11_post_backfill_state_is_full_market():
     """AR-14: Real DB 2026-11-05 is FULL_MARKET_FRESH after backfill (FM11 fix)."""
-    from src.research.full_market_freshness_gate import FreshnessStatus, check_market_freshness
+    from src.research.full_market_freshness_gate import (
+        FreshnessStatus,
+        check_market_freshness,
+    )
+
     conn = sqlite3.connect("data/platform.db")
     r = check_market_freshness(conn, date(2026, 11, 5), is_trading_day=True)
     conn.close()
@@ -368,6 +393,7 @@ def test_AR16_stale_snapshot_test_uses_real_db_state():
     # Gate logic is correct; the test needed updating.
     conn = sqlite3.connect("data/platform.db")
     from src.research.full_market_freshness_gate import check_market_freshness
+
     r = check_market_freshness(conn, date(2026, 11, 5), is_trading_day=True)
     conn.close()
     # 2026-11-05 IS FULL_MARKET_FRESH (post-backfill)
@@ -384,6 +410,7 @@ def test_AR17_clock_injection_for_date_dependent_tests():
 
 
 # ── AR-18..23: Shadow Architecture ────────────────────────────────────────────
+
 
 def test_AR18_capture_new_record():
     """AR-18: Capturing a new decision returns NEW_RECORD."""
@@ -433,7 +460,17 @@ def test_AR23_outcome_maturity_mature_path():
         conn.execute(
             "INSERT INTO daily_prices (stock_id, date, open, high, low, close, volume, amount, change_pct) "
             "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            ("2330", f"2026-11-{i + 1:02d}", 580.0, 590.0, 570.0, 585.0, 1000.0, 585000.0, 0.0)
+            (
+                "2330",
+                f"2026-11-{i + 1:02d}",
+                580.0,
+                590.0,
+                570.0,
+                585.0,
+                1000.0,
+                585000.0,
+                0.0,
+            ),
         )
     conn.commit()
     mat5, _ = check_outcome_maturity("2026-11-01", 5, conn, "2330")
@@ -446,6 +483,7 @@ def test_AR23_outcome_maturity_mature_path():
 
 
 # ── AR-24..30: Safety Tests ────────────────────────────────────────────────────
+
 
 def test_AR24_readonly_adapter_blocks_insert():
     """AR-24: ReadonlyProductionAdapter raises PermissionError on INSERT."""
@@ -513,6 +551,7 @@ def test_AR30_isolation_test_all_steps_pass():
 
 # ── AR-31..35: Market Data Gate Report ────────────────────────────────────────
 
+
 def test_AR31_market_gate_report_pass_full_market():
     """AR-31: MarketDataGateReport returns PASS for full market data."""
     conn = _make_full_market_db("2026-11-06")
@@ -568,6 +607,7 @@ def test_AR35_timestamp_provenance_field():
 
 # ── AR-36..40: Activation Readiness Matrix ────────────────────────────────────
 
+
 def test_AR36_activation_report_has_16_requirements():
     """AR-36: V3ActivationReadinessReport always has exactly 16 requirements."""
     report = build_activation_readiness_report()
@@ -577,6 +617,7 @@ def test_AR36_activation_report_has_16_requirements():
 def test_AR37_activation_verdict_conditional_not_ready_today():
     """AR-37: Today (Nov 6, before 16:00) report is CONDITIONAL_NOT_READY."""
     import pytz
+
     taiwan_tz = pytz.timezone("Asia/Taipei")
     # Simulate 13:00 Taiwan
     t = datetime(2026, 11, 6, 13, 0, 0, tzinfo=taiwan_tz)
@@ -585,7 +626,8 @@ def test_AR37_activation_verdict_conditional_not_ready_today():
     # R16 (Explicit Activation Approval) is always PENDING → never READY
     assert report.overall_verdict != ActivationVerdict.READY_FOR_ACTIVATION_APPROVAL
     assert report.overall_verdict in (
-        ActivationVerdict.CONDITIONAL_NOT_READY, ActivationVerdict.BLOCKED
+        ActivationVerdict.CONDITIONAL_NOT_READY,
+        ActivationVerdict.BLOCKED,
     )
 
 
@@ -601,6 +643,7 @@ def test_AR39_v3_parameter_hash_unchanged():
     assert V3_PARAMETER_HASH == "be43e8ca977d9fdd"
     from src.research.v3_backtest_engine import PARAMETER_HASH as BT_HASH
     from src.research.v3_comparison_engine import PARAMETER_HASH as CP_HASH
+
     assert BT_HASH == "be43e8ca977d9fdd"
     assert CP_HASH == "1feb7a6b294a063d"
 
@@ -608,8 +651,12 @@ def test_AR39_v3_parameter_hash_unchanged():
 def test_AR40_no_production_writes_throughout_session():
     """AR-40: Safety verification — no production table writes in this test file."""
     prod_tables = [
-        "forward_signals", "hybrid_forward_decision", "daily_prices",
-        "stocks", "actual_positions", "forward_outcome_evaluations",
+        "forward_signals",
+        "hybrid_forward_decision",
+        "daily_prices",
+        "stocks",
+        "actual_positions",
+        "forward_outcome_evaluations",
     ]
     # Verify ReadonlyProductionAdapter blocks all DML
     conn = sqlite3.connect(":memory:")

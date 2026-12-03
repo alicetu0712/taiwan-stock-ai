@@ -16,15 +16,15 @@ Key Findings (S59):
 
 from __future__ import annotations
 
+import os
 import sqlite3
 import tempfile
-import os
 from dataclasses import dataclass
 from enum import Enum
 from typing import List, Optional
 
-
 # ── Enums ──────────────────────────────────────────────────────────────────────
+
 
 class RootCauseCategory(str, Enum):
     FIELD_MAPPING_CONFIRMED = "FIELD_MAPPING_CONFIRMED"
@@ -65,15 +65,16 @@ class VolumeRepairVerdict(str, Enum):
 
 # ── NULL Volume Inventory ──────────────────────────────────────────────────────
 
+
 @dataclass
 class NullVolumeInventory:
     total_null_volume_rows: int
-    warrant_null_rows: int            # Bug 1: 6-digit numeric not excluded
-    tpex_field_null_rows: int         # Bug 2: TradeVolume vs TradingShares
-    twse_in_table_null_rows: int      # Negligible: in stocks table, specific dates
-    null_volume_dates: int            # distinct dates with NULL volume
+    warrant_null_rows: int  # Bug 1: 6-digit numeric not excluded
+    tpex_field_null_rows: int  # Bug 2: TradeVolume vs TradingShares
+    twse_in_table_null_rows: int  # Negligible: in stocks table, specific dates
+    null_volume_dates: int  # distinct dates with NULL volume
     total_dates: int
-    pre_2026_null: int                # 2024-2025 data: clean
+    pre_2026_null: int  # 2024-2025 data: clean
     note: str
 
 
@@ -99,7 +100,9 @@ def build_null_volume_inventory_static() -> NullVolumeInventory:
     )
 
 
-def build_null_volume_inventory_live(db_path: str = "data/platform.db") -> NullVolumeInventory:
+def build_null_volume_inventory_live(
+    db_path: str = "data/platform.db",
+) -> NullVolumeInventory:
     """Live read-only query to build current inventory."""
     conn = sqlite3.connect(db_path)
     cur = conn.cursor()
@@ -107,8 +110,10 @@ def build_null_volume_inventory_live(db_path: str = "data/platform.db") -> NullV
     cur.execute("SELECT COUNT(*) FROM daily_prices WHERE volume IS NULL")
     total = cur.fetchone()[0]
 
-    cur.execute("""SELECT COUNT(*) FROM daily_prices
-                   WHERE volume IS NULL AND LENGTH(stock_id) > 4 AND stock_id GLOB '[0-9]*'""")
+    cur.execute(
+        """SELECT COUNT(*) FROM daily_prices
+                   WHERE volume IS NULL AND LENGTH(stock_id) > 4 AND stock_id GLOB '[0-9]*'"""
+    )
     warrant = cur.fetchone()[0]
 
     cur.execute("""SELECT COUNT(*) FROM daily_prices dp
@@ -128,7 +133,9 @@ def build_null_volume_inventory_live(db_path: str = "data/platform.db") -> NullV
     cur.execute("SELECT COUNT(DISTINCT date) FROM daily_prices")
     total_dates = cur.fetchone()[0]
 
-    cur.execute("SELECT COUNT(*) FROM daily_prices WHERE volume IS NULL AND date < '2026-01-01'")
+    cur.execute(
+        "SELECT COUNT(*) FROM daily_prices WHERE volume IS NULL AND date < '2026-01-01'"
+    )
     pre2026 = cur.fetchone()[0]
 
     conn.close()
@@ -146,6 +153,7 @@ def build_null_volume_inventory_live(db_path: str = "data/platform.db") -> NullV
 
 
 # ── Root Cause Attribution ─────────────────────────────────────────────────────
+
 
 @dataclass
 class RootCauseEntry:
@@ -275,6 +283,7 @@ def build_root_cause_entries() -> List[RootCauseEntry]:
 
 # ── Volume Unit Analysis ───────────────────────────────────────────────────────
 
+
 @dataclass
 class VolumeUnitAnalysis:
     twse_unit: str
@@ -286,7 +295,7 @@ class VolumeUnitAnalysis:
     db_volume_standard: str
     recommendation: str
     # Semantic treatment fields for parser validation
-    divisor: float = 1_000.0           # canonical divisor used for both TWSE and TPEx
+    divisor: float = 1_000.0  # canonical divisor used for both TWSE and TPEx
     unit_description: str = "千股 (thousands of shares)"
     zero_volume_treatment: str = "VALID"
     negative_volume_treatment: str = "REJECT"
@@ -323,6 +332,7 @@ def build_volume_unit_analysis() -> VolumeUnitAnalysis:
 
 
 # ── Parser Patch Definition ────────────────────────────────────────────────────
+
 
 @dataclass
 class ParserPatch:
@@ -368,8 +378,8 @@ def build_parser_patch_bundle() -> ParserPatchBundle:
         patch_id="PP-02",
         file="scripts/backfill_daily_prices.py",
         line=284,
-        original="            vol_raw = _strip_num(str(row.get(\"TradeVolume\", \"\")))",
-        patched="            vol_raw = _strip_num(str(row.get(\"TradingShares\", \"\")))",
+        original='            vol_raw = _strip_num(str(row.get("TradeVolume", "")))',
+        patched='            vol_raw = _strip_num(str(row.get("TradingShares", "")))',
         authorization_status="NOT_AUTHORIZED — requires explicit deployment authorization",
         confidence="HIGH — TradingShares field confirmed by S58 WebFetch",
         side_effects=(
@@ -384,8 +394,8 @@ def build_parser_patch_bundle() -> ParserPatchBundle:
         patch_id="PP-03",
         file="scripts/backfill_daily_prices.py",
         line=285,
-        original="            amt_raw = _strip_num(str(row.get(\"TradeValue\", \"\")))",
-        patched="            amt_raw = _strip_num(str(row.get(\"TransactionAmount\", \"\")))",
+        original='            amt_raw = _strip_num(str(row.get("TradeValue", "")))',
+        patched='            amt_raw = _strip_num(str(row.get("TransactionAmount", "")))',
         authorization_status=(
             "NOT_AUTHORIZED — ADDITIONALLY requires field name verification probe. "
             "TransactionAmount is HYPOTHESIS: not confirmed by direct probe in S58/S59."
@@ -412,6 +422,7 @@ def build_parser_patch_bundle() -> ParserPatchBundle:
 
 # ── Schema Compatibility Tests ────────────────────────────────────────────────
 
+
 @dataclass
 class SchemaCompatibilityResult:
     test_name: str
@@ -431,6 +442,7 @@ def run_schema_compatibility_tests() -> List[SchemaCompatibilityResult]:
 
     def parse_tpex_row_patched(row: dict) -> dict:
         """Isolated simulation of patched parser."""
+
         def strip_num(s):
             if not s:
                 return None
@@ -442,8 +454,10 @@ def run_schema_compatibility_tests() -> List[SchemaCompatibilityResult]:
             except ValueError:
                 return None
 
-        vol_raw = strip_num(str(row.get("TradingShares", "")))    # PATCHED
-        amt_raw = strip_num(str(row.get("TransactionAmount", ""))) # PATCHED (hypothesis)
+        vol_raw = strip_num(str(row.get("TradingShares", "")))  # PATCHED
+        amt_raw = strip_num(
+            str(row.get("TransactionAmount", ""))
+        )  # PATCHED (hypothesis)
         o = strip_num(str(row.get("Open", "")))
         h = strip_num(str(row.get("High", "")))
         lo = strip_num(str(row.get("Low", "")))
@@ -452,11 +466,15 @@ def run_schema_compatibility_tests() -> List[SchemaCompatibilityResult]:
         return {
             "volume": (vol_raw / 1000) if vol_raw is not None else None,
             "amount": (amt_raw / 1_000_000) if amt_raw is not None else None,
-            "open": o, "high": h, "low": lo, "close": c,
+            "open": o,
+            "high": h,
+            "low": lo,
+            "close": c,
         }
 
     def parse_tpex_row_original(row: dict) -> dict:
         """Original (unpatched) parser for comparison."""
+
         def strip_num(s):
             if not s:
                 return None
@@ -468,8 +486,8 @@ def run_schema_compatibility_tests() -> List[SchemaCompatibilityResult]:
             except ValueError:
                 return None
 
-        vol_raw = strip_num(str(row.get("TradeVolume", "")))    # ORIGINAL
-        amt_raw = strip_num(str(row.get("TradeValue", "")))     # ORIGINAL
+        vol_raw = strip_num(str(row.get("TradeVolume", "")))  # ORIGINAL
+        amt_raw = strip_num(str(row.get("TradeValue", "")))  # ORIGINAL
         return {
             "volume": (vol_raw / 1000) if vol_raw is not None else None,
             "amount": (amt_raw / 1_000_000) if amt_raw is not None else None,
@@ -479,24 +497,40 @@ def run_schema_compatibility_tests() -> List[SchemaCompatibilityResult]:
         # TC1: TradingShares valid (confirmed TPEx field)
         {
             "name": "TradingShares valid",
-            "row": {"TradingShares": "89094382", "Open": "213", "High": "227.5",
-                    "Low": "212.5", "Close": "224.5"},
+            "row": {
+                "TradingShares": "89094382",
+                "Open": "213",
+                "High": "227.5",
+                "Low": "212.5",
+                "Close": "224.5",
+            },
             "expected_volume": 89094.382,
             "expected_amount": None,
         },
         # TC2: TradeVolume (TWSE field — should be unused by TPEx parser)
         {
             "name": "TradeVolume present (TWSE field, not TPEx)",
-            "row": {"TradeVolume": "18403916", "Open": "2420", "High": "2425",
-                    "Low": "2390", "Close": "2415"},
+            "row": {
+                "TradeVolume": "18403916",
+                "Open": "2420",
+                "High": "2425",
+                "Low": "2390",
+                "Close": "2415",
+            },
             "expected_volume": None,  # patched parser ignores TradeVolume
             "expected_amount": None,
         },
         # TC3: Both fields present (TradingShares takes priority in patched)
         {
             "name": "Both TradingShares and TradeVolume present",
-            "row": {"TradingShares": "50000000", "TradeVolume": "99999999",
-                    "Open": "100", "High": "101", "Low": "99", "Close": "100"},
+            "row": {
+                "TradingShares": "50000000",
+                "TradeVolume": "99999999",
+                "Open": "100",
+                "High": "101",
+                "Low": "99",
+                "Close": "100",
+            },
             "expected_volume": 50000.0,  # TradingShares wins
             "expected_amount": None,
         },
@@ -510,44 +544,79 @@ def run_schema_compatibility_tests() -> List[SchemaCompatibilityResult]:
         # TC5: NULL value
         {
             "name": "Null volume",
-            "row": {"TradingShares": "", "Open": "100", "High": "101", "Low": "99", "Close": "100"},
+            "row": {
+                "TradingShares": "",
+                "Open": "100",
+                "High": "101",
+                "Low": "99",
+                "Close": "100",
+            },
             "expected_volume": None,
             "expected_amount": None,
         },
         # TC6: Zero volume
         {
             "name": "Zero volume",
-            "row": {"TradingShares": "0", "Open": "100", "High": "101", "Low": "99", "Close": "100"},
+            "row": {
+                "TradingShares": "0",
+                "Open": "100",
+                "High": "101",
+                "Low": "99",
+                "Close": "100",
+            },
             "expected_volume": 0.0,
             "expected_amount": None,
         },
         # TC7: Negative volume (invalid — _strip_num returns float, no sign check)
         {
             "name": "Negative volume (invalid input)",
-            "row": {"TradingShares": "-1000", "Open": "100", "High": "101", "Low": "99", "Close": "100"},
+            "row": {
+                "TradingShares": "-1000",
+                "Open": "100",
+                "High": "101",
+                "Low": "99",
+                "Close": "100",
+            },
             "expected_volume": -1.0,  # /1000 → -1.0 (would need separate validation)
             "expected_amount": None,
         },
         # TC8: String numeric with comma
         {
             "name": "Comma-separated numeric",
-            "row": {"TradingShares": "89,094,382", "Open": "213", "High": "227.5",
-                    "Low": "212.5", "Close": "224.5"},
+            "row": {
+                "TradingShares": "89,094,382",
+                "Open": "213",
+                "High": "227.5",
+                "Low": "212.5",
+                "Close": "224.5",
+            },
             "expected_volume": 89094.382,
             "expected_amount": None,
         },
         # TC9: Dash placeholder
         {
             "name": "Dash placeholder (non-trading)",
-            "row": {"TradingShares": "--", "Open": "100", "High": "100", "Low": "100", "Close": "100"},
+            "row": {
+                "TradingShares": "--",
+                "Open": "100",
+                "High": "100",
+                "Low": "100",
+                "Close": "100",
+            },
             "expected_volume": None,
             "expected_amount": None,
         },
         # TC10: TransactionAmount valid (hypothetical)
         {
             "name": "TransactionAmount valid",
-            "row": {"TradingShares": "89094382", "TransactionAmount": "20000000000",
-                    "Open": "213", "High": "227.5", "Low": "212.5", "Close": "224.5"},
+            "row": {
+                "TradingShares": "89094382",
+                "TransactionAmount": "20000000000",
+                "Open": "213",
+                "High": "227.5",
+                "Low": "212.5",
+                "Close": "224.5",
+            },
             "expected_volume": 89094.382,
             "expected_amount": 20000.0,  # /1_000_000
         },
@@ -555,29 +624,41 @@ def run_schema_compatibility_tests() -> List[SchemaCompatibilityResult]:
 
     for tc in test_cases:
         result = parse_tpex_row_patched(tc["row"])
-        vol_ok = abs((result["volume"] or 0.0) - (tc["expected_volume"] or 0.0)) < 0.001 \
-                 if result["volume"] is not None or tc["expected_volume"] is not None else True
+        vol_ok = (
+            abs((result["volume"] or 0.0) - (tc["expected_volume"] or 0.0)) < 0.001
+            if result["volume"] is not None or tc["expected_volume"] is not None
+            else True
+        )
         if result["volume"] is None and tc["expected_volume"] is None:
             vol_ok = True
         elif result["volume"] is None or tc["expected_volume"] is None:
             vol_ok = False
-        amt_ok = result["amount"] is None and tc["expected_amount"] is None or \
-                 (result["amount"] is not None and tc["expected_amount"] is not None and
-                  abs(result["amount"] - tc["expected_amount"]) < 0.001)
+        amt_ok = (
+            result["amount"] is None
+            and tc["expected_amount"] is None
+            or (
+                result["amount"] is not None
+                and tc["expected_amount"] is not None
+                and abs(result["amount"] - tc["expected_amount"]) < 0.001
+            )
+        )
 
-        results.append(SchemaCompatibilityResult(
-            test_name=tc["name"],
-            passed=vol_ok and amt_ok,
-            input_data=tc["row"],
-            expected_volume=tc["expected_volume"],
-            expected_amount=tc["expected_amount"],
-            notes=f"got volume={result['volume']}, amount={result['amount']}",
-        ))
+        results.append(
+            SchemaCompatibilityResult(
+                test_name=tc["name"],
+                passed=vol_ok and amt_ok,
+                input_data=tc["row"],
+                expected_volume=tc["expected_volume"],
+                expected_amount=tc["expected_amount"],
+                notes=f"got volume={result['volume']}, amount={result['amount']}",
+            )
+        )
 
     return results
 
 
 # ── Historical Repair Simulation (Isolated SQLite) ─────────────────────────────
+
 
 @dataclass
 class RepairSimulationResult:
@@ -616,13 +697,13 @@ def run_repair_simulation() -> List[RepairSimulationResult]:
         conn.execute(
             "INSERT INTO daily_prices(stock_id,date,open,high,low,close,volume,amount) "
             "VALUES (?,?,?,?,?,?,?,?)",
-            ("1240", "2026-11-04", 53.8, 53.8, 53.3, 53.7, None, None)
+            ("1240", "2026-11-04", 53.8, 53.8, 53.3, 53.7, None, None),
         )
         # Seed: 2330 (TWSE) with valid volume
         conn.execute(
             "INSERT INTO daily_prices(stock_id,date,open,high,low,close,volume,amount) "
             "VALUES (?,?,?,?,?,?,?,?)",
-            ("2330", "2026-11-04", 2300, 2350, 2290, 2330, 25000.0, 57750000.0)
+            ("2330", "2026-11-04", 2300, 2350, 2290, 2330, 25000.0, 57750000.0),
         )
         conn.commit()
 
@@ -633,64 +714,70 @@ def run_repair_simulation() -> List[RepairSimulationResult]:
 
         conn.execute(
             "UPDATE daily_prices SET volume=?, amount=? WHERE stock_id=? AND date=? AND volume IS NULL",
-            (876.5, None, "1240", "2026-11-04")
+            (876.5, None, "1240", "2026-11-04"),
         )
         conn.commit()
 
         cur.execute("SELECT volume FROM daily_prices WHERE stock_id='1240'")
         after = cur.fetchone()[0]
 
-        results.append(RepairSimulationResult(
-            test_name="RS-01: Update NULL volume to verified value",
-            passed=before is None and after == 876.5,
-            rows_before=1,
-            rows_after=1,
-            action_taken="UPDATE SET volume=876.5 WHERE volume IS NULL",
-            idempotent=True,
-            rollback_tested=False,
-            notes=f"before={before}, after={after}",
-        ))
+        results.append(
+            RepairSimulationResult(
+                test_name="RS-01: Update NULL volume to verified value",
+                passed=before is None and after == 876.5,
+                rows_before=1,
+                rows_after=1,
+                action_taken="UPDATE SET volume=876.5 WHERE volume IS NULL",
+                idempotent=True,
+                rollback_tested=False,
+                notes=f"before={before}, after={after}",
+            )
+        )
 
         # Test RS-02: Idempotency — second UPDATE should not change already-set value
         conn.execute(
             "UPDATE daily_prices SET volume=? WHERE stock_id=? AND date=? AND volume IS NULL",
-            (999.0, "1240", "2026-11-04")
+            (999.0, "1240", "2026-11-04"),
         )
         conn.commit()
         cur.execute("SELECT volume FROM daily_prices WHERE stock_id='1240'")
         after2 = cur.fetchone()[0]
 
-        results.append(RepairSimulationResult(
-            test_name="RS-02: Idempotency — WHERE volume IS NULL guard",
-            passed=after2 == 876.5,  # unchanged
-            rows_before=1,
-            rows_after=1,
-            action_taken="Second UPDATE with volume IS NULL guard — no change expected",
-            idempotent=True,
-            rollback_tested=False,
-            notes=f"after first update={after}, after second update={after2}",
-        ))
+        results.append(
+            RepairSimulationResult(
+                test_name="RS-02: Idempotency — WHERE volume IS NULL guard",
+                passed=after2 == 876.5,  # unchanged
+                rows_before=1,
+                rows_after=1,
+                action_taken="Second UPDATE with volume IS NULL guard — no change expected",
+                idempotent=True,
+                rollback_tested=False,
+                notes=f"after first update={after}, after second update={after2}",
+            )
+        )
 
         # Test RS-03: TWSE stock unchanged (should NOT be touched by repair)
         cur.execute("SELECT volume FROM daily_prices WHERE stock_id='2330'")
         twse_vol = cur.fetchone()[0]
 
-        results.append(RepairSimulationResult(
-            test_name="RS-03: TWSE stock volume unchanged by TPEx repair",
-            passed=twse_vol == 25000.0,
-            rows_before=1,
-            rows_after=1,
-            action_taken="No update to stock_id=2330",
-            idempotent=True,
-            rollback_tested=False,
-            notes=f"2330 volume remains {twse_vol}",
-        ))
+        results.append(
+            RepairSimulationResult(
+                test_name="RS-03: TWSE stock volume unchanged by TPEx repair",
+                passed=twse_vol == 25000.0,
+                rows_before=1,
+                rows_after=1,
+                action_taken="No update to stock_id=2330",
+                idempotent=True,
+                rollback_tested=False,
+                notes=f"2330 volume remains {twse_vol}",
+            )
+        )
 
         # Test RS-04: Rollback simulation
         conn.execute("BEGIN")
         conn.execute(
             "UPDATE daily_prices SET volume=? WHERE stock_id=? AND date=?",
-            (12345.0, "2330", "2026-11-04")
+            (12345.0, "2330", "2026-11-04"),
         )
         cur.execute("SELECT volume FROM daily_prices WHERE stock_id='2330'")
         mid = cur.fetchone()[0]
@@ -699,16 +786,18 @@ def run_repair_simulation() -> List[RepairSimulationResult]:
         cur.execute("SELECT volume FROM daily_prices WHERE stock_id='2330'")
         rolled = cur.fetchone()[0]
 
-        results.append(RepairSimulationResult(
-            test_name="RS-04: Transaction rollback restores original value",
-            passed=mid == 12345.0 and rolled == 25000.0,
-            rows_before=1,
-            rows_after=1,
-            action_taken="BEGIN → UPDATE → ROLLBACK",
-            idempotent=False,
-            rollback_tested=True,
-            notes=f"mid={mid}, after rollback={rolled}",
-        ))
+        results.append(
+            RepairSimulationResult(
+                test_name="RS-04: Transaction rollback restores original value",
+                passed=mid == 12345.0 and rolled == 25000.0,
+                rows_before=1,
+                rows_after=1,
+                action_taken="BEGIN → UPDATE → ROLLBACK",
+                idempotent=False,
+                rollback_tested=True,
+                notes=f"mid={mid}, after rollback={rolled}",
+            )
+        )
 
         conn.close()
 
@@ -719,6 +808,7 @@ def run_repair_simulation() -> List[RepairSimulationResult]:
 
 
 # ── Historical Repair Eligibility ─────────────────────────────────────────────
+
 
 @dataclass
 class RepairEligibilityEntry:
@@ -811,6 +901,7 @@ def build_repair_eligibility_manifest() -> List[RepairEligibilityEntry]:
 
 # ── Main Reports ───────────────────────────────────────────────────────────────
 
+
 @dataclass
 class TPExVolumeIntegrityReport:
     null_inventory: NullVolumeInventory
@@ -826,8 +917,14 @@ class TPExVolumeIntegrityReport:
     s58_reference_correction: str
 
 
-def build_tpex_volume_integrity_report(live_db: bool = False) -> TPExVolumeIntegrityReport:
-    inventory = build_null_volume_inventory_live() if live_db else build_null_volume_inventory_static()
+def build_tpex_volume_integrity_report(
+    live_db: bool = False,
+) -> TPExVolumeIntegrityReport:
+    inventory = (
+        build_null_volume_inventory_live()
+        if live_db
+        else build_null_volume_inventory_static()
+    )
     root_causes = build_root_cause_entries()
     unit_analysis = build_volume_unit_analysis()
     patch_bundle = build_parser_patch_bundle()
@@ -835,7 +932,11 @@ def build_tpex_volume_integrity_report(live_db: bool = False) -> TPExVolumeInteg
     repair_sim = run_repair_simulation()
     repair_manifest = build_repair_eligibility_manifest()
 
-    confirmed = sum(1 for rc in root_causes if rc.evidence_strength == EvidenceStrength.DIRECTLY_CONFIRMED)
+    confirmed = sum(
+        1
+        for rc in root_causes
+        if rc.evidence_strength == EvidenceStrength.DIRECTLY_CONFIRMED
+    )
     all_confirmed = confirmed == len(root_causes)
 
     return TPExVolumeIntegrityReport(
@@ -848,8 +949,8 @@ def build_tpex_volume_integrity_report(live_db: bool = False) -> TPExVolumeInteg
         repair_manifest=repair_manifest,
         root_cause_verdict=(
             VolumeRootCauseVerdict.TPEX_VOLUME_ROOT_CAUSE_CONFIRMED
-            if all_confirmed else
-            VolumeRootCauseVerdict.TPEX_VOLUME_ROOT_CAUSE_PARTIAL
+            if all_confirmed
+            else VolumeRootCauseVerdict.TPEX_VOLUME_ROOT_CAUSE_PARTIAL
         ),
         parser_verdict=ParserPatchVerdict.PARSER_PATCH_PARTIAL,
         repair_verdict=VolumeRepairVerdict.VOLUME_REPAIR_BLOCKED,

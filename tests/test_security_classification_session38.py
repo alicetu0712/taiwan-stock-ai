@@ -6,10 +6,21 @@ All tests use in-memory fixtures — no production DB reads.
 Naming convention: SC-xx (classification), EC-xx (contamination),
 UA-xx (alignment), QG-xx (quality gate).
 """
+
 from typing import FrozenSet
 
 import pytest
 
+from src.research.etf_contamination_audit import (
+    ContaminationSummary,
+    ETFContaminationAudit,
+    build_clean_universe_comparison,
+)
+from src.research.research_quality_gate import (
+    GateVerdict,
+    QualityGateReport,
+    run_session38_quality_gate,
+)
 from src.research.security_classification import (
     MasterAuditResult,
     OfficialUniverse,
@@ -17,28 +28,18 @@ from src.research.security_classification import (
     SecurityType,
     SignalAuditResult,
 )
-from src.research.etf_contamination_audit import (
-    ContaminationSummary,
-    ETFContaminationAudit,
-    build_clean_universe_comparison,
-)
 from src.research.universe_alignment_auditor import (
     AlignmentStatus,
     PhaseUniverse,
     UniverseAlignmentAuditor,
-    build_session38_training_phase,
     build_session38_forward_phase,
+    build_session38_training_phase,
 )
-from src.research.research_quality_gate import (
-    GateVerdict,
-    QualityGateReport,
-    run_session38_quality_gate,
-)
-
 
 # ---------------------------------------------------------------------------
 # Fixtures
 # ---------------------------------------------------------------------------
+
 
 @pytest.fixture
 def twse_ids() -> FrozenSet[str]:
@@ -73,6 +74,7 @@ def audit_service(official, master_ids) -> ETFContaminationAudit:
 # ---------------------------------------------------------------------------
 # SC: SecurityClassificationService
 # ---------------------------------------------------------------------------
+
 
 class TestSecurityClassificationService:
 
@@ -185,6 +187,7 @@ class TestSecurityClassificationService:
 # EC: ETFContaminationAudit
 # ---------------------------------------------------------------------------
 
+
 class TestETFContaminationAudit:
 
     def test_ec01_no_etf_clean_result(self, official, master_ids):
@@ -266,8 +269,13 @@ class TestETFContaminationAudit:
             "v8.0",
             {"2330": 90, "0050": 10},
         )
-        datasets = {d.dataset_label: d for d in build_clean_universe_comparison(summary)}
-        assert datasets["B_clean"].total_signals_filtered < datasets["A_original"].total_signals_filtered
+        datasets = {
+            d.dataset_label: d for d in build_clean_universe_comparison(summary)
+        }
+        assert (
+            datasets["B_clean"].total_signals_filtered
+            < datasets["A_original"].total_signals_filtered
+        )
 
     def test_ec08_filter_pct_matches_contamination(self, audit_service):
         """EC-08: B clean filter_pct equals contamination_pct"""
@@ -276,7 +284,9 @@ class TestETFContaminationAudit:
             "v8.0",
             {"2330": 90, "0050": 10},
         )
-        datasets = {d.dataset_label: d for d in build_clean_universe_comparison(summary)}
+        datasets = {
+            d.dataset_label: d for d in build_clean_universe_comparison(summary)
+        }
         b = datasets["B_clean"]
         assert abs(b.filter_pct - summary.etf_contamination_pct) < 0.01
 
@@ -319,6 +329,7 @@ class TestETFContaminationAudit:
 # ---------------------------------------------------------------------------
 # UA: UniverseAlignmentAuditor
 # ---------------------------------------------------------------------------
+
 
 class TestUniverseAlignmentAuditor:
 
@@ -365,36 +376,48 @@ class TestUniverseAlignmentAuditor:
             unknown_count=0,
         )
 
-    def test_ua01_mismatch_detected_session38(self, auditor, training_phase, forward_phase_mismatched):
+    def test_ua01_mismatch_detected_session38(
+        self, auditor, training_phase, forward_phase_mismatched
+    ):
         """UA-01: Session 38 forward phase → SIGNIFICANT_MISMATCH"""
         report = auditor.build_report(training_phase, forward_phase_mismatched)
         assert report.status == AlignmentStatus.SIGNIFICANT_MISMATCH
 
-    def test_ua02_stock_count_gap_detected(self, auditor, training_phase, forward_phase_mismatched):
+    def test_ua02_stock_count_gap_detected(
+        self, auditor, training_phase, forward_phase_mismatched
+    ):
         """UA-02: 410/720 = 56.9% → below 70% threshold → HIGH severity gap"""
         report = auditor.build_report(training_phase, forward_phase_mismatched)
         stock_gaps = [g for g in report.gaps if g.dimension == "Total stock count"]
         assert len(stock_gaps) == 1
         assert stock_gaps[0].severity == "HIGH"
 
-    def test_ua03_etf_contamination_gap_detected(self, auditor, training_phase, forward_phase_mismatched):
+    def test_ua03_etf_contamination_gap_detected(
+        self, auditor, training_phase, forward_phase_mismatched
+    ):
         """UA-03: 0% → 10.2% ETF shift → gap detected"""
         report = auditor.build_report(training_phase, forward_phase_mismatched)
         etf_gaps = [g for g in report.gaps if "ETF" in g.dimension]
         assert len(etf_gaps) == 1
 
-    def test_ua04_aligned_phases_no_gaps(self, auditor, training_phase, forward_phase_aligned):
+    def test_ua04_aligned_phases_no_gaps(
+        self, auditor, training_phase, forward_phase_aligned
+    ):
         """UA-04: Perfectly aligned phases → ALIGNED, no gaps"""
         report = auditor.build_report(training_phase, forward_phase_aligned)
         assert report.status == AlignmentStatus.ALIGNED
         assert len(report.gaps) == 0
 
-    def test_ua05_has_critical_gaps_flag(self, auditor, training_phase, forward_phase_mismatched):
+    def test_ua05_has_critical_gaps_flag(
+        self, auditor, training_phase, forward_phase_mismatched
+    ):
         """UA-05: Mismatched report → has_critical_gaps = True"""
         report = auditor.build_report(training_phase, forward_phase_mismatched)
         assert report.has_critical_gaps is True
 
-    def test_ua06_aligned_has_no_critical_gaps(self, auditor, training_phase, forward_phase_aligned):
+    def test_ua06_aligned_has_no_critical_gaps(
+        self, auditor, training_phase, forward_phase_aligned
+    ):
         """UA-06: Aligned report → has_critical_gaps = False"""
         report = auditor.build_report(training_phase, forward_phase_aligned)
         assert report.has_critical_gaps is False
@@ -419,18 +442,28 @@ class TestUniverseAlignmentAuditor:
     def test_ua09_phase_common_stock_count(self):
         """UA-09: PhaseUniverse.common_stock_count = TWSE + TPEx"""
         p = PhaseUniverse(
-            phase_name="test", date_range="2024", total_stocks=10,
-            twse_common_count=7, tpex_common_count=3,
-            etf_count=0, delisted_probable_count=0, unknown_count=0,
+            phase_name="test",
+            date_range="2024",
+            total_stocks=10,
+            twse_common_count=7,
+            tpex_common_count=3,
+            etf_count=0,
+            delisted_probable_count=0,
+            unknown_count=0,
         )
         assert p.common_stock_count == 10
 
     def test_ua10_phase_etf_contamination_pct(self):
         """UA-10: PhaseUniverse.etf_contamination_pct computed correctly"""
         p = PhaseUniverse(
-            phase_name="test", date_range="2026", total_stocks=410,
-            twse_common_count=368, tpex_common_count=0,
-            etf_count=42, delisted_probable_count=0, unknown_count=0,
+            phase_name="test",
+            date_range="2026",
+            total_stocks=410,
+            twse_common_count=368,
+            tpex_common_count=0,
+            etf_count=42,
+            delisted_probable_count=0,
+            unknown_count=0,
         )
         assert abs(p.etf_contamination_pct - 42 / 410 * 100) < 0.01
 
@@ -438,6 +471,7 @@ class TestUniverseAlignmentAuditor:
 # ---------------------------------------------------------------------------
 # QG: ResearchUniverseQualityGate
 # ---------------------------------------------------------------------------
+
 
 class TestResearchUniverseQualityGate:
 

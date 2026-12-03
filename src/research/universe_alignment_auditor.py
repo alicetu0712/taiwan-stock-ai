@@ -9,12 +9,12 @@ Verifies alignment across three research phases:
 Key concern: if the signal computation universe differs between training and
 forward phases, model performance comparisons are biased.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum
 from typing import List
-
 
 AUDITOR_VERSION = "v1.0"
 
@@ -36,6 +36,7 @@ class AlignmentStatus(str, Enum):
 @dataclass(frozen=True)
 class PhaseUniverse:
     """Describes the stock universe used in one research phase."""
+
     phase_name: str
     date_range: str
     total_stocks: int
@@ -59,10 +60,10 @@ class PhaseUniverse:
 
 @dataclass
 class AlignmentGap:
-    dimension: str          # e.g. "ETF contamination", "TPEx inclusion", "Stock count"
+    dimension: str  # e.g. "ETF contamination", "TPEx inclusion", "Stock count"
     training_value: str
     forward_value: str
-    severity: str           # HIGH / MEDIUM / LOW
+    severity: str  # HIGH / MEDIUM / LOW
     implication: str
 
 
@@ -89,9 +90,9 @@ class UniverseAlignmentAuditor:
     """
 
     SEVERITY_THRESHOLDS = {
-        "etf_pct_delta": 5.0,       # >5% ETF shift is HIGH severity
-        "stock_count_ratio": 0.70,   # <70% stock count retained is HIGH severity
-        "tpex_delta": 50,            # >50 TPEx stocks added/removed is HIGH severity
+        "etf_pct_delta": 5.0,  # >5% ETF shift is HIGH severity
+        "stock_count_ratio": 0.70,  # <70% stock count retained is HIGH severity
+        "tpex_delta": 50,  # >50 TPEx stocks added/removed is HIGH severity
     }
 
     def build_report(
@@ -104,22 +105,27 @@ class UniverseAlignmentAuditor:
         # --- Gap 1: Stock count ---
         ratio = (
             forward_phase.total_stocks / training_phase.total_stocks
-            if training_phase.total_stocks > 0 else 0.0
+            if training_phase.total_stocks > 0
+            else 0.0
         )
         if ratio < self.SEVERITY_THRESHOLDS["stock_count_ratio"]:
-            gaps.append(AlignmentGap(
-                dimension="Total stock count",
-                training_value=str(training_phase.total_stocks),
-                forward_value=str(forward_phase.total_stocks),
-                severity="HIGH",
-                implication=(
-                    f"Forward phase uses only {ratio:.0%} of training universe. "
-                    "Signal distribution may differ substantially."
-                ),
-            ))
+            gaps.append(
+                AlignmentGap(
+                    dimension="Total stock count",
+                    training_value=str(training_phase.total_stocks),
+                    forward_value=str(forward_phase.total_stocks),
+                    severity="HIGH",
+                    implication=(
+                        f"Forward phase uses only {ratio:.0%} of training universe. "
+                        "Signal distribution may differ substantially."
+                    ),
+                )
+            )
 
         # --- Gap 2: ETF contamination ---
-        etf_delta = forward_phase.etf_contamination_pct - training_phase.etf_contamination_pct
+        etf_delta = (
+            forward_phase.etf_contamination_pct - training_phase.etf_contamination_pct
+        )
         if abs(etf_delta) > self.SEVERITY_THRESHOLDS["etf_pct_delta"]:
             severity = "HIGH"
         elif abs(etf_delta) > 1.0:
@@ -127,16 +133,18 @@ class UniverseAlignmentAuditor:
         else:
             severity = "LOW"
         if abs(etf_delta) > 0.5:
-            gaps.append(AlignmentGap(
-                dimension="ETF contamination rate",
-                training_value=f"{training_phase.etf_contamination_pct:.1f}%",
-                forward_value=f"{forward_phase.etf_contamination_pct:.1f}%",
-                severity=severity,
-                implication=(
-                    "ETF presence in signals creates non-common-stock exposure "
-                    "that inflates or deflates measured returns."
-                ),
-            ))
+            gaps.append(
+                AlignmentGap(
+                    dimension="ETF contamination rate",
+                    training_value=f"{training_phase.etf_contamination_pct:.1f}%",
+                    forward_value=f"{forward_phase.etf_contamination_pct:.1f}%",
+                    severity=severity,
+                    implication=(
+                        "ETF presence in signals creates non-common-stock exposure "
+                        "that inflates or deflates measured returns."
+                    ),
+                )
+            )
 
         # --- Gap 3: TPEx inclusion ---
         tpex_delta = forward_phase.tpex_common_count - training_phase.tpex_common_count
@@ -147,29 +155,33 @@ class UniverseAlignmentAuditor:
         else:
             severity = "LOW"
         if abs(tpex_delta) > 0:
-            gaps.append(AlignmentGap(
-                dimension="TPEx common stock inclusion",
-                training_value=str(training_phase.tpex_common_count),
-                forward_value=str(forward_phase.tpex_common_count),
-                severity=severity,
-                implication=(
-                    "Adding TPEx stocks to forward phase introduces ~897 new securities "
-                    "not seen in training. Model was not trained on TPEx behavior."
-                ),
-            ))
+            gaps.append(
+                AlignmentGap(
+                    dimension="TPEx common stock inclusion",
+                    training_value=str(training_phase.tpex_common_count),
+                    forward_value=str(forward_phase.tpex_common_count),
+                    severity=severity,
+                    implication=(
+                        "Adding TPEx stocks to forward phase introduces ~897 new securities "
+                        "not seen in training. Model was not trained on TPEx behavior."
+                    ),
+                )
+            )
 
         # --- Gap 4: Probable delisted in training ---
         if training_phase.delisted_probable_count > 0:
-            gaps.append(AlignmentGap(
-                dimension="Probable delisted in training universe",
-                training_value=str(training_phase.delisted_probable_count),
-                forward_value=str(forward_phase.delisted_probable_count),
-                severity="MEDIUM",
-                implication=(
-                    "Delisted stocks in training pool introduce survivorship bias: "
-                    "stocks that survived are overrepresented."
-                ),
-            ))
+            gaps.append(
+                AlignmentGap(
+                    dimension="Probable delisted in training universe",
+                    training_value=str(training_phase.delisted_probable_count),
+                    forward_value=str(forward_phase.delisted_probable_count),
+                    severity="MEDIUM",
+                    implication=(
+                        "Delisted stocks in training pool introduce survivorship bias: "
+                        "stocks that survived are overrepresented."
+                    ),
+                )
+            )
 
         # Determine overall status
         if not gaps:
@@ -201,6 +213,7 @@ class UniverseAlignmentAuditor:
 # ---------------------------------------------------------------------------
 # Platform-specific known values (from Session 37/38 data gathering)
 # ---------------------------------------------------------------------------
+
 
 def build_session38_training_phase() -> PhaseUniverse:
     """
@@ -235,10 +248,10 @@ def build_session38_forward_phase() -> PhaseUniverse:
     return PhaseUniverse(
         phase_name="Forward / Prospective Signal Era",
         date_range="2026-10-12 – 2026-10-28",
-        total_stocks=410,       # unique stock_ids in v8.0 FS
+        total_stocks=410,  # unique stock_ids in v8.0 FS
         twse_common_count=368,  # officially verified TWSE common (368 unique stocks)
-        tpex_common_count=0,    # zero TPEx in ForwardSignals
-        etf_count=42,           # confirmed ETF (all 0-prefix, official-verified not common)
+        tpex_common_count=0,  # zero TPEx in ForwardSignals
+        etf_count=42,  # confirmed ETF (all 0-prefix, official-verified not common)
         delisted_probable_count=0,
         unknown_count=0,
         notes=(

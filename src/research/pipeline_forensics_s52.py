@@ -12,10 +12,10 @@ from datetime import datetime, timezone
 from enum import Enum
 from typing import Dict, List, Optional
 
-
 # ---------------------------------------------------------------------------
 # Enums
 # ---------------------------------------------------------------------------
+
 
 class FailureMode(str, Enum):
     QG_FAIL = "QG_FAIL"
@@ -64,6 +64,7 @@ class BackfillReadiness(str, Enum):
 # Dataclasses
 # ---------------------------------------------------------------------------
 
+
 @dataclass
 class PipelineStageEvidence:
     stage: PipelineStage
@@ -96,6 +97,7 @@ class DateForensics:
 @dataclass
 class FailureReproductionScenario:
     """Mock-based isolation scenario for failure reproduction (read-only research)."""
+
     scenario_id: str
     failure_mode: FailureMode
     description: str
@@ -140,13 +142,19 @@ class HistoricalRecoveryReadiness:
     analysis_date: str = "2026-11-10"
 
     def pending_dates(self) -> List[str]:
-        return [r.target_date for r in self.dates if r.auth01_verdict == "PENDING_AUTHORIZATION"]
+        return [
+            r.target_date
+            for r in self.dates
+            if r.auth01_verdict == "PENDING_AUTHORIZATION"
+        ]
 
     def blocked_dates(self) -> List[str]:
         return [r.target_date for r in self.dates if r.auth01_verdict == "BLOCKED"]
 
     def covered_dates(self) -> List[str]:
-        return [r.target_date for r in self.dates if r.auth01_verdict == "ALREADY_COVERED"]
+        return [
+            r.target_date for r in self.dates if r.auth01_verdict == "ALREADY_COVERED"
+        ]
 
 
 @dataclass
@@ -173,6 +181,7 @@ class PipelineForensicsReport:
 # ---------------------------------------------------------------------------
 # Evidence builders
 # ---------------------------------------------------------------------------
+
 
 def _build_nov06_forensics() -> DateForensics:
     """
@@ -593,7 +602,9 @@ def build_recovery_architecture() -> List[RecoveryArchitectureSpec]:
     ]
 
 
-def build_historical_recovery_readiness(db_path: Optional[str] = None) -> HistoricalRecoveryReadiness:
+def build_historical_recovery_readiness(
+    db_path: Optional[str] = None,
+) -> HistoricalRecoveryReadiness:
     """
     PART G: Per-date recovery readiness assessment.
     Read-only. AUTH01 remains PENDING for all dates requiring backfill.
@@ -603,8 +614,16 @@ def build_historical_recovery_readiness(db_path: Optional[str] = None) -> Histor
     try:
         conn = sqlite3.connect(_db)
         c = conn.cursor()
-        for d in ["2026-10-29", "2026-10-30", "2026-11-02", "2026-11-03",
-                  "2026-11-04", "2026-11-05", "2026-11-06", "2026-11-09"]:
+        for d in [
+            "2026-10-29",
+            "2026-10-30",
+            "2026-11-02",
+            "2026-11-03",
+            "2026-11-04",
+            "2026-11-05",
+            "2026-11-06",
+            "2026-11-09",
+        ]:
             c.execute(
                 "SELECT COUNT(*) FROM daily_prices WHERE date=? AND stock_id != '0050'",
                 (d,),
@@ -630,7 +649,7 @@ def build_historical_recovery_readiness(db_path: Optional[str] = None) -> Histor
             strict_cluster_impact="Oct 28 cluster: exit-window date; needed for 5TD return",
             auth01_verdict="PENDING_AUTHORIZATION",
             notes="Current: 0050-only via recover_ohlc_0050.py (rowids 550256-550259 batch). "
-                  "Full market needs ~600 TWSE single-stock calls.",
+            "Full market needs ~600 TWSE single-stock calls.",
         ),
         HistoricalRecoveryRecord(
             target_date="2026-10-30",
@@ -676,7 +695,9 @@ def build_historical_recovery_readiness(db_path: Optional[str] = None) -> Histor
             source_status="SOURCE_COMPLETE",
             verified_stocks=stock_counts.get("2026-11-04", 6957),
             total_market_stocks=total_market,
-            coverage_ratio=min(1.0, stock_counts.get("2026-11-04", 6957) / total_market),
+            coverage_ratio=min(
+                1.0, stock_counts.get("2026-11-04", 6957) / total_market
+            ),
             ohlc_validity="FULL — bulk backfill commit fc2b4b0f",
             corporate_action_status="INCLUDED_IN_BACKFILL",
             candidate_insert_count=6957,
@@ -689,7 +710,9 @@ def build_historical_recovery_readiness(db_path: Optional[str] = None) -> Histor
             source_status="SOURCE_COMPLETE",
             verified_stocks=stock_counts.get("2026-11-05", 6957),
             total_market_stocks=total_market,
-            coverage_ratio=min(1.0, stock_counts.get("2026-11-05", 6957) / total_market),
+            coverage_ratio=min(
+                1.0, stock_counts.get("2026-11-05", 6957) / total_market
+            ),
             ohlc_validity="FULL — bulk backfill commit fc2b4b0f",
             corporate_action_status="INCLUDED_IN_BACKFILL",
             candidate_insert_count=6957,
@@ -742,7 +765,9 @@ def build_historical_recovery_readiness(db_path: Optional[str] = None) -> Histor
     )
 
 
-def build_pipeline_forensics_report(db_path: Optional[str] = None) -> PipelineForensicsReport:
+def build_pipeline_forensics_report(
+    db_path: Optional[str] = None,
+) -> PipelineForensicsReport:
     """Build complete pipeline forensics report for S52."""
     _db = db_path or "data/platform.db"
 
@@ -753,7 +778,9 @@ def build_pipeline_forensics_report(db_path: Optional[str] = None) -> PipelineFo
         c = conn.cursor()
         c.execute("SELECT COUNT(*) FROM forward_signals")
         fingerprints["forward_signals_total"] = c.fetchone()[0]
-        c.execute("SELECT COUNT(*) FROM forward_signals WHERE is_valid=1 AND model_version='v8.0'")
+        c.execute(
+            "SELECT COUNT(*) FROM forward_signals WHERE is_valid=1 AND model_version='v8.0'"
+        )
         fingerprints["forward_signals_v8_valid"] = c.fetchone()[0]
         c.execute("SELECT MAX(date) FROM daily_prices")
         fingerprints["daily_prices_max_date"] = c.fetchone()[0]
@@ -796,6 +823,8 @@ def build_pipeline_forensics_report(db_path: Optional[str] = None) -> PipelineFo
     )
 
 
-def get_pipeline_root_cause_verdict(report: PipelineForensicsReport) -> RootCauseVerdict:
+def get_pipeline_root_cause_verdict(
+    report: PipelineForensicsReport,
+) -> RootCauseVerdict:
     """Return the overall root cause verdict for the report."""
     return report.root_cause_verdict

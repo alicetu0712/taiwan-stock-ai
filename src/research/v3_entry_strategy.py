@@ -65,12 +65,14 @@ RESEARCH_VERSION = "v3_research_v1"
 
 # ── Entry Decision Labels ──────────────────────────────────────────────────────
 
-DIRECT_ENTRY = "DIRECT_ENTRY"                       # enter now (next open)
-WAIT_MA20_PULLBACK = "WAIT_MA20_PULLBACK"           # trend OK; wait for MA20 touch
-WAIT_MA60_SUPPORT = "WAIT_MA60_SUPPORT"             # extended above MA20; wait for MA60 test
-WAIT_BREAKOUT_CONFIRMATION = "WAIT_BREAKOUT_CONF"   # near resistance; wait for volume breakout
-AVOID_CHASING = "AVOID_CHASING"                     # too extended or failed setup
-NO_ENTRY = "NO_ENTRY"                               # no valid setup
+DIRECT_ENTRY = "DIRECT_ENTRY"  # enter now (next open)
+WAIT_MA20_PULLBACK = "WAIT_MA20_PULLBACK"  # trend OK; wait for MA20 touch
+WAIT_MA60_SUPPORT = "WAIT_MA60_SUPPORT"  # extended above MA20; wait for MA60 test
+WAIT_BREAKOUT_CONFIRMATION = (
+    "WAIT_BREAKOUT_CONF"  # near resistance; wait for volume breakout
+)
+AVOID_CHASING = "AVOID_CHASING"  # too extended or failed setup
+NO_ENTRY = "NO_ENTRY"  # no valid setup
 INSUFFICIENT_DATA = "INSUFFICIENT_DATA"
 
 ALL_V3_DECISIONS = [
@@ -85,10 +87,10 @@ ALL_V3_DECISIONS = [
 
 # ── Minimum bars ──────────────────────────────────────────────────────────────
 
-MIN_BARS_MA20 = 21     # MA20 + prior_20d_high without look-ahead
-MIN_BARS_MA60 = 61     # MA60 required
-MIN_BARS_SLOPE = 31    # MA20 slope window (20 + 10 slope_bars + 1)
-MIN_BARS_FULL = 71     # MA60 slope window (60 + 10 + 1)
+MIN_BARS_MA20 = 21  # MA20 + prior_20d_high without look-ahead
+MIN_BARS_MA60 = 61  # MA60 required
+MIN_BARS_SLOPE = 31  # MA20 slope window (20 + 10 slope_bars + 1)
+MIN_BARS_FULL = 71  # MA60 slope window (60 + 10 + 1)
 
 # ── Thresholds by Market Regime ────────────────────────────────────────────────
 # V3 distinguishes from V1/V2 by adapting these per regime.
@@ -97,10 +99,10 @@ MIN_BARS_FULL = 71     # MA60 slope window (60 + 10 + 1)
 _REGIME_PARAMS = {
     "bull": {
         # MA20 pullback zone: price within [lower, upper] % of MA20
-        "ma20_zone_lower": -3.0,    # price can be up to 3% below MA20
-        "ma20_zone_upper": +2.0,    # price must be within 2% above MA20
+        "ma20_zone_lower": -3.0,  # price can be up to 3% below MA20
+        "ma20_zone_upper": +2.0,  # price must be within 2% above MA20
         # MA60 support zone
-        "ma60_zone": 3.0,           # within ±3% of MA60
+        "ma60_zone": 3.0,  # within ±3% of MA60
         # Too extended (AVOID_CHASING)
         "too_extended_pct": 18.0,
         # Breakout: how far above 20D high (avoid late entry)
@@ -111,12 +113,12 @@ _REGIME_PARAMS = {
         "pullback_vol_contraction": 0.8,
     },
     "bear": {
-        "ma20_zone_lower": -1.0,    # tighter — less tolerance below MA20 in bear
-        "ma20_zone_upper": +1.5,    # very close to MA20 required
-        "ma60_zone": 2.0,           # tighter MA60 zone
-        "too_extended_pct": 12.0,   # lower threshold — extended faster in bear
+        "ma20_zone_lower": -1.0,  # tighter — less tolerance below MA20 in bear
+        "ma20_zone_upper": +1.5,  # very close to MA20 required
+        "ma60_zone": 2.0,  # tighter MA60 zone
+        "too_extended_pct": 12.0,  # lower threshold — extended faster in bear
         "breakout_max_premium": 3.0,
-        "breakout_min_vol": 1.5,    # requires more volume confirmation in bear
+        "breakout_min_vol": 1.5,  # requires more volume confirmation in bear
         "pullback_vol_contraction": 0.7,
     },
     "neutral": {
@@ -134,14 +136,14 @@ _REGIME_PARAMS["unknown"] = _REGIME_PARAMS["neutral"]
 
 # ── MA Slope thresholds ────────────────────────────────────────────────────────
 # Same definition as effectiveness_analyzer / hybrid_entry_strategy
-MA20_SLOPE_BARS = 10        # compute slope over last 10 bars
-MA60_SLOPE_BARS = 10        # compute slope over last 10 bars for MA60
+MA20_SLOPE_BARS = 10  # compute slope over last 10 bars
+MA60_SLOPE_BARS = 10  # compute slope over last 10 bars for MA60
 MA20_RISING_THRESHOLD = 0.3  # slope % above this → rising
 MA20_FALLING_THRESHOLD = -0.3
 
 # ── Volume Signature ───────────────────────────────────────────────────────────
-VOL_CONTRACTING_RATIO = 0.8    # 3D avg / 10D avg < 0.8 → contracting
-VOL_EXPANDING_RATIO = 1.3      # 3D avg / 10D avg > 1.3 → expanding
+VOL_CONTRACTING_RATIO = 0.8  # 3D avg / 10D avg < 0.8 → contracting
+VOL_EXPANDING_RATIO = 1.3  # 3D avg / 10D avg > 1.3 → expanding
 
 # ── R/R Parameters ────────────────────────────────────────────────────────────
 # Mirrors V1/V2 for comparability
@@ -173,6 +175,7 @@ RC_NO_VALID_SETUP = "NO_VALID_SETUP"
 
 # ── Output dataclass ───────────────────────────────────────────────────────────
 
+
 @dataclass
 class V3EntryDecision:
     """
@@ -185,37 +188,37 @@ class V3EntryDecision:
 
     # ── Primary output ────────────────────────────────────────────────────────
     entry_decision: str = INSUFFICIENT_DATA
-    confidence: float = 0.0        # 0-100; higher = more confirming signals
+    confidence: float = 0.0  # 0-100; higher = more confirming signals
     research_version: str = RESEARCH_VERSION
 
     # ── Setup classification ──────────────────────────────────────────────────
-    setup_type: str = "none"       # S1-S6 label for the dominant setup
+    setup_type: str = "none"  # S1-S6 label for the dominant setup
     market_regime: str = "unknown"
 
     # ── MA indicators ─────────────────────────────────────────────────────────
     ma20: Optional[float] = None
     ma60: Optional[float] = None
-    ma20_gap_pct: Optional[float] = None   # (close-MA20)/MA20 * 100
-    ma60_gap_pct: Optional[float] = None   # (close-MA60)/MA60 * 100
-    ma20_slope_pct: Optional[float] = None # 10-bar MA20 % change
-    ma60_slope_pct: Optional[float] = None # 10-bar MA60 % change
-    ma20_trend: str = "flat"              # rising / flat / falling
+    ma20_gap_pct: Optional[float] = None  # (close-MA20)/MA20 * 100
+    ma60_gap_pct: Optional[float] = None  # (close-MA60)/MA60 * 100
+    ma20_slope_pct: Optional[float] = None  # 10-bar MA20 % change
+    ma60_slope_pct: Optional[float] = None  # 10-bar MA60 % change
+    ma20_trend: str = "flat"  # rising / flat / falling
     ma60_trend: str = "flat"
 
     # ── Resistance & breakout ─────────────────────────────────────────────────
     prior_20d_high: Optional[float] = None
     dist_to_resistance_pct: Optional[float] = None
     resistance_broken: bool = False
-    near_resistance: bool = False      # within 3% of prior_20d_high
-    failed_breakout: bool = False      # recent bar peaked above resistance, now below
+    near_resistance: bool = False  # within 3% of prior_20d_high
+    failed_breakout: bool = False  # recent bar peaked above resistance, now below
 
     # ── Volume signature ──────────────────────────────────────────────────────
-    vol_ratio: Optional[float] = None             # today / 20D avg
-    volume_signature: str = "neutral"             # contracting / neutral / expanding
-    vol_contraction_in_pullback: bool = False     # healthy pullback flag
+    vol_ratio: Optional[float] = None  # today / 20D avg
+    volume_signature: str = "neutral"  # contracting / neutral / expanding
+    vol_contraction_in_pullback: bool = False  # healthy pullback flag
 
     # ── Entry parameters ──────────────────────────────────────────────────────
-    entry_price: Optional[float] = None           # today's close (proxy for next open)
+    entry_price: Optional[float] = None  # today's close (proxy for next open)
     stop_price: Optional[float] = None
     target_price: Optional[float] = None
     risk: Optional[float] = None
@@ -224,12 +227,12 @@ class V3EntryDecision:
 
     # Proposed limit/trigger levels for WAIT_* decisions
     proposed_limit_price: Optional[float] = None  # trigger level to watch
-    invalidation_price: Optional[float] = None    # if hit, setup is invalid
+    invalidation_price: Optional[float] = None  # if hit, setup is invalid
 
     # ── Execution model ───────────────────────────────────────────────────────
     # Mirrors execution_simulator.py constants for consistency
-    entry_order_type: str = "DIRECT_NEXT_OPEN"    # or CONFIRMED_NEXT_OPEN
-    data_quality_status: str = "OK"               # OK / PARTIAL (missing MA60)
+    entry_order_type: str = "DIRECT_NEXT_OPEN"  # or CONFIRMED_NEXT_OPEN
+    data_quality_status: str = "OK"  # OK / PARTIAL (missing MA60)
     research_capture_type: str = "RESEARCH_ONLY"  # always RESEARCH_ONLY in V3 prototype
 
     # ── Diagnostics ───────────────────────────────────────────────────────────
@@ -238,6 +241,7 @@ class V3EntryDecision:
 
 
 # ── Core Analyzer ─────────────────────────────────────────────────────────────
+
 
 class V3EntryTimingAnalyzer:
     """
@@ -303,14 +307,26 @@ class V3EntryTimingAnalyzer:
         result.ma60_gap_pct = round(ma60_gap, 2) if ma60_gap is not None else None
 
         # MA20 slope — 10-bar % change
-        ma20_slope = _compute_ma_slope(close, 20, MA20_SLOPE_BARS) if n >= MIN_BARS_SLOPE else None
+        ma20_slope = (
+            _compute_ma_slope(close, 20, MA20_SLOPE_BARS)
+            if n >= MIN_BARS_SLOPE
+            else None
+        )
         # MA60 slope — 10-bar % change
-        ma60_slope = _compute_ma_slope(close, 60, MA60_SLOPE_BARS) if n >= MIN_BARS_FULL else None
+        ma60_slope = (
+            _compute_ma_slope(close, 60, MA60_SLOPE_BARS)
+            if n >= MIN_BARS_FULL
+            else None
+        )
         result.ma20_slope_pct = round(ma20_slope, 4) if ma20_slope is not None else None
         result.ma60_slope_pct = round(ma60_slope, 4) if ma60_slope is not None else None
 
-        result.ma20_trend = _classify_slope(ma20_slope) if ma20_slope is not None else "flat"
-        result.ma60_trend = _classify_slope(ma60_slope) if ma60_slope is not None else "flat"
+        result.ma20_trend = (
+            _classify_slope(ma20_slope) if ma20_slope is not None else "flat"
+        )
+        result.ma60_trend = (
+            _classify_slope(ma60_slope) if ma60_slope is not None else "flat"
+        )
 
         if ma60 is None:
             result.data_quality_status = "PARTIAL"
@@ -335,13 +351,17 @@ class V3EntryTimingAnalyzer:
 
         # ── Step 3: Volume signature ──────────────────────────────────────────
         vol_ma20 = float(np.mean(volume[-20:])) if n >= 20 else None
-        vol_ratio = round(float(volume[-1]) / vol_ma20, 2) if vol_ma20 and vol_ma20 > 0 else None
+        vol_ratio = (
+            round(float(volume[-1]) / vol_ma20, 2)
+            if vol_ma20 and vol_ma20 > 0
+            else None
+        )
         result.vol_ratio = vol_ratio
 
         # Volume trend: compare 3D average vs 10D average (excluding today)
         volume_signature = "neutral"
         if n >= 11:
-            vol_3d = float(np.mean(volume[-4:-1]))   # last 3 bars excluding today
+            vol_3d = float(np.mean(volume[-4:-1]))  # last 3 bars excluding today
             vol_10d = float(np.mean(volume[-11:-1]))  # last 10 bars excluding today
             if vol_10d > 0:
                 vol_trend_ratio = vol_3d / vol_10d
@@ -448,7 +468,9 @@ class V3EntryTimingAnalyzer:
                 rcs.append(RC_TOO_EXTENDED)
                 return AVOID_CHASING, "breakout_stale", 10.0
 
-            vol_ok = r.vol_ratio is not None and r.vol_ratio >= params["breakout_min_vol"]
+            vol_ok = (
+                r.vol_ratio is not None and r.vol_ratio >= params["breakout_min_vol"]
+            )
             confidence = 50.0
             if vol_ok:
                 confidence += 25.0
@@ -534,7 +556,11 @@ class V3EntryTimingAnalyzer:
             # MA60 alignment
             if r.ma60_trend == "rising":
                 confidence += 10.0
-            if r.ma60 is not None and r.entry_price is not None and r.entry_price > r.ma60:
+            if (
+                r.ma60 is not None
+                and r.entry_price is not None
+                and r.entry_price > r.ma60
+            ):
                 confidence += 5.0
 
             # Market regime
@@ -565,7 +591,9 @@ class V3EntryTimingAnalyzer:
                 # Still worth watching but not confident enough for immediate entry
                 r.entry_order_type = "CONFIRMED_NEXT_OPEN"
                 r.proposed_limit_price = r.ma20
-                r.invalidation_price = (r.ma60 * (1.0 - STOP_BUFFER)) if r.ma60 else r.stop_price
+                r.invalidation_price = (
+                    (r.ma60 * (1.0 - STOP_BUFFER)) if r.ma60 else r.stop_price
+                )
                 return WAIT_MA20_PULLBACK, "ma20_pullback_wait", confidence
 
         # ── MA60 support entry ─────────────────────────────────────────────────
@@ -632,6 +660,7 @@ class V3EntryTimingAnalyzer:
 
 
 # ── Utility functions ─────────────────────────────────────────────────────────
+
 
 def _compute_ma_slope(close: np.ndarray, ma_period: int, slope_bars: int) -> float:
     """

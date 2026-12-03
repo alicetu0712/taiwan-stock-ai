@@ -5,6 +5,7 @@ Key finding: 274 forward signals span only 7 trading dates → effective N = 7.
 Session 40's bootstrap CI treats signals as independent (N=274), which is incorrect.
 Cluster-corrected analysis (grouping by date) shows CI includes zero for all 3 comparisons.
 """
+
 from __future__ import annotations
 
 import sqlite3
@@ -24,8 +25,8 @@ class SignificanceVerdict(str, Enum):
 
 
 class ClusterWarning(str, Enum):
-    MICRO_CLUSTER = "MICRO_CLUSTER"       # date with n < 10 signals
-    EXTREME_OUTLIER = "EXTREME_OUTLIER"   # date mean > 2 sd from grand mean
+    MICRO_CLUSTER = "MICRO_CLUSTER"  # date with n < 10 signals
+    EXTREME_OUTLIER = "EXTREME_OUTLIER"  # date mean > 2 sd from grand mean
     NONE = "NONE"
 
 
@@ -33,7 +34,7 @@ class ClusterWarning(str, Enum):
 class DateClusterStats:
     signal_date: str
     n_signals: int
-    mean_delta: float    # D_v3 - baseline for this date
+    mean_delta: float  # D_v3 - baseline for this date
     std_delta: float
     warning: ClusterWarning
 
@@ -54,9 +55,9 @@ class ClusteredTestResult:
     ci_includes_zero: bool
     n_positive_dates: int
     p_value_sign: float
-    uncorrected_verdict: str    # S40 verdict (bootstrap, signal-level)
+    uncorrected_verdict: str  # S40 verdict (bootstrap, signal-level)
     corrected_verdict: SignificanceVerdict
-    downgraded: bool            # True if corrected ≠ uncorrected
+    downgraded: bool  # True if corrected ≠ uncorrected
     cluster_details: tuple[DateClusterStats, ...]
     micro_cluster_dates: tuple[str, ...]  # dates with n < 10
     extreme_outlier_dates: tuple[str, ...]
@@ -131,21 +132,32 @@ def _run_clustered_test(
     baseline: str,
     uncorrected_verdict: str = "SIGNIFICANT_POSITIVE",
 ) -> ClusteredTestResult:
-    date_deltas, cluster_stats = _compute_cluster_stats(strat_returns, candidate, baseline)
+    date_deltas, cluster_stats = _compute_cluster_stats(
+        strat_returns, candidate, baseline
+    )
 
     if len(date_deltas) < 2:
         return ClusteredTestResult(
-            candidate=candidate, baseline=baseline,
-            n_clusters=len(date_deltas), n_signals_total=0,
-            grand_mean=0.0, cluster_std=0.0, cluster_se=0.0,
-            t_statistic=0.0, p_value_ttest=1.0,
-            ci_lower_95=0.0, ci_upper_95=0.0, ci_includes_zero=True,
-            n_positive_dates=0, p_value_sign=1.0,
+            candidate=candidate,
+            baseline=baseline,
+            n_clusters=len(date_deltas),
+            n_signals_total=0,
+            grand_mean=0.0,
+            cluster_std=0.0,
+            cluster_se=0.0,
+            t_statistic=0.0,
+            p_value_ttest=1.0,
+            ci_lower_95=0.0,
+            ci_upper_95=0.0,
+            ci_includes_zero=True,
+            n_positive_dates=0,
+            p_value_sign=1.0,
             uncorrected_verdict=uncorrected_verdict,
             corrected_verdict=SignificanceVerdict.INSUFFICIENT_DATA,
             downgraded=True,
             cluster_details=(),
-            micro_cluster_dates=(), extreme_outlier_dates=(),
+            micro_cluster_dates=(),
+            extreme_outlier_dates=(),
         )
 
     cluster_means = [float(np.mean(d)) for d in date_deltas.values()]
@@ -177,23 +189,33 @@ def _run_clustered_test(
     )
 
     micro_dates = tuple(
-        cs.signal_date for cs in cluster_stats.values()
+        cs.signal_date
+        for cs in cluster_stats.values()
         if cs.warning == ClusterWarning.MICRO_CLUSTER
     )
     outlier_dates = tuple(
-        cs.signal_date for cs in cluster_stats.values()
+        cs.signal_date
+        for cs in cluster_stats.values()
         if cs.warning == ClusterWarning.EXTREME_OUTLIER
     )
 
     total_signals = sum(len(d) for d in date_deltas.values())
 
     return ClusteredTestResult(
-        candidate=candidate, baseline=baseline,
-        n_clusters=n, n_signals_total=total_signals,
-        grand_mean=grand_mean, cluster_std=cluster_std, cluster_se=cluster_se,
-        t_statistic=float(t_stat), p_value_ttest=float(p_ttest),
-        ci_lower_95=ci_lower, ci_upper_95=ci_upper, ci_includes_zero=ci_includes_zero,
-        n_positive_dates=n_pos, p_value_sign=p_sign,
+        candidate=candidate,
+        baseline=baseline,
+        n_clusters=n,
+        n_signals_total=total_signals,
+        grand_mean=grand_mean,
+        cluster_std=cluster_std,
+        cluster_se=cluster_se,
+        t_statistic=float(t_stat),
+        p_value_ttest=float(p_ttest),
+        ci_lower_95=ci_lower,
+        ci_upper_95=ci_upper,
+        ci_includes_zero=ci_includes_zero,
+        n_positive_dates=n_pos,
+        p_value_sign=p_sign,
         uncorrected_verdict=uncorrected_verdict,
         corrected_verdict=corrected,
         downgraded=downgraded,
@@ -216,9 +238,7 @@ def _run_lodo(
 
     for drop_date in all_dates:
         remaining = [
-            float(np.mean(date_deltas[dt]))
-            for dt in all_dates
-            if dt != drop_date
+            float(np.mean(date_deltas[dt])) for dt in all_dates if dt != drop_date
         ]
         n = len(remaining)
         if n < 2:
@@ -230,20 +250,24 @@ def _run_lodo(
         ci_hi = gm + t_crit * se
         sign_change = (full_grand_mean > 0) != (gm > 0)
 
-        results.append(LeaveOneDateOutResult(
-            comparison=comparison_label,
-            dropped_date=drop_date,
-            n_remaining_dates=n,
-            grand_mean=gm,
-            ci_lower=ci_lo,
-            ci_upper=ci_hi,
-            sign_change=sign_change,
-        ))
+        results.append(
+            LeaveOneDateOutResult(
+                comparison=comparison_label,
+                dropped_date=drop_date,
+                n_remaining_dates=n,
+                grand_mean=gm,
+                ci_lower=ci_lo,
+                ci_upper=ci_hi,
+                sign_change=sign_change,
+            )
+        )
 
     return results
 
 
-def build_session41_significance_audit(conn: sqlite3.Connection) -> SignificanceAuditReport:
+def build_session41_significance_audit(
+    conn: sqlite3.Connection,
+) -> SignificanceAuditReport:
     from research.v3_comparison_engine import V3ComparisonEngine
 
     engine = V3ComparisonEngine(conn)

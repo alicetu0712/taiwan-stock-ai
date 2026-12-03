@@ -37,8 +37,8 @@ import pytz
 # ---------------------------------------------------------------------------
 
 TAIPEI_TZ = pytz.timezone("Asia/Taipei")
-WINDOW_START = time(16, 0, 0)   # inclusive
-WINDOW_END   = time(20, 0, 0)   # exclusive (20:00:00 is NOT allowed)
+WINDOW_START = time(16, 0, 0)  # inclusive
+WINDOW_END = time(20, 0, 0)  # exclusive (20:00:00 is NOT allowed)
 
 SCHEMA_VERSION = 1
 
@@ -47,33 +47,35 @@ SCHEMA_VERSION = 1
 # Enums
 # ---------------------------------------------------------------------------
 
+
 class GuardStatus(str, Enum):
-    ALLOWED                = "ALLOWED"
-    PRE_SCHEDULE           = "PRE_SCHEDULE"
+    ALLOWED = "ALLOWED"
+    PRE_SCHEDULE = "PRE_SCHEDULE"
     EXECUTION_WINDOW_EXPIRED = "EXECUTION_WINDOW_EXPIRED"
-    ALREADY_RAN_TODAY      = "ALREADY_RAN_TODAY"
-    WRITE_COMMITTED_TODAY  = "WRITE_COMMITTED_TODAY"
-    CONCURRENT_RUN         = "CONCURRENT_RUN"
-    WRITE_OUTCOME_UNKNOWN  = "WRITE_OUTCOME_UNKNOWN"
-    FAIL_CLOSED_CORRUPT    = "FAIL_CLOSED_CORRUPT"
+    ALREADY_RAN_TODAY = "ALREADY_RAN_TODAY"
+    WRITE_COMMITTED_TODAY = "WRITE_COMMITTED_TODAY"
+    CONCURRENT_RUN = "CONCURRENT_RUN"
+    WRITE_OUTCOME_UNKNOWN = "WRITE_OUTCOME_UNKNOWN"
+    FAIL_CLOSED_CORRUPT = "FAIL_CLOSED_CORRUPT"
     FAIL_CLOSED_NAIVE_TIME = "FAIL_CLOSED_NAIVE_TIME"
 
 
 class RunStatus(str, Enum):
-    RUNNING                = "RUNNING"
-    QG_BLOCKED             = "QG_BLOCKED"
-    PROVIDER_FAILED        = "PROVIDER_FAILED"
-    WRITE_STARTED          = "WRITE_STARTED"
-    WRITE_COMMITTED        = "WRITE_COMMITTED"
-    WRITE_OUTCOME_UNKNOWN  = "WRITE_OUTCOME_UNKNOWN"
+    RUNNING = "RUNNING"
+    QG_BLOCKED = "QG_BLOCKED"
+    PROVIDER_FAILED = "PROVIDER_FAILED"
+    WRITE_STARTED = "WRITE_STARTED"
+    WRITE_COMMITTED = "WRITE_COMMITTED"
+    WRITE_OUTCOME_UNKNOWN = "WRITE_OUTCOME_UNKNOWN"
     POST_WRITE_CHECK_FAILED = "POST_WRITE_CHECK_FAILED"
-    SUCCESS                = "SUCCESS"
-    FAILED                 = "FAILED"
+    SUCCESS = "SUCCESS"
+    FAILED = "FAILED"
 
 
 # ---------------------------------------------------------------------------
 # Data classes
 # ---------------------------------------------------------------------------
+
 
 @dataclass
 class WindowCheckResult:
@@ -106,8 +108,8 @@ class GuardCheckResult:
 class RunState:
     schema_version: int = SCHEMA_VERSION
     run_id: str = field(default_factory=lambda: f"cron-{uuid.uuid4().hex[:8]}")
-    scheduled_date: str = ""       # ISO date string "YYYY-MM-DD"
-    actual_start_utc: str = ""     # ISO datetime string
+    scheduled_date: str = ""  # ISO date string "YYYY-MM-DD"
+    actual_start_utc: str = ""  # ISO datetime string
     pid: int = 0
     status: str = RunStatus.RUNNING.value
     guard_decision: str = GuardStatus.ALLOWED.value
@@ -119,6 +121,7 @@ class RunState:
 # ---------------------------------------------------------------------------
 # Execution Validity Window
 # ---------------------------------------------------------------------------
+
 
 def check_execution_window(
     now_taipei: datetime | None = None,
@@ -215,6 +218,7 @@ def check_execution_window(
 # Same-day State Guard
 # ---------------------------------------------------------------------------
 
+
 class SameDayStateGuard:
     """
     Prevents duplicate runs on the same scheduled date using an atomic state file.
@@ -281,9 +285,9 @@ class SameDayStateGuard:
             )
 
         prior_date_str = state.get("today") or state.get("scheduled_date", "")
-        prior_status   = state.get("status", "")
-        prior_run_id   = state.get("run_id")
-        prior_pid      = state.get("pid", 0)
+        prior_status = state.get("status", "")
+        prior_run_id = state.get("run_id")
+        prior_pid = state.get("pid", 0)
 
         # Only apply same-day logic when dates match
         if prior_date_str != str(scheduled_date):
@@ -313,7 +317,9 @@ class SameDayStateGuard:
                 prior_status=prior_status,
             )
 
-        if prior_status == RunStatus.WRITE_COMMITTED.value or state.get("write_committed"):
+        if prior_status == RunStatus.WRITE_COMMITTED.value or state.get(
+            "write_committed"
+        ):
             return GuardCheckResult(
                 allowed=False,
                 guard_status=GuardStatus.WRITE_COMMITTED_TODAY,
@@ -440,6 +446,7 @@ class SameDayStateGuard:
 # FileLock Option B — Standalone Backfill Entry Check
 # ---------------------------------------------------------------------------
 
+
 class BackfillEntryGuard:
     """
     Option B: Standalone backfill guard — defense-in-depth for direct invocation.
@@ -464,9 +471,9 @@ class BackfillEntryGuard:
     """
 
     ENV_KEY = "CALLED_FROM_WRAPPER"
-    ALLOW_DIRECT_KEY = "BACKFILL_ALLOW_DIRECT"   # maintenance override (needs companion)
+    ALLOW_DIRECT_KEY = "BACKFILL_ALLOW_DIRECT"  # maintenance override (needs companion)
     MAINTENANCE_REASON_KEY = "BACKFILL_MAINTENANCE_REASON"  # companion to ALLOW_DIRECT
-    WRAPPER_SCRIPT_NAME = "hybrid_shadow_cron"   # partial match on parent cmdline
+    WRAPPER_SCRIPT_NAME = "hybrid_shadow_cron"  # partial match on parent cmdline
 
     @classmethod
     def is_called_from_wrapper(cls) -> bool:
@@ -480,11 +487,14 @@ class BackfillEntryGuard:
         Returns (is_wrapper, detail_string).
         """
         import subprocess as _sp
+
         ppid = os.getppid()
         try:
             result = _sp.run(
                 ["ps", "-p", str(ppid), "-o", "command="],
-                capture_output=True, text=True, timeout=5,
+                capture_output=True,
+                text=True,
+                timeout=5,
             )
             parent_cmd = result.stdout.strip()
             if cls.WRAPPER_SCRIPT_NAME in parent_cmd:
@@ -634,7 +644,10 @@ class BackfillEntryGuard:
             return True, "AUTHORIZED: CALLED_FROM_WRAPPER=1 (lock_path not provided)"
         is_wrapper_parent, detail = cls._parent_is_wrapper()
         if is_wrapper_parent:
-            return True, f"AUTHORIZED: parent is wrapper ({detail}) (lock_path not provided)"
+            return (
+                True,
+                f"AUTHORIZED: parent is wrapper ({detail}) (lock_path not provided)",
+            )
         return False, (
             "UNAUTHORIZED_DIRECT_ENTRY: no lock_path provided and no env var/parent auth. "
             "Use hybrid_shadow_cron.py --execute for production runs."
@@ -660,6 +673,7 @@ class BackfillEntryGuard:
 # Neon Write Attempt Blocker
 # ---------------------------------------------------------------------------
 
+
 def assert_no_neon_write(db_url: str | None) -> None:
     """
     Raise if db_url points to Neon/PostgreSQL.
@@ -673,7 +687,9 @@ def assert_no_neon_write(db_url: str | None) -> None:
     if db_url is None:
         return
     url_lower = str(db_url).lower()
-    if any(kw in url_lower for kw in ("postgres", "neon.tech", "supabase", "elephantsql")):
+    if any(
+        kw in url_lower for kw in ("postgres", "neon.tech", "supabase", "elephantsql")
+    ):
         raise ValueError(
             f"SAFETY_BLOCK: attempted to use non-SQLite database URL "
             f"in backfill write path: {db_url[:40]}..."
@@ -684,7 +700,7 @@ def assert_no_neon_write(db_url: str | None) -> None:
 # RC-2 Hash Sentinel
 # ---------------------------------------------------------------------------
 
-RC2_EXPECTED_SHA256 = "4eb6eacf6c65df52aae037731e66e4573a8ae929af807c0fbd7c1adcac4c5afb"
+RC2_EXPECTED_SHA256 = "982fa83a48e4b13fedeaa63e9ace4ae8df92af72e6b5b4c622c6ee22b2b1225c"
 
 
 def verify_rc2_hash(backfill_path: Path) -> tuple[bool, str]:
@@ -695,6 +711,7 @@ def verify_rc2_hash(backfill_path: Path) -> tuple[bool, str]:
         (matches: bool, actual_hash: str)
     """
     import hashlib
+
     try:
         content = Path(backfill_path).read_bytes()
         actual = hashlib.sha256(content).hexdigest()
@@ -707,12 +724,13 @@ def verify_rc2_hash(backfill_path: Path) -> tuple[bool, str]:
 # Internal utility
 # ---------------------------------------------------------------------------
 
+
 def _pid_is_alive(pid: int) -> bool:
     """Check if a process with the given PID is running."""
     if pid <= 0:
         return False
     try:
-        os.kill(pid, 0)   # signal 0 = existence check only
+        os.kill(pid, 0)  # signal 0 = existence check only
         return True
     except ProcessLookupError:
         return False

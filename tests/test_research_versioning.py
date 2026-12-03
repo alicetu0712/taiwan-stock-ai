@@ -19,11 +19,11 @@ from __future__ import annotations
 from datetime import date, datetime
 
 import pytest
-from sqlalchemy import create_engine, inspect, text
+from sqlalchemy import create_engine, inspect
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
 
-from src.research.models import ResearchBase, V2ShadowOutcome, V2ShadowSignal
+from src.research.models import ResearchBase, V2ShadowSignal
 
 
 @pytest.fixture(scope="module")
@@ -74,8 +74,16 @@ class TestUniqueConstraint:
     def test_RV03_different_version_same_date_stock_allowed(self, Session):
         """Two rows with same (date, stock_id) but different research_version must coexist."""
         with Session() as s:
-            s.add(_make_signal(date(2026, 2, 1), "RV03", research_version="v2_research_v1"))
-            s.add(_make_signal(date(2026, 2, 1), "RV03", research_version="v2_research_v2"))
+            s.add(
+                _make_signal(
+                    date(2026, 2, 1), "RV03", research_version="v2_research_v1"
+                )
+            )
+            s.add(
+                _make_signal(
+                    date(2026, 2, 1), "RV03", research_version="v2_research_v2"
+                )
+            )
             s.commit()
             count = s.query(V2ShadowSignal).filter_by(stock_id="RV03").count()
             assert count == 2
@@ -83,10 +91,18 @@ class TestUniqueConstraint:
     def test_RV04_duplicate_version_same_date_stock_raises(self, Session):
         """Duplicate (date, stock_id, research_version) must raise IntegrityError."""
         with Session() as s:
-            s.add(_make_signal(date(2026, 3, 1), "RV04", research_version="v2_research_v1"))
+            s.add(
+                _make_signal(
+                    date(2026, 3, 1), "RV04", research_version="v2_research_v1"
+                )
+            )
             s.commit()
         with Session() as s2:
-            s2.add(_make_signal(date(2026, 3, 1), "RV04", research_version="v2_research_v1"))
+            s2.add(
+                _make_signal(
+                    date(2026, 3, 1), "RV04", research_version="v2_research_v1"
+                )
+            )
             with pytest.raises(IntegrityError):
                 s2.commit()
             s2.rollback()
@@ -106,7 +122,8 @@ class TestLegacyFlag:
         """New rows tagged v2_research_v2 should not be legacy."""
         with Session() as s:
             row = _make_signal(
-                date(2026, 5, 1), "RV08",
+                date(2026, 5, 1),
+                "RV08",
                 research_version="v2_research_v2",
                 is_legacy=False,
             )
@@ -121,9 +138,21 @@ class TestVersionFilter:
     def test_RV06_version_filter_returns_only_matching(self, Session):
         """Filter by research_version returns only the requested rows."""
         with Session() as s:
-            s.add(_make_signal(date(2026, 6, 1), "RV06A", research_version="v2_research_v1"))
-            s.add(_make_signal(date(2026, 6, 2), "RV06B", research_version="v2_research_v1"))
-            s.add(_make_signal(date(2026, 6, 1), "RV06A", research_version="v2_research_v2"))
+            s.add(
+                _make_signal(
+                    date(2026, 6, 1), "RV06A", research_version="v2_research_v1"
+                )
+            )
+            s.add(
+                _make_signal(
+                    date(2026, 6, 2), "RV06B", research_version="v2_research_v1"
+                )
+            )
+            s.add(
+                _make_signal(
+                    date(2026, 6, 1), "RV06A", research_version="v2_research_v2"
+                )
+            )
             s.commit()
 
         with Session() as s:
@@ -151,12 +180,12 @@ class TestSchemaStructure:
         # SQLite stores unique constraints differently — check via index names
         idxs = {idx["name"] for idx in insp.get_indexes("v2_shadow_signals")}
         all_names = uqs | idxs
-        assert "uq_v2ss_date_stock_version" in all_names, (
-            f"New constraint not found. Names: {all_names}"
-        )
-        assert "uq_v2ss_date_stock" not in all_names, (
-            f"Old constraint still present. Names: {all_names}"
-        )
+        assert (
+            "uq_v2ss_date_stock_version" in all_names
+        ), f"New constraint not found. Names: {all_names}"
+        assert (
+            "uq_v2ss_date_stock" not in all_names
+        ), f"Old constraint still present. Names: {all_names}"
 
     def test_RV10_research_base_isolated_from_production(self):
         """ResearchBase must NOT share tables with the production Base."""

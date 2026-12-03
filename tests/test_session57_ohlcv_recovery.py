@@ -14,7 +14,6 @@ Session 57 — OHLCV Source & Coverage Recovery Tests
 
 from __future__ import annotations
 
-
 from src.research.market_coverage_recovery_s57 import (
     AuthorizationStatus,
     GapClassification,
@@ -44,10 +43,10 @@ from src.research.market_ohlcv_source_verification_s57 import (
     get_twse_source_verdict,
 )
 
-
 # ══════════════════════════════════════════════════════════════════════════════
 # TC01 — Module Imports
 # ══════════════════════════════════════════════════════════════════════════════
+
 
 def test_TC01a_source_verification_module_importable():
     report = build_ohlcv_source_report()
@@ -62,6 +61,7 @@ def test_TC01b_coverage_recovery_module_importable():
 # ══════════════════════════════════════════════════════════════════════════════
 # TC02 — Source Contract Count
 # ══════════════════════════════════════════════════════════════════════════════
+
 
 def test_TC02a_source_contracts_count():
     contracts = build_source_contracts()
@@ -78,6 +78,7 @@ def test_TC02b_source_contract_types_unique():
 # TC03 — TWSE Bulk Historical Contract
 # ══════════════════════════════════════════════════════════════════════════════
 
+
 def test_TC03a_twse_hist_url_historical_not_available():
     contracts = build_source_contracts()
     hist = next(c for c in contracts if c.source_type == SourceType.TWSE_BULK_HIST)
@@ -87,7 +88,10 @@ def test_TC03a_twse_hist_url_historical_not_available():
 def test_TC03b_twse_hist_url_probe_evidence_contains_json_error():
     contracts = build_source_contracts()
     hist = next(c for c in contracts if c.source_type == SourceType.TWSE_BULK_HIST)
-    assert "JSONDecodeError" in hist.probe_evidence or "Expecting value" in hist.probe_evidence
+    assert (
+        "JSONDecodeError" in hist.probe_evidence
+        or "Expecting value" in hist.probe_evidence
+    )
 
 
 def test_TC03c_twse_hist_url_covers_twse_only():
@@ -100,6 +104,7 @@ def test_TC03c_twse_hist_url_covers_twse_only():
 # ══════════════════════════════════════════════════════════════════════════════
 # TC04 — TWSE Bulk Latest Contract
 # ══════════════════════════════════════════════════════════════════════════════
+
 
 def test_TC04a_twse_latest_url_always_latest():
     contracts = build_source_contracts()
@@ -129,6 +134,7 @@ def test_TC04d_twse_latest_url_stock_count():
 # TC05 — TWSE Single-Stock Contract
 # ══════════════════════════════════════════════════════════════════════════════
 
+
 def test_TC05a_twse_single_stock_historical_available():
     contracts = build_source_contracts()
     single = next(c for c in contracts if c.source_type == SourceType.TWSE_SINGLE_STOCK)
@@ -156,6 +162,7 @@ def test_TC05d_twse_single_stock_mentions_s50_verification():
 # ══════════════════════════════════════════════════════════════════════════════
 # TC06 — TPEx Bulk Contract
 # ══════════════════════════════════════════════════════════════════════════════
+
 
 def test_TC06a_tpex_bulk_date_param_ignored():
     contracts = build_source_contracts()
@@ -186,12 +193,17 @@ def test_TC06e_tpex_bulk_probe_evidence_mentions_mismatch():
     tpex = next(c for c in contracts if c.source_type == SourceType.TPEX_BULK_HIST)
     evidence = tpex.probe_evidence.lower()
     assert "2026-11-10" in tpex.probe_evidence
-    assert "mismatch" in evidence or "ignored" in evidence or "1151029" in tpex.probe_evidence
+    assert (
+        "mismatch" in evidence
+        or "ignored" in evidence
+        or "1151029" in tpex.probe_evidence
+    )
 
 
 # ══════════════════════════════════════════════════════════════════════════════
 # TC07 — TPEx Date Mismatch Analysis
 # ══════════════════════════════════════════════════════════════════════════════
+
 
 def test_TC07a_tpex_mismatch_directly_confirmed():
     analysis = analyze_tpex_date_mismatch()
@@ -213,6 +225,7 @@ def test_TC07c_tpex_mismatch_implication_mentions_design():
 # ══════════════════════════════════════════════════════════════════════════════
 # TC08 — Nov04 Anomaly Report
 # ══════════════════════════════════════════════════════════════════════════════
+
 
 def test_TC08a_nov04_total_rows():
     report = build_nov04_anomaly_report()
@@ -249,6 +262,7 @@ def test_TC08f_nov04_root_cause_mentions_warrants():
 # TC09 — TWSE Verdict
 # ══════════════════════════════════════════════════════════════════════════════
 
+
 def test_TC09a_twse_verdict_partial():
     verdict = get_twse_source_verdict()
     assert verdict == TWSeSourceVerdict.TWSE_SOURCE_PARTIAL
@@ -263,6 +277,7 @@ def test_TC09b_tpex_verdict_not_feasible():
 # TC10 — Gap Inventory Count and Classification
 # ══════════════════════════════════════════════════════════════════════════════
 
+
 def test_TC10a_gap_inventory_count():
     inventory = build_gap_inventory()
     assert len(inventory) == 13  # Oct08/15/19/20/27/29/30/Nov02/03/04/05/06/09
@@ -271,7 +286,8 @@ def test_TC10a_gap_inventory_count():
 def test_TC10b_benchmark_only_dates():
     inventory = build_gap_inventory()
     benchmark_dates = [
-        e.date for e in inventory
+        e.date
+        for e in inventory
         if e.gap_classification == GapClassification.BENCHMARK_ONLY
     ]
     assert "2026-10-29" in benchmark_dates
@@ -283,7 +299,8 @@ def test_TC10b_benchmark_only_dates():
 def test_TC10c_date_missing_entries():
     inventory = build_gap_inventory()
     missing_dates = [
-        e.date for e in inventory
+        e.date
+        for e in inventory
         if e.gap_classification == GapClassification.DATE_MISSING
     ]
     assert "2026-11-06" in missing_dates
@@ -293,7 +310,8 @@ def test_TC10c_date_missing_entries():
 def test_TC10d_partial_coverage_entries():
     inventory = build_gap_inventory()
     partial_dates = [
-        e.date for e in inventory
+        e.date
+        for e in inventory
         if e.gap_classification == GapClassification.PARTIAL_COVERAGE
     ]
     assert "2026-11-04" in partial_dates
@@ -303,7 +321,8 @@ def test_TC10d_partial_coverage_entries():
 def test_TC10e_historical_backfill_entries():
     inventory = build_gap_inventory()
     hist_dates = [
-        e.date for e in inventory
+        e.date
+        for e in inventory
         if e.gap_classification == GapClassification.HISTORICAL_BACKFILL
     ]
     assert len(hist_dates) == 5
@@ -313,6 +332,7 @@ def test_TC10e_historical_backfill_entries():
 # ══════════════════════════════════════════════════════════════════════════════
 # TC11 — S50 Record Corrections
 # ══════════════════════════════════════════════════════════════════════════════
+
 
 def test_TC11a_nov03_close_correction_245_5():
     inventory = build_gap_inventory()
@@ -336,6 +356,7 @@ def test_TC11c_oct29_has_6_s50_records():
 # TC12 — AUTH01 Authorization Status
 # ══════════════════════════════════════════════════════════════════════════════
 
+
 def test_TC12a_oct29_auth_pending():
     inventory = build_gap_inventory()
     entry = next(e for e in inventory if e.date == "2026-10-29")
@@ -357,6 +378,7 @@ def test_TC12c_oct08_auth_not_requested():
 # ══════════════════════════════════════════════════════════════════════════════
 # TC13 — Root Cause Ledger
 # ══════════════════════════════════════════════════════════════════════════════
+
 
 def test_TC13a_root_cause_count():
     ledger = build_root_cause_ledger()
@@ -381,7 +403,10 @@ def test_TC13d_rc03_tpex_date_param_ignored():
     ledger = build_root_cause_ledger()
     rc03 = next(rc for rc in ledger if rc.code == "RC-03")
     assert rc03.confidence == "DIRECTLY_CONFIRMED"
-    assert "1151029" in rc03.evidence_type or "DATE_PARAM_IGNORED" in rc03.hypothesis.upper()
+    assert (
+        "1151029" in rc03.evidence_type
+        or "DATE_PARAM_IGNORED" in rc03.hypothesis.upper()
+    )
 
 
 def test_TC13e_rc04_scheduler_strongly_supported():
@@ -400,6 +425,7 @@ def test_TC13f_rc05_benchmark_only():
 # ══════════════════════════════════════════════════════════════════════════════
 # TC14 — Recovery Feasibility Matrix
 # ══════════════════════════════════════════════════════════════════════════════
+
 
 def test_TC14a_recovery_matrix_covers_6_gap_dates():
     matrix = build_recovery_feasibility_matrix()
@@ -441,6 +467,7 @@ def test_TC14e_request_count_per_date():
 # TC15 — Recovery Time Estimate
 # ══════════════════════════════════════════════════════════════════════════════
 
+
 def test_TC15a_total_requests():
     matrix = build_recovery_feasibility_matrix()
     estimate = compute_total_recovery_estimate(matrix)
@@ -457,18 +484,25 @@ def test_TC15b_total_hours_reasonable():
 def test_TC15c_risk_level_medium_high():
     matrix = build_recovery_feasibility_matrix()
     estimate = compute_total_recovery_estimate(matrix)
-    assert "MEDIUM" in estimate["risk_level"].upper() or "HIGH" in estimate["risk_level"].upper()
+    assert (
+        "MEDIUM" in estimate["risk_level"].upper()
+        or "HIGH" in estimate["risk_level"].upper()
+    )
 
 
 def test_TC15d_recommendation_phased():
     matrix = build_recovery_feasibility_matrix()
     estimate = compute_total_recovery_estimate(matrix)
-    assert "PHASED" in estimate["recommendation"].upper() or "PHASE" in estimate["recommendation"].upper()
+    assert (
+        "PHASED" in estimate["recommendation"].upper()
+        or "PHASE" in estimate["recommendation"].upper()
+    )
 
 
 # ══════════════════════════════════════════════════════════════════════════════
 # TC16 — Pipeline Health Checks
 # ══════════════════════════════════════════════════════════════════════════════
+
 
 def test_TC16a_health_check_count():
     checks = build_pipeline_health_checks()
@@ -484,7 +518,9 @@ def test_TC16b_minimum_row_check_not_implemented():
 def test_TC16c_all_checks_not_implemented():
     checks = build_pipeline_health_checks()
     for check in checks:
-        assert check.currently_implemented is False, f"{check.check_id} should not be implemented yet"
+        assert (
+            check.currently_implemented is False
+        ), f"{check.check_id} should not be implemented yet"
 
 
 def test_TC16d_api_date_validation_check_exists():
@@ -496,12 +532,16 @@ def test_TC16d_api_date_validation_check_exists():
 def test_TC16e_trading_day_calendar_check_exists():
     checks = build_pipeline_health_checks()
     hc05 = next(c for c in checks if c.check_id == "HC-05")
-    assert "TaiwanTradingCalendar" in hc05.implementation_note or "calendar" in hc05.check_name.lower()
+    assert (
+        "TaiwanTradingCalendar" in hc05.implementation_note
+        or "calendar" in hc05.check_name.lower()
+    )
 
 
 # ══════════════════════════════════════════════════════════════════════════════
 # TC17 — Contamination Report
 # ══════════════════════════════════════════════════════════════════════════════
+
 
 def test_TC17a_contamination_total_rows():
     report = build_contamination_report()
@@ -529,6 +569,7 @@ def test_TC17d_denominator_note_mentions_etf():
 # TC18 — TWSE Coverage Analysis
 # ══════════════════════════════════════════════════════════════════════════════
 
+
 def test_TC18a_twse_coverage_has_three_approaches():
     analysis = build_twse_coverage_analysis()
     assert len(analysis) == 3
@@ -536,7 +577,9 @@ def test_TC18a_twse_coverage_has_three_approaches():
 
 def test_TC18b_twse_hist_not_feasible():
     analysis = build_twse_coverage_analysis()
-    hist = next(a for a in analysis if "HIST" in a.approach and "SINGLE" not in a.approach)
+    hist = next(
+        a for a in analysis if "HIST" in a.approach and "SINGLE" not in a.approach
+    )
     assert "NOT_FEASIBLE" in hist.operational_feasibility.upper()
 
 
@@ -556,6 +599,7 @@ def test_TC18d_twse_latest_historical_not_feasible():
 # ══════════════════════════════════════════════════════════════════════════════
 # TC19 — Full Report Consistency
 # ══════════════════════════════════════════════════════════════════════════════
+
 
 def test_TC19a_full_ohlcv_report_builds_without_error():
     report = build_ohlcv_source_report()
@@ -577,14 +621,18 @@ def test_TC19c_gap_inventory_dates_sorted():
 
 def test_TC19d_benchmark_only_dates_all_have_one_row():
     inventory = build_gap_inventory()
-    benchmark_entries = [e for e in inventory if e.gap_classification == GapClassification.BENCHMARK_ONLY]
+    benchmark_entries = [
+        e for e in inventory if e.gap_classification == GapClassification.BENCHMARK_ONLY
+    ]
     for entry in benchmark_entries:
         assert entry.total_rows == 1, f"{entry.date} benchmark-only should have 1 row"
 
 
 def test_TC19e_date_missing_entries_zero_rows():
     inventory = build_gap_inventory()
-    missing_entries = [e for e in inventory if e.gap_classification == GapClassification.DATE_MISSING]
+    missing_entries = [
+        e for e in inventory if e.gap_classification == GapClassification.DATE_MISSING
+    ]
     for entry in missing_entries:
         assert entry.total_rows == 0, f"{entry.date} date-missing should have 0 rows"
 
@@ -599,7 +647,9 @@ def test_TC19f_nov04_nov05_have_rows():
 
 def test_TC19g_benchmark_only_dates_pit_universe_1969():
     inventory = build_gap_inventory()
-    benchmark_entries = [e for e in inventory if e.gap_classification == GapClassification.BENCHMARK_ONLY]
+    benchmark_entries = [
+        e for e in inventory if e.gap_classification == GapClassification.BENCHMARK_ONLY
+    ]
     for entry in benchmark_entries:
         assert entry.pit_universe_estimate == 1969
 

@@ -11,6 +11,7 @@ Covers:
 All tests use in-memory SQLite fixtures.
 No production DB access.
 """
+
 from __future__ import annotations
 
 import os
@@ -45,13 +46,20 @@ def _make_db_with_signals(
         [
             (
                 s.get("id", i),
-                s["stock_id"], s["trade_date"], s.get("trade_signal", "buy"),
-                s.get("decision_label", "buy"), s.get("model_version", "v8.0"),
-                s.get("is_valid", 1), s.get("source_price_date"),
+                s["stock_id"],
+                s["trade_date"],
+                s.get("trade_signal", "buy"),
+                s.get("decision_label", "buy"),
+                s.get("model_version", "v8.0"),
+                s.get("is_valid", 1),
+                s.get("source_price_date"),
                 s.get("market_regime_at_signal", "bull"),
-                s.get("stop_price"), s.get("target1"),
-                s.get("execution_date"), s.get("execution_price"),
-                s.get("fwd_return_20d"), s.get("fwd_return_5d"),
+                s.get("stop_price"),
+                s.get("target1"),
+                s.get("execution_date"),
+                s.get("execution_price"),
+                s.get("fwd_return_20d"),
+                s.get("fwd_return_5d"),
             )
             for i, s in enumerate(signals, 1)
         ],
@@ -66,9 +74,16 @@ def _make_db_with_signals(
     conn.executemany(
         "INSERT INTO daily_prices VALUES (?,?,?,?,?,?,?,?)",
         [
-            (None, p["stock_id"], p["date"],
-             p.get("open", 100), p.get("high", 102), p.get("low", 98),
-             p.get("close", 101), p.get("volume", 1000))
+            (
+                None,
+                p["stock_id"],
+                p["date"],
+                p.get("open", 100),
+                p.get("high", 102),
+                p.get("low", 98),
+                p.get("close", 101),
+                p.get("volume", 1000),
+            )
             for p in prices + bench_prices
         ],
     )
@@ -91,8 +106,16 @@ def _make_standard_conn() -> sqlite3.Connection:
     prices = []
     bench = []
     dates = [
-        "2026-10-12", "2026-10-13", "2026-10-14", "2026-10-15", "2026-10-16",
-        "2026-10-19", "2026-10-20", "2026-10-21", "2026-10-22", "2026-10-27",
+        "2026-10-12",
+        "2026-10-13",
+        "2026-10-14",
+        "2026-10-15",
+        "2026-10-16",
+        "2026-10-19",
+        "2026-10-20",
+        "2026-10-21",
+        "2026-10-22",
+        "2026-10-27",
         "2026-10-28",
     ]
     for d in dates:
@@ -107,11 +130,16 @@ def _make_standard_conn() -> sqlite3.Connection:
 
 class TestBlockerMatrix:
     def setup_method(self):
-        import sys; sys.path.insert(0, ".")
+        import sys
+
+        sys.path.insert(0, ".")
         from src.research.research_blocker_matrix import (
+            BlockerCategory,
+            BlockerSeverity,
+            BlockerStatus,
             build_session40_blocker_matrix,
-            BlockerCategory, BlockerStatus, BlockerSeverity,
         )
+
         self.matrix = build_session40_blocker_matrix()
         self.BC = BlockerCategory
         self.BS = BlockerStatus
@@ -150,7 +178,9 @@ class TestBlockerMatrix:
 
     def test_bm08_summary_has_open_count(self):
         summary = self.matrix.summary()
-        assert summary["open"] >= 5  # eg08a, v1v2-def, stat-power, regime, eg02b, eg12, eg07
+        assert (
+            summary["open"] >= 5
+        )  # eg08a, v1v2-def, stat-power, regime, eg02b, eg12, eg07
 
     def test_bm09_critical_open_has_eg08(self):
         critical = self.matrix.critical_open()
@@ -167,10 +197,15 @@ class TestBlockerMatrix:
 
 class TestEligibleWindowDiscovery:
     def setup_method(self):
-        import sys; sys.path.insert(0, ".")
+        import sys
+
+        sys.path.insert(0, ".")
         from src.research.eligible_window_discovery import (
-            run_session40_window_discovery, WindowVerdict, CheckVerdict,
+            CheckVerdict,
+            WindowVerdict,
+            run_session40_window_discovery,
         )
+
         self.run = run_session40_window_discovery
         self.WV = WindowVerdict
         self.CV = CheckVerdict
@@ -243,7 +278,9 @@ class TestEligibleWindowDiscovery:
         conn = _make_standard_conn()
         result = self.run(conn)
         assert result.overall_verdict in (
-            "NO_ELIGIBLE_WINDOW", "CONDITIONAL_WINDOW_FOUND", "ELIGIBLE_WINDOW_FOUND"
+            "NO_ELIGIBLE_WINDOW",
+            "CONDITIONAL_WINDOW_FOUND",
+            "ELIGIBLE_WINDOW_FOUND",
         )
 
     def test_wd09_independent_dates_counted(self):
@@ -271,11 +308,14 @@ class TestEligibleWindowDiscovery:
 
 class TestVersionDefinitionRecovery:
     def setup_method(self):
-        import sys; sys.path.insert(0, ".")
+        import sys
+
+        sys.path.insert(0, ".")
         from src.research.version_definition_recovery import (
-            build_session40_version_definitions,
             VersionDefinitionStatus,
+            build_session40_version_definitions,
         )
+
         self.report = build_session40_version_definitions()
         self.VDS = VersionDefinitionStatus
 
@@ -333,11 +373,16 @@ class TestVersionDefinitionRecovery:
 
 class TestHistoricalPairedComparison:
     def setup_method(self):
-        import sys; sys.path.insert(0, ".")
+        import sys
+
+        sys.path.insert(0, ".")
         from src.research.historical_paired_comparison import (
+            ComparabilityVerdict,
+            RankingVerdict,
+            StatisticalConfidence,
             build_session40_comparison_report,
-            ComparabilityVerdict, RankingVerdict, StatisticalConfidence,
         )
+
         self.build = build_session40_comparison_report
         self.CV = ComparabilityVerdict
         self.RV = RankingVerdict
@@ -381,7 +426,9 @@ class TestHistoricalPairedComparison:
         # If effectiveness_analysis.json exists, V1/V2 pair is loaded
         artifact_path = "data/effectiveness_analysis.json"
         if os.path.exists(artifact_path):
-            v1v2_pairs = [p for p in report.pairs if "v1v2" in p.candidate or "v1v2" in p.baseline]
+            v1v2_pairs = [
+                p for p in report.pairs if "v1v2" in p.candidate or "v1v2" in p.baseline
+            ]
             assert len(v1v2_pairs) >= 1
 
     def test_pc03_null_outcome_not_treated_as_zero(self):
@@ -406,8 +453,10 @@ class TestHistoricalPairedComparison:
             # mean_net_alpha should be None if no data, not 0.0
             if p.raw_n == 0:
                 assert p.comparability in (
-                    self.CV.OUTCOME_UNAVAILABLE, self.CV.NO_ELIGIBLE_PAIRS,
-                    self.CV.NOT_COMPARABLE, self.CV.CONDITIONAL
+                    self.CV.OUTCOME_UNAVAILABLE,
+                    self.CV.NO_ELIGIBLE_PAIRS,
+                    self.CV.NOT_COMPARABLE,
+                    self.CV.CONDITIONAL,
                 )
 
     def test_pc04_conditional_comparability_has_caveats(self):
@@ -428,7 +477,9 @@ class TestHistoricalPairedComparison:
         report = self.build(conn)
         for p in report.pairs:
             if p.comparability == self.CV.CONDITIONAL:
-                assert len(p.caveats) > 0, f"CONDITIONAL pair {p.candidate}/{p.baseline} has no caveats"
+                assert (
+                    len(p.caveats) > 0
+                ), f"CONDITIONAL pair {p.candidate}/{p.baseline} has no caveats"
 
     def test_pc05_v1v2_verdict_conditional_not_significant(self):
         artifact_path = "data/effectiveness_analysis.json"
@@ -464,7 +515,8 @@ class TestHistoricalPairedComparison:
             if p.n_independent_dates is not None and p.n_independent_dates < 20:
                 # Must be UNVERIFIED for small samples
                 assert p.statistical_confidence in (
-                    self.SC.UNVERIFIED, self.SC.CONDITIONAL
+                    self.SC.UNVERIFIED,
+                    self.SC.CONDITIONAL,
                 )
 
     def test_pc07_ranking_verdict_is_set(self):
@@ -484,7 +536,9 @@ class TestHistoricalPairedComparison:
         )
         report = self.build(conn)
         assert report.ranking_verdict in (
-            self.RV.RANKING_SUPPORTED, self.RV.RANKING_CONDITIONAL, self.RV.RANKING_NOT_SUPPORTED
+            self.RV.RANKING_SUPPORTED,
+            self.RV.RANKING_CONDITIONAL,
+            self.RV.RANKING_NOT_SUPPORTED,
         )
 
     def test_pc08_ranking_note_is_not_empty(self):
@@ -523,12 +577,18 @@ class TestHistoricalPairedComparison:
             "open REAL, high REAL, low REAL, close REAL, volume REAL)"
         )
         # Should not raise any production-DB-related error
-        from src.research.historical_paired_comparison import build_session40_comparison_report
+        from src.research.historical_paired_comparison import (
+            build_session40_comparison_report,
+        )
+
         report = build_session40_comparison_report(conn)
         assert report is not None
 
     def test_pc10_v1v2_has_n_above_1000_if_artifact_loaded(self):
-        from src.research.historical_paired_comparison import build_session40_comparison_report
+        from src.research.historical_paired_comparison import (
+            build_session40_comparison_report,
+        )
+
         artifact_path = "data/effectiveness_analysis.json"
         if not os.path.exists(artifact_path):
             pytest.skip("effectiveness_analysis.json not available")
@@ -549,7 +609,9 @@ class TestHistoricalPairedComparison:
         report = build_session40_comparison_report(conn)
         v1v2 = next((p for p in report.pairs if "v1v2" in p.candidate), None)
         if v1v2:
-            assert v1v2.raw_n > 1000, "V1/V2 comparison from artifact should have N>1000"
+            assert (
+                v1v2.raw_n > 1000
+            ), "V1/V2 comparison from artifact should have N>1000"
 
 
 # ── AT: V3MarketAvoidanceAttribution ─────────────────────────────────────────
@@ -557,11 +619,14 @@ class TestHistoricalPairedComparison:
 
 class TestV3MarketAvoidanceAttribution:
     def setup_method(self):
-        import sys; sys.path.insert(0, ".")
+        import sys
+
+        sys.path.insert(0, ".")
         from src.research.v3_market_avoidance_attribution import (
-            build_session40_attribution,
             AttributionStatus,
+            build_session40_attribution,
         )
+
         self.build = build_session40_attribution
         self.AS = AttributionStatus
 
@@ -584,12 +649,20 @@ class TestV3MarketAvoidanceAttribution:
         return conn
 
     def test_at01_attribution_handles_no_signal_data(self):
-        from src.research.v3_market_avoidance_attribution import MarketAvoidanceAttribution
+        from src.research.v3_market_avoidance_attribution import (
+            MarketAvoidanceAttribution,
+        )
+
         # Build directly with known-zero values (simulates empty DB result)
         attr = MarketAvoidanceAttribution(
-            total_alpha_ppt=0.0, n_signals=0, n_v3_filled=0, n_v3_skipped=0,
-            v3_fill_rate=0.0, benchmark_avg_5d_return_pct=0.0,
-            a_direct_mean_net_return_pct=0.0, d_v3_mean_net_return_pct=0.0,
+            total_alpha_ppt=0.0,
+            n_signals=0,
+            n_v3_filled=0,
+            n_v3_skipped=0,
+            v3_fill_rate=0.0,
+            benchmark_avg_5d_return_pct=0.0,
+            a_direct_mean_net_return_pct=0.0,
+            d_v3_mean_net_return_pct=0.0,
             overall_verdict="ATTRIBUTION_NOT_IDENTIFIABLE",
             overall_evidence="No signals found",
         )
@@ -611,7 +684,9 @@ class TestV3MarketAvoidanceAttribution:
         conn = sqlite3.connect("data/platform.db")
         attr = self.build(conn)
         conn.close()
-        ma_comp = next((c for c in attr.components if "Market Avoidance" in c.name), None)
+        ma_comp = next(
+            (c for c in attr.components if "Market Avoidance" in c.name), None
+        )
         assert ma_comp is not None
         assert ma_comp.status == self.AS.ESTIMATED
 
@@ -636,7 +711,10 @@ class TestV3MarketAvoidanceAttribution:
 
     def test_at06_exposure_reduction_estimate_method(self):
         """Test exposure_reduction_estimate_ppt calculation logic."""
-        from src.research.v3_market_avoidance_attribution import MarketAvoidanceAttribution
+        from src.research.v3_market_avoidance_attribution import (
+            MarketAvoidanceAttribution,
+        )
+
         attr = MarketAvoidanceAttribution(
             total_alpha_ppt=3.66,
             n_signals=274,
@@ -657,7 +735,9 @@ class TestV3MarketAvoidanceAttribution:
         conn = sqlite3.connect("data/platform.db")
         attr = self.build(conn)
         conn.close()
-        tc_comp = next((c for c in attr.components if "Transaction Cost" in c.name), None)
+        tc_comp = next(
+            (c for c in attr.components if "Transaction Cost" in c.name), None
+        )
         assert tc_comp is not None
         # Transaction cost savings should be < 0.5ppt (minor)
         assert tc_comp.estimated_contribution_ppt is not None
@@ -669,7 +749,9 @@ class TestV3MarketAvoidanceAttribution:
         conn = sqlite3.connect("data/platform.db")
         attr = self.build(conn)
         conn.close()
-        aq_comp = next((c for c in attr.components if "Avoidance Quality" in c.name), None)
+        aq_comp = next(
+            (c for c in attr.components if "Avoidance Quality" in c.name), None
+        )
         assert aq_comp is not None
         assert aq_comp.status == self.AS.QUANTIFIED
 
@@ -680,11 +762,15 @@ class TestV3MarketAvoidanceAttribution:
         attr = self.build(conn)
         conn.close()
         # 0050 declined during Oct 2026 comparison window
-        assert attr.benchmark_avg_5d_return_pct < 0, \
-            "0050 should have declined during Oct 2026 5D windows"
+        assert (
+            attr.benchmark_avg_5d_return_pct < 0
+        ), "0050 should have declined during Oct 2026 5D windows"
 
     def test_at10_stock_selection_estimate_returns_none(self):
-        from src.research.v3_market_avoidance_attribution import MarketAvoidanceAttribution
+        from src.research.v3_market_avoidance_attribution import (
+            MarketAvoidanceAttribution,
+        )
+
         attr = MarketAvoidanceAttribution(
             total_alpha_ppt=3.66,
             n_signals=274,

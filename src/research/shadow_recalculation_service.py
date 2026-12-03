@@ -36,8 +36,8 @@ RESEARCH_V2 = "v2_research_v2"
 class LabelChange:
     trade_date: date
     stock_id: str
-    v1_label: Optional[str]      # entry_label from v2_research_v1
-    v2_label: Optional[str]      # entry_label from new v2_research_v2 row
+    v1_label: Optional[str]  # entry_label from v2_research_v1
+    v2_label: Optional[str]  # entry_label from new v2_research_v2 row
     v1_data_bars: Optional[int]
     v2_data_bars: Optional[int]
 
@@ -45,10 +45,10 @@ class LabelChange:
 @dataclass
 class RecalcReport:
     processed: int = 0
-    skipped: int = 0        # already have v2_research_v2 row
-    errors: int = 0         # insufficient history (< 21 bars)
+    skipped: int = 0  # already have v2_research_v2 row
+    errors: int = 0  # insufficient history (< 21 bars)
     label_changes: List[LabelChange] = field(default_factory=list)
-    missing_data: List[str] = field(default_factory=list)   # "{date}/{stock_id}: reason"
+    missing_data: List[str] = field(default_factory=list)  # "{date}/{stock_id}: reason"
     input_data_cutoff: Optional[date] = None
     calculation_ts: Optional[datetime] = None
     dry_run: bool = False
@@ -62,7 +62,9 @@ class RecalcReport:
             f"  input_cutoff={self.input_data_cutoff}  calc_ts={self.calculation_ts}",
         ]
         for c in self.label_changes[:10]:
-            lines.append(f"    {c.trade_date}/{c.stock_id}: {c.v1_label!r} → {c.v2_label!r}")
+            lines.append(
+                f"    {c.trade_date}/{c.stock_id}: {c.v1_label!r} → {c.v2_label!r}"
+            )
         if changed > 10:
             lines.append(f"    ... +{changed - 10} more")
         return "\n".join(lines)
@@ -130,9 +132,7 @@ class ShadowRecalculationService:
             if history is None or len(history) < 21:
                 report.errors += 1
                 reason = "no_data" if history is None else f"only_{len(history)}_bars"
-                report.missing_data.append(
-                    f"{v1.trade_date}/{v1.stock_id}: {reason}"
-                )
+                report.missing_data.append(f"{v1.trade_date}/{v1.stock_id}: {reason}")
                 continue
 
             result = analyzer.analyze(v1.stock_id, history)
@@ -184,7 +184,9 @@ class ShadowRecalculationService:
 
         return report
 
-    def _load_history(self, prod_session, stock_id: str, as_of: date, lookback: int = 90):
+    def _load_history(
+        self, prod_session, stock_id: str, as_of: date, lookback: int = 90
+    ):
         """
         Load the most-recent `lookback` bars ending on as_of from production DailyPrice.
         Uses DESC+LIMIT to get the NEWEST rows, then reverses to chronological order.

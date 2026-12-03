@@ -22,7 +22,6 @@ import sqlite3
 from datetime import date, timedelta
 from typing import Optional
 
-
 from src.research.v3_comparison_engine import (
     FEES_PCT,
     HORIZON_5D,
@@ -38,8 +37,8 @@ from src.research.v3_comparison_engine import (
     _sign_test_p,
 )
 
-
 # ── Test helpers ───────────────────────────────────────────────────────────────
+
 
 def _make_conn() -> sqlite3.Connection:
     conn = sqlite3.connect(":memory:")
@@ -98,25 +97,40 @@ def _insert_signal(
         "INSERT INTO forward_signals "
         "(stock_id,trade_date,trade_signal,decision_label,market_regime,ma20_gap_pct,stop_price,target1) "
         "VALUES (?,?,?,?,?,?,?,?)",
-        (stock_id, trade_date, trade_signal, decision_label, market_regime,
-         ma20_gap_pct, stop_price, target1),
+        (
+            stock_id,
+            trade_date,
+            trade_signal,
+            decision_label,
+            market_regime,
+            ma20_gap_pct,
+            stop_price,
+            target1,
+        ),
     )
     conn.commit()
 
 
 def _make_history_df(n: int, close: float = 100.0):  # noqa: ANN201
     import pandas as pd
+
     rows = []
     for i in range(n):
-        rows.append({
-            "date": (date(2026, 1, 1) + timedelta(days=i)).isoformat(),
-            "open": close - 0.5, "high": close + 2, "low": close - 2,
-            "close": close, "volume": 1000,
-        })
+        rows.append(
+            {
+                "date": (date(2026, 1, 1) + timedelta(days=i)).isoformat(),
+                "open": close - 0.5,
+                "high": close + 2,
+                "low": close - 2,
+                "close": close,
+                "volume": 1000,
+            }
+        )
     return pd.DataFrame(rows)
 
 
 # ── CP-01: DataReadinessReport — no signals → NOT_READY ──────────────────────
+
 
 def test_cp01_readiness_no_signals():
     conn = _make_conn()
@@ -128,6 +142,7 @@ def test_cp01_readiness_no_signals():
 
 
 # ── CP-02: DataReadinessReport — signals with varying post bars ───────────────
+
 
 def test_cp02_readiness_counts():
     conn = _make_conn()
@@ -144,6 +159,7 @@ def test_cp02_readiness_counts():
 
 # ── CP-03: DataReadinessReport — 5D verdict requires ≥50 eligible ────────────
 
+
 def test_cp03_readiness_verdict_threshold():
     conn = _make_conn()
     # Only 3 signals → NOT_READY
@@ -159,6 +175,7 @@ def test_cp03_readiness_verdict_threshold():
 
 # ── CP-04: DataReadinessReport — 10D verdict requires ≥50 eligible ───────────
 
+
 def test_cp04_readiness_10d_verdict():
     conn = _make_conn()
     # Only 1 signal → NOT_READY for 10D (< 50 required)
@@ -170,6 +187,7 @@ def test_cp04_readiness_10d_verdict():
 
 
 # ── CP-05: DataReadinessReport has correct date range ─────────────────────────
+
 
 def test_cp05_readiness_date_range():
     conn = _make_conn()
@@ -184,6 +202,7 @@ def test_cp05_readiness_date_range():
 
 # ── CP-06: Stop reconstruction from 20 closes ─────────────────────────────────
 
+
 def test_cp06_reconstruct_stop_target():
     hist = _make_history_df(25, close=100.0)
     stop, target = _reconstruct_stop_target(hist)
@@ -196,6 +215,7 @@ def test_cp06_reconstruct_stop_target():
 
 # ── CP-07: Stop reconstruction returns None with insufficient history ──────────
 
+
 def test_cp07_reconstruct_insufficient():
     hist = _make_history_df(15, close=100.0)
     stop, target = _reconstruct_stop_target(hist)
@@ -205,11 +225,21 @@ def test_cp07_reconstruct_insufficient():
 
 # ── CP-08: Hold simulation exits at stop ──────────────────────────────────────
 
+
 def test_cp08_hold_stop_hit():
     import pandas as pd
-    bars = pd.DataFrame([
-        {"date": "2026-11-01", "open": 100.0, "high": 102.0, "low": 94.0, "close": 101.0},
-    ])
+
+    bars = pd.DataFrame(
+        [
+            {
+                "date": "2026-11-01",
+                "open": 100.0,
+                "high": 102.0,
+                "low": 94.0,
+                "close": 101.0,
+            },
+        ]
+    )
     exit_date, exit_price, reason = _hold_to_horizon(100.0, 95.0, 110.0, bars, 5)
     assert reason == "STOP"
     assert exit_price == 95.0
@@ -217,17 +247,28 @@ def test_cp08_hold_stop_hit():
 
 # ── CP-09: Hold simulation SA-4 gap down ──────────────────────────────────────
 
+
 def test_cp09_hold_gap_down():
     import pandas as pd
-    bars = pd.DataFrame([
-        {"date": "2026-11-01", "open": 93.0, "high": 95.0, "low": 92.0, "close": 94.0},
-    ])
+
+    bars = pd.DataFrame(
+        [
+            {
+                "date": "2026-11-01",
+                "open": 93.0,
+                "high": 95.0,
+                "low": 92.0,
+                "close": 94.0,
+            },
+        ]
+    )
     exit_date, exit_price, reason = _hold_to_horizon(100.0, 95.0, 110.0, bars, 5)
     assert reason == "GAP_STOP"
     assert exit_price == 93.0  # exits at open
 
 
 # ── CP-10: Strategy A always fills at D+1 open ───────────────────────────────
+
 
 def test_cp10_strategy_a_fills_direct():
     conn = _make_conn()
@@ -244,6 +285,7 @@ def test_cp10_strategy_a_fills_direct():
 
 # ── CP-11: Strategy A — no-fill when no post bars ────────────────────────────
 
+
 def test_cp11_strategy_a_no_post_bars():
     conn = _make_conn()
     _insert_ohlcv(conn, "1101", "2026-09-01", 50)  # only 50 bars, signal at end
@@ -256,6 +298,7 @@ def test_cp11_strategy_a_no_post_bars():
 
 
 # ── CP-12: Strategy A gross/net return calculation ────────────────────────────
+
 
 def test_cp12_strategy_a_return_calc():
     conn = _make_conn()
@@ -275,6 +318,7 @@ def test_cp12_strategy_a_return_calc():
 
 # ── CP-13: Strategy A — no-fill yields 0% net return (SA-7) ─────────────────
 
+
 def test_cp13_strategy_a_sa7_opportunity_cost():
     conn = _make_conn()
     # 25 history bars, then only 2 post bars → not enough for 5D horizon
@@ -283,7 +327,9 @@ def test_cp13_strategy_a_sa7_opportunity_cost():
     # Actually _load_signals already filters by >= horizon_days post bars
     # So the no-fill case in SA-7 is for WAIT strategies that don't trigger
     # Test: B strategy with wait_pullback signal where price never pulls back
-    _insert_ohlcv(conn, "1101", "2026-09-01", 70, base_price=100.0, daily_change=2.0)  # strongly rising
+    _insert_ohlcv(
+        conn, "1101", "2026-09-01", 70, base_price=100.0, daily_change=2.0
+    )  # strongly rising
     _insert_ohlcv(conn, "0050", "2026-09-01", 70, base_price=100.0, daily_change=0.5)
     _insert_signal(conn, "1101", "2026-10-31", decision_label="wait_pullback")
     engine = V3ComparisonEngine(conn)
@@ -296,6 +342,7 @@ def test_cp13_strategy_a_sa7_opportunity_cost():
 
 
 # ── CP-14: Strategy B maps wait_pullback → WAIT_FOR_PULLBACK ─────────────────
+
 
 def test_cp14_strategy_b_label_mapping_wait():
     conn = _make_conn()
@@ -310,6 +357,7 @@ def test_cp14_strategy_b_label_mapping_wait():
 
 # ── CP-15: Strategy B maps buy → ENTRY_READY ─────────────────────────────────
 
+
 def test_cp15_strategy_b_label_mapping_buy():
     conn = _make_conn()
     _insert_ohlcv(conn, "1101", "2026-09-01", 70, base_price=100.0)
@@ -322,6 +370,7 @@ def test_cp15_strategy_b_label_mapping_buy():
 
 
 # ── CP-16: Strategy B maps NULL → ENTRY_READY ────────────────────────────────
+
 
 def test_cp16_strategy_b_null_label():
     conn = _make_conn()
@@ -336,11 +385,14 @@ def test_cp16_strategy_b_null_label():
 
 # ── CP-17: Strategy B uses forward_signals stop if available ─────────────────
 
+
 def test_cp17_strategy_b_uses_fs_stop():
     conn = _make_conn()
     _insert_ohlcv(conn, "1101", "2026-09-01", 70, base_price=100.0)
     _insert_ohlcv(conn, "0050", "2026-09-01", 70, base_price=100.0)
-    _insert_signal(conn, "1101", "2026-10-31", decision_label="buy", stop_price=93.0, target1=112.0)
+    _insert_signal(
+        conn, "1101", "2026-10-31", decision_label="buy", stop_price=93.0, target1=112.0
+    )
     engine = V3ComparisonEngine(conn)
     result = engine.run_comparison(horizon_days=HORIZON_5D)
     b_rows = [r for r in result.rows if r.strategy == STRATEGY_B]
@@ -350,11 +402,14 @@ def test_cp17_strategy_b_uses_fs_stop():
 
 # ── CP-18: Strategy C produces hybrid_action field ───────────────────────────
 
+
 def test_cp18_strategy_c_hybrid_action_present():
     conn = _make_conn()
     _insert_ohlcv(conn, "1101", "2026-09-01", 70, base_price=100.0)
     _insert_ohlcv(conn, "0050", "2026-09-01", 70, base_price=100.0)
-    _insert_signal(conn, "1101", "2026-10-31", decision_label="buy", market_regime="neutral")
+    _insert_signal(
+        conn, "1101", "2026-10-31", decision_label="buy", market_regime="neutral"
+    )
     engine = V3ComparisonEngine(conn)
     result = engine.run_comparison(horizon_days=HORIZON_5D)
     c_rows = [r for r in result.rows if r.strategy == STRATEGY_C]
@@ -363,11 +418,14 @@ def test_cp18_strategy_c_hybrid_action_present():
 
 # ── CP-19: Strategy C P1 (Bear+wait_pullback → WAIT_PULLBACK) ────────────────
 
+
 def test_cp19_strategy_c_p1_bear_wait():
     conn = _make_conn()
     _insert_ohlcv(conn, "1101", "2026-09-01", 70, base_price=100.0)
     _insert_ohlcv(conn, "0050", "2026-09-01", 70, base_price=100.0)
-    _insert_signal(conn, "1101", "2026-10-31", decision_label="wait_pullback", market_regime="bear")
+    _insert_signal(
+        conn, "1101", "2026-10-31", decision_label="wait_pullback", market_regime="bear"
+    )
     engine = V3ComparisonEngine(conn)
     result = engine.run_comparison(horizon_days=HORIZON_5D)
     c_rows = [r for r in result.rows if r.strategy == STRATEGY_C]
@@ -377,12 +435,15 @@ def test_cp19_strategy_c_p1_bear_wait():
 
 # ── CP-20: Strategy C P3 (Bull+rising → DIRECT) ──────────────────────────────
 
+
 def test_cp20_strategy_c_p3_bull_rising():
     conn = _make_conn()
     # Rising history (slope > threshold)
     _insert_ohlcv(conn, "1101", "2026-09-01", 70, base_price=100.0, daily_change=0.5)
     _insert_ohlcv(conn, "0050", "2026-09-01", 70, base_price=100.0)
-    _insert_signal(conn, "1101", "2026-10-31", decision_label="buy", market_regime="bull")
+    _insert_signal(
+        conn, "1101", "2026-10-31", decision_label="buy", market_regime="bull"
+    )
     engine = V3ComparisonEngine(conn)
     result = engine.run_comparison(horizon_days=HORIZON_5D)
     c_rows = [r for r in result.rows if r.strategy == STRATEGY_C]
@@ -391,12 +452,14 @@ def test_cp20_strategy_c_p3_bull_rising():
 
 # ── CP-21: Strategy C reconstructs stop when forward_signals missing ──────────
 
+
 def test_cp21_strategy_c_reconstructed_stop():
     conn = _make_conn()
     _insert_ohlcv(conn, "1101", "2026-09-01", 70, base_price=100.0)
     _insert_ohlcv(conn, "0050", "2026-09-01", 70, base_price=100.0)
-    _insert_signal(conn, "1101", "2026-10-31", decision_label="buy",
-                   stop_price=None, target1=None)
+    _insert_signal(
+        conn, "1101", "2026-10-31", decision_label="buy", stop_price=None, target1=None
+    )
     engine = V3ComparisonEngine(conn)
     result = engine.run_comparison(horizon_days=HORIZON_5D)
     c_rows = [r for r in result.rows if r.strategy == STRATEGY_C]
@@ -405,6 +468,7 @@ def test_cp21_strategy_c_reconstructed_stop():
 
 
 # ── CP-22: Strategy D records v3_decision ────────────────────────────────────
+
 
 def test_cp22_strategy_d_v3_decision():
     conn = _make_conn()
@@ -420,13 +484,20 @@ def test_cp22_strategy_d_v3_decision():
 
 # ── CP-23: Strategy D skip → 0% net return, no fill ─────────────────────────
 
+
 def test_cp23_strategy_d_skip_no_fill():
     conn = _make_conn()
     # Very high ma20_gap → V3 likely AVOID_CHASING
     _insert_ohlcv(conn, "1101", "2026-09-01", 90, base_price=100.0, daily_change=5.0)
     _insert_ohlcv(conn, "0050", "2026-09-01", 90, base_price=100.0)
-    _insert_signal(conn, "1101", "2026-11-01", decision_label="buy", ma20_gap_pct=35.0,
-                   market_regime="bull")
+    _insert_signal(
+        conn,
+        "1101",
+        "2026-11-01",
+        decision_label="buy",
+        ma20_gap_pct=35.0,
+        market_regime="bull",
+    )
     engine = V3ComparisonEngine(conn)
     result = engine.run_comparison(horizon_days=HORIZON_5D)
     d_rows = [r for r in result.rows if r.strategy == STRATEGY_D]
@@ -436,6 +507,7 @@ def test_cp23_strategy_d_skip_no_fill():
 
 
 # ── CP-24: Strategy D stop_source is v3_own ──────────────────────────────────
+
 
 def test_cp24_strategy_d_stop_source():
     conn = _make_conn()
@@ -449,6 +521,7 @@ def test_cp24_strategy_d_stop_source():
 
 
 # ── CP-25: All 4 strategies produced for each eligible signal ─────────────────
+
 
 def test_cp25_all_four_strategies_present():
     conn = _make_conn()
@@ -464,6 +537,7 @@ def test_cp25_all_four_strategies_present():
 
 # ── CP-26: experiment_id is unique per row ────────────────────────────────────
 
+
 def test_cp26_experiment_id_unique():
     conn = _make_conn()
     _insert_ohlcv(conn, "1101", "2026-09-01", 70, base_price=100.0)
@@ -477,6 +551,7 @@ def test_cp26_experiment_id_unique():
 
 # ── CP-27: Bootstrap CI is deterministic ─────────────────────────────────────
 
+
 def test_cp27_bootstrap_deterministic():
     deltas = [0.01, -0.02, 0.03, 0.005, -0.01, 0.02, 0.015, -0.005, 0.025, 0.01]
     ci1 = _bootstrap_ci(deltas)
@@ -485,6 +560,7 @@ def test_cp27_bootstrap_deterministic():
 
 
 # ── CP-28: Sign test p-value ──────────────────────────────────────────────────
+
 
 def test_cp28_sign_test_p_value():
     # All positive deltas → p-value should be very small
@@ -500,13 +576,19 @@ def test_cp28_sign_test_p_value():
 
 # ── CP-29: Safety — no production table writes ────────────────────────────────
 
+
 def test_cp29_no_production_writes():
     """Engine must not create or modify production tables."""
     conn = _make_conn()
     engine = V3ComparisonEngine(conn)
     engine.run_data_readiness_audit()
     # Check that only daily_prices and forward_signals tables exist
-    tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+    tables = {
+        r[0]
+        for r in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'"
+        ).fetchall()
+    }
     # Should not have created hybrid_forward_decision or any positions table
     assert "hybrid_forward_decision" not in tables
     assert "positions" not in tables
@@ -514,8 +596,10 @@ def test_cp29_no_production_writes():
 
 # ── CP-30: Parameter hash is deterministic ───────────────────────────────────
 
+
 def test_cp30_parameter_hash_deterministic():
     from src.research.v3_comparison_engine import _compute_param_hash
+
     h1 = _compute_param_hash()
     h2 = _compute_param_hash()
     assert h1 == h2 == PARAMETER_HASH

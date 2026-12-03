@@ -4,6 +4,7 @@ prospective_comparison_s46.py — S46 PART D/E/G/H: recovery feasibility, 5D re-
 
 Read-only. No production writes. 5D computation authorized; 20D NOT authorized.
 """
+
 from __future__ import annotations
 
 import sqlite3
@@ -12,8 +13,8 @@ from datetime import date
 from enum import Enum
 from typing import List, Optional, Tuple
 
-
 # ── Enums ─────────────────────────────────────────────────────────────────────
+
 
 class RecoveryFeasibility(str, Enum):
     ISOLATED_COMPUTABLE = "ISOLATED_COMPUTABLE"
@@ -41,6 +42,7 @@ class GuardrailStatus(str, Enum):
 
 # ── PART D dataclasses ────────────────────────────────────────────────────────
 
+
 @dataclass
 class ClusterRecoveryFeasibility:
     fill_date: str
@@ -62,6 +64,7 @@ class IsolatedRecoveryReport:
 
 # ── PART E dataclasses ────────────────────────────────────────────────────────
 
+
 @dataclass
 class ClusterResult:
     fill_date: str
@@ -69,9 +72,9 @@ class ClusterResult:
     exit_date: str
     v3_mean: float
     a_direct_mean: float
-    delta: float          # V3 - A_direct (pp)
+    delta: float  # V3 - A_direct (pp)
     snapshot_type: SnapshotType
-    exit_method: str      # "proxy_5td" | "calendar_5td"
+    exit_method: str  # "proxy_5td" | "calendar_5td"
     note: str
 
 
@@ -93,12 +96,13 @@ class FiveDayComparisonReport:
 
 # ── PART G dataclasses ────────────────────────────────────────────────────────
 
+
 @dataclass
 class TwentyDayClusterDependency:
     fill_date: str
-    calendar_exit_date_20d: str   # 20th real TD after fill
-    proxy_tds_in_db: int          # number of real TDs currently in local SQLite after fill
-    required_tds: int             # 20
+    calendar_exit_date_20d: str  # 20th real TD after fill
+    proxy_tds_in_db: int  # number of real TDs currently in local SQLite after fill
+    required_tds: int  # 20
     status_20d: TwentyDayStatus
     data_gap_description: str
 
@@ -118,6 +122,7 @@ class TwentyDayDataDependencyReport:
 
 # ── PART H dataclasses ────────────────────────────────────────────────────────
 
+
 @dataclass
 class GuardrailAssessmentS46:
     guardrail_id: str
@@ -125,7 +130,7 @@ class GuardrailAssessmentS46:
     s45_status: GuardrailStatus
     s46_status: GuardrailStatus
     change: str
-    type: str            # ENGINEERING_FIXABLE | DATA_LIMITED | DESIGN_CONSTRAINT
+    type: str  # ENGINEERING_FIXABLE | DATA_LIMITED | DESIGN_CONSTRAINT
     remaining_blocker: str
     remediation_note: str
 
@@ -173,7 +178,8 @@ def build_isolated_recovery_report(conn: sqlite3.Connection) -> IsolatedRecovery
             precond = "Calendar exit date unknown."
         else:
             cnt = conn.execute(
-                "SELECT COUNT(DISTINCT stock_id) FROM daily_prices WHERE date=?", (cal_exit,)
+                "SELECT COUNT(DISTINCT stock_id) FROM daily_prices WHERE date=?",
+                (cal_exit,),
             ).fetchone()[0]
             if cnt >= 50:
                 feasibility = RecoveryFeasibility.ISOLATED_COMPUTABLE
@@ -186,18 +192,28 @@ def build_isolated_recovery_report(conn: sqlite3.Connection) -> IsolatedRecovery
                     f"Exit date {cal_exit} has only {cnt} stocks in local SQLite. "
                     "Available in Neon DB (638 stocks) — requires Neon read authorization."
                 )
-        clusters.append(ClusterRecoveryFeasibility(
-            fill_date=exec_d,
-            n_signals=n,
-            calendar_exit_date=cal_exit,
-            exit_data_source=source,
-            feasibility=feasibility,
-            preconditions=precond,
-        ))
+        clusters.append(
+            ClusterRecoveryFeasibility(
+                fill_date=exec_d,
+                n_signals=n,
+                calendar_exit_date=cal_exit,
+                exit_data_source=source,
+                feasibility=feasibility,
+                preconditions=precond,
+            )
+        )
 
-    n_local = sum(1 for c in clusters if c.feasibility == RecoveryFeasibility.ISOLATED_COMPUTABLE)
-    n_neon = sum(1 for c in clusters if c.feasibility == RecoveryFeasibility.ISOLATED_PENDING_NEON)
-    n_not = sum(1 for c in clusters if c.feasibility == RecoveryFeasibility.NOT_COMPUTABLE)
+    n_local = sum(
+        1 for c in clusters if c.feasibility == RecoveryFeasibility.ISOLATED_COMPUTABLE
+    )
+    n_neon = sum(
+        1
+        for c in clusters
+        if c.feasibility == RecoveryFeasibility.ISOLATED_PENDING_NEON
+    )
+    n_not = sum(
+        1 for c in clusters if c.feasibility == RecoveryFeasibility.NOT_COMPUTABLE
+    )
 
     return IsolatedRecoveryReport(
         clusters=clusters,
@@ -218,7 +234,14 @@ def build_isolated_recovery_report(conn: sqlite3.Connection) -> IsolatedRecovery
 # Frozen deltas from S44/S45 canonical baseline (hardcoded, unchanged)
 _FROZEN_DELTAS: List[Tuple[str, int, str, float, float, float]] = [
     # (fill_date, n_signals, exit_date, v3_mean_pct, a_direct_mean_pct, delta_pp)
-    ("2026-10-13", 46, "2026-10-21", 1.20, 0.84, 1.07),   # from canonical_5d_baseline_s44
+    (
+        "2026-10-13",
+        46,
+        "2026-10-21",
+        1.20,
+        0.84,
+        1.07,
+    ),  # from canonical_5d_baseline_s44
     ("2026-10-14", 27, "2026-10-28", 2.76, 0.14, 2.76),
     ("2026-10-16", 55, "2026-11-05", -1.52, -1.41, -1.49),
 ]
@@ -227,21 +250,27 @@ _FROZEN_CI_LO = -1.4
 _FROZEN_CI_HI = 3.0
 
 
-def _compute_cluster_delta(conn: sqlite3.Connection, fill_date: str, exit_date: str) -> Optional[Tuple[int, float, float, float]]:
-    sigs = conn.execute("""
+def _compute_cluster_delta(
+    conn: sqlite3.Connection, fill_date: str, exit_date: str
+) -> Optional[Tuple[int, float, float, float]]:
+    sigs = conn.execute(
+        """
         SELECT stock_id, execution_price, signal_close
         FROM forward_signals
         WHERE execution_date=? AND model_version='v8.0' AND is_valid=1
         AND trade_signal IN ('buy','strong_buy')
         AND execution_price IS NOT NULL AND signal_close IS NOT NULL
-    """, (fill_date,)).fetchall()
+    """,
+        (fill_date,),
+    ).fetchall()
     if not sigs:
         return None
 
     v3_rets, ad_rets = [], []
     for stock_id, ep, sc in sigs:
         r = conn.execute(
-            "SELECT close FROM daily_prices WHERE stock_id=? AND date=?", (stock_id, exit_date)
+            "SELECT close FROM daily_prices WHERE stock_id=? AND date=?",
+            (stock_id, exit_date),
         ).fetchone()
         if r and ep and ep > 0 and sc and sc > 0:
             v3_rets.append((r[0] - ep) / ep * 100)
@@ -259,49 +288,55 @@ def _compute_cluster_delta(conn: sqlite3.Connection, fill_date: str, exit_date: 
 def build_five_day_comparison(conn: sqlite3.Connection) -> FiveDayComparisonReport:
     frozen = []
     for fill_d, n, exit_d, v3m, adm, dlt in _FROZEN_DELTAS:
-        frozen.append(ClusterResult(
-            fill_date=fill_d,
-            n_signals=n,
-            exit_date=exit_d,
-            v3_mean=v3m,
-            a_direct_mean=adm,
-            delta=dlt,
-            snapshot_type=SnapshotType.FROZEN_BASELINE,
-            exit_method="proxy_5td",
-            note="S44 canonical baseline (hardcoded)",
-        ))
+        frozen.append(
+            ClusterResult(
+                fill_date=fill_d,
+                n_signals=n,
+                exit_date=exit_d,
+                v3_mean=v3m,
+                a_direct_mean=adm,
+                delta=dlt,
+                snapshot_type=SnapshotType.FROZEN_BASELINE,
+                exit_method="proxy_5td",
+                note="S44 canonical baseline (hardcoded)",
+            )
+        )
 
     # Expanded snapshot: add Oct 28 fill (calendar-based exit Nov 04, local SQLite)
     expanded = list(frozen)
     oct28_result = _compute_cluster_delta(conn, "2026-10-28", "2026-11-04")
     if oct28_result:
         n28, v3m28, adm28, dlt28 = oct28_result
-        expanded.append(ClusterResult(
-            fill_date="2026-10-28",
-            n_signals=n28,
-            exit_date="2026-11-04",
-            v3_mean=round(v3m28, 4),
-            a_direct_mean=round(adm28, 4),
-            delta=round(dlt28, 4),
-            snapshot_type=SnapshotType.EXPANDED_RESEARCH_SNAPSHOT,
-            exit_method="calendar_5td",
-            note="Calendar-based exit (5th real TD per trading_calendar). "
-                 "RESEARCH_ONLY — not part of strict baseline.",
-        ))
+        expanded.append(
+            ClusterResult(
+                fill_date="2026-10-28",
+                n_signals=n28,
+                exit_date="2026-11-04",
+                v3_mean=round(v3m28, 4),
+                a_direct_mean=round(adm28, 4),
+                delta=round(dlt28, 4),
+                snapshot_type=SnapshotType.EXPANDED_RESEARCH_SNAPSHOT,
+                exit_method="calendar_5td",
+                note="Calendar-based exit (5th real TD per trading_calendar). "
+                "RESEARCH_ONLY — not part of strict baseline.",
+            )
+        )
 
     # Oct 22 fill: PENDING (exit Nov 02 not in local SQLite)
-    expanded.append(ClusterResult(
-        fill_date="2026-10-22",
-        n_signals=19,
-        exit_date="2026-11-02",
-        v3_mean=float("nan"),
-        a_direct_mean=float("nan"),
-        delta=float("nan"),
-        snapshot_type=SnapshotType.EXPANDED_RESEARCH_SNAPSHOT,
-        exit_method="calendar_5td",
-        note="PENDING_NEON: exit date Nov 02 has only 0050 in local SQLite. "
-             "Full data available in Neon DB (638 stocks). Not computed.",
-    ))
+    expanded.append(
+        ClusterResult(
+            fill_date="2026-10-22",
+            n_signals=19,
+            exit_date="2026-11-02",
+            v3_mean=float("nan"),
+            a_direct_mean=float("nan"),
+            delta=float("nan"),
+            snapshot_type=SnapshotType.EXPANDED_RESEARCH_SNAPSHOT,
+            exit_method="calendar_5td",
+            note="PENDING_NEON: exit date Nov 02 has only 0050 in local SQLite. "
+            "Full data available in Neon DB (638 stocks). Not computed.",
+        )
+    )
 
     # Compute expanded grand mean (only finite deltas)
     exp_deltas = [c.delta for c in expanded if c.delta == c.delta]  # exclude NaN
@@ -309,7 +344,9 @@ def build_five_day_comparison(conn: sqlite3.Connection) -> FiveDayComparisonRepo
 
     # Statistical verdicts
     frozen_verdict = "SIGNIFICANCE_INCONCLUSIVE (N=3, CI crosses 0)"
-    exp_verdict = f"SIGNIFICANCE_INCONCLUSIVE (N={len(exp_deltas)} finite, G03 FAIL N<10)"
+    exp_verdict = (
+        f"SIGNIFICANCE_INCONCLUSIVE (N={len(exp_deltas)} finite, G03 FAIL N<10)"
+    )
 
     return FiveDayComparisonReport(
         frozen_baseline=frozen,
@@ -318,7 +355,9 @@ def build_five_day_comparison(conn: sqlite3.Connection) -> FiveDayComparisonRepo
         frozen_ci_hi=_FROZEN_CI_HI,
         frozen_verdict=frozen_verdict,
         expanded_snapshot=expanded,
-        expanded_grand_mean_delta=round(exp_mean, 4) if exp_mean == exp_mean else float("nan"),
+        expanded_grand_mean_delta=(
+            round(exp_mean, 4) if exp_mean == exp_mean else float("nan")
+        ),
         expanded_n_clusters=len(exp_deltas),
         expanded_verdict=exp_verdict,
         g03_status=GuardrailStatus.FAIL,
@@ -343,15 +382,21 @@ _CALENDAR_20TD = {
 }
 
 
-def _count_proxy_exit_days_unlimited(conn: sqlite3.Connection, fill_date: str, stock_id: str = "2330") -> int:
+def _count_proxy_exit_days_unlimited(
+    conn: sqlite3.Connection, fill_date: str, stock_id: str = "2330"
+) -> int:
     return conn.execute(
         "SELECT COUNT(*) FROM daily_prices WHERE stock_id=? AND date > ?",
-        (stock_id, fill_date)
+        (stock_id, fill_date),
     ).fetchone()[0]
 
 
-def build_20d_data_dependency(conn: sqlite3.Connection, today: str = "2026-11-09") -> TwentyDayDataDependencyReport:
-    local_max = conn.execute("SELECT MAX(date) FROM daily_prices").fetchone()[0] or "unknown"
+def build_20d_data_dependency(
+    conn: sqlite3.Connection, today: str = "2026-11-09"
+) -> TwentyDayDataDependencyReport:
+    local_max = (
+        conn.execute("SELECT MAX(date) FROM daily_prices").fetchone()[0] or "unknown"
+    )
 
     rows = conn.execute("""
         SELECT execution_date FROM forward_signals
@@ -374,7 +419,7 @@ def build_20d_data_dependency(conn: sqlite3.Connection, today: str = "2026-11-09
             if exit_d <= today_d:
                 cnt = conn.execute(
                     "SELECT COUNT(DISTINCT stock_id) FROM daily_prices WHERE date=?",
-                    (cal_exit_20d,)
+                    (cal_exit_20d,),
                 ).fetchone()[0]
                 if cnt >= 50:
                     status = TwentyDayStatus.MATURE_AND_COMPLETE
@@ -397,18 +442,28 @@ def build_20d_data_dependency(conn: sqlite3.Connection, today: str = "2026-11-09
         if status == TwentyDayStatus.MATURE_AND_COMPLETE and earliest_eligible is None:
             earliest_eligible = exec_d
 
-        clusters.append(TwentyDayClusterDependency(
-            fill_date=exec_d,
-            calendar_exit_date_20d=cal_exit_20d,
-            proxy_tds_in_db=proxy_tds,
-            required_tds=20,
-            status_20d=status,
-            data_gap_description=gap_desc,
-        ))
+        clusters.append(
+            TwentyDayClusterDependency(
+                fill_date=exec_d,
+                calendar_exit_date_20d=cal_exit_20d,
+                proxy_tds_in_db=proxy_tds,
+                required_tds=20,
+                status_20d=status,
+                data_gap_description=gap_desc,
+            )
+        )
 
-    n_complete = sum(1 for c in clusters if c.status_20d == TwentyDayStatus.MATURE_AND_COMPLETE)
-    n_incomplete = sum(1 for c in clusters if c.status_20d == TwentyDayStatus.MATURE_BUT_DATA_INCOMPLETE)
-    n_not_mature = sum(1 for c in clusters if c.status_20d == TwentyDayStatus.NOT_YET_MATURE)
+    n_complete = sum(
+        1 for c in clusters if c.status_20d == TwentyDayStatus.MATURE_AND_COMPLETE
+    )
+    n_incomplete = sum(
+        1
+        for c in clusters
+        if c.status_20d == TwentyDayStatus.MATURE_BUT_DATA_INCOMPLETE
+    )
+    n_not_mature = sum(
+        1 for c in clusters if c.status_20d == TwentyDayStatus.NOT_YET_MATURE
+    )
 
     return TwentyDayDataDependencyReport(
         local_sqlite_max=str(local_max),
@@ -432,6 +487,7 @@ def build_20d_data_dependency(conn: sqlite3.Connection, today: str = "2026-11-09
 
 
 # ── PART H: guardrail remediation ─────────────────────────────────────────────
+
 
 def build_guardrail_remediation(conn: sqlite3.Connection) -> GuardrailRemediationReport:
     n_strict = conn.execute("""

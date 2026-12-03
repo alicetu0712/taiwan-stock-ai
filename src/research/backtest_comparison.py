@@ -76,8 +76,8 @@ def compare_v1_v2(
     finally:
         session.close()
 
-    v1_rows: List[float] = []       # all V1 BUY+STRONG_BUY with outcome
-    v2_rows: List[float] = []       # V2 ENTRY_READY subset
+    v1_rows: List[float] = []  # all V1 BUY+STRONG_BUY with outcome
+    v2_rows: List[float] = []  # V2 ENTRY_READY subset
     v2_missed_rows: List[float] = []  # V1 signals V2 rejected
     all_rows: List[Dict[str, Any]] = []
 
@@ -108,9 +108,7 @@ def compare_v1_v2(
     v2_stats = _stats(v2_rows)
     v2_missed_stats = _stats(v2_missed_rows)
 
-    fill_rate = (
-        round(len(v2_rows) / len(v1_rows) * 100, 1) if v1_rows else None
-    )
+    fill_rate = round(len(v2_rows) / len(v1_rows) * 100, 1) if v1_rows else None
 
     return {
         "v1_count": v1_stats["count"],

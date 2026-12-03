@@ -23,10 +23,10 @@ scripts/sync_to_neon.py — 將本機分析結果同步至 Neon PostgreSQL
   - institutional_data
 """
 
-import sys
-import os
 import argparse
 import logging
+import os
+import sys
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -41,14 +41,17 @@ logger = logging.getLogger("sync_to_neon")
 
 
 def get_local_engine():
-    from config import DB_PATH
     from sqlalchemy import create_engine
+
+    from config import DB_PATH
+
     engine = create_engine(f"sqlite:///{DB_PATH}")
     return engine
 
 
 def get_neon_engine(neon_url: str):
     from sqlalchemy import create_engine
+
     url = neon_url.replace("postgres://", "postgresql://", 1)
     engine = create_engine(url, pool_pre_ping=True, connect_args={"sslmode": "require"})
     return engine
@@ -64,7 +67,7 @@ def sync_table(local_session, neon_session, Model, key_fields: list, days: int =
         logger.info(f"  {Model.__tablename__}: 本機無近 {days} 天資料，略過")
         return 0
 
-    mapper  = inspect(Model)
+    mapper = inspect(Model)
     all_cols = [col.key for col in mapper.columns]
 
     inserted = updated = 0
@@ -102,14 +105,14 @@ def _reset_pg_sequences(engine) -> None:
     from sqlalchemy import text
 
     seq_map = [
-        ("analysis_results",            "analysis_results_id_seq"),
-        ("recommendations",             "recommendations_id_seq"),
-        ("forward_signals",             "forward_signals_id_seq"),
-        ("position_monitor",            "position_monitor_id_seq"),
-        ("execution_logs",              "execution_logs_id_seq"),
+        ("analysis_results", "analysis_results_id_seq"),
+        ("recommendations", "recommendations_id_seq"),
+        ("forward_signals", "forward_signals_id_seq"),
+        ("position_monitor", "position_monitor_id_seq"),
+        ("execution_logs", "execution_logs_id_seq"),
         ("forward_outcome_evaluations", "forward_outcome_evaluations_id_seq"),
-        ("user_trades",                 "user_trades_id_seq"),
-        ("daily_reports",               "daily_reports_id_seq"),
+        ("user_trades", "user_trades_id_seq"),
+        ("daily_reports", "daily_reports_id_seq"),
     ]
     failures: list[str] = []
     with engine.connect() as conn:
@@ -140,28 +143,38 @@ def _reset_pg_sequences(engine) -> None:
     if failures:
         raise RuntimeError(
             "Sequence reset FAILED for the following sequences — "
-            "next pipeline INSERT may hit UniqueViolation:\n  "
-            + "\n  ".join(failures)
+            "next pipeline INSERT may hit UniqueViolation:\n  " + "\n  ".join(failures)
         )
 
 
 def main():
     parser = argparse.ArgumentParser(description="同步本機分析結果到 Neon")
-    parser.add_argument("--db-url", type=str, default=None,
-                        help="Neon 連線字串（預設讀 NEON_URL 環境變數）")
-    parser.add_argument("--days", type=int, default=90,
-                        help="同步幾天內的資料（預設 90 天）")
-    parser.add_argument("--skip-prices", action="store_true",
-                        help="跳過 daily_prices 同步（每日自動同步用，加快速度）")
-    parser.add_argument("--all-prices", action="store_true",
-                        help="同步所有股票的 daily_prices（不限推薦股票；用於補齊歷史 gap）")
+    parser.add_argument(
+        "--db-url",
+        type=str,
+        default=None,
+        help="Neon 連線字串（預設讀 NEON_URL 環境變數）",
+    )
+    parser.add_argument(
+        "--days", type=int, default=90, help="同步幾天內的資料（預設 90 天）"
+    )
+    parser.add_argument(
+        "--skip-prices",
+        action="store_true",
+        help="跳過 daily_prices 同步（每日自動同步用，加快速度）",
+    )
+    parser.add_argument(
+        "--all-prices",
+        action="store_true",
+        help="同步所有股票的 daily_prices（不限推薦股票；用於補齊歷史 gap）",
+    )
     args = parser.parse_args()
 
     neon_url = args.db_url or os.environ.get("NEON_URL", "")
     if not neon_url:
         logger.error(
             "請提供 Neon 連線字串：\n"
-            "  python3 scripts/sync_to_neon.py --db-url \"postgresql://...\"\n"
+            '  python3 scripts/sync_to_neon.py --db-url "postgresql://..."\n'
             "  或設定環境變數 NEON_URL"
         )
         sys.exit(1)
@@ -191,19 +204,28 @@ def main():
 
     # 在 Neon 建立所有資料表並執行 migration（若尚未建立或欠缺欄位）
     # allow_ddl=True: sync_to_neon 是有意為之的 DDL 工具，允許建立全部資料表。
-    from src.database import Base, init_db, get_session
+    from src.database import init_db
+
     init_db(neon_engine, allow_ddl=True)
     logger.info("✓ Neon 資料表及 schema migration 確認完成")
 
     from sqlalchemy.orm import sessionmaker
+
     LocalSession = sessionmaker(bind=local_engine)
-    NeonSession  = sessionmaker(bind=neon_engine)
+    NeonSession = sessionmaker(bind=neon_engine)
     local_s = LocalSession()
-    neon_s  = NeonSession()
+    neon_s = NeonSession()
 
     from src.database import (
-        AnalysisResult, Recommendation, DailyReport, ExecutionLog,
-        DecisionJournal, ResearchStatus, Stock, PositionMonitor, DailyPrice, UserTrade,
+        AnalysisResult,
+        DailyPrice,
+        DailyReport,
+        ExecutionLog,
+        PositionMonitor,
+        Recommendation,
+        ResearchStatus,
+        Stock,
+        UserTrade,
     )
 
     total = 0
@@ -214,38 +236,57 @@ def main():
         # 用 raw SQL 查現有 stock_id 集合，避免 Neon stocks 表有本機 ORM 未定義的欄位
         # (已知 Neon 有 ks_updated_at 欄位，本機 ORM 無此欄 → ORM query 會觸發 NoSuchColumnError)
         from sqlalchemy import text as _text
+
         existing_sids = {
-            row[0] for row in neon_s.execute(
-                _text("SELECT stock_id FROM stocks")
-            ).fetchall()
+            row[0]
+            for row in neon_s.execute(_text("SELECT stock_id FROM stocks")).fetchall()
         }
         stocks = local_s.query(Stock).all()
         s_ins = 0
         for row in stocks:
             if row.stock_id not in existing_sids:
-                neon_s.add(Stock(
-                    stock_id=row.stock_id, name=row.name,
-                    market=row.market, industry=row.industry,
-                ))
+                neon_s.add(
+                    Stock(
+                        stock_id=row.stock_id,
+                        name=row.name,
+                        market=row.market,
+                        industry=row.industry,
+                    )
+                )
                 s_ins += 1
         neon_s.commit()
         logger.info(f"  stocks: 新增 {s_ins}")
 
         # 有日期的資料表
-        total += sync_table(local_s, neon_s, AnalysisResult,
-                            key_fields=["stock_id", "date"], days=args.days)
-        total += sync_table(local_s, neon_s, Recommendation,
-                            key_fields=["stock_id", "date"], days=args.days)
-        total += sync_table(local_s, neon_s, DailyReport,
-                            key_fields=["date"], days=args.days)
-        total += sync_table(local_s, neon_s, ExecutionLog,
-                            key_fields=["date"], days=args.days)
+        total += sync_table(
+            local_s,
+            neon_s,
+            AnalysisResult,
+            key_fields=["stock_id", "date"],
+            days=args.days,
+        )
+        total += sync_table(
+            local_s,
+            neon_s,
+            Recommendation,
+            key_fields=["stock_id", "date"],
+            days=args.days,
+        )
+        total += sync_table(
+            local_s, neon_s, DailyReport, key_fields=["date"], days=args.days
+        )
+        total += sync_table(
+            local_s, neon_s, ExecutionLog, key_fields=["date"], days=args.days
+        )
 
         # position_monitor（全量同步：持倉狀態隨時更新，不限日期）
         # 用 raw SQL 取得 Neon 現有 id set，避免 ORM SELECT 觸發 schema 欄位不符
-        from sqlalchemy import text as _text_pm, inspect as _inspect
+        from sqlalchemy import inspect as _inspect
+        from sqlalchemy import text as _text_pm
+
         existing_pm_ids = {
-            row[0] for row in neon_s.execute(
+            row[0]
+            for row in neon_s.execute(
                 _text_pm("SELECT id FROM position_monitor")
             ).fetchall()
         }
@@ -259,7 +300,9 @@ def main():
                     f"{col} = :{col}" for col in pm_cols if col != "id"
                 )
                 neon_s.execute(
-                    _text_pm(f"UPDATE position_monitor SET {update_pairs} WHERE id = :id"),
+                    _text_pm(
+                        f"UPDATE position_monitor SET {update_pairs} WHERE id = :id"
+                    ),
                     {col: getattr(row, col) for col in pm_cols},
                 )
                 pm_upd += 1
@@ -281,29 +324,36 @@ def main():
             logger.info("  daily_prices: 已跳過（--skip-prices）")
         else:
             from sqlalchemy import inspect as _inspect2
+
             dp_cols = [c.key for c in _inspect2(DailyPrice).columns]
             since_dp = date.today() - timedelta(days=args.days)
             if args.all_prices:
-                dp_rows = (local_s.query(DailyPrice)
-                           .filter(DailyPrice.date >= since_dp)
-                           .all())
+                dp_rows = (
+                    local_s.query(DailyPrice).filter(DailyPrice.date >= since_dp).all()
+                )
                 label = "全市場"
             else:
-                rec_stock_ids = {r.stock_id for r in local_s.query(Recommendation).all()}
+                rec_stock_ids = {
+                    r.stock_id for r in local_s.query(Recommendation).all()
+                }
                 if not rec_stock_ids:
                     logger.info("  daily_prices: 本機無推薦記錄，略過")
                     dp_rows = []
                     label = "推薦股票（無資料）"
                 else:
-                    dp_rows = (local_s.query(DailyPrice)
-                               .filter(DailyPrice.stock_id.in_(rec_stock_ids))
-                               .all())
+                    dp_rows = (
+                        local_s.query(DailyPrice)
+                        .filter(DailyPrice.stock_id.in_(rec_stock_ids))
+                        .all()
+                    )
                     label = "推薦股票"
             if dp_rows:
                 # 先取得 Neon 已有的 (stock_id, date) set，避免逐行 SELECT
                 from sqlalchemy import text as _text2
+
                 existing_keys = {
-                    (r[0], r[1]) for r in neon_s.execute(
+                    (r[0], r[1])
+                    for r in neon_s.execute(
                         _text2(
                             "SELECT stock_id, date FROM daily_prices "
                             "WHERE date >= :since"
@@ -317,18 +367,23 @@ def main():
                     if key in existing_keys:
                         dp_upd += 1  # skip update for price history (immutable)
                     else:
-                        kwargs = {col: getattr(row, col) for col in dp_cols if col != "id"}
+                        kwargs = {
+                            col: getattr(row, col) for col in dp_cols if col != "id"
+                        }
                         neon_s.add(DailyPrice(**kwargs))
                         dp_ins += 1
                         if dp_ins % 5000 == 0:
                             neon_s.commit()
                             logger.info(f"  daily_prices: 已寫入 {dp_ins} 筆...")
                 neon_s.commit()
-                logger.info(f"  daily_prices ({label}): 新增 {dp_ins}，略過已有 {dp_upd}")
+                logger.info(
+                    f"  daily_prices ({label}): 新增 {dp_ins}，略過已有 {dp_upd}"
+                )
                 total += dp_ins
 
         # UserTrade（全量同步，確保本機與雲端一致）
         from sqlalchemy import inspect as _insp_ut
+
         ut_cols = [c.key for c in _insp_ut(UserTrade).columns]
         ut_rows = local_s.query(UserTrade).all()
         ut_ins = ut_upd = 0
@@ -336,7 +391,8 @@ def main():
             existing = neon_s.query(UserTrade).filter_by(id=row.id).first()
             if existing:
                 for col in ut_cols:
-                    if col != "id": setattr(existing, col, getattr(row, col))
+                    if col != "id":
+                        setattr(existing, col, getattr(row, col))
                 ut_upd += 1
             else:
                 neon_s.add(UserTrade(**{col: getattr(row, col) for col in ut_cols}))
@@ -349,16 +405,22 @@ def main():
         rs_rows = local_s.query(ResearchStatus).all()
         rs_upd = 0
         for row in rs_rows:
-            existing = neon_s.query(ResearchStatus).filter_by(stock_id=row.stock_id).first()
+            existing = (
+                neon_s.query(ResearchStatus).filter_by(stock_id=row.stock_id).first()
+            )
             if existing:
                 existing.status = row.status
                 existing.status_reason = row.status_reason
                 existing.last_rec_date = row.last_rec_date
             else:
-                neon_s.add(ResearchStatus(
-                    stock_id=row.stock_id, status=row.status,
-                    status_reason=row.status_reason, last_rec_date=row.last_rec_date,
-                ))
+                neon_s.add(
+                    ResearchStatus(
+                        stock_id=row.stock_id,
+                        status=row.status,
+                        status_reason=row.status_reason,
+                        last_rec_date=row.last_rec_date,
+                    )
+                )
             rs_upd += 1
         neon_s.commit()
         logger.info(f"  research_status: 同步 {rs_upd} 筆")

@@ -20,31 +20,26 @@ N-FINDING-01 context:
 from __future__ import annotations
 
 import json
-from datetime import date, datetime
-from pathlib import Path
-from typing import Optional
 from dataclasses import dataclass
+from datetime import date, datetime, timedelta
+from typing import Optional
 from unittest.mock import patch
 
-import pytest
 import pytz
 
 TAIPEI_TZ = pytz.timezone("Asia/Taipei")
 
 from scripts.hybrid_shadow_cron_integrated import (
-    FileLock,
-    SameDayStateGuard,
-    RunStatus,
     GuardStatus,
-    run_cron_pipeline,
     check_execution_window,
+    run_cron_pipeline,
 )
 from src.research.full_market_freshness_gate import FreshnessStatus
-
 
 # ---------------------------------------------------------------------------
 # Shared helpers
 # ---------------------------------------------------------------------------
+
 
 def _taipei(year, month, day, hour=0, minute=0, second=0) -> datetime:
     return TAIPEI_TZ.localize(datetime(year, month, day, hour, minute, second))
@@ -86,9 +81,11 @@ def _run_at(tmp_path, year, month, day, hour, minute=0, trading_day=True):
     """Run pipeline with fully specified datetime (year/month/day/hour/minute)."""
     now = _taipei(year, month, day, hour, minute)
     state = tmp_path / ".cron_state.json"
-    lock  = tmp_path / ".cron.lock"
-    with patch("scripts.hybrid_shadow_cron_integrated.CALENDAR.is_trading_day",
-               return_value=trading_day):
+    lock = tmp_path / ".cron.lock"
+    with patch(
+        "scripts.hybrid_shadow_cron_integrated.CALENDAR.is_trading_day",
+        return_value=trading_day,
+    ):
         return run_cron_pipeline(
             execute=True,
             skip_backup=True,
@@ -105,28 +102,42 @@ def _run_at(tmp_path, year, month, day, hour, minute=0, trading_day=True):
 def _run_today(tmp_path, hour, minute=0, trading_day=True):
     """Date-anchored: uses date.today() so guard date == pipeline date."""
     today = date.today()
-    return _run_at(tmp_path, today.year, today.month, today.day,
-                   hour, minute, trading_day=trading_day)
+    return _run_at(
+        tmp_path,
+        today.year,
+        today.month,
+        today.day,
+        hour,
+        minute,
+        trading_day=trading_day,
+    )
 
 
 # ---------------------------------------------------------------------------
 # O-01 / O-02 — Fixed date determinism
 # ---------------------------------------------------------------------------
 
+
 class TestFixedDateDeterminism:
 
     def test_O01_fixed_nov12_deterministic(self, tmp_path):
         """O-01: Injecting 2026-11-12 always produces same guard result."""
         result = _run_at(tmp_path, 2026, 11, 12, 17)
-        assert result.get("status") in ("SUCCESS", "SKIPPED_NON_TRADING_DAY",
-                                        "BLOCKED_STALE_DATA")
+        assert result.get("status") in (
+            "SUCCESS",
+            "SKIPPED_NON_TRADING_DAY",
+            "BLOCKED_STALE_DATA",
+        )
         assert result.get("scheduled_date") == "2026-11-12"
 
     def test_O02_fixed_nov13_deterministic(self, tmp_path):
         """O-02: Injecting 2026-11-13 always produces same guard result."""
         result = _run_at(tmp_path, 2026, 11, 13, 17)
-        assert result.get("status") in ("SUCCESS", "SKIPPED_NON_TRADING_DAY",
-                                        "BLOCKED_STALE_DATA")
+        assert result.get("status") in (
+            "SUCCESS",
+            "SKIPPED_NON_TRADING_DAY",
+            "BLOCKED_STALE_DATA",
+        )
         assert result.get("scheduled_date") == "2026-11-13"
 
     def test_O03_system_date_does_not_affect_fixed_date_result(self, tmp_path):
@@ -145,6 +156,7 @@ class TestFixedDateDeterminism:
 # ---------------------------------------------------------------------------
 # O-04 ~ O-07 — Execution Validity Window (time boundary)
 # ---------------------------------------------------------------------------
+
 
 class TestExecutionValidityWindow:
 
@@ -172,36 +184,43 @@ class TestExecutionValidityWindow:
 
     def test_O07b_window_unit_check_execution_window(self):
         """O-07b: check_execution_window() unit-level boundary confirmation."""
-        pre  = check_execution_window(_taipei(2026, 11, 13, 15, 59))
+        pre = check_execution_window(_taipei(2026, 11, 13, 15, 59))
         open_ = check_execution_window(_taipei(2026, 11, 13, 16, 0))
         close = check_execution_window(_taipei(2026, 11, 13, 20, 0))
-        assert not pre.allowed,  "15:59 must not be allowed"
-        assert open_.allowed,    "16:00 must be allowed"
-        assert not close.allowed,"20:00 must not be allowed"
+        assert not pre.allowed, "15:59 must not be allowed"
+        assert open_.allowed, "16:00 must be allowed"
+        assert not close.allowed, "20:00 must not be allowed"
 
 
 # ---------------------------------------------------------------------------
 # O-08 ~ O-12 — Same-day State Guard (date-anchored to avoid N-FINDING-01)
 # ---------------------------------------------------------------------------
 
+
 class TestSameDayStateGuard:
 
     def test_O08_cross_day_state_allows_new_run(self, tmp_path):
         """O-08: State from yesterday → today's run is allowed."""
         from scripts.scheduler_safety_guards import SameDayStateGuard as SSG
+
         state_path = tmp_path / ".cron_state.json"
-        yesterday = date.today().replace(day=date.today().day - 1) \
-            if date.today().day > 1 else date.today()
-        state_path.write_text(json.dumps({
-            "scheduled_date": str(yesterday),
-            "status": "SUCCESS",
-            "run_id": "cron-yesterday",
-            "pid": 1,
-            "write_committed": True,
-        }))
+        yesterday = date.today() - timedelta(days=1)
+        state_path.write_text(
+            json.dumps(
+                {
+                    "scheduled_date": str(yesterday),
+                    "status": "SUCCESS",
+                    "run_id": "cron-yesterday",
+                    "pid": 1,
+                    "write_committed": True,
+                }
+            )
+        )
         guard = SSG(state_path)
         result = guard.check(date.today())
-        assert result.allowed, f"Cross-day state must allow today's run; got: {result.reason}"
+        assert (
+            result.allowed
+        ), f"Cross-day state must allow today's run; got: {result.reason}"
 
     def test_O09_same_day_success_state_blocks(self, tmp_path):
         """O-09: Same-day SUCCESS state → second run rejected (ALREADY_RAN_TODAY)."""
@@ -209,9 +228,9 @@ class TestSameDayStateGuard:
         assert result1["status"] == "SUCCESS"
 
         result2 = _run_today(tmp_path, hour=17)
-        assert "ALREADY_RAN_TODAY" in result2["status"], (
-            f"Expected ALREADY_RAN_TODAY, got: {result2['status']}"
-        )
+        assert (
+            "ALREADY_RAN_TODAY" in result2["status"]
+        ), f"Expected ALREADY_RAN_TODAY, got: {result2['status']}"
 
     def test_O10_same_day_write_committed_blocks(self, tmp_path):
         """O-10: write_committed=True in same-day state → second run rejected.
@@ -220,18 +239,19 @@ class TestSameDayStateGuard:
         Deploy A (original wrapper) does not write this field.
         """
         result1 = _run_today(tmp_path, hour=16)
-        assert result1.get("write_committed") is True, (
-            f"First run should set write_committed=True; got: {result1}"
-        )
+        assert (
+            result1.get("write_committed") is True
+        ), f"First run should set write_committed=True; got: {result1}"
 
         result2 = _run_today(tmp_path, hour=17)
-        assert "GUARD_STATE" in result2["status"], (
-            f"Expected guard block (WRITE_COMMITTED_TODAY), got: {result2['status']}"
-        )
+        assert (
+            "GUARD_STATE" in result2["status"]
+        ), f"Expected guard block (WRITE_COMMITTED_TODAY), got: {result2['status']}"
 
     def test_O11_corrupt_state_fail_closed(self, tmp_path):
         """O-11: Corrupt state file → fail closed (FAIL_CLOSED_CORRUPT)."""
         from scripts.scheduler_safety_guards import SameDayStateGuard as SSG
+
         state_path = tmp_path / ".cron_state.json"
         state_path.write_text("{invalid json!!!")
         guard = SSG(state_path)
@@ -244,28 +264,36 @@ class TestSameDayStateGuard:
         naive_dt = datetime(2026, 11, 13, 17, 0, 0)  # no tzinfo
         result = check_execution_window(now_taipei=naive_dt)
         assert not result.allowed
-        assert "NAIVE" in result.guard_status.value or "FAIL_CLOSED" in result.guard_status.value
+        assert (
+            "NAIVE" in result.guard_status.value
+            or "FAIL_CLOSED" in result.guard_status.value
+        )
 
 
 # ---------------------------------------------------------------------------
 # O-13 — No production state file touched
 # ---------------------------------------------------------------------------
 
+
 class TestProductionIsolation:
 
     def test_O13_production_state_untouched(self, tmp_path):
         """O-13: All O-tests use tmp_path; production state file is never touched."""
-        from scripts.hybrid_shadow_cron_integrated import STATE_FILE as PROD_STATE_FILE
         import os
+
+        from scripts.hybrid_shadow_cron_integrated import STATE_FILE as PROD_STATE_FILE
+
         # Record mtime before
-        mtime_before = os.path.getmtime(str(PROD_STATE_FILE)) \
-            if PROD_STATE_FILE.exists() else None
+        mtime_before = (
+            os.path.getmtime(str(PROD_STATE_FILE)) if PROD_STATE_FILE.exists() else None
+        )
 
         _run_today(tmp_path, hour=17)
 
-        mtime_after = os.path.getmtime(str(PROD_STATE_FILE)) \
-            if PROD_STATE_FILE.exists() else None
-
-        assert mtime_before == mtime_after, (
-            f"Production state file mtime changed: {mtime_before} → {mtime_after}"
+        mtime_after = (
+            os.path.getmtime(str(PROD_STATE_FILE)) if PROD_STATE_FILE.exists() else None
         )
+
+        assert (
+            mtime_before == mtime_after
+        ), f"Production state file mtime changed: {mtime_before} → {mtime_after}"

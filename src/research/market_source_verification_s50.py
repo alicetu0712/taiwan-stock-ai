@@ -57,6 +57,7 @@ NOV 06/09 STATUS UPDATE:
 
 SAFETY: READ-ONLY. No production writes. All INSERT simulations in temp SQLite.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -66,17 +67,19 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Dict, List, Optional, Tuple
 
-
 # ---------------------------------------------------------------------------
 # Enums
 # ---------------------------------------------------------------------------
 
+
 class SourceVerificationLevel(str, Enum):
-    SOURCE_VERIFIED_RECORD = "SOURCE_VERIFIED_RECORD"    # Individual records verified
-    SOURCE_VERIFIED_PARTIAL = "SOURCE_VERIFIED_PARTIAL"  # Sample verified; full universe not queried
-    SOURCE_UNAVAILABLE = "SOURCE_UNAVAILABLE"            # API exists but returns wrong date
-    SOURCE_CONFLICT = "SOURCE_CONFLICT"                  # Conflicting data between sources
-    SOURCE_UNVERIFIED = "SOURCE_UNVERIFIED"              # Not investigated yet
+    SOURCE_VERIFIED_RECORD = "SOURCE_VERIFIED_RECORD"  # Individual records verified
+    SOURCE_VERIFIED_PARTIAL = (
+        "SOURCE_VERIFIED_PARTIAL"  # Sample verified; full universe not queried
+    )
+    SOURCE_UNAVAILABLE = "SOURCE_UNAVAILABLE"  # API exists but returns wrong date
+    SOURCE_CONFLICT = "SOURCE_CONFLICT"  # Conflicting data between sources
+    SOURCE_UNVERIFIED = "SOURCE_UNVERIFIED"  # Not investigated yet
 
 
 class BackfillAction(str, Enum):
@@ -94,12 +97,14 @@ class AuthorizationGateVerdict(str, Enum):
 
 
 class ProviderType(str, Enum):
-    TWSE_SINGLE_STOCK = "TWSE_SINGLE_STOCK"      # Historical per-stock (STOCK_DAY)
-    TWSE_BULK_HISTORICAL = "TWSE_BULK_HISTORICAL"  # Bulk historical (STOCK_DAY_ALL?date=)
+    TWSE_SINGLE_STOCK = "TWSE_SINGLE_STOCK"  # Historical per-stock (STOCK_DAY)
+    TWSE_BULK_HISTORICAL = (
+        "TWSE_BULK_HISTORICAL"  # Bulk historical (STOCK_DAY_ALL?date=)
+    )
     TPEX_BULK_HISTORICAL = "TPEX_BULK_HISTORICAL"  # TPEx bulk (?d=RRRMMDD)
     TWSE_OPENAPI_CURRENT = "TWSE_OPENAPI_CURRENT"  # Latest day only
     TPEX_OPENAPI_CURRENT = "TPEX_OPENAPI_CURRENT"  # Latest day only
-    LOCAL_DB = "LOCAL_DB"                          # Already in platform.db
+    LOCAL_DB = "LOCAL_DB"  # Already in platform.db
 
 
 # ---------------------------------------------------------------------------
@@ -109,30 +114,258 @@ class ProviderType(str, Enum):
 
 _VERIFIED_RECORDS: List[Dict] = [
     # Oct 29 (P1 priority date — cluster-critical)
-    {"date": "2026-10-29", "stock_id": "2330", "name": "台積電", "open": 2420.0, "high": 2425.0, "low": 2390.0, "close": 2415.0, "volume": 18403916, "source": "TWSE_SINGLE_STOCK", "ohlc_valid": True, "exchange": "TWSE"},
-    {"date": "2026-10-29", "stock_id": "2454", "name": "聯發科", "open": 4205.0, "high": 4225.0, "low": 4000.0, "close": 4045.0, "volume": 6867223, "source": "TWSE_SINGLE_STOCK", "ohlc_valid": True, "exchange": "TWSE"},
-    {"date": "2026-10-29", "stock_id": "2317", "name": "鴻海",  "open": 250.0,  "high": 253.5,  "low": 247.0,  "close": 248.0,  "volume": 21358260, "source": "TWSE_SINGLE_STOCK", "ohlc_valid": True, "exchange": "TWSE"},
-    {"date": "2026-10-29", "stock_id": "2891", "name": "中信金", "open": 74.5,  "high": 76.2,  "low": 74.1,  "close": 75.3,  "volume": None, "source": "TWSE_SINGLE_STOCK", "ohlc_valid": True, "exchange": "TWSE"},
-    {"date": "2026-10-29", "stock_id": "6505", "name": "台塑化", "open": 102.5, "high": 103.0, "low": 98.5,  "close": 98.6,  "volume": None, "source": "TWSE_SINGLE_STOCK", "ohlc_valid": True, "exchange": "TWSE"},
-    {"date": "2026-10-29", "stock_id": "3008", "name": "大立光", "open": 6315.0,"high": 6315.0,"low": 5815.0,"close": 5815.0,"volume": None, "source": "TWSE_SINGLE_STOCK", "ohlc_valid": True, "exchange": "TWSE"},
+    {
+        "date": "2026-10-29",
+        "stock_id": "2330",
+        "name": "台積電",
+        "open": 2420.0,
+        "high": 2425.0,
+        "low": 2390.0,
+        "close": 2415.0,
+        "volume": 18403916,
+        "source": "TWSE_SINGLE_STOCK",
+        "ohlc_valid": True,
+        "exchange": "TWSE",
+    },
+    {
+        "date": "2026-10-29",
+        "stock_id": "2454",
+        "name": "聯發科",
+        "open": 4205.0,
+        "high": 4225.0,
+        "low": 4000.0,
+        "close": 4045.0,
+        "volume": 6867223,
+        "source": "TWSE_SINGLE_STOCK",
+        "ohlc_valid": True,
+        "exchange": "TWSE",
+    },
+    {
+        "date": "2026-10-29",
+        "stock_id": "2317",
+        "name": "鴻海",
+        "open": 250.0,
+        "high": 253.5,
+        "low": 247.0,
+        "close": 248.0,
+        "volume": 21358260,
+        "source": "TWSE_SINGLE_STOCK",
+        "ohlc_valid": True,
+        "exchange": "TWSE",
+    },
+    {
+        "date": "2026-10-29",
+        "stock_id": "2891",
+        "name": "中信金",
+        "open": 74.5,
+        "high": 76.2,
+        "low": 74.1,
+        "close": 75.3,
+        "volume": None,
+        "source": "TWSE_SINGLE_STOCK",
+        "ohlc_valid": True,
+        "exchange": "TWSE",
+    },
+    {
+        "date": "2026-10-29",
+        "stock_id": "6505",
+        "name": "台塑化",
+        "open": 102.5,
+        "high": 103.0,
+        "low": 98.5,
+        "close": 98.6,
+        "volume": None,
+        "source": "TWSE_SINGLE_STOCK",
+        "ohlc_valid": True,
+        "exchange": "TWSE",
+    },
+    {
+        "date": "2026-10-29",
+        "stock_id": "3008",
+        "name": "大立光",
+        "open": 6315.0,
+        "high": 6315.0,
+        "low": 5815.0,
+        "close": 5815.0,
+        "volume": None,
+        "source": "TWSE_SINGLE_STOCK",
+        "ohlc_valid": True,
+        "exchange": "TWSE",
+    },
     # Oct 30
-    {"date": "2026-10-30", "stock_id": "2330", "name": "台積電", "open": 2380.0, "high": 2380.0, "low": 2360.0, "close": 2370.0, "volume": 36615931, "source": "TWSE_SINGLE_STOCK", "ohlc_valid": True, "exchange": "TWSE"},
-    {"date": "2026-10-30", "stock_id": "2454", "name": "聯發科", "open": 3820.0, "high": 3990.0, "low": 3805.0, "close": 3915.0, "volume": 13044171, "source": "TWSE_SINGLE_STOCK", "ohlc_valid": True, "exchange": "TWSE"},
+    {
+        "date": "2026-10-30",
+        "stock_id": "2330",
+        "name": "台積電",
+        "open": 2380.0,
+        "high": 2380.0,
+        "low": 2360.0,
+        "close": 2370.0,
+        "volume": 36615931,
+        "source": "TWSE_SINGLE_STOCK",
+        "ohlc_valid": True,
+        "exchange": "TWSE",
+    },
+    {
+        "date": "2026-10-30",
+        "stock_id": "2454",
+        "name": "聯發科",
+        "open": 3820.0,
+        "high": 3990.0,
+        "low": 3805.0,
+        "close": 3915.0,
+        "volume": 13044171,
+        "source": "TWSE_SINGLE_STOCK",
+        "ohlc_valid": True,
+        "exchange": "TWSE",
+    },
     # Nov 02
-    {"date": "2026-11-02", "stock_id": "2330", "name": "台積電", "open": 2310.0, "high": 2345.0, "low": 2310.0, "close": 2330.0, "volume": 41165068, "source": "TWSE_SINGLE_STOCK", "ohlc_valid": True, "exchange": "TWSE"},
+    {
+        "date": "2026-11-02",
+        "stock_id": "2330",
+        "name": "台積電",
+        "open": 2310.0,
+        "high": 2345.0,
+        "low": 2310.0,
+        "close": 2330.0,
+        "volume": 41165068,
+        "source": "TWSE_SINGLE_STOCK",
+        "ohlc_valid": True,
+        "exchange": "TWSE",
+    },
     # Nov 03
-    {"date": "2026-11-03", "stock_id": "2317", "name": "鴻海",  "open": 249.0,  "high": 250.0,  "low": 243.5,  "close": 245.5, "volume": 44139321, "source": "TWSE_SINGLE_STOCK", "ohlc_valid": True, "exchange": "TWSE"},
+    {
+        "date": "2026-11-03",
+        "stock_id": "2317",
+        "name": "鴻海",
+        "open": 249.0,
+        "high": 250.0,
+        "low": 243.5,
+        "close": 245.5,
+        "volume": 44139321,
+        "source": "TWSE_SINGLE_STOCK",
+        "ohlc_valid": True,
+        "exchange": "TWSE",
+    },
     # P2 dates (Oct) — TSMC only verified
-    {"date": "2026-10-08", "stock_id": "2330", "name": "台積電", "open": 2550.0, "high": None, "low": None, "close": 2550.0, "volume": None, "source": "TWSE_SINGLE_STOCK", "ohlc_valid": None, "exchange": "TWSE"},
-    {"date": "2026-10-15", "stock_id": "2330", "name": "台積電", "open": 2420.0, "high": None, "low": None, "close": 2440.0, "volume": None, "source": "TWSE_SINGLE_STOCK", "ohlc_valid": None, "exchange": "TWSE"},
-    {"date": "2026-10-19", "stock_id": "2330", "name": "台積電", "open": 2395.0, "high": None, "low": None, "close": 2420.0, "volume": None, "source": "TWSE_SINGLE_STOCK", "ohlc_valid": None, "exchange": "TWSE"},
-    {"date": "2026-10-20", "stock_id": "2330", "name": "台積電", "open": 2400.0, "high": None, "low": None, "close": 2405.0, "volume": None, "source": "TWSE_SINGLE_STOCK", "ohlc_valid": None, "exchange": "TWSE"},
-    {"date": "2026-10-27", "stock_id": "2330", "name": "台積電", "open": 2380.0, "high": None, "low": None, "close": 2400.0, "volume": None, "source": "TWSE_SINGLE_STOCK", "ohlc_valid": None, "exchange": "TWSE"},
+    {
+        "date": "2026-10-08",
+        "stock_id": "2330",
+        "name": "台積電",
+        "open": 2550.0,
+        "high": None,
+        "low": None,
+        "close": 2550.0,
+        "volume": None,
+        "source": "TWSE_SINGLE_STOCK",
+        "ohlc_valid": None,
+        "exchange": "TWSE",
+    },
+    {
+        "date": "2026-10-15",
+        "stock_id": "2330",
+        "name": "台積電",
+        "open": 2420.0,
+        "high": None,
+        "low": None,
+        "close": 2440.0,
+        "volume": None,
+        "source": "TWSE_SINGLE_STOCK",
+        "ohlc_valid": None,
+        "exchange": "TWSE",
+    },
+    {
+        "date": "2026-10-19",
+        "stock_id": "2330",
+        "name": "台積電",
+        "open": 2395.0,
+        "high": None,
+        "low": None,
+        "close": 2420.0,
+        "volume": None,
+        "source": "TWSE_SINGLE_STOCK",
+        "ohlc_valid": None,
+        "exchange": "TWSE",
+    },
+    {
+        "date": "2026-10-20",
+        "stock_id": "2330",
+        "name": "台積電",
+        "open": 2400.0,
+        "high": None,
+        "low": None,
+        "close": 2405.0,
+        "volume": None,
+        "source": "TWSE_SINGLE_STOCK",
+        "ohlc_valid": None,
+        "exchange": "TWSE",
+    },
+    {
+        "date": "2026-10-27",
+        "stock_id": "2330",
+        "name": "台積電",
+        "open": 2380.0,
+        "high": None,
+        "low": None,
+        "close": 2400.0,
+        "volume": None,
+        "source": "TWSE_SINGLE_STOCK",
+        "ohlc_valid": None,
+        "exchange": "TWSE",
+    },
     # Nov 06 / Nov 09 (upgraded from UNIVERSE_UNVERIFIED to SOURCE_VERIFIED_PARTIAL)
-    {"date": "2026-11-06", "stock_id": "2330", "name": "台積電", "open": None, "high": None, "low": None, "close": 2135.0, "volume": None, "source": "TWSE_SINGLE_STOCK", "ohlc_valid": None, "exchange": "TWSE"},
-    {"date": "2026-11-06", "stock_id": "2454", "name": "聯發科", "open": None, "high": None, "low": None, "close": 3390.0, "volume": None, "source": "TWSE_SINGLE_STOCK", "ohlc_valid": None, "exchange": "TWSE"},
-    {"date": "2026-11-09", "stock_id": "2330", "name": "台積電", "open": None, "high": None, "low": None, "close": 2235.0, "volume": None, "source": "TWSE_SINGLE_STOCK", "ohlc_valid": None, "exchange": "TWSE"},
-    {"date": "2026-11-09", "stock_id": "2454", "name": "聯發科", "open": None, "high": None, "low": None, "close": 3725.0, "volume": None, "source": "TWSE_SINGLE_STOCK", "ohlc_valid": None, "exchange": "TWSE"},
+    {
+        "date": "2026-11-06",
+        "stock_id": "2330",
+        "name": "台積電",
+        "open": None,
+        "high": None,
+        "low": None,
+        "close": 2135.0,
+        "volume": None,
+        "source": "TWSE_SINGLE_STOCK",
+        "ohlc_valid": None,
+        "exchange": "TWSE",
+    },
+    {
+        "date": "2026-11-06",
+        "stock_id": "2454",
+        "name": "聯發科",
+        "open": None,
+        "high": None,
+        "low": None,
+        "close": 3390.0,
+        "volume": None,
+        "source": "TWSE_SINGLE_STOCK",
+        "ohlc_valid": None,
+        "exchange": "TWSE",
+    },
+    {
+        "date": "2026-11-09",
+        "stock_id": "2330",
+        "name": "台積電",
+        "open": None,
+        "high": None,
+        "low": None,
+        "close": 2235.0,
+        "volume": None,
+        "source": "TWSE_SINGLE_STOCK",
+        "ohlc_valid": None,
+        "exchange": "TWSE",
+    },
+    {
+        "date": "2026-11-09",
+        "stock_id": "2454",
+        "name": "聯發科",
+        "open": None,
+        "high": None,
+        "low": None,
+        "close": 3725.0,
+        "volume": None,
+        "source": "TWSE_SINGLE_STOCK",
+        "ohlc_valid": None,
+        "exchange": "TWSE",
+    },
 ]
 
 # Universe composition for the v8.0 fill universe (Oct 13 date)
@@ -173,6 +406,7 @@ _PROVIDER_VERDICT: Dict[str, str] = {
 # ---------------------------------------------------------------------------
 # Dataclasses
 # ---------------------------------------------------------------------------
+
 
 @dataclass
 class VerifiedHistoricalSourceRecord:
@@ -276,8 +510,10 @@ class BackfillCandidateManifest:
 # OHLC validation
 # ---------------------------------------------------------------------------
 
-def validate_ohlc(o: Optional[float], h: Optional[float], lo: Optional[float],
-                   c: Optional[float]) -> Tuple[bool, str]:
+
+def validate_ohlc(
+    o: Optional[float], h: Optional[float], lo: Optional[float], c: Optional[float]
+) -> Tuple[bool, str]:
     """Validate OHLC consistency. Returns (is_valid, reason)."""
     if any(v is None for v in [o, h, lo, c]):
         return False, "Missing OHLC field(s)"
@@ -300,6 +536,7 @@ def validate_ohlc(o: Optional[float], h: Optional[float], lo: Optional[float],
 # Core functions
 # ---------------------------------------------------------------------------
 
+
 def build_verified_historical_source_matrix(
     conn: sqlite3.Connection,
 ) -> VerifiedHistoricalSourceMatrix:
@@ -308,9 +545,17 @@ def build_verified_historical_source_matrix(
     and hard-coded real API investigation results (S50 PART B).
     """
     candidates = [
-        "2026-10-08", "2026-10-15", "2026-10-19", "2026-10-20", "2026-10-27",
-        "2026-10-29", "2026-10-30", "2026-11-02", "2026-11-03",
-        "2026-11-06", "2026-11-09",
+        "2026-10-08",
+        "2026-10-15",
+        "2026-10-19",
+        "2026-10-20",
+        "2026-10-27",
+        "2026-10-29",
+        "2026-10-30",
+        "2026-11-02",
+        "2026-11-03",
+        "2026-11-06",
+        "2026-11-09",
     ]
 
     date_summaries = []
@@ -326,9 +571,13 @@ def build_verified_historical_source_matrix(
         existing_n = conn.execute(
             "SELECT COUNT(DISTINCT stock_id) FROM daily_prices WHERE date=?", (d,)
         ).fetchone()[0]
-        has_0050 = conn.execute(
-            "SELECT COUNT(*) FROM daily_prices WHERE date=? AND stock_id='0050'", (d,)
-        ).fetchone()[0] > 0
+        has_0050 = (
+            conn.execute(
+                "SELECT COUNT(*) FROM daily_prices WHERE date=? AND stock_id='0050'",
+                (d,),
+            ).fetchone()[0]
+            > 0
+        )
 
         verdict = _DATE_SOURCE_VERDICT[d]
         upgrade = None
@@ -367,53 +616,59 @@ def build_verified_historical_source_matrix(
                 "TPEx and TWSE bulk APIs not usable for historical data."
             )
 
-        date_summaries.append(DateSourceSummary(
-            date=d,
-            is_trading_day=True,
-            existing_stock_count=existing_n,
-            expected_securities=expected,
-            retrieved_securities=verified_n,
-            verified_securities=ohlc_pass,
-            missing_securities=expected - verified_n,
-            source_conflicts=0,
-            twse_single_stock_available=True,
-            tpex_bulk_historical_available=False,
-            benchmark_0050_present=has_0050,
-            retrieval_success_rate=round(retrieval_rate, 4),
-            verification_pass_rate=round(pass_rate, 4),
-            source_verdict=verdict,
-            upgrade_from_prior=upgrade,
-            notes=notes,
-        ))
+        date_summaries.append(
+            DateSourceSummary(
+                date=d,
+                is_trading_day=True,
+                existing_stock_count=existing_n,
+                expected_securities=expected,
+                retrieved_securities=verified_n,
+                verified_securities=ohlc_pass,
+                missing_securities=expected - verified_n,
+                source_conflicts=0,
+                twse_single_stock_available=True,
+                tpex_bulk_historical_available=False,
+                benchmark_0050_present=has_0050,
+                retrieval_success_rate=round(retrieval_rate, 4),
+                verification_pass_rate=round(pass_rate, 4),
+                source_verdict=verdict,
+                upgrade_from_prior=upgrade,
+                notes=notes,
+            )
+        )
 
     # Build VerifiedHistoricalSourceRecord list from _VERIFIED_RECORDS
     for rec in _VERIFIED_RECORDS:
-        is_valid, reason = validate_ohlc(rec["open"], rec["high"], rec["low"], rec["close"])
+        is_valid, reason = validate_ohlc(
+            rec["open"], rec["high"], rec["low"], rec["close"]
+        )
         # For records with missing OHLC (only close), use ohlc_valid from dict
         if rec["ohlc_valid"] is None:
             is_valid = None
         elif rec["ohlc_valid"] is True:
             is_valid = True
 
-        verified_records.append(VerifiedHistoricalSourceRecord(
-            date=rec["date"],
-            stock_id=rec["stock_id"],
-            stock_name=rec["name"],
-            exchange=rec["exchange"],
-            open_price=rec["open"],
-            high_price=rec["high"],
-            low_price=rec["low"],
-            close_price=rec["close"],
-            volume=rec["volume"],
-            source_provider=rec["source"],
-            source_retrieval_date="2026-11-10",
-            ohlc_valid=is_valid,
-            date_match_verified=True,
-            security_type="COMMON_STOCK",
-            corporate_action_adjusted=False,
-            verification_level=_DATE_SOURCE_VERDICT[rec["date"]],
-            notes=f"Retrieved via {rec['source']} S50 PART B investigation",
-        ))
+        verified_records.append(
+            VerifiedHistoricalSourceRecord(
+                date=rec["date"],
+                stock_id=rec["stock_id"],
+                stock_name=rec["name"],
+                exchange=rec["exchange"],
+                open_price=rec["open"],
+                high_price=rec["high"],
+                low_price=rec["low"],
+                close_price=rec["close"],
+                volume=rec["volume"],
+                source_provider=rec["source"],
+                source_retrieval_date="2026-11-10",
+                ohlc_valid=is_valid,
+                date_match_verified=True,
+                security_type="COMMON_STOCK",
+                corporate_action_adjusted=False,
+                verification_level=_DATE_SOURCE_VERDICT[rec["date"]],
+                notes=f"Retrieved via {rec['source']} S50 PART B investigation",
+            )
+        )
 
     critical_finding = (
         "TWSE single-stock STOCK_DAY API provides historically accurate per-stock data "
@@ -436,7 +691,9 @@ def build_verified_historical_source_matrix(
     )
 
 
-def build_backfill_candidate_manifest(conn: sqlite3.Connection) -> BackfillCandidateManifest:
+def build_backfill_candidate_manifest(
+    conn: sqlite3.Connection,
+) -> BackfillCandidateManifest:
     """
     Build BackfillCandidateManifest for AUTH01 review.
     Records are sample-based for verified stocks; full 599-stock manifest
@@ -460,21 +717,25 @@ def build_backfill_candidate_manifest(conn: sqlite3.Connection) -> BackfillCandi
                 diff_pct = abs(source_close - existing_close) / existing_close * 100
                 if diff_pct > 0.01:
                     action = BackfillAction.CONFLICT_REVIEW
-                    conflict_log.append(BackfillConflictLog(
-                        trade_date=d,
-                        stock_id=sid,
-                        existing_close=existing_close,
-                        source_close=source_close,
-                        conflict_type="PRICE_MISMATCH",
-                        resolution="CONFLICT_REVIEW_REQUIRED",
-                    ))
+                    conflict_log.append(
+                        BackfillConflictLog(
+                            trade_date=d,
+                            stock_id=sid,
+                            existing_close=existing_close,
+                            source_close=source_close,
+                            conflict_type="PRICE_MISMATCH",
+                            resolution="CONFLICT_REVIEW_REQUIRED",
+                        )
+                    )
                 else:
                     action = BackfillAction.SKIP_EXISTING
             else:
                 action = BackfillAction.SKIP_EXISTING
         else:
             # Validate OHLC if available
-            is_valid, _ = validate_ohlc(rec["open"], rec["high"], rec["low"], rec["close"])
+            is_valid, _ = validate_ohlc(
+                rec["open"], rec["high"], rec["low"], rec["close"]
+            )
             if rec["ohlc_valid"] is None:
                 is_valid = True  # only close available; not enough to fail
             if is_valid or rec["ohlc_valid"] is True:
@@ -488,30 +749,50 @@ def build_backfill_candidate_manifest(conn: sqlite3.Connection) -> BackfillCandi
         )
         fp = hashlib.sha256(fp_input.encode()).hexdigest()[:12]
 
-        candidates.append(BackfillCandidateRecord(
-            trade_date=d,
-            stock_id=sid,
-            source="TWSE_SINGLE_STOCK",
-            source_record_fingerprint=fp,
-            existing_record_status="EXISTS" if existing else "NOT_PRESENT",
-            proposed_action=action,
-            close_price=rec["close"],
-            ohlc_valid=rec["ohlc_valid"],
-            conflict_status="CONFLICT" if action == BackfillAction.CONFLICT_REVIEW else "CLEAN",
-            reason=f"S50 PART B real API verification; ohlc_valid={rec['ohlc_valid']}",
-        ))
+        candidates.append(
+            BackfillCandidateRecord(
+                trade_date=d,
+                stock_id=sid,
+                source="TWSE_SINGLE_STOCK",
+                source_record_fingerprint=fp,
+                existing_record_status="EXISTS" if existing else "NOT_PRESENT",
+                proposed_action=action,
+                close_price=rec["close"],
+                ohlc_valid=rec["ohlc_valid"],
+                conflict_status=(
+                    "CONFLICT" if action == BackfillAction.CONFLICT_REVIEW else "CLEAN"
+                ),
+                reason=f"S50 PART B real API verification; ohlc_valid={rec['ohlc_valid']}",
+            )
+        )
 
-    n_insert = sum(1 for c in candidates if c.proposed_action == BackfillAction.INSERT_CANDIDATE)
-    n_skip = sum(1 for c in candidates if c.proposed_action == BackfillAction.SKIP_EXISTING)
-    n_conflict = sum(1 for c in candidates if c.proposed_action == BackfillAction.CONFLICT_REVIEW)
-    n_missing = sum(1 for c in candidates if c.proposed_action == BackfillAction.SOURCE_MISSING)
-    n_fail = sum(1 for c in candidates if c.proposed_action == BackfillAction.VALIDATION_FAILED)
+    n_insert = sum(
+        1 for c in candidates if c.proposed_action == BackfillAction.INSERT_CANDIDATE
+    )
+    n_skip = sum(
+        1 for c in candidates if c.proposed_action == BackfillAction.SKIP_EXISTING
+    )
+    n_conflict = sum(
+        1 for c in candidates if c.proposed_action == BackfillAction.CONFLICT_REVIEW
+    )
+    n_missing = sum(
+        1 for c in candidates if c.proposed_action == BackfillAction.SOURCE_MISSING
+    )
+    n_fail = sum(
+        1 for c in candidates if c.proposed_action == BackfillAction.VALIDATION_FAILED
+    )
 
     # Dry-run fingerprint
-    dr_input = json.dumps({
-        "n_insert": n_insert, "n_skip": n_skip, "n_conflict": n_conflict,
-        "source": "TWSE_SINGLE_STOCK", "timestamp": "2026-11-10",
-    }, sort_keys=True)
+    dr_input = json.dumps(
+        {
+            "n_insert": n_insert,
+            "n_skip": n_skip,
+            "n_conflict": n_conflict,
+            "source": "TWSE_SINGLE_STOCK",
+            "timestamp": "2026-11-10",
+        },
+        sort_keys=True,
+    )
     dry_run_fp = "DRYRUN-" + hashlib.sha256(dr_input.encode()).hexdigest()[:8]
 
     unresolved_risks = [
@@ -566,13 +847,17 @@ def validate_manifest_idempotency_in_temp_sqlite(
     """)
     mem.commit()
 
-    insert_candidates = [c for c in manifest.candidates if c.proposed_action == BackfillAction.INSERT_CANDIDATE]
+    insert_candidates = [
+        c
+        for c in manifest.candidates
+        if c.proposed_action == BackfillAction.INSERT_CANDIDATE
+    ]
 
     first_run = 0
     for c in insert_candidates:
         cur = mem.execute(
             "INSERT OR IGNORE INTO daily_prices (date, stock_id, close) VALUES (?,?,?)",
-            (c.trade_date, c.stock_id, c.close_price)
+            (c.trade_date, c.stock_id, c.close_price),
         )
         first_run += cur.rowcount
     mem.commit()
@@ -581,7 +866,7 @@ def validate_manifest_idempotency_in_temp_sqlite(
     for c in insert_candidates:
         cur = mem.execute(
             "INSERT OR IGNORE INTO daily_prices (date, stock_id, close) VALUES (?,?,?)",
-            (c.trade_date, c.stock_id, c.close_price)
+            (c.trade_date, c.stock_id, c.close_price),
         )
         second_run += cur.rowcount
     mem.commit()
@@ -609,7 +894,10 @@ def check_benchmark_only_completion_rule(
     if n >= threshold:
         return True, f"DATA_COMPLETE ({n} stocks ≥ {threshold} threshold)"
     elif n == 1:
-        return False, "BENCHMARK_ONLY (1 stock, 0050 proxy) — cannot claim DATA_COMPLETE"
+        return (
+            False,
+            "BENCHMARK_ONLY (1 stock, 0050 proxy) — cannot claim DATA_COMPLETE",
+        )
     elif n == 0:
         return False, "DATA_MISSING (0 stocks)"
     else:

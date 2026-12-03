@@ -45,10 +45,10 @@ from typing import Dict, List, Optional, Tuple
 import pandas as pd
 
 from src.research.execution_simulator import (
+    _WAIT_PULLBACK_LABEL,
     STOP_BUFFER,
     EntryTimingExecutionSimulator,
     SimulatedTrade,
-    _WAIT_PULLBACK_LABEL,
 )
 
 logger = logging.getLogger(__name__)
@@ -83,17 +83,28 @@ def _bootstrap_ci(
 def _stats(rets: List[float]) -> Dict:
     n = len(rets)
     if n == 0:
-        return {"count": 0, "mean": None, "median": None, "win_rate": None, "ci_95": None}
+        return {
+            "count": 0,
+            "mean": None,
+            "median": None,
+            "win_rate": None,
+            "ci_95": None,
+        }
     rets_sorted = sorted(rets)
     mean = round(sum(rets) / n, 4)
     mid = n // 2
-    median = rets_sorted[mid] if n % 2 else round(
-        (rets_sorted[mid - 1] + rets_sorted[mid]) / 2, 4
+    median = (
+        rets_sorted[mid]
+        if n % 2
+        else round((rets_sorted[mid - 1] + rets_sorted[mid]) / 2, 4)
     )
     win_rate = round(sum(1 for r in rets if r > 0) / n * 100, 2)
     return {
-        "count": n, "mean": mean, "median": median,
-        "win_rate": win_rate, "ci_95": _bootstrap_ci(rets),
+        "count": n,
+        "mean": mean,
+        "median": median,
+        "win_rate": win_rate,
+        "ci_95": _bootstrap_ci(rets),
     }
 
 
@@ -193,16 +204,18 @@ def run_full_backtest(
         sid = row.stock_id
         if sid not in ohlcv_by_stock:
             ohlcv_by_stock[sid] = []
-        ohlcv_by_stock[sid].append({
-            "date": row.date,
-            # DailyPrice has no separate open column → use close as OPEN proxy
-            # SA note: open prices are approximated by daily close
-            "open": float(row.close),
-            "high": float(row.high) if row.high else float(row.close),
-            "low": float(row.low) if row.low else float(row.close),
-            "close": float(row.close),
-            "volume": int(row.volume) if row.volume else 1,
-        })
+        ohlcv_by_stock[sid].append(
+            {
+                "date": row.date,
+                # DailyPrice has no separate open column → use close as OPEN proxy
+                # SA note: open prices are approximated by daily close
+                "open": float(row.close),
+                "high": float(row.high) if row.high else float(row.close),
+                "low": float(row.low) if row.low else float(row.close),
+                "close": float(row.close),
+                "volume": int(row.volume) if row.volume else 1,
+            }
+        )
     ohlcv_df: Dict[str, pd.DataFrame] = {
         sid: pd.DataFrame(rows) for sid, rows in ohlcv_by_stock.items()
     }
@@ -227,12 +240,12 @@ def run_full_backtest(
     # V1 FOS: each signal → OHLC simulated (DIRECT_NEXT_OPEN, same stop/target)
     # V2 FOS: filled → simulated net return; no-fill → 0% (SA-7)
 
-    v1_fos_rets: List[float] = []        # V1 OHLC returns (Comparison C primary)
-    v1_fwd_rets: List[float] = []        # V1 ForwardSignal.fwd_return_20d (reference)
+    v1_fos_rets: List[float] = []  # V1 OHLC returns (Comparison C primary)
+    v1_fwd_rets: List[float] = []  # V1 ForwardSignal.fwd_return_20d (reference)
     v2_selection_rets: List[float] = []  # V2 ENTRY_READY using V1 fwd (Comparison A)
-    v2_filled_rets: List[float] = []     # V2 filled simulated (Comparison B)
-    v2_fos_rets: List[float] = []        # V2 FOS: filled + 0% no-fill (Comparison C)
-    paired_deltas: List[float] = []      # per-signal: v2_fos_ret - v1_fos_ret
+    v2_filled_rets: List[float] = []  # V2 filled simulated (Comparison B)
+    v2_fos_rets: List[float] = []  # V2 FOS: filled + 0% no-fill (Comparison C)
+    paired_deltas: List[float] = []  # per-signal: v2_fos_ret - v1_fos_ret
 
     # Missed opportunity tracking: signals where V2 did NOT fill
     no_fill_v1_rets: List[float] = []
@@ -339,7 +352,8 @@ def run_full_backtest(
         "n_no_fill": len(no_fill_v1_rets),
         "signed_missed_return": (
             round(sum(no_fill_v1_rets) / len(no_fill_v1_rets), 4)
-            if no_fill_v1_rets else None
+            if no_fill_v1_rets
+            else None
         ),
         "positive_missed_upside": (
             round(sum(pos_missed) / len(pos_missed), 4) if pos_missed else None
@@ -368,23 +382,25 @@ def run_full_backtest(
         "v2_no_fill_count": len(v2_fos_rets) - len(v2_filled_rets),
         "fill_rate_pct": (
             round(len(v2_filled_rets) / max(len(v2_fos_rets), 1) * 100, 2)
-            if v2_fos_rets else None
+            if v2_fos_rets
+            else None
         ),
         "avg_waiting_days": (
             round(sum(wait_days_list) / len(wait_days_list), 1)
-            if wait_days_list else None
+            if wait_days_list
+            else None
         ),
         # Comparison A: signal selection (ENTRY_READY vs V1 using fwd_return_20d)
-        "v1_fwd_stats": _stats(v1_fwd_rets),   # V1 ForwardSignal reference
+        "v1_fwd_stats": _stats(v1_fwd_rets),  # V1 ForwardSignal reference
         "v2_selection_stats": _stats(v2_selection_rets),
         # Comparison B: filled trades only (selection bias)
         "v2_filled_stats": _stats(v2_filled_rets),
         # Comparison C: Full Opportunity Set (primary)
-        "v1_fos_stats": _stats(v1_fos_rets),   # V1 OHLC simulated (all)
-        "v2_fos_stats": _stats(v2_fos_rets),   # V2 filled + 0% no-fill
+        "v1_fos_stats": _stats(v1_fos_rets),  # V1 OHLC simulated (all)
+        "v2_fos_stats": _stats(v2_fos_rets),  # V2 filled + 0% no-fill
         # Performance metrics
-        "performance_delta": performance_delta,       # paired mean(v2-v1)
-        "independent_delta": independent_delta,       # V2_FOS_mean - V1_FOS_mean
+        "performance_delta": performance_delta,  # paired mean(v2-v1)
+        "independent_delta": independent_delta,  # V2_FOS_mean - V1_FOS_mean
         "missed_opportunity": missed_opportunity,
         "paired_delta_stats": _stats(paired_deltas),
         # Trades detail
@@ -407,10 +423,14 @@ def run_full_backtest(
 def _empty_result(reason: str) -> Dict:
     empty = _stats([])
     return {
-        "v1_eligible_count": 0, "v2_fillable_count": 0,
-        "v2_filled_count": 0, "v2_no_fill_count": 0,
-        "fill_rate_pct": None, "avg_waiting_days": None,
-        "dedup_rule": "", "dedup_removed": 0,
+        "v1_eligible_count": 0,
+        "v2_fillable_count": 0,
+        "v2_filled_count": 0,
+        "v2_no_fill_count": 0,
+        "fill_rate_pct": None,
+        "avg_waiting_days": None,
+        "dedup_rule": "",
+        "dedup_removed": 0,
         "v1_fwd_stats": empty,
         "v2_selection_stats": empty,
         "v2_filled_stats": empty,
@@ -419,12 +439,17 @@ def _empty_result(reason: str) -> Dict:
         "performance_delta": None,
         "independent_delta": None,
         "missed_opportunity": {
-            "n_no_fill": 0, "signed_missed_return": None,
-            "positive_missed_upside": None, "avoided_loss": None,
-            "n_positive_missed": 0, "n_avoided_negative": 0, "note": "",
+            "n_no_fill": 0,
+            "signed_missed_return": None,
+            "positive_missed_upside": None,
+            "avoided_loss": None,
+            "n_positive_missed": 0,
+            "n_avoided_negative": 0,
+            "note": "",
         },
         "paired_delta_stats": empty,
-        "v1_trades": [], "v2_trades": [],
+        "v1_trades": [],
+        "v2_trades": [],
         "missing_ohlcv_count": 0,
         "notes": [
             "RESEARCH ONLY — NOT A LIVE BUY SIGNAL",

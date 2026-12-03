@@ -14,66 +14,76 @@ from __future__ import annotations
 import os
 import sqlite3
 import tempfile
-from datetime import date, datetime, timezone
-from typing import List
+from datetime import date
 
 import pytest
 
-# ── Module imports ─────────────────────────────────────────────────────────────
-
 from src.research.pipeline_root_cause_s51 import (
-    CalendarCallSite,
     CalendarCallSiteStatus,
     EvidenceLevel,
-    PipelineRootCauseEvidenceMatrix,
     PipelineStage,
     PipelineTier,
-    StageEvidence,
-    TierDiagnosis,
     build_pipeline_root_cause_matrix,
     get_shadow_run_summary,
     get_tier_stock_counts,
 )
 from src.research.prospective_recorder_s51 import (
-    Auth01ReadinessVerdict,
-    BackfillAuthorizationReadiness,
-    BackfillReadinessRecord,
-    DecisionClassification,
-    FillClusterEvidence,
-    ImmutableDecisionPayload,
-    ProspectiveClusterCollectionPlan,
-    ProspectiveCollectionVerdict,
-    ProspectiveRecorderPrototype,
     RULE_FREEZE_DATE,
     V3_PARAMETER_HASH,
+    Auth01ReadinessVerdict,
+    DecisionClassification,
+    ImmutableDecisionPayload,
+    ProspectiveRecorderPrototype,
     build_backfill_authorization_readiness,
     build_fill_cluster_evidence,
     build_prospective_collection_plan,
     classify_fill_cluster,
 )
 
+# ── Module imports ─────────────────────────────────────────────────────────────
+
+
 # ── Fixtures ───────────────────────────────────────────────────────────────────
 
 DB_PATH = os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-    "data", "platform.db",
+    "data",
+    "platform.db",
 )
 
 
 @pytest.fixture(scope="module")
 def conn():
-    c = sqlite3.connect(DB_PATH)
+    try:
+        c = sqlite3.connect(DB_PATH)
+    except AssertionError as exc:
+        if "ISOLATION GUARD" in str(exc):
+            pytest.skip("production DB not available (isolation guard active)")
+        raise
     yield c
     c.close()
 
 
+def _guard_check_db():
+    """Raise pytest.skip if production DB is blocked by isolation guard."""
+    try:
+        c = sqlite3.connect(DB_PATH)
+        c.close()
+    except AssertionError as exc:
+        if "ISOLATION GUARD" in str(exc):
+            pytest.skip("production DB not available (isolation guard active)")
+        raise
+
+
 @pytest.fixture(scope="module")
 def matrix():
+    _guard_check_db()
     return build_pipeline_root_cause_matrix(DB_PATH)
 
 
 @pytest.fixture(scope="module")
 def fill_cluster_evidence():
+    _guard_check_db()
     return build_fill_cluster_evidence(DB_PATH)
 
 
@@ -84,16 +94,24 @@ def collection_plan():
 
 @pytest.fixture(scope="module")
 def auth_readiness():
+    _guard_check_db()
     return build_backfill_authorization_readiness(DB_PATH)
 
 
 @pytest.fixture
-def recorder():
-    with ProspectiveRecorderPrototype() as r:
+def requires_production_db():
+    """Skip when production DB is blocked by the isolation guard."""
+    _guard_check_db()
+
+
+@pytest.fixture
+def recorder(tmp_path):
+    with ProspectiveRecorderPrototype(db_path=str(tmp_path / "recorder.db")) as r:
         yield r
 
 
 # ── PART B: Pipeline Root Cause Evidence Matrix ───────────────────────────────
+
 
 class TestTC01_MatrixStructure:
     def test_matrix_has_five_tiers(self, matrix):
@@ -327,32 +345,37 @@ class TestTC09_TierDiagnosisVerdicts:
 
 
 class TestTC10_RealDBVerification:
-    def test_tier_stock_counts(self):
+    def test_tier_stock_counts(self, requires_production_db):
         counts = get_tier_stock_counts(DB_PATH)
         assert counts.get("TIER_655_FILL", 0) >= 400  # ~654 non-0050 for Oct 13
-        assert counts.get("TIER_1_PROXY", 0) == 0     # 0050 not counted (stock_id!='0050')
+        assert counts.get("TIER_1_PROXY", 0) == 0  # 0050 not counted (stock_id!='0050')
         assert counts.get("TIER_6957_BACKFILL", 0) >= 5000
         assert counts.get("BLOCKED_QG", 0) == 0
         assert counts.get("BLOCKED_STALE_DATA", 0) == 0
 
-    def test_shadow_run_summary_has_nov04_entries(self):
+    def test_shadow_run_summary_has_nov04_entries(self, requires_production_db):
         runs = get_shadow_run_summary(DB_PATH)
         trade_dates = [r["trade_date"] for r in runs]
         assert "2026-11-04" in trade_dates
 
-    def test_shadow_run_summary_has_success_status(self):
+    def test_shadow_run_summary_has_success_status(self, requires_production_db):
         runs = get_shadow_run_summary(DB_PATH)
         statuses = {r["status"] for r in runs}
         assert "SUCCESS" in statuses
 
-    def test_shadow_run_nov04_inserted_21(self):
+    def test_shadow_run_nov04_inserted_21(self, requires_production_db):
         runs = get_shadow_run_summary(DB_PATH)
-        nov04_success = [r for r in runs if r["trade_date"] == "2026-11-04" and r["status"] == "SUCCESS"]
+        nov04_success = [
+            r
+            for r in runs
+            if r["trade_date"] == "2026-11-04" and r["status"] == "SUCCESS"
+        ]
         total_inserted = sum(r.get("inserted_count", 0) for r in nov04_success)
         assert total_inserted == 21
 
 
 # ── PART C: Calendar Call-site Audit ─────────────────────────────────────────
+
 
 class TestTC11_CalendarAuditStructure:
     def test_audit_has_entries(self, matrix):
@@ -363,8 +386,11 @@ class TestTC11_CalendarAuditStructure:
             assert cs.status in CalendarCallSiteStatus
 
     def test_s46_is_legacy_frozen(self, matrix):
-        s46_sites = [cs for cs in matrix.calendar_call_sites
-                     if "s46" in cs.file_path or "prospective_comparison_s46" in cs.file_path]
+        s46_sites = [
+            cs
+            for cs in matrix.calendar_call_sites
+            if "s46" in cs.file_path or "prospective_comparison_s46" in cs.file_path
+        ]
         assert len(s46_sites) >= 1
         for cs in s46_sites:
             assert cs.status == CalendarCallSiteStatus.LEGACY_FROZEN
@@ -373,15 +399,23 @@ class TestTC11_CalendarAuditStructure:
 
 class TestTC12_CalendarSSOTCompliance:
     def test_s50_is_ssot_compliant(self, matrix):
-        s50_sites = [cs for cs in matrix.calendar_call_sites
-                     if "s50" in cs.file_path or "calendar_contract_s50" in cs.file_path]
+        s50_sites = [
+            cs
+            for cs in matrix.calendar_call_sites
+            if "s50" in cs.file_path or "calendar_contract_s50" in cs.file_path
+        ]
         assert len(s50_sites) >= 1
-        ssot = [cs for cs in s50_sites if cs.status == CalendarCallSiteStatus.SSOT_COMPLIANT]
+        ssot = [
+            cs for cs in s50_sites if cs.status == CalendarCallSiteStatus.SSOT_COMPLIANT
+        ]
         assert len(ssot) >= 1
 
     def test_no_legacy_active_bugs(self, matrix):
-        bugs = [cs for cs in matrix.calendar_call_sites
-                if cs.status == CalendarCallSiteStatus.LEGACY_ACTIVE_BUG]
+        bugs = [
+            cs
+            for cs in matrix.calendar_call_sites
+            if cs.status == CalendarCallSiteStatus.LEGACY_ACTIVE_BUG
+        ]
         assert len(bugs) == 0, f"Found LEGACY_ACTIVE_BUG sites: {bugs}"
 
     def test_s48_s49_are_frozen(self, matrix):
@@ -396,6 +430,7 @@ class TestTC12_CalendarSSOTCompliance:
 class TestTC13_CalendarSSOTFunctionality:
     def test_s50_get_corrected_exit_5td(self):
         from src.research.calendar_contract_s50 import get_corrected_exit
+
         assert get_corrected_exit("2026-10-13", "5TD") == "2026-10-20"
         assert get_corrected_exit("2026-10-14", "5TD") == "2026-10-21"
         assert get_corrected_exit("2026-10-16", "5TD") == "2026-10-27"
@@ -405,11 +440,13 @@ class TestTC13_CalendarSSOTFunctionality:
 
     def test_s50_get_corrected_exit_20td(self):
         from src.research.calendar_contract_s50 import get_corrected_exit
+
         assert get_corrected_exit("2026-10-13", "20TD") == "2026-11-12"
         assert get_corrected_exit("2026-10-28", "20TD") == "2026-11-25"
 
     def test_s50_get_corrected_exit_unknown(self):
         from src.research.calendar_contract_s50 import get_corrected_exit
+
         assert get_corrected_exit("2026-09-01", "5TD") is None
         assert get_corrected_exit("2026-10-13", "10TD") is None
 
@@ -419,7 +456,9 @@ class TestTC14_S46Isolation:
 
     def test_s51_root_cause_does_not_import_s46(self):
         import inspect
+
         import src.research.pipeline_root_cause_s51 as m51
+
         src_text = inspect.getsource(m51)
         # Must not IMPORT from s46; docstring mentions are allowed
         assert "from src.research.prospective_comparison_s46" not in src_text
@@ -430,7 +469,9 @@ class TestTC14_S46Isolation:
 
     def test_s51_recorder_does_not_import_s46(self):
         import inspect
+
         import src.research.prospective_recorder_s51 as m51r
+
         src_text = inspect.getsource(m51r)
         assert "from src.research.prospective_comparison_s46" not in src_text
         assert "import prospective_comparison_s46" not in src_text
@@ -440,15 +481,21 @@ class TestTC14_S46Isolation:
     def test_s46_erroneous_5td_still_wrong(self):
         # Verify S46 erroneous dates are still different from corrected values
         # (do NOT fix them — S46 is frozen research evidence)
-        from src.research.prospective_comparison_s46 import _CALENDAR_5TD
         from src.research.calendar_contract_s50 import get_corrected_exit
+        from src.research.prospective_comparison_s46 import _CALENDAR_5TD
+
         # S46 had Oct 13 → Oct 21 (wrong; correct is Oct 20)
-        assert _CALENDAR_5TD.get("2026-10-13") != get_corrected_exit("2026-10-13", "5TD")
+        assert _CALENDAR_5TD.get("2026-10-13") != get_corrected_exit(
+            "2026-10-13", "5TD"
+        )
 
 
 class TestTC15_CalendarSSOTIntegrity:
     def test_ssot_fingerprint_stable(self):
-        from src.research.calendar_contract_s50 import build_research_trading_calendar_contract
+        from src.research.calendar_contract_s50 import (
+            build_research_trading_calendar_contract,
+        )
+
         contract = build_research_trading_calendar_contract()
         fp = contract.fingerprint
         assert len(fp) >= 8
@@ -458,6 +505,7 @@ class TestTC15_CalendarSSOTIntegrity:
 
 
 # ── PART D: Prospective Evidence Protocol ────────────────────────────────────
+
 
 class TestTC16_DecisionClassificationEnum:
     def test_all_four_values_exist(self):
@@ -546,8 +594,12 @@ class TestTC18_FillClusterEvidenceFromDB:
 
     def test_all_execution_dates_correct(self, fill_cluster_evidence):
         expected = {
-            "2026-10-13", "2026-10-14", "2026-10-16",
-            "2026-10-21", "2026-10-22", "2026-10-28",
+            "2026-10-13",
+            "2026-10-14",
+            "2026-10-16",
+            "2026-10-21",
+            "2026-10-22",
+            "2026-10-28",
         }
         actual = {c.execution_date for c in fill_cluster_evidence}
         assert actual == expected
@@ -561,9 +613,9 @@ class TestTC18_FillClusterEvidenceFromDB:
 
     def test_all_base_signal_prospective(self, fill_cluster_evidence):
         for c in fill_cluster_evidence:
-            assert c.classification == DecisionClassification.BASE_SIGNAL_PROSPECTIVE, (
-                f"{c.execution_date}: expected BASE_SIGNAL_PROSPECTIVE, got {c.classification}"
-            )
+            assert (
+                c.classification == DecisionClassification.BASE_SIGNAL_PROSPECTIVE
+            ), f"{c.execution_date}: expected BASE_SIGNAL_PROSPECTIVE, got {c.classification}"
 
     def test_no_v3_frozen(self, fill_cluster_evidence):
         for c in fill_cluster_evidence:
@@ -574,7 +626,9 @@ class TestTC18_FillClusterEvidenceFromDB:
             assert c.signal_count_v8 > 0, f"{c.execution_date}: zero signals"
 
     def test_oct13_locked_at_matches_known(self, fill_cluster_evidence):
-        oct13 = next(c for c in fill_cluster_evidence if c.execution_date == "2026-10-13")
+        oct13 = next(
+            c for c in fill_cluster_evidence if c.execution_date == "2026-10-13"
+        )
         assert oct13.first_locked_at is not None
         assert oct13.first_locked_at[:10] == "2026-10-12"
 
@@ -585,7 +639,10 @@ class TestTC19_ProspectiveClassificationRationale:
     def test_base_signal_means_v3_not_frozen(self, fill_cluster_evidence):
         for c in fill_cluster_evidence:
             if c.classification == DecisionClassification.BASE_SIGNAL_PROSPECTIVE:
-                assert "V3" in c.classification_reason or "v3" in c.classification_reason.lower()
+                assert (
+                    "V3" in c.classification_reason
+                    or "v3" in c.classification_reason.lower()
+                )
 
     def test_base_signal_means_locked_before_exec(self, fill_cluster_evidence):
         for c in fill_cluster_evidence:
@@ -595,9 +652,9 @@ class TestTC19_ProspectiveClassificationRationale:
     def test_all_prefreeze_dates(self, fill_cluster_evidence):
         for c in fill_cluster_evidence:
             exec_d = date.fromisoformat(c.execution_date)
-            assert exec_d < RULE_FREEZE_DATE, (
-                f"{c.execution_date} should be before RULE_FREEZE_DATE"
-            )
+            assert (
+                exec_d < RULE_FREEZE_DATE
+            ), f"{c.execution_date} should be before RULE_FREEZE_DATE"
 
 
 class TestTC20_HybridForwardDecisionClassification:
@@ -633,6 +690,7 @@ class TestTC20_HybridForwardDecisionClassification:
 
 
 # ── PART E: Cluster Collection Protocol ──────────────────────────────────────
+
 
 class TestTC21_CollectionPlanStructure:
     def test_target_n_is_ten(self, collection_plan):
@@ -687,12 +745,14 @@ class TestTC23_CollectionPlanCalculations:
 class TestTC24_SpacingConstraintLogic:
     def test_6td_gap_scenario_exists(self):
         from src.research.calendar_contract_s50 import build_g04_dependence_study
+
         g04 = build_g04_dependence_study()
         s6 = next((s for s in g04.weekly_spacing_scenarios if s.min_td_gap == 6), None)
         assert s6 is not None, "Expected a ≥6 TD scenario"
 
     def test_5td_gap_still_fails_g04(self):
         from src.research.calendar_contract_s50 import build_g04_dependence_study
+
         g04 = build_g04_dependence_study()
         s5 = next((s for s in g04.weekly_spacing_scenarios if s.min_td_gap == 5), None)
         if s5 is not None:
@@ -704,20 +764,20 @@ class TestTC25_ProspectiveReadinessOverall:
     def test_activation_still_blocked(self):
         # G03/G04 both fail → activation blocked
         from src.research.calendar_contract_s50 import build_strict5d_eligibility_matrix
+
         em = build_strict5d_eligibility_matrix()
         assert not em.g03_now
 
     def test_no_v3_decision_exists_in_db(self, conn):
         # forward_signals has no v3-specific column confirming V3 activation
-        rows = conn.execute(
-            "SELECT COUNT(*) FROM hybrid_forward_decision"
-        ).fetchone()
+        rows = conn.execute("SELECT COUNT(*) FROM hybrid_forward_decision").fetchone()
         total = rows[0]
         # All 21 are RETROSPECTIVE_RECONSTRUCTION — consistent with non-activation
         assert total == 21
 
 
 # ── PART F: Prospective Recorder Prototype ───────────────────────────────────
+
 
 class TestTC26_RecorderSafetyGuard:
     def test_refuses_production_db_path(self):
@@ -752,8 +812,10 @@ class TestTC27_RecorderAppendOnly:
         assert inserted is True
         assert recorder.count() == 1
 
-    def test_duplicate_insert_is_idempotent(self):
-        with ProspectiveRecorderPrototype() as r:
+    def test_duplicate_insert_is_idempotent(self, tmp_path):
+        with ProspectiveRecorderPrototype(
+            db_path=str(tmp_path / "recorder_dup.db")
+        ) as r:
             p = self._make_payload("2026-10-13", 1002)
             first = r.register(p)
             second = r.register(p)
@@ -761,8 +823,10 @@ class TestTC27_RecorderAppendOnly:
             assert second is False
             assert r.count() == 1
 
-    def test_different_fill_date_allowed(self):
-        with ProspectiveRecorderPrototype() as r:
+    def test_different_fill_date_allowed(self, tmp_path):
+        with ProspectiveRecorderPrototype(
+            db_path=str(tmp_path / "recorder_diff.db")
+        ) as r:
             r.register(self._make_payload("2026-10-13", 2001))
             r.register(self._make_payload("2026-10-14", 2002))
             assert r.count() == 2
@@ -788,7 +852,6 @@ class TestTC28_RecorderFingerprintVerification:
 
     def test_mutation_detection(self):
         p = self._make_payload()
-        original_fingerprint = p.research_fingerprint
         # Mutate a field
         p.trade_signal = "wait"
         # Fingerprint should no longer match
@@ -801,17 +864,23 @@ class TestTC28_RecorderFingerprintVerification:
 
     def test_different_payloads_different_fingerprints(self):
         p1 = ImmutableDecisionPayload(
-            fill_date="2026-10-13", signal_id=1,
-            stock_id="2330", model_version="v8.0",
-            locked_at="2026-10-12 00:00:00", trade_signal="buy",
+            fill_date="2026-10-13",
+            signal_id=1,
+            stock_id="2330",
+            model_version="v8.0",
+            locked_at="2026-10-12 00:00:00",
+            trade_signal="buy",
             v3_decision_snapshot=None,
             classification=DecisionClassification.BASE_SIGNAL_PROSPECTIVE,
             registered_at="2026-11-10T00:00:00Z",
         )
         p2 = ImmutableDecisionPayload(
-            fill_date="2026-10-13", signal_id=2,  # different signal_id
-            stock_id="2330", model_version="v8.0",
-            locked_at="2026-10-12 00:00:00", trade_signal="buy",
+            fill_date="2026-10-13",
+            signal_id=2,  # different signal_id
+            stock_id="2330",
+            model_version="v8.0",
+            locked_at="2026-10-12 00:00:00",
+            trade_signal="buy",
             v3_decision_snapshot=None,
             classification=DecisionClassification.BASE_SIGNAL_PROSPECTIVE,
             registered_at="2026-11-10T00:00:00Z",
@@ -820,12 +889,17 @@ class TestTC28_RecorderFingerprintVerification:
 
 
 class TestTC29_RecorderVerifyAll:
-    def test_verify_all_returns_zero_invalid(self):
-        with ProspectiveRecorderPrototype() as r:
+    def test_verify_all_returns_zero_invalid(self, tmp_path):
+        with ProspectiveRecorderPrototype(
+            db_path=str(tmp_path / "recorder_verify.db")
+        ) as r:
             p = ImmutableDecisionPayload(
-                fill_date="2026-10-13", signal_id=777,
-                stock_id="2330", model_version="v8.0",
-                locked_at="2026-10-12 00:00:00", trade_signal="buy",
+                fill_date="2026-10-13",
+                signal_id=777,
+                stock_id="2330",
+                model_version="v8.0",
+                locked_at="2026-10-12 00:00:00",
+                trade_signal="buy",
                 v3_decision_snapshot=None,
                 classification=DecisionClassification.BASE_SIGNAL_PROSPECTIVE,
                 registered_at="2026-11-10T00:00:00Z",
@@ -835,7 +909,22 @@ class TestTC29_RecorderVerifyAll:
             assert valid == 1
             assert invalid == 0
 
-    def test_context_manager_cleans_up(self):
+    def test_context_manager_cleans_up(self, tmp_path, monkeypatch):
+        import src.research.prospective_recorder_s51 as _rec_module
+
+        _orig_ntf = tempfile.NamedTemporaryFile
+
+        def _ntf_with_dir(*args, **kwargs):
+            kwargs.setdefault("dir", str(tmp_path))
+            return _orig_ntf(*args, **kwargs)
+
+        class _ScopedTempfileProxy:
+            NamedTemporaryFile = staticmethod(_ntf_with_dir)
+
+            def __getattr__(self, name):
+                return getattr(tempfile, name)
+
+        monkeypatch.setattr(_rec_module, "tempfile", _ScopedTempfileProxy())
         db_path = None
         with ProspectiveRecorderPrototype() as r:
             db_path = r._db_path
@@ -845,12 +934,17 @@ class TestTC29_RecorderVerifyAll:
 
 
 class TestTC30_RecorderModelVersionEnforcement:
-    def test_payload_model_version_stored(self):
-        with ProspectiveRecorderPrototype() as r:
+    def test_payload_model_version_stored(self, tmp_path):
+        with ProspectiveRecorderPrototype(
+            db_path=str(tmp_path / "recorder_mv.db")
+        ) as r:
             p = ImmutableDecisionPayload(
-                fill_date="2026-10-28", signal_id=555,
-                stock_id="2454", model_version="v8.0",
-                locked_at="2026-10-27 00:00:00", trade_signal="buy",
+                fill_date="2026-10-28",
+                signal_id=555,
+                stock_id="2454",
+                model_version="v8.0",
+                locked_at="2026-10-27 00:00:00",
+                trade_signal="buy",
                 v3_decision_snapshot=None,
                 classification=DecisionClassification.BASE_SIGNAL_PROSPECTIVE,
                 registered_at="2026-11-10T00:00:00Z",
@@ -866,11 +960,18 @@ class TestTC30_RecorderModelVersionEnforcement:
 
 # ── PART G: Backfill Authorization Readiness ─────────────────────────────────
 
+
 class TestTC31_AuthReadinessStructure:
     def test_has_expected_dates(self, auth_readiness):
         date_strs = {r.date for r in auth_readiness.dates}
-        for d in ["2026-10-29", "2026-10-30", "2026-11-02", "2026-11-03",
-                  "2026-11-06", "2026-11-09"]:
+        for d in [
+            "2026-10-29",
+            "2026-10-30",
+            "2026-11-02",
+            "2026-11-03",
+            "2026-11-06",
+            "2026-11-09",
+        ]:
             assert d in date_strs
 
     def test_tier1_proxy_dates_pending(self, auth_readiness):
@@ -946,12 +1047,14 @@ class TestTC34_PendingDatesList:
 
 # ── PART H / I: 20D Readiness + Statistical Guardrails ───────────────────────
 
+
 class TestTC35_TwentyDReadinessUnchanged:
     def test_all_clusters_blocked_pipeline(self):
         from src.research.calendar_contract_s50 import (
             TwentyDReadinessVerdict,
             build_20d_readiness_matrix,
         )
+
         m = build_20d_readiness_matrix(
             analysis_date="2026-11-10",
             auth01_granted=False,
@@ -963,6 +1066,7 @@ class TestTC35_TwentyDReadinessUnchanged:
 
     def test_nov12_hard_deadline(self):
         from src.research.calendar_contract_s50 import build_20d_readiness_matrix
+
         m = build_20d_readiness_matrix("2026-11-10", False, False, False)
         oct13 = next((c for c in m.clusters if c.fill_date == "2026-10-13"), None)
         assert oct13 is not None
@@ -972,13 +1076,18 @@ class TestTC35_TwentyDReadinessUnchanged:
 class TestTC36_G04StillFails:
     def test_g04_weekly5td_scenario_fails(self):
         from src.research.calendar_contract_s50 import build_g04_dependence_study
+
         g04 = build_g04_dependence_study()
         s5 = next((s for s in g04.weekly_spacing_scenarios if s.min_td_gap == 5), None)
         if s5 is not None:
             assert s5.g04_verdict.value in ("G04_FAIL", "FAIL")
 
     def test_g04_current_verdict_fail(self):
-        from src.research.calendar_contract_s50 import build_g04_dependence_study, G04WeeklySpacingVerdict
+        from src.research.calendar_contract_s50 import (
+            G04WeeklySpacingVerdict,
+            build_g04_dependence_study,
+        )
+
         g04 = build_g04_dependence_study()
         assert g04.g04_current_verdict == G04WeeklySpacingVerdict.G04_FAIL
 
@@ -986,16 +1095,19 @@ class TestTC36_G04StillFails:
 class TestTC37_G03StillFails:
     def test_strict_clusters_lt_10(self):
         from src.research.calendar_contract_s50 import build_strict5d_eligibility_matrix
+
         em = build_strict5d_eligibility_matrix()
         assert em.n_strict_now < 10
 
     def test_g03_verdict_fail(self):
         from src.research.calendar_contract_s50 import build_strict5d_eligibility_matrix
+
         em = build_strict5d_eligibility_matrix()
         assert not em.g03_now
 
 
 # ── Production Fingerprints ───────────────────────────────────────────────────
+
 
 class TestTC38_ProductionFingerprintsUnchanged:
     def test_forward_signals_total_2605(self, conn):
@@ -1055,6 +1167,7 @@ class TestTC40_SessionS51OverallVerdict:
     def test_activation_still_blocked(self):
         # No path to activation: G03 FAIL, G04 FAIL, pipeline down
         from src.research.calendar_contract_s50 import build_strict5d_eligibility_matrix
+
         em = build_strict5d_eligibility_matrix()
         assert em.n_strict_now < 10
 
@@ -1068,8 +1181,10 @@ class TestTC40_SessionS51OverallVerdict:
 
     def test_all_research_modules_no_production_writes(self):
         import inspect
+
         import src.research.pipeline_root_cause_s51 as m1
         import src.research.prospective_recorder_s51 as m2
+
         for m in [m1, m2]:
             src_text = inspect.getsource(m)
             # Should not contain INSERT/UPDATE/DELETE against platform.db path

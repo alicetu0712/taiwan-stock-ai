@@ -20,6 +20,7 @@ G04 DEPENDENCE STUDY (S50 PART G — NEW ANALYSIS):
 
 SAFETY: READ-ONLY. No production writes.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -28,15 +29,17 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Dict, List, Optional, Tuple
 
-
 # ---------------------------------------------------------------------------
 # Enums
 # ---------------------------------------------------------------------------
 
+
 class CalendarSource(str, Enum):
-    S46_ERRONEOUS = "S46_ERRONEOUS"          # Original S46 values (3 of 6 5TD wrong; all 6 20TD wrong)
-    S48_CORRECTED = "S48_CORRECTED"          # Corrections introduced in S48
-    S50_SSOT = "S50_SSOT"                    # This file — authoritative single source of truth
+    S46_ERRONEOUS = (
+        "S46_ERRONEOUS"  # Original S46 values (3 of 6 5TD wrong; all 6 20TD wrong)
+    )
+    S48_CORRECTED = "S48_CORRECTED"  # Corrections introduced in S48
+    S50_SSOT = "S50_SSOT"  # This file — authoritative single source of truth
 
 
 class PipelineStageStatus(str, Enum):
@@ -49,10 +52,12 @@ class PipelineStageStatus(str, Enum):
 
 
 class StrictEligibilityStatus(str, Enum):
-    STRICT_ELIGIBLE = "STRICT_ELIGIBLE"                   # proxy_count ≥ 5 now
-    READY_AFTER_VERIFIED_BACKFILL = "READY_AFTER_VERIFIED_BACKFILL"  # backfill makes it eligible
-    WAITING_FOR_PIPELINE = "WAITING_FOR_PIPELINE"         # future dates not yet reached
-    INSUFFICIENT_PROXY = "INSUFFICIENT_PROXY"             # proxy_count < 5
+    STRICT_ELIGIBLE = "STRICT_ELIGIBLE"  # proxy_count ≥ 5 now
+    READY_AFTER_VERIFIED_BACKFILL = (
+        "READY_AFTER_VERIFIED_BACKFILL"  # backfill makes it eligible
+    )
+    WAITING_FOR_PIPELINE = "WAITING_FOR_PIPELINE"  # future dates not yet reached
+    INSUFFICIENT_PROXY = "INSUFFICIENT_PROXY"  # proxy_count < 5
 
 
 class TwentyDReadinessVerdict(str, Enum):
@@ -79,50 +84,86 @@ class G04WeeklySpacingVerdict(str, Enum):
 #   20TD: ALL 6 dates were wrong (2–7 days too late)
 
 _S46_5TD: Dict[str, str] = {
-    "2026-10-13": "2026-10-21",   # WRONG  (Δ=+1 TD)
-    "2026-10-14": "2026-10-28",   # WRONG  (Δ=+5 TD)
-    "2026-10-16": "2026-11-05",   # WRONG  (Δ=+7 TD)
-    "2026-10-21": "2026-10-30",   # correct
-    "2026-10-22": "2026-11-02",   # correct
-    "2026-10-28": "2026-11-04",   # correct
+    "2026-10-13": "2026-10-21",  # WRONG  (Δ=+1 TD)
+    "2026-10-14": "2026-10-28",  # WRONG  (Δ=+5 TD)
+    "2026-10-16": "2026-11-05",  # WRONG  (Δ=+7 TD)
+    "2026-10-21": "2026-10-30",  # correct
+    "2026-10-22": "2026-11-02",  # correct
+    "2026-10-28": "2026-11-04",  # correct
 }
 
 _S46_20TD: Dict[str, str] = {
-    "2026-10-13": "2026-11-14",   # WRONG  (Δ=+2d)
-    "2026-10-14": "2026-11-17",   # WRONG  (Δ=+4d)
-    "2026-10-16": "2026-11-19",   # WRONG  (Δ=+2d)
-    "2026-10-21": "2026-11-24",   # WRONG  (Δ=+4d)
-    "2026-10-22": "2026-11-25",   # WRONG  (Δ=+2d)
-    "2026-10-28": "2026-12-02",   # WRONG  (Δ=+7d)
+    "2026-10-13": "2026-11-14",  # WRONG  (Δ=+2d)
+    "2026-10-14": "2026-11-17",  # WRONG  (Δ=+4d)
+    "2026-10-16": "2026-11-19",  # WRONG  (Δ=+2d)
+    "2026-10-21": "2026-11-24",  # WRONG  (Δ=+4d)
+    "2026-10-22": "2026-11-25",  # WRONG  (Δ=+2d)
+    "2026-10-28": "2026-12-02",  # WRONG  (Δ=+7d)
 }
 
 # AUTHORITATIVE VALUES — corrected in S48, confirmed in S49, SSOT in S50
 _CORRECT_5TD: Dict[str, str] = {
-    "2026-10-13": "2026-10-20",   # S46 had 2026-10-21 (CORRECTED)
-    "2026-10-14": "2026-10-21",   # S46 had 2026-10-28 (CORRECTED)
-    "2026-10-16": "2026-10-27",   # S46 had 2026-11-05 (CORRECTED)
-    "2026-10-21": "2026-10-30",   # S46 correct (UNCHANGED)
-    "2026-10-22": "2026-11-02",   # S46 correct (UNCHANGED)
-    "2026-10-28": "2026-11-04",   # S46 correct (UNCHANGED)
+    "2026-10-13": "2026-10-20",  # S46 had 2026-10-21 (CORRECTED)
+    "2026-10-14": "2026-10-21",  # S46 had 2026-10-28 (CORRECTED)
+    "2026-10-16": "2026-10-27",  # S46 had 2026-11-05 (CORRECTED)
+    "2026-10-21": "2026-10-30",  # S46 correct (UNCHANGED)
+    "2026-10-22": "2026-11-02",  # S46 correct (UNCHANGED)
+    "2026-10-28": "2026-11-04",  # S46 correct (UNCHANGED)
 }
 
 _CORRECT_20TD: Dict[str, str] = {
-    "2026-10-13": "2026-11-12",   # S46 had 2026-11-14 (CORRECTED, Δ=-2d)
-    "2026-10-14": "2026-11-13",   # S46 had 2026-11-17 (CORRECTED, Δ=-4d)
-    "2026-10-16": "2026-11-17",   # S46 had 2026-11-19 (CORRECTED, Δ=-2d)
-    "2026-10-21": "2026-11-20",   # S46 had 2026-11-24 (CORRECTED, Δ=-4d)
-    "2026-10-22": "2026-11-23",   # S46 had 2026-11-25 (CORRECTED, Δ=-2d)
-    "2026-10-28": "2026-11-25",   # S46 had 2026-12-02 (CORRECTED, Δ=-7d)
+    "2026-10-13": "2026-11-12",  # S46 had 2026-11-14 (CORRECTED, Δ=-2d)
+    "2026-10-14": "2026-11-13",  # S46 had 2026-11-17 (CORRECTED, Δ=-4d)
+    "2026-10-16": "2026-11-17",  # S46 had 2026-11-19 (CORRECTED, Δ=-2d)
+    "2026-10-21": "2026-11-20",  # S46 had 2026-11-24 (CORRECTED, Δ=-4d)
+    "2026-10-22": "2026-11-23",  # S46 had 2026-11-25 (CORRECTED, Δ=-2d)
+    "2026-10-28": "2026-11-25",  # S46 had 2026-12-02 (CORRECTED, Δ=-7d)
 }
 
 # 5TD window = {TD1, ..., TD5} for each fill date (all 5 trading days in holding period)
 _FIVE_TD_WINDOW: Dict[str, List[str]] = {
-    "2026-10-13": ["2026-10-14", "2026-10-15", "2026-10-16", "2026-10-19", "2026-10-20"],
-    "2026-10-14": ["2026-10-15", "2026-10-16", "2026-10-19", "2026-10-20", "2026-10-21"],
-    "2026-10-16": ["2026-10-19", "2026-10-20", "2026-10-21", "2026-10-22", "2026-10-27"],
-    "2026-10-21": ["2026-10-22", "2026-10-23", "2026-10-26", "2026-10-27", "2026-10-28"],
-    "2026-10-22": ["2026-10-23", "2026-10-26", "2026-10-27", "2026-10-28", "2026-11-02"],
-    "2026-10-28": ["2026-10-29", "2026-10-30", "2026-11-02", "2026-11-03", "2026-11-04"],
+    "2026-10-13": [
+        "2026-10-14",
+        "2026-10-15",
+        "2026-10-16",
+        "2026-10-19",
+        "2026-10-20",
+    ],
+    "2026-10-14": [
+        "2026-10-15",
+        "2026-10-16",
+        "2026-10-19",
+        "2026-10-20",
+        "2026-10-21",
+    ],
+    "2026-10-16": [
+        "2026-10-19",
+        "2026-10-20",
+        "2026-10-21",
+        "2026-10-22",
+        "2026-10-27",
+    ],
+    "2026-10-21": [
+        "2026-10-22",
+        "2026-10-23",
+        "2026-10-26",
+        "2026-10-27",
+        "2026-10-28",
+    ],
+    "2026-10-22": [
+        "2026-10-23",
+        "2026-10-26",
+        "2026-10-27",
+        "2026-10-28",
+        "2026-11-02",
+    ],
+    "2026-10-28": [
+        "2026-10-29",
+        "2026-10-30",
+        "2026-11-02",
+        "2026-11-03",
+        "2026-11-04",
+    ],
 }
 
 # Established pairwise 5TD window overlap (from guardrails_session49.md, all 15 pairs)
@@ -149,12 +190,17 @@ def get_overlap(fill_a: str, fill_b: str) -> Dict:
     """Get overlap data for a pair of fills. Order-insensitive."""
     key = (fill_a, fill_b)
     rev = (fill_b, fill_a)
-    return _PAIRWISE_OVERLAP.get(key) or _PAIRWISE_OVERLAP.get(rev) or {"shared": 0, "pct": 0, "adjacent": False}
+    return (
+        _PAIRWISE_OVERLAP.get(key)
+        or _PAIRWISE_OVERLAP.get(rev)
+        or {"shared": 0, "pct": 0, "adjacent": False}
+    )
 
 
 # ---------------------------------------------------------------------------
 # Dataclasses
 # ---------------------------------------------------------------------------
+
 
 @dataclass
 class CalendarCorrectionRecord:
@@ -291,12 +337,20 @@ class TwentyDReadinessMatrix:
 # Calendar Contract Construction
 # ---------------------------------------------------------------------------
 
+
 def build_research_trading_calendar_contract() -> ResearchTradingCalendarContract:
     """
     Build the authoritative calendar contract for all 6 fill dates.
     Single source of truth consolidating S48 + S49 corrections.
     """
-    fills = ["2026-10-13", "2026-10-14", "2026-10-16", "2026-10-21", "2026-10-22", "2026-10-28"]
+    fills = [
+        "2026-10-13",
+        "2026-10-14",
+        "2026-10-16",
+        "2026-10-21",
+        "2026-10-22",
+        "2026-10-28",
+    ]
 
     corrections_5td = []
     n_5td_errors = 0
@@ -307,19 +361,22 @@ def build_research_trading_calendar_contract() -> ResearchTradingCalendarContrac
         if was_error:
             n_5td_errors += 1
         from datetime import date
+
         d_s46 = date.fromisoformat(s46)
         d_cor = date.fromisoformat(corrected)
         delta = (d_cor - d_s46).days
-        corrections_5td.append(CalendarCorrectionRecord(
-            fill_date=f,
-            holding_period="5TD",
-            s46_exit=s46,
-            corrected_exit=corrected,
-            calendar_days_delta=delta,
-            was_error=was_error,
-            error_direction="too_late" if delta < 0 else "correct",
-            source=CalendarSource.S50_SSOT,
-        ))
+        corrections_5td.append(
+            CalendarCorrectionRecord(
+                fill_date=f,
+                holding_period="5TD",
+                s46_exit=s46,
+                corrected_exit=corrected,
+                calendar_days_delta=delta,
+                was_error=was_error,
+                error_direction="too_late" if delta < 0 else "correct",
+                source=CalendarSource.S50_SSOT,
+            )
+        )
 
     corrections_20td = []
     n_20td_errors = 0
@@ -328,24 +385,25 @@ def build_research_trading_calendar_contract() -> ResearchTradingCalendarContrac
         corrected = _CORRECT_20TD[f]
         was_error = True  # all 6 were wrong in S46
         n_20td_errors += 1
-        from datetime import date
         d_s46 = date.fromisoformat(s46)
         d_cor = date.fromisoformat(corrected)
         delta = (d_cor - d_s46).days
-        corrections_20td.append(CalendarCorrectionRecord(
-            fill_date=f,
-            holding_period="20TD",
-            s46_exit=s46,
-            corrected_exit=corrected,
-            calendar_days_delta=delta,
-            was_error=True,
-            error_direction="too_late",
-            source=CalendarSource.S50_SSOT,
-        ))
+        corrections_20td.append(
+            CalendarCorrectionRecord(
+                fill_date=f,
+                holding_period="20TD",
+                s46_exit=s46,
+                corrected_exit=corrected,
+                calendar_days_delta=delta,
+                was_error=True,
+                error_direction="too_late",
+                source=CalendarSource.S50_SSOT,
+            )
+        )
 
-    fp_data = json.dumps({
-        "5td": _CORRECT_5TD, "20td": _CORRECT_20TD, "version": "s50"
-    }, sort_keys=True)
+    fp_data = json.dumps(
+        {"5td": _CORRECT_5TD, "20td": _CORRECT_20TD, "version": "s50"}, sort_keys=True
+    )
     fp = "CCFP-" + hashlib.sha256(fp_data.encode()).hexdigest()[:8]
 
     return ResearchTradingCalendarContract(
@@ -387,6 +445,7 @@ def get_corrected_exit(fill_date: str, holding_period: str) -> Optional[str]:
 # ---------------------------------------------------------------------------
 # Pipeline Completion Contract — PARTS D
 # ---------------------------------------------------------------------------
+
 
 def build_pipeline_completion_contract() -> PipelineCompletionContract:
     """
@@ -526,12 +585,12 @@ _PROXY_COUNTS_NOW: Dict[str, int] = {
 
 # Proxy counts after P1 backfill (Oct 29/30/Nov 02/03) — from S49 SC10
 _PROXY_COUNTS_AFTER_P1: Dict[str, int] = {
-    "2026-10-13": 7,   # unchanged (backfill dates are after window; proxy is about all TSMC-present dates post-fill)
-    "2026-10-14": 6,   # unchanged
-    "2026-10-16": 5,   # unchanged
-    "2026-10-21": 8,   # Oct 29/30/Nov02 added (backfill brings 3 new TSMC-present dates after Oct 21)
-    "2026-10-22": 7,   # Oct 29/30/Nov02 added (3 new dates after Oct 22)
-    "2026-10-28": 5,   # Oct 29/30/Nov02 added (3 new dates after Oct 28)
+    "2026-10-13": 7,  # unchanged (backfill dates are after window; proxy is about all TSMC-present dates post-fill)
+    "2026-10-14": 6,  # unchanged
+    "2026-10-16": 5,  # unchanged
+    "2026-10-21": 8,  # Oct 29/30/Nov02 added (backfill brings 3 new TSMC-present dates after Oct 21)
+    "2026-10-22": 7,  # Oct 29/30/Nov02 added (3 new dates after Oct 22)
+    "2026-10-28": 5,  # Oct 29/30/Nov02 added (3 new dates after Oct 28)
 }
 
 _BACKFILL_DATES_NEEDED: Dict[str, List[str]] = {
@@ -547,7 +606,14 @@ STRICT_THRESHOLD = 5
 
 
 def build_strict5d_eligibility_matrix() -> Strict5DEligibilityMatrix:
-    fills = ["2026-10-13", "2026-10-14", "2026-10-16", "2026-10-21", "2026-10-22", "2026-10-28"]
+    fills = [
+        "2026-10-13",
+        "2026-10-14",
+        "2026-10-16",
+        "2026-10-21",
+        "2026-10-22",
+        "2026-10-28",
+    ]
     clusters = []
 
     for f in fills:
@@ -565,19 +631,23 @@ def build_strict5d_eligibility_matrix() -> Strict5DEligibilityMatrix:
             blocking = f"Need AUTH01 backfill of {backfill_needed} to reach proxy_count ≥ {STRICT_THRESHOLD}"
         else:
             status = StrictEligibilityStatus.INSUFFICIENT_PROXY
-            blocking = f"Even after P1 backfill, proxy_count={cnt_p1} < {STRICT_THRESHOLD}"
+            blocking = (
+                f"Even after P1 backfill, proxy_count={cnt_p1} < {STRICT_THRESHOLD}"
+            )
 
-        clusters.append(Strict5DClusterRecord(
-            fill_date=f,
-            exit_5td=_CORRECT_5TD[f],
-            proxy_count_now=cnt_now,
-            strict_eligible_now=eligible_now,
-            proxy_count_after_p1_backfill=cnt_p1,
-            strict_eligible_after_p1=eligible_p1,
-            status=status,
-            blocking_reason=blocking,
-            backfill_dates_needed=backfill_needed,
-        ))
+        clusters.append(
+            Strict5DClusterRecord(
+                fill_date=f,
+                exit_5td=_CORRECT_5TD[f],
+                proxy_count_now=cnt_now,
+                strict_eligible_now=eligible_now,
+                proxy_count_after_p1_backfill=cnt_p1,
+                strict_eligible_after_p1=eligible_p1,
+                status=status,
+                blocking_reason=blocking,
+                backfill_dates_needed=backfill_needed,
+            )
+        )
 
     n_now = sum(1 for c in clusters if c.strict_eligible_now)
     n_p1 = sum(1 for c in clusters if c.strict_eligible_after_p1)
@@ -598,6 +668,7 @@ def build_strict5d_eligibility_matrix() -> Strict5DEligibilityMatrix:
 # G04 Dependence Study — PART G (NEW in S50)
 # ---------------------------------------------------------------------------
 
+
 def _apply_weekly_spacing(fills: List[str], min_td_gap: int) -> List[str]:
     """
     Retain only fill dates where the gap from the previous retained fill >= min_td_gap TD.
@@ -605,9 +676,18 @@ def _apply_weekly_spacing(fills: List[str], min_td_gap: int) -> List[str]:
     """
     # Trading day sequence covering all relevant fill dates
     _ALL_TRADING_DAYS = [
-        "2026-10-13", "2026-10-14", "2026-10-15", "2026-10-16",
-        "2026-10-19", "2026-10-20", "2026-10-21", "2026-10-22",
-        "2026-10-23", "2026-10-26", "2026-10-27", "2026-10-28",
+        "2026-10-13",
+        "2026-10-14",
+        "2026-10-15",
+        "2026-10-16",
+        "2026-10-19",
+        "2026-10-20",
+        "2026-10-21",
+        "2026-10-22",
+        "2026-10-23",
+        "2026-10-26",
+        "2026-10-27",
+        "2026-10-28",
     ]
     td_index = {d: i for i, d in enumerate(_ALL_TRADING_DAYS)}
 
@@ -634,7 +714,14 @@ def build_g04_dependence_study() -> G04DependenceStudy:
     - Bootstrap with cluster-aware correction requires N≥10, not applicable now.
     - Root cause: 5-day holding window + fill dates ≤5 TD apart = structural overlap.
     """
-    all_fills = ["2026-10-13", "2026-10-14", "2026-10-16", "2026-10-21", "2026-10-22", "2026-10-28"]
+    all_fills = [
+        "2026-10-13",
+        "2026-10-14",
+        "2026-10-16",
+        "2026-10-21",
+        "2026-10-22",
+        "2026-10-28",
+    ]
 
     # Collect overlaps for all adjacent pairs in original set
     adjacent_pairs_orig = [
@@ -645,8 +732,7 @@ def build_g04_dependence_study() -> G04DependenceStudy:
         ("2026-10-22", "2026-10-28"),
     ]
     all_overlaps = {
-        f"{a}/{b}": get_overlap(a, b)["pct"]
-        for a, b in adjacent_pairs_orig
+        f"{a}/{b}": get_overlap(a, b)["pct"] for a, b in adjacent_pairs_orig
     }
     max_pct = max(all_overlaps.values())
 
@@ -655,61 +741,75 @@ def build_g04_dependence_study() -> G04DependenceStudy:
 
     # Scenario 1: ≥5 TD spacing
     r5 = _apply_weekly_spacing(all_fills, 5)
-    adj5 = [(r5[i], r5[i+1]) for i in range(len(r5)-1)]
+    adj5 = [(r5[i], r5[i + 1]) for i in range(len(r5) - 1)]
     max5 = max((get_overlap(a, b)["pct"] for a, b in adj5), default=0)
-    scenarios.append(WeeklySpacingScenario(
-        name="WEEKLY_5TD",
-        min_td_gap=5,
-        retained_fills=r5,
-        n_retained=len(r5),
-        adjacent_pairs=adj5,
-        max_overlap_pct=max5,
-        g04_verdict=G04WeeklySpacingVerdict.G04_FAIL if max5 > 30 else G04WeeklySpacingVerdict.G04_PASS,
-        g03_verdict=len(r5) >= 10,
-        tradeoff_note=(
-            f"N={len(r5)}: G04 max adjacent overlap={max5}% "
-            f"({'FAIL' if max5 > 30 else 'PASS'}). "
-            "Oct 21/Oct 28 pair (5 TD apart) has 40% overlap → G04 STILL FAILS. "
-            "G03 NOT MET (need 10)."
-        ),
-    ))
+    scenarios.append(
+        WeeklySpacingScenario(
+            name="WEEKLY_5TD",
+            min_td_gap=5,
+            retained_fills=r5,
+            n_retained=len(r5),
+            adjacent_pairs=adj5,
+            max_overlap_pct=max5,
+            g04_verdict=(
+                G04WeeklySpacingVerdict.G04_FAIL
+                if max5 > 30
+                else G04WeeklySpacingVerdict.G04_PASS
+            ),
+            g03_verdict=len(r5) >= 10,
+            tradeoff_note=(
+                f"N={len(r5)}: G04 max adjacent overlap={max5}% "
+                f"({'FAIL' if max5 > 30 else 'PASS'}). "
+                "Oct 21/Oct 28 pair (5 TD apart) has 40% overlap → G04 STILL FAILS. "
+                "G03 NOT MET (need 10)."
+            ),
+        )
+    )
 
     # Scenario 2: ≥6 TD spacing
     r6 = _apply_weekly_spacing(all_fills, 6)
-    adj6 = [(r6[i], r6[i+1]) for i in range(len(r6)-1)]
+    adj6 = [(r6[i], r6[i + 1]) for i in range(len(r6) - 1)]
     max6 = max((get_overlap(a, b)["pct"] for a, b in adj6), default=0)
-    scenarios.append(WeeklySpacingScenario(
-        name="WEEKLY_6TD",
-        min_td_gap=6,
-        retained_fills=r6,
-        n_retained=len(r6),
-        adjacent_pairs=adj6,
-        max_overlap_pct=max6,
-        g04_verdict=G04WeeklySpacingVerdict.G04_PASS if max6 <= 30 else G04WeeklySpacingVerdict.G04_FAIL,
-        g03_verdict=len(r6) >= 10,
-        tradeoff_note=(
-            f"N={len(r6)}: G04 max overlap={max6}% "
-            f"({'PASS' if max6 <= 30 else 'FAIL'}). "
-            "G04 passes but N too small for G03 or bootstrap."
-        ),
-    ))
+    scenarios.append(
+        WeeklySpacingScenario(
+            name="WEEKLY_6TD",
+            min_td_gap=6,
+            retained_fills=r6,
+            n_retained=len(r6),
+            adjacent_pairs=adj6,
+            max_overlap_pct=max6,
+            g04_verdict=(
+                G04WeeklySpacingVerdict.G04_PASS
+                if max6 <= 30
+                else G04WeeklySpacingVerdict.G04_FAIL
+            ),
+            g03_verdict=len(r6) >= 10,
+            tradeoff_note=(
+                f"N={len(r6)}: G04 max overlap={max6}% "
+                f"({'PASS' if max6 <= 30 else 'FAIL'}). "
+                "G04 passes but N too small for G03 or bootstrap."
+            ),
+        )
+    )
 
     # Scenario 3: Accept current data, apply cluster-aware correlation correction
-    scenarios.append(WeeklySpacingScenario(
-        name="BOOTSTRAP_CLUSTER_AWARE",
-        min_td_gap=0,
-        retained_fills=all_fills,
-        n_retained=len(all_fills),
-        adjacent_pairs=adjacent_pairs_orig,
-        max_overlap_pct=max_pct,
-        g04_verdict=G04WeeklySpacingVerdict.G04_FAIL,
-        g03_verdict=len(all_fills) >= 10,
-        tradeoff_note=(
-            "Bootstrap with cluster-aware correction BLOCKED: N=6 < 10 required (G03). "
-            "Effective N ≈ 1.09 (from r≈0.8). Bootstrap CI is unreliable with effective N < 2. "
-            "Must resolve G03 before this approach is valid."
-        ),
-    ))
+    scenarios.append(
+        WeeklySpacingScenario(
+            name="BOOTSTRAP_CLUSTER_AWARE",
+            min_td_gap=0,
+            retained_fills=all_fills,
+            n_retained=len(all_fills),
+            adjacent_pairs=adjacent_pairs_orig,
+            max_overlap_pct=max_pct,
+            g04_verdict=G04WeeklySpacingVerdict.G04_FAIL,
+            g03_verdict=len(all_fills) >= 10,
+            tradeoff_note=(
+                "Bootstrap with cluster-aware correction BLOCKED: N=6 < 10 required (G03). "
+                "Effective N ≈ 1.09 (from r≈0.8). Bootstrap CI is unreliable with effective N < 2. "
+                "Must resolve G03 before this approach is valid."
+            ),
+        )
+    )
 
     # Effective N calculation
     # Formula: N_eff = N / (1 + (N-1)*r)  where r = estimated autocorrelation from overlap
@@ -765,6 +865,7 @@ def build_g04_dependence_study() -> G04DependenceStudy:
 # 20D Readiness Matrix — PART H
 # ---------------------------------------------------------------------------
 
+
 def build_20d_readiness_matrix(
     analysis_date: str,
     auth01_granted: bool = False,
@@ -784,7 +885,14 @@ def build_20d_readiness_matrix(
     from datetime import date
 
     today = date.fromisoformat(analysis_date)
-    fills = ["2026-10-13", "2026-10-14", "2026-10-16", "2026-10-21", "2026-10-22", "2026-10-28"]
+    fills = [
+        "2026-10-13",
+        "2026-10-14",
+        "2026-10-16",
+        "2026-10-21",
+        "2026-10-22",
+        "2026-10-28",
+    ]
     records = []
 
     for f in fills:
@@ -824,20 +932,22 @@ def build_20d_readiness_matrix(
         else:
             notes = f"Matures in {days_to_maturity} calendar days on {corrected_exit}."
 
-        records.append(TwentyDReadinessRecord(
-            fill_date=f,
-            exit_20td_corrected=corrected_exit,
-            exit_20td_s46_erroneous=s46_exit,
-            calendar_days_to_maturity=calendar_days_to_maturity,
-            is_mature=is_mature,
-            pipeline_data_available=pipeline_data_available,
-            strict_eligible=strict_now,
-            auth01_granted=auth01_granted,
-            auth02_granted=auth02_granted,
-            verdict=verdict,
-            days_until_maturity=max(days_to_maturity, 0),
-            notes=notes,
-        ))
+        records.append(
+            TwentyDReadinessRecord(
+                fill_date=f,
+                exit_20td_corrected=corrected_exit,
+                exit_20td_s46_erroneous=s46_exit,
+                calendar_days_to_maturity=calendar_days_to_maturity,
+                is_mature=is_mature,
+                pipeline_data_available=pipeline_data_available,
+                strict_eligible=strict_now,
+                auth01_granted=auth01_granted,
+                auth02_granted=auth02_granted,
+                verdict=verdict,
+                days_until_maturity=max(days_to_maturity, 0),
+                notes=notes,
+            )
+        )
 
     n_mature = sum(1 for r in records if r.is_mature)
     # Count how many will be mature by the latest exit date

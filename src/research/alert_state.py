@@ -15,7 +15,6 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Optional
 
-
 ALERT_STATE_FILE = Path(__file__).parent.parent.parent / "data" / ".alert_state.json"
 
 ALERT_TYPES = {
@@ -31,11 +30,11 @@ ALERT_TYPES = {
 
 @dataclass
 class Alert:
-    trade_date: str          # ISO date string
+    trade_date: str  # ISO date string
     alert_type: str
     message: str
-    first_seen: str          # ISO datetime UTC
-    last_seen: str           # ISO datetime UTC
+    first_seen: str  # ISO datetime UTC
+    last_seen: str  # ISO datetime UTC
     count: int = 1
     resolved: bool = False
 
@@ -86,11 +85,16 @@ class AlertStateManager:
 
     def _save(self) -> None:
         self._file.parent.mkdir(parents=True, exist_ok=True)
-        payload = {"alerts": [a.to_dict() for a in sorted(
-            self._alerts.values(),
-            key=lambda x: (x.trade_date, x.alert_type),
-            reverse=True,
-        )]}
+        payload = {
+            "alerts": [
+                a.to_dict()
+                for a in sorted(
+                    self._alerts.values(),
+                    key=lambda x: (x.trade_date, x.alert_type),
+                    reverse=True,
+                )
+            ]
+        }
         self._file.write_text(json.dumps(payload, indent=2))
 
     def record(
@@ -137,4 +141,6 @@ class AlertStateManager:
         return sorted(alerts, key=lambda x: x.first_seen, reverse=True)
 
     def all_alerts(self, limit: int = 20) -> list[Alert]:
-        return sorted(self._alerts.values(), key=lambda x: x.first_seen, reverse=True)[:limit]
+        return sorted(self._alerts.values(), key=lambda x: x.first_seen, reverse=True)[
+            :limit
+        ]

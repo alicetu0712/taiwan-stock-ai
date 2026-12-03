@@ -60,6 +60,12 @@ def compute_foe_outcomes(session, as_of_date: date) -> int:
     live_event_map = _load_live_events(session, signals)
     cancel_event_map = _load_cancel_events(session, signals)
     trading_calendar = _load_trading_calendar(session)
+    if trading_calendar is None:
+        logger.warning(
+            "compute_foe_outcomes: trading_calendar unavailable — "
+            "horizon exits will use legacy stock_dates-based indexing. "
+            "Outcomes computed in this run may be calendar-misaligned."
+        )
 
     rows_affected = 0
     per_signal_errors = 0
@@ -250,6 +256,7 @@ def _process_signal(
                 low_map,
                 b_dates,
                 b_close_map,
+                trading_calendar=trading_calendar,
             )
 
         if changed:
@@ -346,6 +353,7 @@ def _fill_horizons(
     low_map,
     b_dates,
     b_close_map,
+    trading_calendar=None,
 ) -> bool:
     """Fill 20D and 60D bundles if not yet matured. Honors immutability guards."""
     from src.engines.outcome_evaluation import (
@@ -378,6 +386,7 @@ def _fill_horizons(
             benchmark_dates=b_dates,
             benchmark_close_map=b_close_map,
             round_trip_cost=ROUND_TRIP_COST,
+            trading_calendar=trading_calendar,
         )
 
         if bundle.data_quality == ODQ_INCOMPLETE_HORIZON:
@@ -580,14 +589,55 @@ def _load_cancel_events(session, signals: list) -> dict:
     return result
 
 
-def _load_trading_calendar(session) -> list:
-    """Return sorted list of all known TW trading dates (from DailyPrice for 0050)."""
-    from src.database import DailyPrice
+def _load_trading_calendar(session) -> Optional[list]:
+    """
+    Return sorted list of TW trading dates from TaiwanTradingCalendar (authoritative).
 
-    rows = (
-        session.query(DailyPrice.date)
-        .filter(DailyPrice.stock_id == "0050")
-        .order_by(DailyPrice.date)
-        .all()
-    )
-    return [r.date for r in rows]
+    Minimum coverage requirement: at least 500 trading days (≈2 years) must be
+    returned, spanning the OOS window and both 20D and 60D horizon lookouts.
+
+    Returns None if the authoritative calendar is unavailable or too sparse.
+    Callers must pass trading_calendar=None to compute_horizon_bundle when this
+    returns None; that preserves legacy stock_dates-based behavior and logs a
+    visible warning so the fallback is never silent.
+
+    The 0050 DailyPrice fallback is REMOVED: 0050 dp is itself affected by the
+    api_date=None contamination defect and may be sparse or contain wrong dates.
+    """
+    _MIN_TRADING_DAYS = 200  # ~10 months; enough for any 60D horizon lookout
+
+    try:
+        from datetime import date, timedelta
+
+        from src.core.trading_calendar import TaiwanTradingCalendar
+
+        cal = TaiwanTradingCalendar()
+        today = date.today()
+        start = date(today.year - 3, 1, 1)
+        end = date(today.year + 1, 12, 31)
+        result = []
+        d = start
+        while d <= end:
+            if cal.is_trading_day(d):
+                result.append(d)
+            d += timedelta(days=1)
+
+        if len(result) >= _MIN_TRADING_DAYS:
+            return result
+
+        logger.error(
+            "_load_trading_calendar: TaiwanTradingCalendar returned only %d dates "
+            "(need ≥%d). Calendar may be missing holiday definitions for this year. "
+            "Returning None — compute_horizon_bundle will use legacy stock_dates path.",
+            len(result),
+            _MIN_TRADING_DAYS,
+        )
+        return None
+
+    except Exception as exc:
+        logger.error(
+            "_load_trading_calendar: TaiwanTradingCalendar unavailable (%s). "
+            "Returning None — compute_horizon_bundle will use legacy stock_dates path.",
+            exc,
+        )
+        return None

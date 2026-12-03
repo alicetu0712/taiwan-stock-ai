@@ -535,8 +535,25 @@ def run_backfill(
             summary["errors"].append(msg)
             # Don't abort — still run quality gate so it fails on QG-5
 
+        if twse_api_date is None and not twse_df.empty:
+            msg = f"{target_d}: TWSE api_date not parseable — skipping (cannot verify source date)"
+            print(f"  [BLOCKED] {msg}")
+            summary["errors"].append(msg)
+            twse_df = pd.DataFrame()
+
         if tpex_api_date and tpex_api_date != target_d:
-            print(f"  [WARN] {target_d}: TPEx api_date={tpex_api_date} != target")
+            msg = f"{target_d}: TPEx api_date={tpex_api_date} != target — will fail QG-5"
+            print(f"  [WARN] {msg}")
+            summary["errors"].append(msg)
+
+        if tpex_api_date is None and not tpex_df.empty:
+            msg = f"{target_d}: TPEx api_date not parseable — skipping (cannot verify source date)"
+            print(f"  [BLOCKED] {msg}")
+            summary["errors"].append(msg)
+            tpex_df = pd.DataFrame()
+
+        if twse_df.empty and tpex_df.empty:
+            continue
 
         # Run quality gate (TWSE requires 0050 benchmark; TPEx uses lower price bounds)
         qg_twse = run_quality_gate(twse_df, target_d, "TWSE", require_benchmark=True) if not twse_df.empty else None

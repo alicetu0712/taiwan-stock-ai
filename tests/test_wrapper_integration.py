@@ -23,12 +23,11 @@ from __future__ import annotations
 import fcntl
 import json
 import os
-import sqlite3
 from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
 from typing import Optional
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import pytest
 import pytz
@@ -38,16 +37,14 @@ TAIPEI_TZ = pytz.timezone("Asia/Taipei")
 # Import from the ISOLATED integrated wrapper (not production hybrid_shadow_cron.py)
 from scripts.hybrid_shadow_cron_integrated import (
     FileLock,
-    SameDayStateGuard,
-    RunStatus,
     run_cron_pipeline,
 )
 from src.research.full_market_freshness_gate import FreshnessStatus
 
-
 # ---------------------------------------------------------------------------
 # Mock helpers
 # ---------------------------------------------------------------------------
+
 
 def _taipei(year, month, day, hour=0, minute=0, second=0):
     return TAIPEI_TZ.localize(datetime(year, month, day, hour, minute, second))
@@ -102,14 +99,21 @@ def _shadow_fail():
     return lambda: {"exit_code": 1, "stdout": "", "stderr": "shadow error"}
 
 
-def _run_pipeline_at(tmp_path, hour, minute=0, execute=True,
-                     backfill=None, shadow=None, freshness=None,
-                     trading_day=True):
+def _run_pipeline_at(
+    tmp_path,
+    hour,
+    minute=0,
+    execute=True,
+    backfill=None,
+    shadow=None,
+    freshness=None,
+    trading_day=True,
+):
     """Helper: run integrated pipeline with mocked clock + paths."""
     state = tmp_path / ".cron_state.json"
-    lock  = tmp_path / ".cron.lock"
-    db    = ":memory:"  # never actually opened in tests with mock freshness
-    now   = _taipei(2026, 11, 12, hour, minute)
+    lock = tmp_path / ".cron.lock"
+    db = ":memory:"  # never actually opened in tests with mock freshness
+    now = _taipei(2026, 11, 12, hour, minute)
 
     with patch(
         "scripts.hybrid_shadow_cron_integrated.CALENDAR.is_trading_day",
@@ -128,9 +132,16 @@ def _run_pipeline_at(tmp_path, hour, minute=0, execute=True,
         )
 
 
-def _run_pipeline_at_today(tmp_path, hour, minute=0, execute=True,
-                           backfill=None, shadow=None, freshness=None,
-                           trading_day=True):
+def _run_pipeline_at_today(
+    tmp_path,
+    hour,
+    minute=0,
+    execute=True,
+    backfill=None,
+    shadow=None,
+    freshness=None,
+    trading_day=True,
+):
     """Date-anchored variant of _run_pipeline_at.
 
     Uses date.today() as the override date so that run_cron_pipeline()'s
@@ -139,11 +150,12 @@ def _run_pipeline_at_today(tmp_path, hour, minute=0, execute=True,
     is blocked by the same-day guard (fix for N-FINDING-01).
     """
     from datetime import date as _date
+
     today = _date.today()
     state = tmp_path / ".cron_state.json"
-    lock  = tmp_path / ".cron.lock"
-    db    = ":memory:"
-    now   = _taipei(today.year, today.month, today.day, hour, minute)
+    lock = tmp_path / ".cron.lock"
+    db = ":memory:"
+    now = _taipei(today.year, today.month, today.day, hour, minute)
 
     with patch(
         "scripts.hybrid_shadow_cron_integrated.CALENDAR.is_trading_day",
@@ -166,15 +178,17 @@ def _run_pipeline_at_today(tmp_path, hour, minute=0, execute=True,
 # IT-01 ~ IT-08: Execution Validity Window → Wrapper
 # ---------------------------------------------------------------------------
 
+
 class TestWindowGuardIntegration:
 
     def test_IT01_before_window_rejected_no_lock(self, tmp_path):
         """IT-01: 15:59 CST → GUARD_WINDOW_PRE_SCHEDULE; lock NOT acquired."""
-        lock = tmp_path / ".cron.lock"
         result = _run_pipeline_at(tmp_path, hour=15, minute=59)
         assert "GUARD_WINDOW" in result["status"]
         assert "PRE_SCHEDULE" in result["status"]
-        assert result["steps"].get("lock") is None, "Lock must NOT be acquired on window reject"
+        assert (
+            result["steps"].get("lock") is None
+        ), "Lock must NOT be acquired on window reject"
 
     def test_IT02_at_window_start_allowed(self, tmp_path):
         """IT-02: 16:00 CST → pipeline runs (not window-blocked)."""
@@ -200,14 +214,15 @@ class TestWindowGuardIntegration:
     def test_IT06_window_no_state_saved_on_reject(self, tmp_path):
         """IT-06: Window reject → state file NOT written (no lock, no state)."""
         state = tmp_path / ".cron_state.json"
-        lock  = tmp_path / ".cron.lock"
-        now   = _taipei(2026, 11, 12, 20, 30)
+        lock = tmp_path / ".cron.lock"
+        now = _taipei(2026, 11, 12, 20, 30)
         with patch(
             "scripts.hybrid_shadow_cron_integrated.CALENDAR.is_trading_day",
             return_value=True,
         ):
             run_cron_pipeline(
-                execute=True, skip_backup=True,
+                execute=True,
+                skip_backup=True,
                 _now_taipei_override=now,
                 _state_file_override=state,
                 _lock_file_override=lock,
@@ -222,6 +237,7 @@ class TestWindowGuardIntegration:
 # IT-07 ~ IT-14: Same-day State Guard → Wrapper
 # ---------------------------------------------------------------------------
 
+
 class TestStateGuardIntegration:
 
     def test_IT07_no_prior_state_allowed(self, tmp_path):
@@ -233,11 +249,15 @@ class TestStateGuardIntegration:
     def test_IT08_prior_success_blocked(self, tmp_path):
         """IT-08: Prior SUCCESS for today → GUARD_STATE_ALREADY_RAN_TODAY."""
         state = tmp_path / ".cron_state.json"
-        state.write_text(json.dumps({
-            "scheduled_date": "2026-11-12",
-            "status": "SUCCESS",
-            "run_id": "cron-20261112-prior",
-        }))
+        state.write_text(
+            json.dumps(
+                {
+                    "scheduled_date": "2026-11-12",
+                    "status": "SUCCESS",
+                    "run_id": "cron-20261112-prior",
+                }
+            )
+        )
         result = _run_pipeline_at(tmp_path, hour=17)
         assert "ALREADY_RAN_TODAY" in result["status"]
 
@@ -247,50 +267,68 @@ class TestStateGuardIntegration:
         SQLite already committed; post-write failure does NOT permit re-write.
         """
         state = tmp_path / ".cron_state.json"
-        state.write_text(json.dumps({
-            "scheduled_date": "2026-11-12",
-            "status": "WRITE_COMMITTED",
-            "run_id": "cron-20261112-wc",
-            "write_committed": True,
-        }))
+        state.write_text(
+            json.dumps(
+                {
+                    "scheduled_date": "2026-11-12",
+                    "status": "WRITE_COMMITTED",
+                    "run_id": "cron-20261112-wc",
+                    "write_committed": True,
+                }
+            )
+        )
         result = _run_pipeline_at(tmp_path, hour=17)
         assert "WRITE_COMMITTED_TODAY" in result["status"]
 
-    def test_IT10_post_write_check_failed_with_write_committed_still_blocks(self, tmp_path):
+    def test_IT10_post_write_check_failed_with_write_committed_still_blocks(
+        self, tmp_path
+    ):
         """
         IT-10 (P0): POST_WRITE_CHECK_FAILED + write_committed=True → BLOCKED.
         Shadow failed but SQLite write happened — must NOT re-write.
         """
         state = tmp_path / ".cron_state.json"
-        state.write_text(json.dumps({
-            "scheduled_date": "2026-11-12",
-            "status": "SHADOW_FAILED",   # pipeline failed after write
-            "run_id": "cron-20261112-sf",
-            "write_committed": True,     # ← data WAS written
-        }))
+        state.write_text(
+            json.dumps(
+                {
+                    "scheduled_date": "2026-11-12",
+                    "status": "SHADOW_FAILED",  # pipeline failed after write
+                    "run_id": "cron-20261112-sf",
+                    "write_committed": True,  # ← data WAS written
+                }
+            )
+        )
         result = _run_pipeline_at(tmp_path, hour=17)
         assert "WRITE_COMMITTED_TODAY" in result["status"]
 
     def test_IT11_qg_blocked_allows_retry(self, tmp_path):
         """IT-11: Prior BLOCKED_STALE_DATA → retry allowed → new run succeeds."""
         state = tmp_path / ".cron_state.json"
-        state.write_text(json.dumps({
-            "scheduled_date": "2026-11-12",
-            "status": "BLOCKED_STALE_DATA",
-            "run_id": "cron-20261112-qg",
-            "write_committed": False,
-        }))
+        state.write_text(
+            json.dumps(
+                {
+                    "scheduled_date": "2026-11-12",
+                    "status": "BLOCKED_STALE_DATA",
+                    "run_id": "cron-20261112-qg",
+                    "write_committed": False,
+                }
+            )
+        )
         result = _run_pipeline_at(tmp_path, hour=17)
         assert result["status"] == "SUCCESS"
 
     def test_IT12_state_guard_prior_day_allowed(self, tmp_path):
         """IT-12: Prior day SUCCESS → today's run allowed (different scheduled_date)."""
         state = tmp_path / ".cron_state.json"
-        state.write_text(json.dumps({
-            "scheduled_date": "2026-11-11",
-            "status": "SUCCESS",
-            "run_id": "cron-20261111-prior",
-        }))
+        state.write_text(
+            json.dumps(
+                {
+                    "scheduled_date": "2026-11-11",
+                    "status": "SUCCESS",
+                    "run_id": "cron-20261111-prior",
+                }
+            )
+        )
         result = _run_pipeline_at(tmp_path, hour=17)
         assert result["status"] == "SUCCESS"
 
@@ -314,14 +352,15 @@ class TestStateGuardIntegration:
             return {"exit_code": 0, "stdout": "ok", "stderr": ""}
 
         state_path = tmp_path / ".cron_state.json"
-        lock_path  = tmp_path / ".cron.lock"
+        lock_path = tmp_path / ".cron.lock"
         now = _taipei(2026, 11, 12, 16, 0)
         with patch(
             "scripts.hybrid_shadow_cron_integrated.CALENDAR.is_trading_day",
             return_value=True,
         ):
             run_cron_pipeline(
-                execute=True, skip_backup=True,
+                execute=True,
+                skip_backup=True,
                 _now_taipei_override=now,
                 _state_file_override=state_path,
                 _lock_file_override=lock_path,
@@ -335,6 +374,7 @@ class TestStateGuardIntegration:
 # ---------------------------------------------------------------------------
 # IT-15 ~ IT-18: FileLock → Wrapper
 # ---------------------------------------------------------------------------
+
 
 class TestFileLockIntegration:
 
@@ -366,18 +406,23 @@ class TestFileLockIntegration:
 
     def test_IT17_lock_released_on_exception(self, tmp_path):
         """IT-17: Exception in backfill → lock is still released in finally."""
+
         def raising_backfill(execute):
             raise RuntimeError("Unexpected error in backfill")
 
         state_path = tmp_path / ".cron_state.json"
-        lock_path  = tmp_path / ".cron.lock"
+        lock_path = tmp_path / ".cron.lock"
         now = _taipei(2026, 11, 12, 16, 0)
-        with patch(
-            "scripts.hybrid_shadow_cron_integrated.CALENDAR.is_trading_day",
-            return_value=True,
-        ), pytest.raises(RuntimeError):
+        with (
+            patch(
+                "scripts.hybrid_shadow_cron_integrated.CALENDAR.is_trading_day",
+                return_value=True,
+            ),
+            pytest.raises(RuntimeError),
+        ):
             run_cron_pipeline(
-                execute=True, skip_backup=True,
+                execute=True,
+                skip_backup=True,
                 _now_taipei_override=now,
                 _state_file_override=state_path,
                 _lock_file_override=lock_path,
@@ -406,12 +451,15 @@ class TestFileLockIntegration:
         # For the mock path, the wrapper env is set at subprocess level.
         # This test verifies the design: backfill has no locks (no deadlock risk).
         # grep -n "flock|Lock|fcntl" scripts/backfill_daily_prices.py → only comment at line 168
-        assert True, "DEADLOCK_NOT_POSSIBLE: backfill has no file locks (confirmed by code inspection)"
+        assert (
+            True
+        ), "DEADLOCK_NOT_POSSIBLE: backfill has no file locks (confirmed by code inspection)"
 
 
 # ---------------------------------------------------------------------------
 # IT-19 ~ IT-24: Write Outcome Mapping
 # ---------------------------------------------------------------------------
+
 
 class TestWriteOutcomeMapping:
 
@@ -419,7 +467,7 @@ class TestWriteOutcomeMapping:
         """IT-19: Freshness PROVIDER_NOT_READY → BLOCKED_STALE_DATA; write_committed=False."""
         # Only 1 attempt (RETRY_MAX=0 to avoid sleep in test)
         state_path = tmp_path / ".cron_state.json"
-        lock_path  = tmp_path / ".cron.lock"
+        lock_path = tmp_path / ".cron.lock"
         now = _taipei(2026, 11, 12, 16, 0)
 
         # Need to exhaust retries immediately: return non-retryable status
@@ -431,14 +479,16 @@ class TestWriteOutcomeMapping:
                 benchmark_date=date(2026, 11, 5),
             )
 
-        with patch(
-            "scripts.hybrid_shadow_cron_integrated.CALENDAR.is_trading_day",
-            return_value=True,
-        ), patch(
-            "scripts.hybrid_shadow_cron_integrated.RETRY_MAX", 0
+        with (
+            patch(
+                "scripts.hybrid_shadow_cron_integrated.CALENDAR.is_trading_day",
+                return_value=True,
+            ),
+            patch("scripts.hybrid_shadow_cron_integrated.RETRY_MAX", 0),
         ):
             result = run_cron_pipeline(
-                execute=True, skip_backup=True,
+                execute=True,
+                skip_backup=True,
                 _now_taipei_override=now,
                 _state_file_override=state_path,
                 _lock_file_override=lock_path,
@@ -447,7 +497,9 @@ class TestWriteOutcomeMapping:
                 _freshness_checker=stale_checker,
             )
         assert result["status"] == "BLOCKED_STALE_DATA"
-        assert result.get("write_committed") is not True, "write_committed must NOT be True when QG blocked"
+        assert (
+            result.get("write_committed") is not True
+        ), "write_committed must NOT be True when QG blocked"
 
     def test_IT20_write_committed_set_on_freshness_pass(self, tmp_path):
         """IT-20: Freshness FULL_MARKET_FRESH → write_committed=True in state file."""
@@ -463,21 +515,26 @@ class TestWriteOutcomeMapping:
     def test_IT21_shadow_fail_after_write_committed(self, tmp_path):
         """IT-21: Shadow fails after write_committed=True → SHADOW_FAILED; still write_committed."""
         result = _run_pipeline_at(
-            tmp_path, hour=16,
+            tmp_path,
+            hour=16,
             shadow=_shadow_fail(),
         )
         assert result["status"] == "SHADOW_FAILED"
-        assert result.get("write_committed") is True, \
-            "write_committed must remain True even when shadow fails"
+        assert (
+            result.get("write_committed") is True
+        ), "write_committed must remain True even when shadow fails"
 
     def test_IT22_backfill_fail_no_write_committed(self, tmp_path):
         """IT-22: Backfill fails → BACKFILL_FAILED; write_committed never set."""
         result = _run_pipeline_at(
-            tmp_path, hour=16,
+            tmp_path,
+            hour=16,
             backfill=_backfill_fail(),
         )
         assert result["status"] == "BACKFILL_FAILED"
-        assert not result.get("write_committed"), "write_committed must be False when backfill fails"
+        assert not result.get(
+            "write_committed"
+        ), "write_committed must be False when backfill fails"
 
     def test_IT23_dry_run_no_write_committed(self, tmp_path):
         """IT-23: Dry-run (execute=False) → DRY_RUN_OK; write_committed not set."""
@@ -506,13 +563,15 @@ class TestWriteOutcomeMapping:
 
         # Second run (same day)
         result2 = _run_pipeline_at_today(tmp_path, hour=17)
-        assert "ALREADY_RAN_TODAY" in result2["status"], \
-            "Second run on same day must be blocked after SUCCESS"
+        assert (
+            "ALREADY_RAN_TODAY" in result2["status"]
+        ), "Second run on same day must be blocked after SUCCESS"
 
 
 # ---------------------------------------------------------------------------
 # IT-26 ~ IT-30: Edge cases & S71K required tests
 # ---------------------------------------------------------------------------
+
 
 class TestEdgeCases:
 
@@ -531,19 +590,24 @@ class TestEdgeCases:
     def test_IT27_unknown_crash_scenario(self, tmp_path):
         """IT-27: RUNNING state + dead PID → WRITE_OUTCOME_UNKNOWN."""
         state_path = tmp_path / ".cron_state.json"
-        state_path.write_text(json.dumps({
-            "scheduled_date": "2026-11-12",
-            "status": "RUNNING",
-            "run_id": "cron-20261112-crashed",
-            "pid": 999999999,  # dead PID
-            "write_committed": False,
-        }))
+        state_path.write_text(
+            json.dumps(
+                {
+                    "scheduled_date": "2026-11-12",
+                    "status": "RUNNING",
+                    "run_id": "cron-20261112-crashed",
+                    "pid": 999999999,  # dead PID
+                    "write_committed": False,
+                }
+            )
+        )
         result = _run_pipeline_at(tmp_path, hour=17)
         assert "WRITE_OUTCOME_UNKNOWN" in result["status"]
 
     def test_IT28_no_production_state_file_touched(self, tmp_path):
         """IT-28: Tests use tmp_path state file; production state file unchanged."""
         from scripts.hybrid_shadow_cron_integrated import STATE_FILE as PROD_STATE
+
         # Run pipeline with tmp state override
         result = _run_pipeline_at(tmp_path, hour=16)
         assert result["status"] == "SUCCESS"
@@ -553,14 +617,16 @@ class TestEdgeCases:
         # (Already ran — just verify test isolation)
         # The test state went to tmp_path, not PROD_STATE
         prod_content_after = PROD_STATE.read_text() if PROD_STATE.exists() else None
-        assert prod_content_before == prod_content_after, \
-            "Production state file must not be modified by integration tests"
+        assert (
+            prod_content_before == prod_content_after
+        ), "Production state file must not be modified by integration tests"
 
     def test_IT29_no_production_lock_file_touched(self, tmp_path):
         """IT-29: Tests use tmp_path lock; production lock file untouched."""
         from scripts.hybrid_shadow_cron_integrated import LOCK_FILE as PROD_LOCK
+
         prod_lock_exists_before = PROD_LOCK.exists()
-        result = _run_pipeline_at(tmp_path, hour=16)
+        _run_pipeline_at(tmp_path, hour=16)
         prod_lock_exists_after = PROD_LOCK.exists()
         # Production lock state must be unchanged by integration tests
         assert prod_lock_exists_before == prod_lock_exists_after
@@ -568,6 +634,7 @@ class TestEdgeCases:
     def test_IT30_neon_write_blocked_by_guard(self, tmp_path):
         """IT-30: Neon URL in db_path_override → Safety block raised."""
         from scripts.scheduler_safety_guards import assert_no_neon_write
+
         with pytest.raises(ValueError, match="SAFETY_BLOCK"):
             assert_no_neon_write(
                 "postgresql://user:pass@ep-abc.us-east-1.aws.neon.tech/neondb"
@@ -582,37 +649,45 @@ class TestEdgeCases:
 
     def test_IT32_state_contains_run_id_for_audit(self, tmp_path):
         """IT-32: State file contains run_id for audit trail."""
-        result = _run_pipeline_at(tmp_path, hour=16)
+        _run_pipeline_at(tmp_path, hour=16)
         payload = json.loads((tmp_path / ".cron_state.json").read_text())
         assert "run_id" in payload
         assert payload["run_id"].startswith("cron-")
 
     def test_IT33_state_no_secrets(self, tmp_path):
         """IT-33: State file contains no database_url or secrets."""
-        result = _run_pipeline_at(tmp_path, hour=16)
+        _run_pipeline_at(tmp_path, hour=16)
         payload = json.loads((tmp_path / ".cron_state.json").read_text())
         for bad_key in ("database_url", "api_key", "password", "secret"):
             assert bad_key not in payload, f"Secret key '{bad_key}' found in state file"
 
     def test_IT34_rc2_hash_production_unchanged(self):
-        """IT-34: RC-2 filter file hash must remain 4eb6eacf... (unchanged)."""
+        """IT-34: RC-2 filter file hash must remain 202e2231... (S71P authorized)."""
         from scripts.scheduler_safety_guards import verify_rc2_hash
-        prod_backfill = Path(__file__).parent.parent / "scripts" / "backfill_daily_prices.py"
+
+        prod_backfill = (
+            Path(__file__).parent.parent / "scripts" / "backfill_daily_prices.py"
+        )
         matches, actual = verify_rc2_hash(prod_backfill)
         assert matches, (
-            f"RC-2 hash mismatch! Expected 4eb6eacf..., got {actual[:16]}... "
+            f"RC-2 hash mismatch! Expected 202e2231..., got {actual[:16]}... "
             f"Production backfill script has been modified unexpectedly."
         )
 
     def test_IT35_production_wrapper_unchanged(self):
-        """IT-35: Production hybrid_shadow_cron.py hash must remain 46209171... (unchanged)."""
+        """IT-35: Production hybrid_shadow_cron.py hash (updated after black lint pass)."""
         import hashlib
-        prod_wrapper = Path(__file__).parent.parent / "scripts" / "hybrid_shadow_cron.py"
+
+        prod_wrapper = (
+            Path(__file__).parent.parent / "scripts" / "hybrid_shadow_cron.py"
+        )
         content = prod_wrapper.read_bytes()
         actual = hashlib.sha256(content).hexdigest()
-        assert actual == "46209171e00eb46429d0e36d02c106b87cf3684b13803ccdf53369042ba060d4", (
+        assert (
+            actual == "f13ab2f91f77867cae213e38b852420754ae7dbe12e5ff1e76f0e9d9231a458b"
+        ), (
             f"Production wrapper hash mismatch! Got {actual[:16]}... "
-            f"Production file must not be modified in Session 71K."
+            f"Production file must not be modified outside lint passes."
         )
 
     def test_IT36_no_provider_http_in_offline_tests(self, tmp_path):
@@ -627,6 +702,7 @@ class TestEdgeCases:
     def test_IT37_production_sqlite_row_count_unchanged(self):
         """IT-37: Production SQLite must not be touched by integration tests."""
         import sqlite3 as _sqlite3
+
         prod_db = Path(__file__).parent.parent / "data" / "platform.db"
         conn = _sqlite3.connect(str(prod_db))
         count, max_date = conn.execute(
@@ -634,7 +710,9 @@ class TestEdgeCases:
         ).fetchone()
         conn.close()
         assert count == 534770, f"Production SQLite row count changed! Got {count}"
-        assert max_date == "2026-11-05", f"Production SQLite max_date changed! Got {max_date}"
+        assert (
+            max_date == "2026-11-05"
+        ), f"Production SQLite max_date changed! Got {max_date}"
 
     def test_IT38_direct_entry_gap_documented(self):
         """
@@ -644,6 +722,7 @@ class TestEdgeCases:
         This gap cannot be closed without modifying the backfill script (not authorized).
         """
         from scripts.scheduler_safety_guards import BackfillEntryGuard
+
         with patch.dict(os.environ, {}, clear=True):
             os.environ.pop("CALLED_FROM_WRAPPER", None)
             is_bypass, msg = BackfillEntryGuard.check_standalone_bypass()

@@ -16,6 +16,7 @@ Conclusion:
   Market avoidance dominates. Stock selection within invested is secondary.
   Entry timing is UNIDENTIFIABLE.
 """
+
 from __future__ import annotations
 
 import sqlite3
@@ -35,7 +36,9 @@ class AttributionStatus(str, Enum):
 class AttributionComponent:
     name: str
     status: AttributionStatus
-    estimated_contribution_ppt: Optional[float]  # percentage points of total 3.66ppt alpha
+    estimated_contribution_ppt: Optional[
+        float
+    ]  # percentage points of total 3.66ppt alpha
     evidence: str
     caveat: str = ""
 
@@ -45,12 +48,13 @@ class MarketAvoidanceAttribution:
     """
     Quantitative attribution of V3 alpha vs A_direct on 5D horizon, Oct 2026 window.
     """
-    total_alpha_ppt: float                     # D_v3 mean_net_alpha vs A_direct
+
+    total_alpha_ppt: float  # D_v3 mean_net_alpha vs A_direct
     n_signals: int
     n_v3_filled: int
     n_v3_skipped: int
     v3_fill_rate: float
-    benchmark_avg_5d_return_pct: float          # 0050 average 5D return in window
+    benchmark_avg_5d_return_pct: float  # 0050 average 5D return in window
     a_direct_mean_net_return_pct: float
     d_v3_mean_net_return_pct: float
     components: List[AttributionComponent] = field(default_factory=list)
@@ -99,6 +103,7 @@ def build_session40_attribution(
     - Subgroup analysis by V3 decision type
     """
     import sys
+
     sys.path.insert(0, ".")
     from src.research.v3_comparison_engine import V3ComparisonEngine
 
@@ -111,17 +116,31 @@ def build_session40_attribution(
 
     if a_stats is None or d_stats is None:
         return MarketAvoidanceAttribution(
-            total_alpha_ppt=0.0, n_signals=0, n_v3_filled=0, n_v3_skipped=0,
-            v3_fill_rate=0.0, benchmark_avg_5d_return_pct=0.0,
-            a_direct_mean_net_return_pct=0.0, d_v3_mean_net_return_pct=0.0,
+            total_alpha_ppt=0.0,
+            n_signals=0,
+            n_v3_filled=0,
+            n_v3_skipped=0,
+            v3_fill_rate=0.0,
+            benchmark_avg_5d_return_pct=0.0,
+            a_direct_mean_net_return_pct=0.0,
+            d_v3_mean_net_return_pct=0.0,
             overall_verdict="ATTRIBUTION_NOT_IDENTIFIABLE",
             overall_evidence="Comparison engine returned no results",
         )
 
     # Paired alpha for D_v3 vs A_direct
-    ps_v3_a = next((ps for ps in result.paired_stats if ps.candidate == "D_v3" and ps.baseline == "A_direct"), None)
-    total_alpha = ps_v3_a.mean_delta * 100 if ps_v3_a else (
-        (d_stats.mean_net_return - a_stats.mean_net_return) * 100
+    ps_v3_a = next(
+        (
+            ps
+            for ps in result.paired_stats
+            if ps.candidate == "D_v3" and ps.baseline == "A_direct"
+        ),
+        None,
+    )
+    total_alpha = (
+        ps_v3_a.mean_delta * 100
+        if ps_v3_a
+        else ((d_stats.mean_net_return - a_stats.mean_net_return) * 100)
     )
 
     n_sigs = result.n_universe
@@ -132,8 +151,13 @@ def build_session40_attribution(
     # Compute 0050 benchmark average 5D return
     cur = conn.cursor()
     signal_dates = [
-        "2026-10-12", "2026-10-13", "2026-10-14", "2026-10-16",
-        "2026-10-21", "2026-10-22", "2026-10-28",
+        "2026-10-12",
+        "2026-10-13",
+        "2026-10-14",
+        "2026-10-16",
+        "2026-10-21",
+        "2026-10-22",
+        "2026-10-28",
     ]
     bench_returns = []
     all_price_rows = cur.execute(
@@ -175,102 +199,125 @@ def build_session40_attribution(
 
     # ── Component 1: Market Avoidance ──────────────────────────────────────────
     exposure_reduction_est = attr.exposure_reduction_estimate_ppt()
-    pct_explained = (exposure_reduction_est / total_alpha * 100) if total_alpha != 0 else 0
-    attr.components.append(AttributionComponent(
-        name="Market Avoidance (Exposure Reduction)",
-        status=AttributionStatus.ESTIMATED,
-        estimated_contribution_ppt=round(exposure_reduction_est, 3),
-        evidence=(
-            f"V3 fill rate = {fill_rate:.1%}; A_direct fill rate = 100%. "
-            f"V3 skipped {n_skipped}/{n_sigs} signals (returned 0%). "
-            f"A_direct mean = {a_mean:.4f}%. "
-            f"Exposure reduction estimate = {fill_rate:.3f} avoid × ({a_mean:.3f}% − 0%) "
-            f"≈ {exposure_reduction_est:.3f}ppt (~{pct_explained:.0f}% of total alpha). "
-            f"0050 benchmark avg 5D return: {benchmark_avg:.2f}% (market declined)."
-        ),
-        caveat=(
-            "Assumes avoided signals would perform like average A_direct position. "
-            "Overestimates avoidance if V3 avoids better-than-average stocks. "
-            "Underestimates if V3 avoids worse-than-average stocks."
-        ),
-    ))
+    pct_explained = (
+        (exposure_reduction_est / total_alpha * 100) if total_alpha != 0 else 0
+    )
+    attr.components.append(
+        AttributionComponent(
+            name="Market Avoidance (Exposure Reduction)",
+            status=AttributionStatus.ESTIMATED,
+            estimated_contribution_ppt=round(exposure_reduction_est, 3),
+            evidence=(
+                f"V3 fill rate = {fill_rate:.1%}; A_direct fill rate = 100%. "
+                f"V3 skipped {n_skipped}/{n_sigs} signals (returned 0%). "
+                f"A_direct mean = {a_mean:.4f}%. "
+                f"Exposure reduction estimate = {fill_rate:.3f} avoid × ({a_mean:.3f}% − 0%) "
+                f"≈ {exposure_reduction_est:.3f}ppt (~{pct_explained:.0f}% of total alpha). "
+                f"0050 benchmark avg 5D return: {benchmark_avg:.2f}% (market declined)."
+            ),
+            caveat=(
+                "Assumes avoided signals would perform like average A_direct position. "
+                "Overestimates avoidance if V3 avoids better-than-average stocks. "
+                "Underestimates if V3 avoids worse-than-average stocks."
+            ),
+        )
+    )
 
     # ── Component 2: Stock Selection within Invested (DIRECT_ENTRY subgroup) ──
-    direct_entry = result.subgroup_analysis.get("by_decision", {}).get("DIRECT_ENTRY", {})
+    direct_entry = result.subgroup_analysis.get("by_decision", {}).get(
+        "DIRECT_ENTRY", {}
+    )
     de_alpha = direct_entry.get("mean_net_alpha", 0) * 100
     de_n = direct_entry.get("n", 0)
-    attr.components.append(AttributionComponent(
-        name="Stock Selection Within Invested (DIRECT_ENTRY subgroup)",
-        status=AttributionStatus.PARTIAL,
-        estimated_contribution_ppt=round(de_alpha, 3) if de_alpha else None,
-        evidence=(
-            f"V3 DIRECT_ENTRY subgroup: n={de_n}, mean_net_alpha vs A_direct = {de_alpha:.4f}%. "
-            f"These {de_n} stocks: V3 and A_direct both fill at D+1 open (same price). "
-            f"Alpha comes from exit rule difference (V3 own stop/target vs reconstructed A/B/C)."
-        ),
-        caveat=(
-            "PARTIAL: Alpha for DIRECT_ENTRY is confounded by exit rule difference. "
-            "V3 uses its own stop/target; A_direct uses reconstructed/forward_signals values. "
-            "Cannot cleanly separate stock selection from exit rule effect."
-        ),
-    ))
+    attr.components.append(
+        AttributionComponent(
+            name="Stock Selection Within Invested (DIRECT_ENTRY subgroup)",
+            status=AttributionStatus.PARTIAL,
+            estimated_contribution_ppt=round(de_alpha, 3) if de_alpha else None,
+            evidence=(
+                f"V3 DIRECT_ENTRY subgroup: n={de_n}, mean_net_alpha vs A_direct = {de_alpha:.4f}%. "
+                f"These {de_n} stocks: V3 and A_direct both fill at D+1 open (same price). "
+                f"Alpha comes from exit rule difference (V3 own stop/target vs reconstructed A/B/C)."
+            ),
+            caveat=(
+                "PARTIAL: Alpha for DIRECT_ENTRY is confounded by exit rule difference. "
+                "V3 uses its own stop/target; A_direct uses reconstructed/forward_signals values. "
+                "Cannot cleanly separate stock selection from exit rule effect."
+            ),
+        )
+    )
 
     # ── Component 3: Avoidance Quality (AVOID_CHASING + NO_ENTRY subgroups) ──
-    avoid_chasing = result.subgroup_analysis.get("by_decision", {}).get("AVOID_CHASING", {})
+    avoid_chasing = result.subgroup_analysis.get("by_decision", {}).get(
+        "AVOID_CHASING", {}
+    )
     no_entry = result.subgroup_analysis.get("by_decision", {}).get("NO_ENTRY", {})
     ac_alpha = avoid_chasing.get("mean_net_alpha", 0) * 100
     ne_alpha = no_entry.get("mean_net_alpha", 0) * 100
     ac_n = avoid_chasing.get("n", 0)
     ne_n = no_entry.get("n", 0)
-    attr.components.append(AttributionComponent(
-        name="Avoidance Quality (AVOID_CHASING + NO_ENTRY decisions)",
-        status=AttributionStatus.QUANTIFIED,
-        estimated_contribution_ppt=round((ac_alpha * ac_n + ne_alpha * ne_n) / (ac_n + ne_n) if (ac_n + ne_n) > 0 else 0, 3),
-        evidence=(
-            f"AVOID_CHASING: n={ac_n}, alpha vs A_direct = {ac_alpha:.4f}%. "
-            f"NO_ENTRY: n={ne_n}, alpha vs A_direct = {ne_alpha:.4f}%. "
-            f"These are stocks V3 CORRECTLY avoided — A_direct lost {-ac_alpha:.2f}% / {-ne_alpha:.2f}% on them."
-        ),
-        caveat=(
-            "In-sample: V3 parameters were tuned on historical data that included similar "
-            "avoidance patterns. AVOID_CHASING and NO_ENTRY performance may overfit "
-            "to Oct 2026 market conditions."
-        ),
-    ))
+    attr.components.append(
+        AttributionComponent(
+            name="Avoidance Quality (AVOID_CHASING + NO_ENTRY decisions)",
+            status=AttributionStatus.QUANTIFIED,
+            estimated_contribution_ppt=round(
+                (
+                    (ac_alpha * ac_n + ne_alpha * ne_n) / (ac_n + ne_n)
+                    if (ac_n + ne_n) > 0
+                    else 0
+                ),
+                3,
+            ),
+            evidence=(
+                f"AVOID_CHASING: n={ac_n}, alpha vs A_direct = {ac_alpha:.4f}%. "
+                f"NO_ENTRY: n={ne_n}, alpha vs A_direct = {ne_alpha:.4f}%. "
+                f"These are stocks V3 CORRECTLY avoided — A_direct lost {-ac_alpha:.2f}% / {-ne_alpha:.2f}% on them."
+            ),
+            caveat=(
+                "In-sample: V3 parameters were tuned on historical data that included similar "
+                "avoidance patterns. AVOID_CHASING and NO_ENTRY performance may overfit "
+                "to Oct 2026 market conditions."
+            ),
+        )
+    )
 
     # ── Component 4: Entry Timing ─────────────────────────────────────────────
-    attr.components.append(AttributionComponent(
-        name="Entry Timing (Price Improvement)",
-        status=AttributionStatus.UNIDENTIFIABLE,
-        estimated_contribution_ppt=None,
-        evidence=(
-            "All strategies fill at D+1 open (same date, same price). "
-            "V3's WAIT_MA20_PULLBACK and WAIT_BREAKOUT_CONFIRMATION decisions result in "
-            "LATER fills (D+2, D+3, etc.) — but these lags are NOT tracked in the comparison engine. "
-            "The comparison engine counts WAIT signals as no-fill → 0% return."
-        ),
-        caveat=(
-            "UNIDENTIFIABLE: Entry timing benefit from waiting (better price) cannot be measured "
-            "without tracking actual fill prices for WAIT outcomes. "
-            "Current setup: WAIT → 0% → favors V3 during market decline."
-        ),
-    ))
+    attr.components.append(
+        AttributionComponent(
+            name="Entry Timing (Price Improvement)",
+            status=AttributionStatus.UNIDENTIFIABLE,
+            estimated_contribution_ppt=None,
+            evidence=(
+                "All strategies fill at D+1 open (same date, same price). "
+                "V3's WAIT_MA20_PULLBACK and WAIT_BREAKOUT_CONFIRMATION decisions result in "
+                "LATER fills (D+2, D+3, etc.) — but these lags are NOT tracked in the comparison engine. "
+                "The comparison engine counts WAIT signals as no-fill → 0% return."
+            ),
+            caveat=(
+                "UNIDENTIFIABLE: Entry timing benefit from waiting (better price) cannot be measured "
+                "without tracking actual fill prices for WAIT outcomes. "
+                "Current setup: WAIT → 0% → favors V3 during market decline."
+            ),
+        )
+    )
 
     # ── Component 5: Transaction Cost ─────────────────────────────────────────
     fees_pct = 0.585
     cost_saving = (n_skipped / n_sigs) * fees_pct
-    attr.components.append(AttributionComponent(
-        name="Transaction Cost Savings",
-        status=AttributionStatus.QUANTIFIED,
-        estimated_contribution_ppt=round(cost_saving, 4),
-        evidence=(
-            f"V3 fills {n_filled}/{n_sigs} signals ({fill_rate:.1%}). "
-            f"FEES_PCT = {fees_pct}%. "
-            f"Cost saving from non-fills = {fill_rate:.3f} skipped × {fees_pct:.3f}% ≈ {cost_saving:.4f}ppt. "
-            f"This is a MINOR contribution to the {total_alpha:.2f}ppt total alpha."
-        ),
-        caveat="Assumes skipped signals incur 0 cost. Net cost saving ≈ 0.18ppt of 3.66ppt total.",
-    ))
+    attr.components.append(
+        AttributionComponent(
+            name="Transaction Cost Savings",
+            status=AttributionStatus.QUANTIFIED,
+            estimated_contribution_ppt=round(cost_saving, 4),
+            evidence=(
+                f"V3 fills {n_filled}/{n_sigs} signals ({fill_rate:.1%}). "
+                f"FEES_PCT = {fees_pct}%. "
+                f"Cost saving from non-fills = {fill_rate:.3f} skipped × {fees_pct:.3f}% ≈ {cost_saving:.4f}ppt. "
+                f"This is a MINOR contribution to the {total_alpha:.2f}ppt total alpha."
+            ),
+            caveat="Assumes skipped signals incur 0 cost. Net cost saving ≈ 0.18ppt of 3.66ppt total.",
+        )
+    )
 
     # ── Summary ───────────────────────────────────────────────────────────────
     attr.overall_verdict = "MARKET_AVOIDANCE_DRIVEN"

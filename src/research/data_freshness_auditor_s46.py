@@ -3,6 +3,7 @@ data_freshness_auditor_s46.py — S46 PART B/C/F: data freshness root cause + cl
 
 Read-only. No production writes.
 """
+
 from __future__ import annotations
 
 import sqlite3
@@ -11,8 +12,8 @@ from datetime import date
 from enum import Enum
 from typing import List, Optional
 
-
 # ── Enums ─────────────────────────────────────────────────────────────────────
+
 
 class RootCauseStage(str, Enum):
     MARKET_CLOSED = "MARKET_CLOSED"
@@ -44,6 +45,7 @@ class ProvenanceClass(str, Enum):
 
 
 # ── PART B dataclasses ─────────────────────────────────────────────────────────
+
 
 @dataclass
 class PerDateDiagnosis:
@@ -83,13 +85,14 @@ class DataFreshnessRootCauseReport:
 
 # ── PART C dataclasses ─────────────────────────────────────────────────────────
 
+
 @dataclass
 class ClusterFreshnessImpact:
     fill_date: str
     n_signals: int
     true_exit_date_calendar: str  # calendar-based 5th TD
-    true_exit_in_db: bool         # exit price available in local SQLite
-    proxy_exit_days: int          # _count_exit_days (2330 proxy)
+    true_exit_in_db: bool  # exit price available in local SQLite
+    proxy_exit_days: int  # _count_exit_days (2330 proxy)
     required_exit_days: int
     maturity_category: MaturityCategory
     details: str
@@ -107,6 +110,7 @@ class ClusterMaturityImpactReport:
 
 
 # ── PART F dataclasses ─────────────────────────────────────────────────────────
+
 
 @dataclass
 class FillClusterProvenance:
@@ -134,7 +138,10 @@ class ProvenanceVerificationReport:
 
 # ── PART B: build root cause audit ────────────────────────────────────────────
 
-def build_data_freshness_root_cause(conn: sqlite3.Connection, today: str = "2026-11-09") -> DataFreshnessRootCauseReport:
+
+def build_data_freshness_root_cause(
+    conn: sqlite3.Connection, today: str = "2026-11-09"
+) -> DataFreshnessRootCauseReport:
     pipeline = PipelineIdentification(
         scheduler_name="hybrid_shadow_cron.py",
         data_script="scripts/backfill_daily_prices.py",
@@ -174,44 +181,89 @@ def build_data_freshness_root_cause(conn: sqlite3.Connection, today: str = "2026
     )
 
 
-def _build_per_date_diagnoses(conn: sqlite3.Connection, today: str) -> List[PerDateDiagnosis]:
+def _build_per_date_diagnoses(
+    conn: sqlite3.Connection, today: str
+) -> List[PerDateDiagnosis]:
     # Hard-coded observations from hybrid_cron.log + direct DB inspection
     _DIAGNOSIS = [
-        ("2026-11-02", True, RootCauseStage.SCHEDULER_NOT_TRIGGERED, 0,
-         "Trading day; cron not running (no hybrid_cron.log entry before Nov 09). "
-         "0-byte run_*.log created by manual main.py import."),
-        ("2026-11-03", True, RootCauseStage.SCHEDULER_NOT_TRIGGERED, 0,
-         "Trading day; cron not running."),
-        ("2026-11-04", True, RootCauseStage.PARTIAL_MANUAL_RECOVERY, 6957,
-         "Trading day; cron not running. Data present via manual backfill_daily_prices.py "
-         "(6,957 rows inserted, documented in DailyPrice Pipeline project)."),
-        ("2026-11-05", True, RootCauseStage.PARTIAL_MANUAL_RECOVERY, 6589,
-         "Trading day; cron not running. Data present via manual backfill."),
-        ("2026-11-06", True, RootCauseStage.QUALITY_GATE_FAIL, 0,
-         "Trading day; first cron run (Nov 09) attempted fetch and backfill — "
-         "QUALITY_GATE_FAIL: 'not writing to DB' (QG-5 date consistency or QG-7 benchmark)."),
-        ("2026-11-07", False, RootCauseStage.MARKET_CLOSED, 0,
-         "Weekend; correctly skipped."),
-        ("2026-11-08", False, RootCauseStage.MARKET_CLOSED, 0,
-         "Weekend; correctly skipped."),
-        ("2026-11-09", True, RootCauseStage.PROVIDER_NOT_READY, 0,
-         "Trading day; first cron run at 08:00 UTC. TWSE api_date=2026-11-06 != target. "
-         "3 retries exhausted. BLOCKED_STALE_DATA. '0050 last_date=2026-11-05'."),
+        (
+            "2026-11-02",
+            True,
+            RootCauseStage.SCHEDULER_NOT_TRIGGERED,
+            0,
+            "Trading day; cron not running (no hybrid_cron.log entry before Nov 09). "
+            "0-byte run_*.log created by manual main.py import.",
+        ),
+        (
+            "2026-11-03",
+            True,
+            RootCauseStage.SCHEDULER_NOT_TRIGGERED,
+            0,
+            "Trading day; cron not running.",
+        ),
+        (
+            "2026-11-04",
+            True,
+            RootCauseStage.PARTIAL_MANUAL_RECOVERY,
+            6957,
+            "Trading day; cron not running. Data present via manual backfill_daily_prices.py "
+            "(6,957 rows inserted, documented in DailyPrice Pipeline project).",
+        ),
+        (
+            "2026-11-05",
+            True,
+            RootCauseStage.PARTIAL_MANUAL_RECOVERY,
+            6589,
+            "Trading day; cron not running. Data present via manual backfill.",
+        ),
+        (
+            "2026-11-06",
+            True,
+            RootCauseStage.QUALITY_GATE_FAIL,
+            0,
+            "Trading day; first cron run (Nov 09) attempted fetch and backfill — "
+            "QUALITY_GATE_FAIL: 'not writing to DB' (QG-5 date consistency or QG-7 benchmark).",
+        ),
+        (
+            "2026-11-07",
+            False,
+            RootCauseStage.MARKET_CLOSED,
+            0,
+            "Weekend; correctly skipped.",
+        ),
+        (
+            "2026-11-08",
+            False,
+            RootCauseStage.MARKET_CLOSED,
+            0,
+            "Weekend; correctly skipped.",
+        ),
+        (
+            "2026-11-09",
+            True,
+            RootCauseStage.PROVIDER_NOT_READY,
+            0,
+            "Trading day; first cron run at 08:00 UTC. TWSE api_date=2026-11-06 != target. "
+            "3 retries exhausted. BLOCKED_STALE_DATA. '0050 last_date=2026-11-05'.",
+        ),
     ]
     result = []
     for trade_date, is_td, rc, stock_cnt, details in _DIAGNOSIS:
         actual_cnt = conn.execute(
-            "SELECT COUNT(DISTINCT stock_id) FROM daily_prices WHERE date=?", (trade_date,)
+            "SELECT COUNT(DISTINCT stock_id) FROM daily_prices WHERE date=?",
+            (trade_date,),
         ).fetchone()[0]
         has_full = actual_cnt >= 50
-        result.append(PerDateDiagnosis(
-            trade_date=trade_date,
-            is_trading_day=is_td,
-            root_cause=rc,
-            db_stock_count=actual_cnt,
-            has_full_data=has_full,
-            details=details,
-        ))
+        result.append(
+            PerDateDiagnosis(
+                trade_date=trade_date,
+                is_trading_day=is_td,
+                root_cause=rc,
+                db_stock_count=actual_cnt,
+                has_full_data=has_full,
+                details=details,
+            )
+        )
     return result
 
 
@@ -227,15 +279,21 @@ _TRUE_EXIT_DATES = {
 }
 
 
-def _count_proxy_exit_days(conn: sqlite3.Connection, fill_date: str, stock_id: str = "2330") -> int:
+def _count_proxy_exit_days(
+    conn: sqlite3.Connection, fill_date: str, stock_id: str = "2330"
+) -> int:
     return conn.execute(
         "SELECT COUNT(*) FROM daily_prices WHERE stock_id=? AND date > ? AND date <= '2026-11-30'",
-        (stock_id, fill_date)
+        (stock_id, fill_date),
     ).fetchone()[0]
 
 
-def build_cluster_maturity_impact(conn: sqlite3.Connection, today: str = "2026-11-09") -> ClusterMaturityImpactReport:
-    local_max = conn.execute("SELECT MAX(date) FROM daily_prices").fetchone()[0] or "unknown"
+def build_cluster_maturity_impact(
+    conn: sqlite3.Connection, today: str = "2026-11-09"
+) -> ClusterMaturityImpactReport:
+    local_max = (
+        conn.execute("SELECT MAX(date) FROM daily_prices").fetchone()[0] or "unknown"
+    )
 
     rows = conn.execute("""
         SELECT execution_date, trade_date, COUNT(*) as n
@@ -254,7 +312,8 @@ def build_cluster_maturity_impact(conn: sqlite3.Connection, today: str = "2026-1
         exit_in_db = False
         if true_exit != "UNKNOWN":
             cnt = conn.execute(
-                "SELECT COUNT(DISTINCT stock_id) FROM daily_prices WHERE date=?", (true_exit,)
+                "SELECT COUNT(DISTINCT stock_id) FROM daily_prices WHERE date=?",
+                (true_exit,),
             ).fetchone()[0]
             exit_in_db = cnt >= 50
 
@@ -263,7 +322,11 @@ def build_cluster_maturity_impact(conn: sqlite3.Connection, today: str = "2026-1
             true_exit_d = date.fromisoformat(true_exit)
             if true_exit_d <= today_d:
                 if exit_in_db:
-                    maturity = MaturityCategory.MATURE_BUT_DATA_INCOMPLETE if proxy_days < 5 else MaturityCategory.MATURE_AND_COMPLETE
+                    maturity = (
+                        MaturityCategory.MATURE_BUT_DATA_INCOMPLETE
+                        if proxy_days < 5
+                        else MaturityCategory.MATURE_AND_COMPLETE
+                    )
                 else:
                     maturity = MaturityCategory.MATURE_BUT_DATA_INCOMPLETE
             else:
@@ -278,20 +341,32 @@ def build_cluster_maturity_impact(conn: sqlite3.Connection, today: str = "2026-1
             f"calendar_exit={true_exit}, exit_in_db={exit_in_db}, "
             f"proxy_days={proxy_days}/5"
         )
-        clusters.append(ClusterFreshnessImpact(
-            fill_date=exec_d,
-            n_signals=n,
-            true_exit_date_calendar=true_exit,
-            true_exit_in_db=exit_in_db,
-            proxy_exit_days=proxy_days,
-            required_exit_days=5,
-            maturity_category=maturity,
-            details=details,
-        ))
+        clusters.append(
+            ClusterFreshnessImpact(
+                fill_date=exec_d,
+                n_signals=n,
+                true_exit_date_calendar=true_exit,
+                true_exit_in_db=exit_in_db,
+                proxy_exit_days=proxy_days,
+                required_exit_days=5,
+                maturity_category=maturity,
+                details=details,
+            )
+        )
 
-    n_complete = sum(1 for c in clusters if c.maturity_category == MaturityCategory.MATURE_AND_COMPLETE)
-    n_incomplete = sum(1 for c in clusters if c.maturity_category == MaturityCategory.MATURE_BUT_DATA_INCOMPLETE)
-    n_not_mature = sum(1 for c in clusters if c.maturity_category == MaturityCategory.NOT_YET_MATURE)
+    n_complete = sum(
+        1
+        for c in clusters
+        if c.maturity_category == MaturityCategory.MATURE_AND_COMPLETE
+    )
+    n_incomplete = sum(
+        1
+        for c in clusters
+        if c.maturity_category == MaturityCategory.MATURE_BUT_DATA_INCOMPLETE
+    )
+    n_not_mature = sum(
+        1 for c in clusters if c.maturity_category == MaturityCategory.NOT_YET_MATURE
+    )
 
     return ClusterMaturityImpactReport(
         local_sqlite_max=str(local_max),
@@ -313,7 +388,10 @@ def build_cluster_maturity_impact(conn: sqlite3.Connection, today: str = "2026-1
 
 # ── PART F: provenance verification ───────────────────────────────────────────
 
-def build_provenance_verification(conn: sqlite3.Connection) -> ProvenanceVerificationReport:
+
+def build_provenance_verification(
+    conn: sqlite3.Connection,
+) -> ProvenanceVerificationReport:
     rows = conn.execute("""
         SELECT execution_date, trade_date, model_version,
                COUNT(*) as n,
@@ -342,30 +420,39 @@ def build_provenance_verification(conn: sqlite3.Connection) -> ProvenanceVerific
                 locked_before = lock_date < exec_d
             else:
                 locked_before = False
-            pc = ProvenanceClass.GENUINE_PROSPECTIVE if locked_before else ProvenanceClass.UNVERIFIED
+            pc = (
+                ProvenanceClass.GENUINE_PROSPECTIVE
+                if locked_before
+                else ProvenanceClass.UNVERIFIED
+            )
             note = (
-                f"locked_at={earliest[:19]} < execution_date={exec_d}" if locked_before
+                f"locked_at={earliest[:19]} < execution_date={exec_d}"
+                if locked_before
                 else f"WARN: locked_at={earliest[:19]} NOT before execution_date={exec_d}"
             )
         if exec_d is not None and pc != ProvenanceClass.GENUINE_PROSPECTIVE:
             all_non_null_gp = False
-        clusters.append(FillClusterProvenance(
-            fill_date=exec_d or "NULL",
-            signal_date=trade_d,
-            model_version=mv,
-            n_signals=n,
-            earliest_locked_at=earliest[:19] if earliest else "NULL",
-            latest_locked_at=latest[:19] if latest else "NULL",
-            execution_price_type=ep_type or "NULL",
-            locked_before_execution=locked_before,
-            provenance_class=pc,
-            immutability_note=note,
-        ))
+        clusters.append(
+            FillClusterProvenance(
+                fill_date=exec_d or "NULL",
+                signal_date=trade_d,
+                model_version=mv,
+                n_signals=n,
+                earliest_locked_at=earliest[:19] if earliest else "NULL",
+                latest_locked_at=latest[:19] if latest else "NULL",
+                execution_price_type=ep_type or "NULL",
+                locked_before_execution=locked_before,
+                provenance_class=pc,
+                immutability_note=note,
+            )
+        )
 
     # Independence: all non-null signals locked BEFORE execution date
     independence_verified = all_non_null_gp and null_exec_count <= 1
 
-    n_gp = sum(1 for c in clusters if c.provenance_class == ProvenanceClass.GENUINE_PROSPECTIVE)
+    n_gp = sum(
+        1 for c in clusters if c.provenance_class == ProvenanceClass.GENUINE_PROSPECTIVE
+    )
 
     return ProvenanceVerificationReport(
         total_fill_clusters=len(clusters),

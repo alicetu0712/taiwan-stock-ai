@@ -45,7 +45,9 @@ class V2ShadowSignal(ResearchBase):
     __tablename__ = "v2_shadow_signals"
     __table_args__ = (
         UniqueConstraint(
-            "trade_date", "stock_id", "research_version",
+            "trade_date",
+            "stock_id",
+            "research_version",
             name="uq_v2ss_date_stock_version",
         ),
     )

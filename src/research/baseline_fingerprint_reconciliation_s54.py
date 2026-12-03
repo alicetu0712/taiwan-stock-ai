@@ -34,8 +34,8 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import List, Optional
 
-
 # ── Enums ─────────────────────────────────────────────────────────────────────
+
 
 class FingerprintDifferenceCause(str, Enum):
     HASH_FORMAT_DIFFERENCE = "HASH_FORMAT_DIFFERENCE"
@@ -78,14 +78,16 @@ class GuardrailsVerdict(str, Enum):
 
 # ── PART B Structures ─────────────────────────────────────────────────────────
 
+
 @dataclass
 class FingerprintPayloadSpec:
     """Documents how a fingerprint is computed by a specific module."""
+
     module: str
     function: str
-    algorithm: str           # "SHA256"
-    digest_length: int       # 16 (hex chars)
-    json_keys: List[str]     # sorted by json.dumps(sort_keys=True) order
+    algorithm: str  # "SHA256"
+    digest_length: int  # 16 (hex chars)
+    json_keys: List[str]  # sorted by json.dumps(sort_keys=True) order
     includes_dp_max: bool
     includes_v8_buy: bool
     includes_total_signals: bool
@@ -96,17 +98,17 @@ class FingerprintPayloadSpec:
 
 @dataclass
 class BaselineFingerprintReconciliationMatrix:
-    historical_fingerprint: str           # 2c8b2475c8fdc457
-    historical_source_session: str        # "S44–S47"
-    historical_reproducible: bool         # Can we reproduce it? No.
-    current_fingerprint: str              # 09c04e8c4059d87e
+    historical_fingerprint: str  # 2c8b2475c8fdc457
+    historical_source_session: str  # "S44–S47"
+    historical_reproducible: bool  # Can we reproduce it? No.
+    current_fingerprint: str  # 09c04e8c4059d87e
     current_source_module: str
     current_reproducible: bool
     algorithm: str
     digest_length: int
-    record_count: int                     # forward_signals total
-    cluster_count: int                    # strict clusters
-    baseline_metrics_identical: bool      # True — +0.81pp is the same
+    record_count: int  # forward_signals total
+    cluster_count: int  # strict clusters
+    baseline_metrics_identical: bool  # True — +0.81pp is the same
     grand_mean_delta: float
     ci_lower: float
     ci_upper: float
@@ -138,7 +140,12 @@ _KNOWN_PAYLOADS = [
         function="build_canonical_5d_baseline",
         algorithm="SHA256",
         digest_length=16,
-        json_keys=["daily_prices_max", "forward_signals_total", "strict_fill_dates", "v8_buy_signals"],
+        json_keys=[
+            "daily_prices_max",
+            "forward_signals_total",
+            "strict_fill_dates",
+            "v8_buy_signals",
+        ],
         includes_dp_max=True,
         includes_v8_buy=True,
         includes_total_signals=True,
@@ -151,7 +158,12 @@ _KNOWN_PAYLOADS = [
         function="build_baseline_version",
         algorithm="SHA256",
         digest_length=16,
-        json_keys=["daily_prices_max", "forward_signals_total", "strict_fill_dates", "v8_buy"],
+        json_keys=[
+            "daily_prices_max",
+            "forward_signals_total",
+            "strict_fill_dates",
+            "v8_buy",
+        ],
         includes_dp_max=True,
         includes_v8_buy=True,
         includes_total_signals=True,
@@ -162,8 +174,9 @@ _KNOWN_PAYLOADS = [
 ]
 
 
-def _compute_fp_from_payload(payload_spec: FingerprintPayloadSpec,
-                              db_meta: dict) -> str:
+def _compute_fp_from_payload(
+    payload_spec: FingerprintPayloadSpec, db_meta: dict
+) -> str:
     raw = json.dumps(db_meta, sort_keys=True).encode()
     return hashlib.sha256(raw).hexdigest()[:16]
 
@@ -196,7 +209,7 @@ def build_fingerprint_reconciliation_matrix(
         n_exit = conn.execute(
             "SELECT COUNT(*) FROM daily_prices "
             "WHERE stock_id='2330' AND date > ? AND date <= '2026-11-30'",
-            (fd,)
+            (fd,),
         ).fetchone()[0]
         if n_exit >= 5:
             strict_fds.append(fd)
@@ -213,11 +226,18 @@ def build_fingerprint_reconciliation_matrix(
     ).hexdigest()[:16]
 
     # Attempt to reproduce 2c8b2475c8fdc457 from reproducibility_manifest payload
-    rm_meta = {"total": total, "v8_buy": v8_buy, "dp_max": dp_max, "strict_fds": strict_fds}
-    rm_fp = hashlib.sha256(json.dumps(rm_meta, sort_keys=True).encode()).hexdigest()[:16]
+    rm_meta = {
+        "total": total,
+        "v8_buy": v8_buy,
+        "dp_max": dp_max,
+        "strict_fds": strict_fds,
+    }
+    rm_fp = hashlib.sha256(json.dumps(rm_meta, sort_keys=True).encode()).hexdigest()[
+        :16
+    ]
 
     historical_fp = "2c8b2475c8fdc457"
-    historical_reproducible = (rm_fp == historical_fp or current_fp == historical_fp)
+    historical_reproducible = rm_fp == historical_fp or current_fp == historical_fp
 
     # Baseline metrics — identical across all sessions
     _CLUSTER_DELTAS = {
@@ -271,6 +291,7 @@ def build_fingerprint_reconciliation_matrix(
 
 # ── PART F: Prospective Collection Readiness ──────────────────────────────────
 
+
 @dataclass
 class ProspectiveReadinessItem:
     item_id: str
@@ -282,23 +303,70 @@ class ProspectiveReadinessItem:
 
 def build_prospective_readiness_matrix() -> List[ProspectiveReadinessItem]:
     return [
-        ProspectiveReadinessItem("PR-01", "Frozen Strategy (v8.0 + V3 params)", True, None, None),
-        ProspectiveReadinessItem("PR-02", "Frozen Parameters (be43e8ca977d9fdd)", True, None, None),
-        ProspectiveReadinessItem("PR-03", "Code Commit Verification (git HEAD tracked)", True, None, None),
-        ProspectiveReadinessItem("PR-04", "Input Snapshot mechanism (ExtendedDecisionPayload)", True, None, None),
-        ProspectiveReadinessItem("PR-05", "Decision Cutoff (RULE_FREEZE_DATE=2026-11-05)", True, None, None),
-        ProspectiveReadinessItem("PR-06", "V3 Decision Generation (not activated)",
-                                  False, "V3 not activated; Stage B Cron Probe NOT AUTHORIZED", "AUTH_V3_ACTIVATE"),
-        ProspectiveReadinessItem("PR-07", "Recorder Registration (ProspectiveRecorderPrototype verified)", True, None, None),
-        ProspectiveReadinessItem("PR-08", "Evidence Persistence (temp SQLite tested)",
-                                  False, "Only temp SQLite; persistent research storage not deployed", "AUTH_RESEARCH_STORAGE"),
-        ProspectiveReadinessItem("PR-09", "Immutable Audit (fingerprint + verify())", True, None, None),
-        ProspectiveReadinessItem("PR-10", "Future Execution Observation (cron needed)",
-                                  False, "Cron modification FORBIDDEN; Stage B not authorized", "AUTH_CRON"),
-        ProspectiveReadinessItem("PR-11", "Market Data Coverage (Nov06+ pipeline BLOCKED)",
-                                  False, "daily_prices max=2026-11-05; Nov06+ missing", "AUTH01"),
-        ProspectiveReadinessItem("PR-12", "Cluster Eligibility (G03/G04 FAIL; N=0/10)",
-                                  False, "G03 N=0; G04 structural fail; ≥60TD needed", None),
+        ProspectiveReadinessItem(
+            "PR-01", "Frozen Strategy (v8.0 + V3 params)", True, None, None
+        ),
+        ProspectiveReadinessItem(
+            "PR-02", "Frozen Parameters (be43e8ca977d9fdd)", True, None, None
+        ),
+        ProspectiveReadinessItem(
+            "PR-03", "Code Commit Verification (git HEAD tracked)", True, None, None
+        ),
+        ProspectiveReadinessItem(
+            "PR-04",
+            "Input Snapshot mechanism (ExtendedDecisionPayload)",
+            True,
+            None,
+            None,
+        ),
+        ProspectiveReadinessItem(
+            "PR-05", "Decision Cutoff (RULE_FREEZE_DATE=2026-11-05)", True, None, None
+        ),
+        ProspectiveReadinessItem(
+            "PR-06",
+            "V3 Decision Generation (not activated)",
+            False,
+            "V3 not activated; Stage B Cron Probe NOT AUTHORIZED",
+            "AUTH_V3_ACTIVATE",
+        ),
+        ProspectiveReadinessItem(
+            "PR-07",
+            "Recorder Registration (ProspectiveRecorderPrototype verified)",
+            True,
+            None,
+            None,
+        ),
+        ProspectiveReadinessItem(
+            "PR-08",
+            "Evidence Persistence (temp SQLite tested)",
+            False,
+            "Only temp SQLite; persistent research storage not deployed",
+            "AUTH_RESEARCH_STORAGE",
+        ),
+        ProspectiveReadinessItem(
+            "PR-09", "Immutable Audit (fingerprint + verify())", True, None, None
+        ),
+        ProspectiveReadinessItem(
+            "PR-10",
+            "Future Execution Observation (cron needed)",
+            False,
+            "Cron modification FORBIDDEN; Stage B not authorized",
+            "AUTH_CRON",
+        ),
+        ProspectiveReadinessItem(
+            "PR-11",
+            "Market Data Coverage (Nov06+ pipeline BLOCKED)",
+            False,
+            "daily_prices max=2026-11-05; Nov06+ missing",
+            "AUTH01",
+        ),
+        ProspectiveReadinessItem(
+            "PR-12",
+            "Cluster Eligibility (G03/G04 FAIL; N=0/10)",
+            False,
+            "G03 N=0; G04 structural fail; ≥60TD needed",
+            None,
+        ),
     ]
 
 
@@ -315,8 +383,12 @@ def get_prospective_collection_verdict() -> CollectionFPReadiness:
 # ── PART G: Calendar & 20D ────────────────────────────────────────────────────
 
 CANONICAL_FILL_DATES = [
-    "2026-10-13", "2026-10-14", "2026-10-16",
-    "2026-10-21", "2026-10-22", "2026-10-28",
+    "2026-10-13",
+    "2026-10-14",
+    "2026-10-16",
+    "2026-10-21",
+    "2026-10-22",
+    "2026-10-28",
 ]
 
 CANONICAL_20TD_EXITS = {
@@ -352,19 +424,21 @@ def build_20d_readiness_matrix(
                 cnt = conn.execute(
                     "SELECT COUNT(*) FROM daily_prices "
                     "WHERE date=? AND stock_id!='0050'",
-                    (missing_candidate,)
+                    (missing_candidate,),
                 ).fetchone()[0]
                 if cnt == 0:
                     missing_in_window.append(missing_candidate)
         pipeline_complete = len(missing_in_window) == 0
-        items.append(TwentyDReadinessItem(
-            fill_date=fd,
-            maturity_date=exit_dt,
-            pipeline_complete=pipeline_complete,
-            missing_dates=missing_in_window,
-            auth02_pending=True,
-            ready=False,
-        ))
+        items.append(
+            TwentyDReadinessItem(
+                fill_date=fd,
+                maturity_date=exit_dt,
+                pipeline_complete=pipeline_complete,
+                missing_dates=missing_in_window,
+                auth02_pending=True,
+                ready=False,
+            )
+        )
     return items
 
 
@@ -427,7 +501,7 @@ def verify_baseline_not_modified(conn: sqlite3.Connection) -> bool:
         n_exit = conn.execute(
             "SELECT COUNT(*) FROM daily_prices "
             "WHERE stock_id='2330' AND date > ? AND date <= '2026-11-30'",
-            (fd,)
+            (fd,),
         ).fetchone()[0]
         if n_exit >= 5:
             strict_fds.append(fd)
@@ -438,11 +512,14 @@ def verify_baseline_not_modified(conn: sqlite3.Connection) -> bool:
         "daily_prices_max": dp_max,
         "strict_fill_dates": strict_fds,
     }
-    current_fp = hashlib.sha256(json.dumps(meta, sort_keys=True).encode()).hexdigest()[:16]
+    current_fp = hashlib.sha256(json.dumps(meta, sort_keys=True).encode()).hexdigest()[
+        :16
+    ]
     return current_fp == FROZEN_BASELINE_METRICS["current_fingerprint"]
 
 
 # ── Top-level report ──────────────────────────────────────────────────────────
+
 
 @dataclass
 class BaselineReconciliationReport:

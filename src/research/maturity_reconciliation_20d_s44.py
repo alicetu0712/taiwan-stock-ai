@@ -12,6 +12,7 @@ Key findings:
 
 Authorization boundary: check maturity only. Do NOT compute or write 20D outcomes.
 """
+
 from __future__ import annotations
 
 import sqlite3
@@ -27,9 +28,9 @@ class OutcomeMaturity20D(str, Enum):
 
 
 class ETAConfidence(str, Enum):
-    HIGH = "HIGH"        # exact date known from daily_prices
-    MEDIUM = "MEDIUM"    # estimated from known trading cadence
-    LOW = "LOW"          # requires future calendar data not yet available
+    HIGH = "HIGH"  # exact date known from daily_prices
+    MEDIUM = "MEDIUM"  # estimated from known trading cadence
+    LOW = "LOW"  # requires future calendar data not yet available
 
 
 @dataclass(frozen=True)
@@ -87,19 +88,25 @@ class TwentyDayMaturityReconciliation:
     overall_verdict: str
 
 
-def _get_nth_td(conn: sqlite3.Connection, fill_date: str, n: int, stock_id: str = "2330") -> str | None:
+def _get_nth_td(
+    conn: sqlite3.Connection, fill_date: str, n: int, stock_id: str = "2330"
+) -> str | None:
     rows = conn.execute(
         "SELECT date FROM daily_prices WHERE stock_id=? AND date > ? ORDER BY date LIMIT ?",
-        (stock_id, fill_date, n)
+        (stock_id, fill_date, n),
     ).fetchall()
     if len(rows) >= n:
         return rows[n - 1][0]
     return None
 
 
-def build_20d_maturity_reconciliation(conn: sqlite3.Connection) -> TwentyDayMaturityReconciliation:
+def build_20d_maturity_reconciliation(
+    conn: sqlite3.Connection,
+) -> TwentyDayMaturityReconciliation:
     today = "2026-11-09"
-    dp_max = conn.execute("SELECT MAX(date) FROM daily_prices WHERE stock_id='2330'").fetchone()[0]
+    dp_max = conn.execute(
+        "SELECT MAX(date) FROM daily_prices WHERE stock_id='2330'"
+    ).fetchone()[0]
 
     # Get all v8.0 fill clusters with execution_date
     rows = conn.execute(
@@ -116,7 +123,7 @@ def build_20d_maturity_reconciliation(conn: sqlite3.Connection) -> TwentyDayMatu
         sig_dates = tuple(sorted((sig_dates_str or "").split(",")))
         n_5d = conn.execute(
             "SELECT COUNT(*) FROM daily_prices WHERE stock_id='2330' AND date > ? AND date <= '2026-11-30'",
-            (exec_date,)
+            (exec_date,),
         ).fetchone()[0]
         n_20d = n_5d  # same query; we check how many out of 20 are available
         is_5d = n_5d >= 5
@@ -156,26 +163,28 @@ def build_20d_maturity_reconciliation(conn: sqlite3.Connection) -> TwentyDayMatu
             eta = eta_map.get(exec_date, f"~{td_needed} more TDs after {dp_max}")
             conf = ETAConfidence.MEDIUM
 
-        maturity_records.append(Signal20DMaturityRecord(
-            fill_date=exec_date,
-            signal_dates=sig_dates,
-            n_signals=n_sigs,
-            model_version=mv,
-            n_5d_exit_days_available=min(n_5d, 5),
-            is_5d_complete=is_5d,
-            n_20d_exit_days_available=min(n_20d, 20),
-            is_20d_complete=is_20d,
-            td20_exit_date=td20,
-            eta_20d_complete=eta,
-            eta_confidence=conf,
-            td_days_needed=td_needed,
-            td_days_available=td_avail,
-            maturity_status=status,
-            notes=(
-                f"{td_avail}/20 TDs available through {dp_max}. "
-                f"Need {td_needed} more TDs. ETA: {eta} (confidence: {conf.value})."
-            ),
-        ))
+        maturity_records.append(
+            Signal20DMaturityRecord(
+                fill_date=exec_date,
+                signal_dates=sig_dates,
+                n_signals=n_sigs,
+                model_version=mv,
+                n_5d_exit_days_available=min(n_5d, 5),
+                is_5d_complete=is_5d,
+                n_20d_exit_days_available=min(n_20d, 20),
+                is_20d_complete=is_20d,
+                td20_exit_date=td20,
+                eta_20d_complete=eta,
+                eta_confidence=conf,
+                td_days_needed=td_needed,
+                td_days_available=td_avail,
+                maturity_status=status,
+                notes=(
+                    f"{td_avail}/20 TDs available through {dp_max}. "
+                    f"Need {td_needed} more TDs. ETA: {eta} (confidence: {conf.value})."
+                ),
+            )
+        )
 
     # ETA discrepancy reconciliation
     discrepancies = (
@@ -196,9 +205,21 @@ def build_20d_maturity_reconciliation(conn: sqlite3.Connection) -> TwentyDayMatu
         ),
     )
 
-    n_complete = sum(1 for r in maturity_records if r.maturity_status == OutcomeMaturity20D.MATURE_AND_COMPLETE)
-    n_incomplete = sum(1 for r in maturity_records if r.maturity_status == OutcomeMaturity20D.MATURE_BUT_INCOMPLETE)
-    n_not_yet = sum(1 for r in maturity_records if r.maturity_status == OutcomeMaturity20D.NOT_YET_MATURE)
+    n_complete = sum(
+        1
+        for r in maturity_records
+        if r.maturity_status == OutcomeMaturity20D.MATURE_AND_COMPLETE
+    )
+    n_incomplete = sum(
+        1
+        for r in maturity_records
+        if r.maturity_status == OutcomeMaturity20D.MATURE_BUT_INCOMPLETE
+    )
+    n_not_yet = sum(
+        1
+        for r in maturity_records
+        if r.maturity_status == OutcomeMaturity20D.NOT_YET_MATURE
+    )
 
     # Sort by fill_date to find earliest/latest
     sorted_recs = sorted(maturity_records, key=lambda x: x.fill_date)
@@ -226,8 +247,12 @@ def build_20d_maturity_reconciliation(conn: sqlite3.Connection) -> TwentyDayMatu
             "before executing 20D outcome computation."
         ),
         overall_verdict=(
-            "NOT_READY_FOR_20D" if n_complete == 0 else
-            "PARTIALLY_READY_FOR_20D" if n_complete < len(maturity_records) else
-            "READY_FOR_20D"
+            "NOT_READY_FOR_20D"
+            if n_complete == 0
+            else (
+                "PARTIALLY_READY_FOR_20D"
+                if n_complete < len(maturity_records)
+                else "READY_FOR_20D"
+            )
         ),
     )

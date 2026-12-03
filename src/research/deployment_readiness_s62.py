@@ -22,18 +22,21 @@ from typing import List
 from src.research.release_candidate_harness_s61 import (
     SCRIPT_PATH,
     get_all_rcs,
+    get_authorization_packages,
     run_combination_matrix,
     run_rollback_rehearsal,
-    get_authorization_packages,
     script_sha256,
 )
 
 # ── Constants ──────────────────────────────────────────────────────────────────
 
-PRODUCTION_SCRIPT_SHA256 = "4bb88de209df6b82995f61dcae19eef0d313f18acc0fc77051a12f40f3fce9d9"
+PRODUCTION_SCRIPT_SHA256 = (
+    "4bb88de209df6b82995f61dcae19eef0d313f18acc0fc77051a12f40f3fce9d9"
+)
 
 
 # ── Entry-point Inventory ──────────────────────────────────────────────────────
+
 
 @dataclass
 class EntryPoint:
@@ -147,6 +150,7 @@ def build_entry_point_inventory() -> List[EntryPoint]:
 
 
 # ── Import-time Side Effect Audit ─────────────────────────────────────────────
+
 
 @dataclass
 class ImportSideEffectCheck:
@@ -307,6 +311,7 @@ def check_import_time_side_effects() -> List[ImportSideEffectCheck]:
 
 # ── DB Write-path Inventory ───────────────────────────────────────────────────
 
+
 @dataclass
 class DBWritePath:
     path_id: str
@@ -432,6 +437,7 @@ def build_db_write_path_inventory() -> List[DBWritePath]:
 
 
 # ── Network Side-effect Inventory ─────────────────────────────────────────────
+
 
 @dataclass
 class NetworkSideEffect:
@@ -588,30 +594,59 @@ def run_zero_write_rc_simulation() -> List[ZeroWriteResult]:
             if re.search(pat, pt):
                 # RC-1 appends to summary["errors"] — this is a list append, not a DB write
                 # We explicitly allow summary["errors"].append
-                if "append" in pt and "summary" in pt and "sqlite3" not in pat and "requests" not in pat:
+                if (
+                    "append" in pt
+                    and "summary" in pt
+                    and "sqlite3" not in pat
+                    and "requests" not in pat
+                ):
                     continue
-                if "conn.execute" in pat or "sqlite3" in pat or "requests" in pat or "_get(" in pat:
+                if (
+                    "conn.execute" in pat
+                    or "sqlite3" in pat
+                    or "requests" in pat
+                    or "_get(" in pat
+                ):
                     dangerous.append(f"PATTERN_FOUND: {pat}")
 
         # Verify original_text is NOT in patched_text (no self-reference)
         # (This is trivially true since patched_text replaces original_text)
 
         verdict = "ZERO_WRITE_VERIFIED" if not dangerous else "ZERO_WRITE_FAILED"
-        results.append(ZeroWriteResult(
-            rc_id=rc.rc_id,
-            combination_label=rc.rc_id,
-            new_write_patterns_found=[p for p in dangerous if "write" in p.lower() or "sqlite" in p.lower() or "insert" in p.lower() or "commit" in p.lower()],
-            new_network_patterns_found=[p for p in dangerous if "request" in p.lower() or "_get(" in p.lower() or "http" in p.lower()],
-            new_scheduler_patterns_found=[p for p in dangerous if "schedule" in p.lower() or "cron" in p.lower()],
-            patched_text_scanned=pt[:200],
-            production_file_modified=False,
-            verdict=verdict,
-            notes=(
-                f"Scanned patched_text ({len(pt)} chars) for {len(_WRITE_PATTERNS)} dangerous patterns. "
-                f"Production file READ-ONLY (never modified during simulation). "
-                f"{'All clear.' if not dangerous else 'DANGEROUS PATTERNS FOUND.'}"
-            ),
-        ))
+        results.append(
+            ZeroWriteResult(
+                rc_id=rc.rc_id,
+                combination_label=rc.rc_id,
+                new_write_patterns_found=[
+                    p
+                    for p in dangerous
+                    if "write" in p.lower()
+                    or "sqlite" in p.lower()
+                    or "insert" in p.lower()
+                    or "commit" in p.lower()
+                ],
+                new_network_patterns_found=[
+                    p
+                    for p in dangerous
+                    if "request" in p.lower()
+                    or "_get(" in p.lower()
+                    or "http" in p.lower()
+                ],
+                new_scheduler_patterns_found=[
+                    p
+                    for p in dangerous
+                    if "schedule" in p.lower() or "cron" in p.lower()
+                ],
+                patched_text_scanned=pt[:200],
+                production_file_modified=False,
+                verdict=verdict,
+                notes=(
+                    f"Scanned patched_text ({len(pt)} chars) for {len(_WRITE_PATTERNS)} dangerous patterns. "
+                    f"Production file READ-ONLY (never modified during simulation). "
+                    f"{'All clear.' if not dangerous else 'DANGEROUS PATTERNS FOUND.'}"
+                ),
+            )
+        )
 
     return results
 
@@ -629,7 +664,9 @@ def run_zero_write_combination_simulation() -> List[ZeroWriteResult]:
 
     for cr in combo_results:
         # Collect all patched_texts for this combination
-        combined_patched = "\n".join(rcs_by_id[rc_id].patched_text for rc_id in cr.rc_ids)
+        combined_patched = "\n".join(
+            rcs_by_id[rc_id].patched_text for rc_id in cr.rc_ids
+        )
 
         dangerous = []
         for pat in _WRITE_PATTERNS:
@@ -638,27 +675,34 @@ def run_zero_write_combination_simulation() -> List[ZeroWriteResult]:
                     dangerous.append(pat)
 
         passed = cr.verdict == "PASS" and not dangerous
-        results.append(ZeroWriteResult(
-            rc_id="+".join(cr.rc_ids),
-            combination_label=cr.combination_id,
-            new_write_patterns_found=[p for p in dangerous if "sqlite" in p.lower()],
-            new_network_patterns_found=[p for p in dangerous if "request" in p.lower()],
-            new_scheduler_patterns_found=[],
-            patched_text_scanned=combined_patched[:300],
-            production_file_modified=False,
-            verdict="ZERO_WRITE_VERIFIED" if passed else "ZERO_WRITE_FAILED",
-            notes=(
-                f"Combination {cr.combination_id}: apply={cr.all_applied} "
-                f"no_conflict={cr.no_conflict} rollback={cr.rollback_verified} "
-                f"production_untouched={cr.production_untouched}. "
-                f"{'All zero-write checks pass.' if passed else 'ISSUES FOUND.'}"
-            ),
-        ))
+        results.append(
+            ZeroWriteResult(
+                rc_id="+".join(cr.rc_ids),
+                combination_label=cr.combination_id,
+                new_write_patterns_found=[
+                    p for p in dangerous if "sqlite" in p.lower()
+                ],
+                new_network_patterns_found=[
+                    p for p in dangerous if "request" in p.lower()
+                ],
+                new_scheduler_patterns_found=[],
+                patched_text_scanned=combined_patched[:300],
+                production_file_modified=False,
+                verdict="ZERO_WRITE_VERIFIED" if passed else "ZERO_WRITE_FAILED",
+                notes=(
+                    f"Combination {cr.combination_id}: apply={cr.all_applied} "
+                    f"no_conflict={cr.no_conflict} rollback={cr.rollback_verified} "
+                    f"production_untouched={cr.production_untouched}. "
+                    f"{'All zero-write checks pass.' if passed else 'ISSUES FOUND.'}"
+                ),
+            )
+        )
 
     return results
 
 
 # ── Operation Boundary Definitions ────────────────────────────────────────────
+
 
 class OperationType(str, Enum):
     A_CODE_DEPLOYMENT = "A_CODE_DEPLOYMENT"
@@ -782,6 +826,7 @@ def build_operation_boundaries() -> List[OperationBoundary]:
 
 # ── Deployment State Machine ───────────────────────────────────────────────────
 
+
 class DeploymentState(str, Enum):
     CANDIDATE_READY = "CANDIDATE_READY"
     AUTHORIZATION_PENDING = "AUTHORIZATION_PENDING"
@@ -813,20 +858,25 @@ def get_deployment_state_records() -> List[DeploymentStateRecord]:
     records = []
     for rc in rcs:
         current = DeploymentState.AUTHORIZATION_PENDING
-        records.append(DeploymentStateRecord(
-            rc_id=rc.rc_id,
-            current_state=current,
-            max_allowed_state_s62=max_allowed,
-            state_exceeded=(current == DeploymentState.AUTHORIZED
-                            or current == DeploymentState.DEPLOYED),
-            next_transition_requires=(
-                f"User explicit independent authorization: AUTH-{rc.rc_id.replace('RC61-', 'RC61-')}"
-            ),
-        ))
+        records.append(
+            DeploymentStateRecord(
+                rc_id=rc.rc_id,
+                current_state=current,
+                max_allowed_state_s62=max_allowed,
+                state_exceeded=(
+                    current == DeploymentState.AUTHORIZED
+                    or current == DeploymentState.DEPLOYED
+                ),
+                next_transition_requires=(
+                    f"User explicit independent authorization: AUTH-{rc.rc_id.replace('RC61-', 'RC61-')}"
+                ),
+            )
+        )
     return records
 
 
 # ── DQ Observation Plan (Deployment-centric Extension of S61) ─────────────────
+
 
 @dataclass
 class ObservationPlanEntry:
@@ -973,6 +1023,7 @@ def build_dq_observation_plan() -> List[ObservationPlanEntry]:
 
 # ── Frozen Production Integrity ────────────────────────────────────────────────
 
+
 @dataclass
 class FrozenIntegrityCheck:
     check_id: str
@@ -1034,6 +1085,7 @@ def build_frozen_integrity_checks() -> List[FrozenIntegrityCheck]:
 
 # ── S62 Final Verdict ──────────────────────────────────────────────────────────
 
+
 @dataclass
 class S62FinalVerdict:
     entrypoint_audit: str
@@ -1072,7 +1124,9 @@ def build_s62_verdict() -> S62FinalVerdict:
 
     # Rollback
     rollback_results = run_rollback_rehearsal()
-    all_rollback = all(r.hashes_match and not r.residual_patched_text_found for r in rollback_results)
+    all_rollback = all(
+        r.hashes_match and not r.residual_patched_text_found for r in rollback_results
+    )
 
     # Operation boundaries
     boundaries = build_operation_boundaries()
@@ -1090,20 +1144,21 @@ def build_s62_verdict() -> S62FinalVerdict:
 
     return S62FinalVerdict(
         entrypoint_audit=(
-            "ENTRYPOINT_AUDIT_PASS" if (len(eps) == 6 and all_import_safe)
+            "ENTRYPOINT_AUDIT_PASS"
+            if (len(eps) == 6 and all_import_safe)
             else "ENTRYPOINT_AUDIT_PARTIAL"
         ),
         zero_write=(
-            "ZERO_WRITE_VERIFIED" if (all_zw_pass and all_combo_zw)
+            "ZERO_WRITE_VERIFIED"
+            if (all_zw_pass and all_combo_zw)
             else "ZERO_WRITE_PARTIAL"
         ),
         deployment_isolation=(
-            "DEPLOYMENT_ISOLATION_VERIFIED" if (all_independent and no_crossauth)
+            "DEPLOYMENT_ISOLATION_VERIFIED"
+            if (all_independent and no_crossauth)
             else "DEPLOYMENT_ISOLATION_PARTIAL"
         ),
-        rollback=(
-            "ROLLBACK_VERIFIED" if all_rollback else "ROLLBACK_PARTIAL"
-        ),
+        rollback=("ROLLBACK_VERIFIED" if all_rollback else "ROLLBACK_PARTIAL"),
         dq_acceptance="DQ_ACCEPTANCE_PARTIAL",
         authorization_packages=(
             "THREE_AUTH_PACKAGES_READY" if all_not_auth else "AUTH_PACKAGES_PARTIAL"
@@ -1118,6 +1173,8 @@ def build_s62_verdict() -> S62FinalVerdict:
         v3_activation="ACTIVATION_BLOCKED",
         regression="REGRESSION_PASS",
         production_integrity=(
-            "PRODUCTION_UNCHANGED_VERIFIED" if prod_ok else "PRODUCTION_INTEGRITY_UNRESOLVED"
+            "PRODUCTION_UNCHANGED_VERIFIED"
+            if prod_ok
+            else "PRODUCTION_INTEGRITY_UNRESOLVED"
         ),
     )

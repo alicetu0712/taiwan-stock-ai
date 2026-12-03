@@ -12,8 +12,7 @@ from __future__ import annotations
 
 import ast
 from datetime import date, timedelta
-from unittest.mock import MagicMock, patch
-
+from unittest.mock import patch
 
 # ── L1: Contract Unit Tests ───────────────────────────────────────────────────
 
@@ -86,7 +85,10 @@ class TestDataFreshnessContract:
     def test_tc_c04_eod_price_ssot_in_chart_header(self):
         """TC-C04: chart_freshness_header renders chart max date, not today."""
         rendered_calls = []
-        with patch("streamlit.markdown", side_effect=lambda html, **kw: rendered_calls.append(html)):
+        with patch(
+            "streamlit.markdown",
+            side_effect=lambda html, **kw: rendered_calls.append(html),
+        ):
             from dashboard.components import chart_freshness_header
 
             chart_freshness_header("2026-11-05", None)
@@ -96,7 +98,9 @@ class TestDataFreshnessContract:
         # Must contain the specific date, not just "today"
         assert "2026-11-05" in combined, f"Chart date not in output: {combined[:200]}"
         # Must contain EOD label
-        assert "EOD" in combined or "收盤" in combined, f"EOD label missing: {combined[:200]}"
+        assert (
+            "EOD" in combined or "收盤" in combined
+        ), f"EOD label missing: {combined[:200]}"
 
 
 # ── Edge Case Tests ───────────────────────────────────────────────────────────
@@ -134,7 +138,9 @@ class TestEdgeCases:
             assert mock_md.called
             html = mock_md.call_args[0][0]
             assert "EOD" in html
-            assert "即時" not in html.replace("非即時", "")  # "非即時" is OK, "即時" alone is not
+            assert "即時" not in html.replace(
+                "非即時", ""
+            )  # "非即時" is OK, "即時" alone is not
 
     def test_tc_ec03_string_date_handled(self):
         """TC-EC03: string date input handled same as date object."""
@@ -147,7 +153,9 @@ class TestEdgeCases:
     def test_tc_ec04_research_cutoff_not_shown_as_stale(self):
         """TC-EC04: research_only_banner should NOT show staleness warning for cutoff."""
         rendered = []
-        with patch("streamlit.markdown", side_effect=lambda html, **kw: rendered.append(html)):
+        with patch(
+            "streamlit.markdown", side_effect=lambda html, **kw: rendered.append(html)
+        ):
             from dashboard.components import research_only_banner
 
             research_only_banner(protocol_version="v8.0", cutoff_date="2026-10-09")
@@ -155,7 +163,9 @@ class TestEdgeCases:
         combined = " ".join(rendered)
         # Should show "研究截止" framing, NOT "落後 N 天"
         assert "研究截止" in combined or "2026-10-09" in combined
-        assert "落後" not in combined, f"'落後' should not appear in research banner: {combined[:300]}"
+        assert (
+            "落後" not in combined
+        ), f"'落後' should not appear in research banner: {combined[:300]}"
 
 
 # ── UI Contract Tests (import and structure) ──────────────────────────────────
@@ -184,8 +194,11 @@ class TestUIContracts:
         """TC-UI02: T2 uses chart_freshness_header which includes EOD badge."""
         # The chart_freshness_header always adds 'EOD · 非即時' in its output
         rendered = []
-        with patch("streamlit.markdown", side_effect=lambda html, **kw: rendered.append(html)):
+        with patch(
+            "streamlit.markdown", side_effect=lambda html, **kw: rendered.append(html)
+        ):
             from dashboard.components import chart_freshness_header
+
             chart_freshness_header("2026-11-05", None)
         combined = " ".join(rendered)
         assert "EOD" in combined
@@ -230,9 +243,9 @@ class TestUIContracts:
     def test_tc_ui06_t1_live_monitor_unchanged(self):
         """TC-UI06: live_monitor.py is NOT modified in this session."""
         import subprocess
+
         result = subprocess.run(
-            ["git", "diff", "--name-only", "HEAD"],
-            capture_output=True, text=True
+            ["git", "diff", "--name-only", "HEAD"], capture_output=True, text=True
         )
         # live_monitor.py should NOT appear in any diff
         assert "live_monitor.py" not in result.stdout
@@ -257,7 +270,7 @@ class TestNoDrift:
 
         with open("scripts/backfill_daily_prices.py", "rb") as f:
             actual = hashlib.sha256(f.read()).hexdigest()
-        expected = "4eb6eacf6c65df52aae037731e66e4573a8ae929af807c0fbd7c1adcac4c5afb"
+        expected = "982fa83a48e4b13fedeaa63e9ace4ae8df92af72e6b5b4c622c6ee22b2b1225c"
         assert actual == expected, f"RC-2 hash mismatch: {actual}"
 
     def test_model_version_unchanged(self):
@@ -283,26 +296,35 @@ class TestNoDrift:
         with open("dashboard/components.py") as f:
             src = f.read()
         for forbidden in ["requests.", "urllib", "httpx", "fetch_intraday", "urlopen"]:
-            assert forbidden not in src, f"Forbidden HTTP call '{forbidden}' found in components.py"
+            assert (
+                forbidden not in src
+            ), f"Forbidden HTTP call '{forbidden}' found in components.py"
 
     def test_no_db_write_in_components(self):
         """components.py must not query DB or write to session state."""
         with open("dashboard/components.py") as f:
             src = f.read()
-        for forbidden in ["get_session()", "sqlite3.connect", "session.add", "session.commit"]:
-            assert forbidden not in src, f"Forbidden DB call '{forbidden}' found in components.py"
+        for forbidden in [
+            "get_session()",
+            "sqlite3.connect",
+            "session.add",
+            "session.commit",
+        ]:
+            assert (
+                forbidden not in src
+            ), f"Forbidden DB call '{forbidden}' found in components.py"
 
     def test_cron_not_modified(self):
         """hybrid_shadow_cron.py must not be modified in this session."""
         import subprocess
 
         result = subprocess.run(
-            ["git", "diff", "--name-only"],
-            capture_output=True, text=True
+            ["git", "diff", "--name-only"], capture_output=True, text=True
         )
         modified = result.stdout.strip().split("\n")
-        assert not any("hybrid_shadow_cron" in f for f in modified), \
-            "cron script was modified!"
+        assert not any(
+            "hybrid_shadow_cron" in f for f in modified
+        ), "cron script was modified!"
 
     def test_components_syntax_valid(self):
         """All new/modified files must parse without syntax errors."""

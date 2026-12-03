@@ -7,6 +7,7 @@ Coverage:
   PF11–PF15  Data integrity checks
   PF16–PF20  Cron safety checks + overall result
 """
+
 from __future__ import annotations
 
 import json
@@ -16,8 +17,22 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
+
+
+@pytest.fixture()
+def requires_production_db():
+    """Skip when production DB is blocked by the isolation guard."""
+    try:
+        c = sqlite3.connect("data/platform.db")
+        c.close()
+    except AssertionError as exc:
+        if "ISOLATION GUARD" in str(exc):
+            pytest.skip("production DB not available (isolation guard active)")
+        raise
+
 
 from scripts.hybrid_shadow_preflight import (
     STATUS_BLOCK,
@@ -45,10 +60,10 @@ from scripts.hybrid_shadow_preflight import (
     run_preflight,
 )
 
-
 # ---------------------------------------------------------------------------
 # PF01–PF05  Environment
 # ---------------------------------------------------------------------------
+
 
 def test_PF01_python_version_pass():
     result = check_python_version()
@@ -84,8 +99,22 @@ def test_PF05_dependencies_present():
 # PF06–PF10  Database isolation
 # ---------------------------------------------------------------------------
 
-def test_PF06_sqlite_magic_on_real_db():
-    result = check_sqlite_magic()
+
+def test_PF06_sqlite_magic_on_real_db(tmp_path):
+    """Functional validation: check_sqlite_magic() identifies a valid SQLite file.
+
+    Uses an isolated SQLite file so the test is deterministic across all
+    environments (CI has no data/platform.db).  Production-audit tests
+    (live platform.db) carry requires_production_db; this test verifies
+    the magic-byte detection contract without that dependency.
+    """
+    sqlite_db = tmp_path / "isolated.db"
+    conn = sqlite3.connect(str(sqlite_db))
+    conn.execute("CREATE TABLE _init (x INTEGER)")
+    conn.commit()
+    conn.close()
+    with patch("scripts.hybrid_shadow_preflight.DB_PATH", sqlite_db):
+        result = check_sqlite_magic()
     assert result.status == STATUS_PASS
     assert "SQLite" in result.detail
 
@@ -102,10 +131,13 @@ def test_PF08_no_neon_writes_in_cron_path():
     assert "Neon write isolation confirmed" in result.detail
 
 
-def test_PF09_research_tables_exist():
+def test_PF09_research_tables_exist(requires_production_db):
     result = check_research_tables_exist()
     assert result.status == STATUS_PASS
-    assert "hybrid_forward_decision" in result.detail or "3 research tables" in result.detail
+    assert (
+        "hybrid_forward_decision" in result.detail
+        or "3 research tables" in result.detail
+    )
 
 
 def test_PF10_sqlite_magic_fails_on_non_sqlite(tmp_path):
@@ -123,7 +155,8 @@ def test_PF10_sqlite_magic_fails_on_non_sqlite(tmp_path):
 # PF11–PF15  Data integrity
 # ---------------------------------------------------------------------------
 
-def test_PF11_dailyprice_freshness_on_real_db():
+
+def test_PF11_dailyprice_freshness_on_real_db(requires_production_db):
     # Freeze reference date to last known-good data date.
     # check_dailyprice_freshness() uses date.today() to compute gap; without a
     # fixed clock the test becomes non-deterministic (same pattern as PF13).
@@ -149,7 +182,7 @@ def test_PF12_dailyprice_freshness_blocked_when_no_data(tmp_path):
     assert "No 0050" in result.detail
 
 
-def test_PF13_ohlc_gate_pass_on_real_db():
+def test_PF13_ohlc_gate_pass_on_real_db(requires_production_db):
     # Uses last confirmed data date (2026-11-05) to avoid live dependency before cron (16:00 Taiwan).
     with patch("scripts.hybrid_shadow_preflight.date") as mock_date:
         mock_date.today.return_value = date(2026, 11, 5)
@@ -162,6 +195,7 @@ def test_PF13_ohlc_gate_pass_on_real_db():
 def test_PF13_ohlc_gate_live_health():
     """Live data check — skips automatically if today's 0050 data not in DB yet (before cron 16:00 Taiwan)."""
     import sqlite3 as _sq
+
     db = Path(__file__).parent.parent / "data" / "platform.db"
     with _sq.connect(str(db)) as conn:
         today_count = conn.execute(
@@ -170,19 +204,22 @@ def test_PF13_ohlc_gate_live_health():
         ).fetchone()[0]
     if today_count == 0:
         import pytest as _pytest
-        _pytest.skip(f"No 0050 data for {date.today()} yet — run after cron (16:00 Taiwan)")
+
+        _pytest.skip(
+            f"No 0050 data for {date.today()} yet — run after cron (16:00 Taiwan)"
+        )
     result = check_ohlc_continuity_gate()
     assert result.status == STATUS_PASS, f"Live gate FAIL: {result.detail}"
 
 
-def test_PF14_db_integrity_on_real_db():
+def test_PF14_db_integrity_on_real_db(requires_production_db):
     result = check_db_integrity()
     assert result.status == STATUS_PASS
     assert "integrity_check=ok" in result.detail
     assert "fk_violations=0" in result.detail
 
 
-def test_PF15_wal_orphan_detects_platform2_wal():
+def test_PF15_wal_orphan_detects_platform2_wal(requires_production_db):
     """The orphan 'platform 2.db-wal' should trigger a WARNING."""
     result = check_wal_orphan()
     # We know this file exists
@@ -194,6 +231,7 @@ def test_PF15_wal_orphan_detects_platform2_wal():
 # PF16–PF20  Cron safety + overall
 # ---------------------------------------------------------------------------
 
+
 def test_PF16_lock_available_when_no_lock_file(tmp_path):
     with patch("scripts.hybrid_shadow_preflight.LOCK_FILE", tmp_path / "no.lock"):
         result = check_lock_available()
@@ -204,11 +242,11 @@ def test_PF17_cron_script_paths_valid():
     result = check_cron_script_paths()
     assert result.status == STATUS_PASS
     assert "--execute" in result.detail
-    # Cron hour must be 16 (local Asia/Taipei) on UTC+8 system
-    import time as _t
-    offset = int(-_t.timezone / 3600)
-    expected_hour = str(16 if offset == 8 else (16 - offset) % 24)
-    assert f"0 {expected_hour}" in result.detail
+    # Derive expected cron hour from the same helper used by check_cron_script_paths().
+    # PF21/PF22 independently verify _cron_hour_for_taiwan_1600() correctness.
+    # This avoids re-implementing the UTC-offset formula here (which was wrong for UTC+0).
+    hour, _label = _cron_hour_for_taiwan_1600()
+    assert f"0 {hour}" in result.detail
 
 
 def test_PF18_exit_codes_check_pass():
@@ -220,12 +258,12 @@ def test_PF18_exit_codes_check_pass():
 def test_PF19_no_duplicate_cron_when_clean():
     # Either no entry OR exactly one entry → PASS; 2+ entries → WARNING
     result = check_no_duplicate_cron()
-    assert result.status == STATUS_PASS, (
-        f"Expected PASS (0 or 1 entries), got {result.status}: {result.detail}"
-    )
+    assert (
+        result.status == STATUS_PASS
+    ), f"Expected PASS (0 or 1 entries), got {result.status}: {result.detail}"
 
 
-def test_PF20_run_preflight_overall_conditional():
+def test_PF20_run_preflight_overall_conditional(requires_production_db):
     """Full preflight should return CONDITIONAL (warnings present, no blocks)."""
     # Uses 2026-11-05 as today to avoid live data dependency before cron (16:00 Taiwan).
     with patch("scripts.hybrid_shadow_preflight.date") as mock_date:
@@ -248,6 +286,7 @@ def test_PF20_run_preflight_overall_conditional():
 # ---------------------------------------------------------------------------
 # Extra: CheckResult serialization
 # ---------------------------------------------------------------------------
+
 
 def test_PF_checkresult_to_dict():
     r = CheckResult("test_name", STATUS_PASS, "some detail")
@@ -275,6 +314,7 @@ def test_PF_json_output():
 # ---------------------------------------------------------------------------
 # PF21–PF23  Timezone-aware cron hour
 # ---------------------------------------------------------------------------
+
 
 def test_PF21_cron_hour_utc8_returns_16():
     """On UTC+8 (Asia/Taipei), cron hour for Taiwan 16:00 should be 16."""
@@ -304,12 +344,15 @@ def test_PF23_cron_timezone_note_in_check():
 # CM01–CM05  Missed run detection (hybrid_shadow_cron)
 # ---------------------------------------------------------------------------
 
+
 def test_CM01_no_missed_when_last_run_today(tmp_path):
     """No missed sessions when last run was today."""
     import sys
+
     sys.path.insert(0, str(Path(__file__).parent.parent))
-    from scripts.hybrid_shadow_cron import _detect_missed_runs
     from unittest.mock import patch
+
+    from scripts.hybrid_shadow_cron import _detect_missed_runs
 
     today = date.today()
     with (
@@ -319,7 +362,9 @@ def test_CM01_no_missed_when_last_run_today(tmp_path):
         mock_date.today.return_value = today
         mock_date.fromisoformat = date.fromisoformat
         mock_conn.return_value.__enter__ = lambda s: s
-        mock_conn.return_value.execute.return_value.fetchone.return_value = (str(today),)
+        mock_conn.return_value.execute.return_value.fetchone.return_value = (
+            str(today),
+        )
         mock_conn.return_value.close = lambda: None
         result = _detect_missed_runs({})
     assert result["trading_days_since_last_run"] == 0
@@ -328,11 +373,12 @@ def test_CM01_no_missed_when_last_run_today(tmp_path):
 
 def test_CM02_missed_sessions_between_dates():
     """Detect missed sessions when last run was before today."""
-    from scripts.hybrid_shadow_cron import _detect_missed_runs
     from unittest.mock import patch
 
-    last_run = date(2026, 11, 3)   # Monday
-    today_ = date(2026, 11, 5)     # Wednesday (11-04 Tue is a trading day)
+    from scripts.hybrid_shadow_cron import _detect_missed_runs
+
+    last_run = date(2026, 11, 3)  # Monday
+    today_ = date(2026, 11, 5)  # Wednesday (11-04 Tue is a trading day)
 
     with (
         patch("scripts.hybrid_shadow_cron.date") as mock_date,
@@ -341,7 +387,9 @@ def test_CM02_missed_sessions_between_dates():
         mock_date.today.return_value = today_
         mock_date.fromisoformat = date.fromisoformat
         mock_conn.return_value.__enter__ = lambda s: s
-        mock_conn.return_value.execute.return_value.fetchone.return_value = (str(last_run),)
+        mock_conn.return_value.execute.return_value.fetchone.return_value = (
+            str(last_run),
+        )
         mock_conn.return_value.close = lambda: None
         result = _detect_missed_runs({})
 
@@ -352,8 +400,9 @@ def test_CM02_missed_sessions_between_dates():
 
 def test_CM03_no_missed_when_no_state():
     """When no state and no DB record, missed run detection returns no alert."""
-    from scripts.hybrid_shadow_cron import _detect_missed_runs
     from unittest.mock import patch
+
+    from scripts.hybrid_shadow_cron import _detect_missed_runs
 
     with patch("scripts.hybrid_shadow_cron.sqlite3.connect") as mock_conn:
         mock_conn.return_value.execute.return_value.fetchone.return_value = (None,)
@@ -366,8 +415,9 @@ def test_CM03_no_missed_when_no_state():
 
 def test_CM04_missed_run_does_not_modify_decisions(tmp_path):
     """Missed run detection is read-only — does not write or modify decisions."""
-    from scripts.hybrid_shadow_cron import _detect_missed_runs
     from unittest.mock import patch
+
+    from scripts.hybrid_shadow_cron import _detect_missed_runs
 
     with (
         patch("scripts.hybrid_shadow_cron.date") as mock_date,
@@ -375,7 +425,9 @@ def test_CM04_missed_run_does_not_modify_decisions(tmp_path):
     ):
         mock_date.today.return_value = date(2026, 11, 5)
         mock_date.fromisoformat = date.fromisoformat
-        mock_conn.return_value.execute.return_value.fetchone.return_value = ("2026-11-03",)
+        mock_conn.return_value.execute.return_value.fetchone.return_value = (
+            "2026-11-03",
+        )
         mock_conn.return_value.close = lambda: None
         result = _detect_missed_runs({})
 
@@ -387,19 +439,22 @@ def test_CM04_missed_run_does_not_modify_decisions(tmp_path):
 def test_CM05_check_missed_flag_does_not_install_cron():
     """--check-missed must not add extra cron entries (count must not increase)."""
     import subprocess
+
     # Count entries before
     before = subprocess.run(["crontab", "-l"], capture_output=True, text=True)
     count_before = before.stdout.count("hybrid_shadow_cron")
 
     result = subprocess.run(
         ["python3", "scripts/hybrid_shadow_cron.py", "--check-missed"],
-        capture_output=True, text=True, cwd=str(Path(__file__).parent.parent)
+        capture_output=True,
+        text=True,
+        cwd=str(Path(__file__).parent.parent),
     )
     assert result.returncode == 0
 
     # Count must not have increased
     after = subprocess.run(["crontab", "-l"], capture_output=True, text=True)
     count_after = after.stdout.count("hybrid_shadow_cron")
-    assert count_after == count_before, (
-        f"--check-missed must not modify crontab (before={count_before}, after={count_after})"
-    )
+    assert (
+        count_after == count_before
+    ), f"--check-missed must not modify crontab (before={count_before}, after={count_after})"

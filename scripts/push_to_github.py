@@ -4,16 +4,25 @@ scripts/push_to_github.py — 不需要 git，直接用 GitHub API 上傳程式�
 執行：python3 scripts/push_to_github.py --token 你的PAT --repo taiwan-stock-ai
 """
 
-import sys
-import base64
 import argparse
+import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-SKIP_DIRS  = {".git", "__pycache__", "data", "logs", "reports", ".venv", "venv", "node_modules"}
+SKIP_DIRS = {
+    ".git",
+    "__pycache__",
+    "data",
+    "logs",
+    "reports",
+    ".venv",
+    "venv",
+    "node_modules",
+}
 SKIP_FILES = {".env", ".DS_Store", "*.pyc", "platform.db"}
-SKIP_EXTS  = {".pyc", ".pyo", ".db", ".sqlite", ".xlsx", ".log"}
+SKIP_EXTS = {".pyc", ".pyo", ".db", ".sqlite", ".xlsx", ".log"}
+
 
 def should_skip(path: Path) -> bool:
     for part in path.parts:
@@ -42,15 +51,15 @@ def collect_files(base: Path):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--token", required=True, help="GitHub Personal Access Token")
-    parser.add_argument("--repo",  default="taiwan-stock-ai", help="Repo 名稱")
-    parser.add_argument("--user",  default=None, help="GitHub 帳號（留空自動偵測）")
+    parser.add_argument("--repo", default="taiwan-stock-ai", help="Repo 名稱")
+    parser.add_argument("--user", default=None, help="GitHub 帳號（留空自動偵測）")
     parser.add_argument("--private", action="store_true", default=True)
     args = parser.parse_args()
 
     from github import Github, GithubException
 
     print("連接 GitHub...")
-    g    = Github(args.token)
+    g = Github(args.token)
     user = g.get_user()
     username = args.user or user.login
     print(f"登入成功：{username}")
@@ -96,8 +105,8 @@ def main():
 
     print(f"\n✅ 上傳完成：{ok} 成功，{err} 失敗")
     print(f"Repo URL：{repo.html_url}")
-    print(f"\n下一步：去 https://share.streamlit.io 部署這個 repo")
-    print(f"  Main file：dashboard/app.py")
+    print("\n下一步：去 https://share.streamlit.io 部署這個 repo")
+    print("  Main file：dashboard/app.py")
 
 
 if __name__ == "__main__":

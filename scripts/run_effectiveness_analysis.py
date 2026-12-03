@@ -29,35 +29,100 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 # ── Config ────────────────────────────────────────────────────────────────────
 
-DB_PATH = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data", "platform.db")
-OUTPUT_PATH = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data", "effectiveness_analysis.json")
+DB_PATH = os.path.join(
+    os.path.dirname(os.path.dirname(__file__)), "data", "platform.db"
+)
+OUTPUT_PATH = os.path.join(
+    os.path.dirname(os.path.dirname(__file__)), "data", "effectiveness_analysis.json"
+)
 
 SIGNAL_START = date(2024, 10, 1)
-SIGNAL_END   = date(2026, 9, 15)   # DailyPrice ends 2026-10-28; need 22 forward bars
+SIGNAL_END = date(2026, 9, 15)  # DailyPrice ends 2026-10-28; need 22 forward bars
 SAMPLE_STOCKS = 150
-MIN_TOTAL_BARS = 300    # total bars in full period
-MIN_HIST_BARS = 70      # bars before signal needed (60 for MA60 + 10 slope lookback)
-MIN_FWD_BARS  = 22      # forward bars needed for 20D simulation
-SIGNAL_STEP_DAYS = 5    # weekly-ish signal checks
-EXPIRY_DAYS = 10        # WAIT_FOR_* expiry window
-DEDUP_WINDOW = 28       # calendar days for 28-day dedup
+MIN_TOTAL_BARS = 300  # total bars in full period
+MIN_HIST_BARS = 70  # bars before signal needed (60 for MA60 + 10 slope lookback)
+MIN_FWD_BARS = 22  # forward bars needed for 20D simulation
+SIGNAL_STEP_DAYS = 5  # weekly-ish signal checks
+EXPIRY_DAYS = 10  # WAIT_FOR_* expiry window
+DEDUP_WINDOW = 28  # calendar days for 28-day dedup
 
 # Walk-forward windows (no parameter fitting; purely chronological stratification)
 WALK_FORWARD_WINDOWS = [
-    {"name": "W1", "test_start": date(2025, 1, 1),  "test_end": date(2025, 2, 28), "embargo_days": 25, "is_oos": False},
-    {"name": "W2", "test_start": date(2025, 3, 1),  "test_end": date(2025, 4, 30), "embargo_days": 25, "is_oos": False},
-    {"name": "W3", "test_start": date(2025, 5, 1),  "test_end": date(2025, 6, 30), "embargo_days": 25, "is_oos": False},
-    {"name": "W4", "test_start": date(2025, 7, 1),  "test_end": date(2025, 8, 31), "embargo_days": 25, "is_oos": False},
-    {"name": "W5", "test_start": date(2025, 9, 1),  "test_end": date(2025, 10, 31), "embargo_days": 25, "is_oos": False},
-    {"name": "W6", "test_start": date(2025, 11, 1), "test_end": date(2025, 12, 31), "embargo_days": 25, "is_oos": False},
-    {"name": "W7", "test_start": date(2026, 1, 1),  "test_end": date(2026, 2, 28), "embargo_days": 25, "is_oos": False},
-    {"name": "W8", "test_start": date(2026, 3, 1),  "test_end": date(2026, 4, 30), "embargo_days": 25, "is_oos": False},
-    {"name": "W9", "test_start": date(2026, 5, 1),  "test_end": date(2026, 6, 30), "embargo_days": 25, "is_oos": False},
-    {"name": "OOS", "test_start": date(2026, 7, 1), "test_end": date(2026, 9, 15), "embargo_days": 25, "is_oos": True},
+    {
+        "name": "W1",
+        "test_start": date(2025, 1, 1),
+        "test_end": date(2025, 2, 28),
+        "embargo_days": 25,
+        "is_oos": False,
+    },
+    {
+        "name": "W2",
+        "test_start": date(2025, 3, 1),
+        "test_end": date(2025, 4, 30),
+        "embargo_days": 25,
+        "is_oos": False,
+    },
+    {
+        "name": "W3",
+        "test_start": date(2025, 5, 1),
+        "test_end": date(2025, 6, 30),
+        "embargo_days": 25,
+        "is_oos": False,
+    },
+    {
+        "name": "W4",
+        "test_start": date(2025, 7, 1),
+        "test_end": date(2025, 8, 31),
+        "embargo_days": 25,
+        "is_oos": False,
+    },
+    {
+        "name": "W5",
+        "test_start": date(2025, 9, 1),
+        "test_end": date(2025, 10, 31),
+        "embargo_days": 25,
+        "is_oos": False,
+    },
+    {
+        "name": "W6",
+        "test_start": date(2025, 11, 1),
+        "test_end": date(2025, 12, 31),
+        "embargo_days": 25,
+        "is_oos": False,
+    },
+    {
+        "name": "W7",
+        "test_start": date(2026, 1, 1),
+        "test_end": date(2026, 2, 28),
+        "embargo_days": 25,
+        "is_oos": False,
+    },
+    {
+        "name": "W8",
+        "test_start": date(2026, 3, 1),
+        "test_end": date(2026, 4, 30),
+        "embargo_days": 25,
+        "is_oos": False,
+    },
+    {
+        "name": "W9",
+        "test_start": date(2026, 5, 1),
+        "test_end": date(2026, 6, 30),
+        "embargo_days": 25,
+        "is_oos": False,
+    },
+    {
+        "name": "OOS",
+        "test_start": date(2026, 7, 1),
+        "test_end": date(2026, 9, 15),
+        "embargo_days": 25,
+        "is_oos": True,
+    },
 ]
 
 
 # ── Data loading ──────────────────────────────────────────────────────────────
+
 
 def _load_all_ohlcv(conn: sqlite3.Connection, stock_id: str) -> pd.DataFrame:
     rows = conn.execute(
@@ -70,7 +135,11 @@ def _load_all_ohlcv(conn: sqlite3.Connection, stock_id: str) -> pd.DataFrame:
         "FROM daily_prices "
         "WHERE stock_id=? AND date BETWEEN ? AND ? "
         "ORDER BY date",
-        (stock_id, str(SIGNAL_START - timedelta(days=200)), str(SIGNAL_END + timedelta(days=50)))
+        (
+            stock_id,
+            str(SIGNAL_START - timedelta(days=200)),
+            str(SIGNAL_END + timedelta(days=50)),
+        ),
     ).fetchall()
     if not rows:
         return pd.DataFrame()
@@ -92,7 +161,7 @@ def _compute_regime_lookup(conn: sqlite3.Connection) -> Dict[date, str]:
     rows = conn.execute(
         "SELECT date, close FROM daily_prices "
         "WHERE stock_id='0050' AND date BETWEEN ? AND ? ORDER BY date",
-        (str(SIGNAL_START - timedelta(days=100)), str(SIGNAL_END + timedelta(days=10)))
+        (str(SIGNAL_START - timedelta(days=100)), str(SIGNAL_END + timedelta(days=10))),
     ).fetchall()
 
     if not rows:
@@ -107,11 +176,11 @@ def _compute_regime_lookup(conn: sqlite3.Connection) -> Dict[date, str]:
             regime_map[d] = "unknown"
             continue
 
-        ma20 = sum(closes[i-19:i+1]) / 20
+        ma20 = sum(closes[i - 19 : i + 1]) / 20
 
         # 10-bar MA20 slope
         if i >= 29:
-            ma20_prev = sum(closes[i-29:i-9]) / 20
+            ma20_prev = sum(closes[i - 29 : i - 9]) / 20
             slope_pct = (ma20 - ma20_prev) / ma20_prev * 100 if ma20_prev > 0 else 0.0
         else:
             slope_pct = 0.0
@@ -129,6 +198,7 @@ def _compute_regime_lookup(conn: sqlite3.Connection) -> Dict[date, str]:
 
 # ── Signal enrichment ─────────────────────────────────────────────────────────
 
+
 def _enrich_signal(
     signal_date: date,
     stock_id: str,
@@ -139,7 +209,7 @@ def _enrich_signal(
     ma20: float,
     ma20_gap_pct: float,
     prior_20d_high: Optional[float],
-    history: pd.DataFrame,          # bars UP TO AND INCLUDING signal_date
+    history: pd.DataFrame,  # bars UP TO AND INCLUDING signal_date
     regime_lookup: Dict[date, str],
 ) -> dict:
     """
@@ -169,7 +239,9 @@ def _enrich_signal(
         # Slope: compare MA60 now vs 10 bars ago
         if n >= 70:
             ma60_prev = round(sum(closes[-70:-10]) / 60, 4)
-            ma60_slope_pct = round((ma60 - ma60_prev) / ma60_prev * 100, 4) if ma60_prev > 0 else 0.0
+            ma60_slope_pct = (
+                round((ma60 - ma60_prev) / ma60_prev * 100, 4) if ma60_prev > 0 else 0.0
+            )
             ma60_trend = classify_ma_slope(ma60_slope_pct)
 
     close_now = closes[-1] if closes else entry_price
@@ -234,7 +306,9 @@ def _run_simulation(
     if len(post_bars) < MIN_FWD_BARS:
         return None, None, False, "INSUFFICIENT_HIST", {}
 
-    v1_trade = sim.simulate_v1(signal_date, sig_dict["stock_id"], stop_price, target_price, ohlcv)
+    v1_trade = sim.simulate_v1(
+        signal_date, sig_dict["stock_id"], stop_price, target_price, ohlcv
+    )
     if v1_trade.fill_price and v1_trade.fill_price >= target_price:
         return None, None, False, "GAP_UP_PERVERSE", {}
 
@@ -283,13 +357,21 @@ def _run_simulation(
 
 # ── Main ──────────────────────────────────────────────────────────────────────
 
+
 def run_effectiveness_analysis() -> None:
     if not os.path.exists(DB_PATH):
         print(f"ERROR: Local SQLite not found at {DB_PATH}")
         return
 
     from src.analyzers.entry_timing import EntryTimingAnalyzer
-    from src.research.effectiveness_analyzer import EnrichedSignal, run_data_integrity_audit, run_group_analysis, run_ma20_audit, run_sensitivity_matrix, run_walk_forward
+    from src.research.effectiveness_analyzer import (
+        EnrichedSignal,
+        run_data_integrity_audit,
+        run_group_analysis,
+        run_ma20_audit,
+        run_sensitivity_matrix,
+        run_walk_forward,
+    )
     from src.research.execution_simulator import EntryTimingExecutionSimulator
 
     conn = sqlite3.connect(DB_PATH)
@@ -301,14 +383,21 @@ def run_effectiveness_analysis() -> None:
     print("WARNING: RESEARCH ONLY — NOT A LIVE BUY SIGNAL\n")
 
     # ── Select stocks ─────────────────────────────────────────────────────────
-    rows = conn.execute("""
+    rows = conn.execute(
+        """
         SELECT stock_id FROM daily_prices
         WHERE date BETWEEN ? AND ?
         GROUP BY stock_id HAVING COUNT(*) >= ?
         ORDER BY stock_id
         LIMIT ?
-    """, (str(SIGNAL_START - timedelta(days=200)), str(SIGNAL_END + timedelta(days=50)),
-          MIN_TOTAL_BARS, SAMPLE_STOCKS)).fetchall()
+    """,
+        (
+            str(SIGNAL_START - timedelta(days=200)),
+            str(SIGNAL_END + timedelta(days=50)),
+            MIN_TOTAL_BARS,
+            SAMPLE_STOCKS,
+        ),
+    ).fetchall()
     stock_ids = [r[0] for r in rows]
     print(f"Eligible stocks: {len(stock_ids)}")
 
@@ -346,7 +435,11 @@ def run_effectiveness_analysis() -> None:
                 continue
 
             result = analyzer.analyze(stock_id, hist)
-            if result.entry_label not in ("ENTRY_READY", "WAIT_FOR_PULLBACK", "WAIT_FOR_BREAKOUT"):
+            if result.entry_label not in (
+                "ENTRY_READY",
+                "WAIT_FOR_PULLBACK",
+                "WAIT_FOR_BREAKOUT",
+            ):
                 continue
             if result.stop_price is None or result.target_price is None:
                 continue
@@ -360,13 +453,15 @@ def run_effectiveness_analysis() -> None:
                 target_price=float(result.target_price),
                 ma20=float(result.ma20) if result.ma20 else 0.0,
                 ma20_gap_pct=float(result.ma20_gap_pct) if result.ma20_gap_pct else 0.0,
-                prior_20d_high=float(result.prior_20d_high) if result.prior_20d_high else None,
+                prior_20d_high=(
+                    float(result.prior_20d_high) if result.prior_20d_high else None
+                ),
                 history=hist,
                 regime_lookup=regime_lookup,
             )
             enriched_kw["is_raw"] = True
             enriched_kw["is_dedup_kept"] = True  # will be updated in dedup pass
-            enriched_kw["is_matured"] = True       # will be updated after simulation
+            enriched_kw["is_matured"] = True  # will be updated after simulation
 
             # Cache ohlcv slice for simulation
             full_ohlcv = df[df["date"] >= signal_date - timedelta(days=5)].copy()
@@ -376,7 +471,9 @@ def run_effectiveness_analysis() -> None:
 
         signal_date += timedelta(days=SIGNAL_STEP_DAYS)
 
-    print(f"Raw signals generated: {len(all_raw)}  (skipped {skipped} low-history checks)")
+    print(
+        f"Raw signals generated: {len(all_raw)}  (skipped {skipped} low-history checks)"
+    )
 
     # ── 28-day dedup ─────────────────────────────────────────────────────────
     seen: Dict[str, date] = {}
@@ -408,16 +505,32 @@ def run_effectiveness_analysis() -> None:
             v1_ret, v2_ret, v2_filled, skip_reason, extra = _run_simulation(
                 sig, ohlcv, sim, EXPIRY_DAYS
             )
-            sig["is_matured"] = (v1_ret is not None)
+            sig["is_matured"] = v1_ret is not None
             sig["v1_ret"] = v1_ret
             sig["v2_ret"] = v2_ret
             sig["v2_filled"] = v2_filled
             sig["v2_no_fill_reason"] = skip_reason or extra.get("v2_no_fill_reason")
-            sig["paired_delta"] = round(v2_ret - v1_ret, 4) if (v1_ret is not None and v2_ret is not None) else None
-            sig.update({k: extra.get(k) for k in [
-                "v1_stop_hit", "v1_target_hit", "v2_stop_hit", "v2_target_hit",
-                "v1_mae", "v1_mfe", "v2_mae", "v2_mfe", "v2_waiting_days",
-            ]})
+            sig["paired_delta"] = (
+                round(v2_ret - v1_ret, 4)
+                if (v1_ret is not None and v2_ret is not None)
+                else None
+            )
+            sig.update(
+                {
+                    k: extra.get(k)
+                    for k in [
+                        "v1_stop_hit",
+                        "v1_target_hit",
+                        "v2_stop_hit",
+                        "v2_target_hit",
+                        "v1_mae",
+                        "v1_mfe",
+                        "v2_mae",
+                        "v2_mfe",
+                        "v2_waiting_days",
+                    ]
+                }
+            )
 
         # Build EnrichedSignal
         es = EnrichedSignal(
@@ -461,24 +574,35 @@ def run_effectiveness_analysis() -> None:
         )
         enriched_signals.append(es)
 
-    valid_paired = sum(1 for s in enriched_signals
-                       if s.is_dedup_kept and s.is_matured
-                       and s.v1_ret is not None and s.v2_ret is not None)
+    valid_paired = sum(
+        1
+        for s in enriched_signals
+        if s.is_dedup_kept
+        and s.is_matured
+        and s.v1_ret is not None
+        and s.v2_ret is not None
+    )
     print(f"done  (valid paired: {valid_paired}, sim errors: {sim_errors})")
 
     # ── Sensitivity variants ───────────────────────────────────────────────────
     print("Running sensitivity variants...", end=" ", flush=True)
 
-    def _build_variant_signals(expiry_days: int, extra_fees: float = 0.0, dedup_only: bool = True) -> List[EnrichedSignal]:
+    def _build_variant_signals(
+        expiry_days: int, extra_fees: float = 0.0, dedup_only: bool = True
+    ) -> List[EnrichedSignal]:
         """Re-run simulation with different parameters on the same raw signals."""
         variant_sigs = []
         for sig in all_raw:
             if dedup_only and not sig["is_dedup_kept"]:
                 continue
-            ohlcv = ohlcv_cache.get((sig["stock_id"], sig["signal_date"]), pd.DataFrame())
+            ohlcv = ohlcv_cache.get(
+                (sig["stock_id"], sig["signal_date"]), pd.DataFrame()
+            )
             if ohlcv.empty:
                 continue
-            v1r, v2r, v2f, _, extra = _run_simulation(sig, ohlcv, sim, expiry_days, extra_fees)
+            v1r, v2r, v2f, _, extra = _run_simulation(
+                sig, ohlcv, sim, expiry_days, extra_fees
+            )
             if v1r is None or v2r is None:
                 continue
             es = EnrichedSignal(
@@ -501,7 +625,9 @@ def run_effectiveness_analysis() -> None:
                 ma20_gap_bucket=sig.get("ma20_gap_bucket", "0-2%"),
                 market_regime=sig.get("market_regime", "unknown"),
                 planned_entry_price=sig.get("planned_entry_price", 0.0),
-                v1_ret=v1r, v2_ret=v2r, v2_filled=v2f,
+                v1_ret=v1r,
+                v2_ret=v2r,
+                v2_filled=v2f,
                 v1_stop_hit=extra.get("v1_stop_hit", False),
                 v1_target_hit=extra.get("v1_target_hit", False),
                 v2_stop_hit=extra.get("v2_stop_hit", False),
@@ -520,14 +646,45 @@ def run_effectiveness_analysis() -> None:
             variant_sigs.append(es)
         return variant_sigs
 
-    base_sigs = [s for s in enriched_signals if s.is_dedup_kept and s.is_matured and s.v1_ret is not None and s.v2_ret is not None]
+    base_sigs = [
+        s
+        for s in enriched_signals
+        if s.is_dedup_kept
+        and s.is_matured
+        and s.v1_ret is not None
+        and s.v2_ret is not None
+    ]
     sens_variants = [
-        {"name": "base",           "description": "Base: expiry=10d, fees=0.585%", "signals": base_sigs},
-        {"name": "expiry_5",       "description": "Short wait: expiry=5d",         "signals": _build_variant_signals(5)},
-        {"name": "expiry_3",       "description": "Very short wait: expiry=3d",    "signals": _build_variant_signals(3)},
-        {"name": "expiry_15",      "description": "Long wait: expiry=15d",         "signals": _build_variant_signals(15)},
-        {"name": "high_fees_0.8",  "description": "Higher fees: 0.8% round-trip",  "signals": _build_variant_signals(10, extra_fees=0.215)},
-        {"name": "no_dedup",       "description": "All raw signals (no 28d dedup)", "signals": _build_variant_signals(10, dedup_only=False)},
+        {
+            "name": "base",
+            "description": "Base: expiry=10d, fees=0.585%",
+            "signals": base_sigs,
+        },
+        {
+            "name": "expiry_5",
+            "description": "Short wait: expiry=5d",
+            "signals": _build_variant_signals(5),
+        },
+        {
+            "name": "expiry_3",
+            "description": "Very short wait: expiry=3d",
+            "signals": _build_variant_signals(3),
+        },
+        {
+            "name": "expiry_15",
+            "description": "Long wait: expiry=15d",
+            "signals": _build_variant_signals(15),
+        },
+        {
+            "name": "high_fees_0.8",
+            "description": "Higher fees: 0.8% round-trip",
+            "signals": _build_variant_signals(10, extra_fees=0.215),
+        },
+        {
+            "name": "no_dedup",
+            "description": "All raw signals (no 28d dedup)",
+            "signals": _build_variant_signals(10, dedup_only=False),
+        },
     ]
     print("done")
 
@@ -581,25 +738,27 @@ def run_effectiveness_analysis() -> None:
             return [_jsonify(x) for x in obj]
         return obj
 
-    output = _jsonify({
-        "generated_at": str(date.today()),
-        "config": {
-            "signal_start": SIGNAL_START,
-            "signal_end": SIGNAL_END,
-            "sample_stocks": SAMPLE_STOCKS,
-            "step_days": SIGNAL_STEP_DAYS,
-            "expiry_days": EXPIRY_DAYS,
-            "dedup_window": DEDUP_WINDOW,
-        },
-        "total_raw_signals": len(all_raw),
-        "total_deduped_signals": deduped_count,
-        "data_integrity_audit": integrity,
-        "ma20_audit": ma20_audit,
-        "group_analysis": group_analysis,
-        "walk_forward": walk_forward,
-        "sensitivity_matrix": sensitivity,
-        "summary": summary,
-    })
+    output = _jsonify(
+        {
+            "generated_at": str(date.today()),
+            "config": {
+                "signal_start": SIGNAL_START,
+                "signal_end": SIGNAL_END,
+                "sample_stocks": SAMPLE_STOCKS,
+                "step_days": SIGNAL_STEP_DAYS,
+                "expiry_days": EXPIRY_DAYS,
+                "dedup_window": DEDUP_WINDOW,
+            },
+            "total_raw_signals": len(all_raw),
+            "total_deduped_signals": deduped_count,
+            "data_integrity_audit": integrity,
+            "ma20_audit": ma20_audit,
+            "group_analysis": group_analysis,
+            "walk_forward": walk_forward,
+            "sensitivity_matrix": sensitivity,
+            "summary": summary,
+        }
+    )
 
     os.makedirs(os.path.dirname(OUTPUT_PATH), exist_ok=True)
     with open(OUTPUT_PATH, "w") as f:
@@ -618,7 +777,7 @@ def _print_summary(output: dict, walk_forward: list, sensitivity: list) -> None:
     print("\n" + "=" * 60)
     print("ENTRY TIMING V2 EFFECTIVENESS ANALYSIS — SUMMARY")
     print("=" * 60)
-    print(f"\n── Data ──")
+    print("\n── Data ──")
     print(f"  Raw signals:          {output['total_raw_signals']}")
     print(f"  After dedup:          {output['total_deduped_signals']}")
     print(f"  Matured & paired:     {s['overall_n']}")
@@ -626,14 +785,17 @@ def _print_summary(output: dict, walk_forward: list, sensitivity: list) -> None:
     print(f"  Concentration warn:   {integrity.get('concentration_warning')}")
     print(f"  MA20 audit:           {output['ma20_audit'].get('assessment')}")
 
-    print(f"\n── Overall (All Windows) ──")
-    _fmt = lambda v: f"{v:+.2f}%" if v is not None else "N/A"
+    print("\n── Overall (All Windows) ──")
+
+    def _fmt(v):
+        return f"{v:+.2f}%" if v is not None else "N/A"
+
     print(f"  V1 mean:              {_fmt(s.get('overall_v1_mean'))}")
     print(f"  V2 FOS mean:          {_fmt(s.get('overall_v2_mean'))}")
     print(f"  Paired Delta (V2-V1): {_fmt(s.get('overall_paired_delta'))}")
     print(f"  Fill Rate:            {s.get('overall_fill_rate')}%")
 
-    print(f"\n── Walk-forward ──")
+    print("\n── Walk-forward ──")
     for w in walk_forward:
         tag = " [OOS]" if w.get("is_oos") else ""
         pf = w.get("pass_fail", "?")
@@ -641,12 +803,12 @@ def _print_summary(output: dict, walk_forward: list, sensitivity: list) -> None:
         n = w.get("n", 0)
         print(f"  {w['name']:<6}{tag:<6}: {pf:<18} delta={_fmt(delta)}  n={n}")
 
-    print(f"\n── OOS ──")
+    print("\n── OOS ──")
     print(f"  OOS delta:            {_fmt(s.get('oos_paired_delta'))}")
     print(f"  OOS n:                {s.get('oos_n')}")
     print(f"  OOS pass/fail:        {s.get('oos_pass_fail')}")
 
-    print(f"\n── Sensitivity ──")
+    print("\n── Sensitivity ──")
     for v in sensitivity:
         if v["variant"] == "_overall":
             print(f"  Overall robustness:  {v['note']}")
