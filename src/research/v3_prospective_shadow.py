@@ -69,8 +69,8 @@ V3_COMPARISON_HASH = "1feb7a6b294a063d"
 # Prospective capture window: decisions must be captured within N hours of market close
 CAPTURE_WINDOW_HOURS = 2
 
-# Min stocks for FULL MARKET gate (must match full_market_freshness_gate.MIN_COVERED_STOCKS)
-MIN_COVERED_STOCKS = 5000
+# Min stocks for FULL MARKET gate — imported from gate module to stay in sync
+from src.research.full_market_freshness_gate import MIN_COVERED_STOCKS
 
 # Statistical thresholds for evidence reporting
 MIN_SIGNALS_FOR_CI = 20

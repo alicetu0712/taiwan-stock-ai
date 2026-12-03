@@ -60,12 +60,13 @@ from src.research.v3_prospective_shadow import (
 
 AR_VERSION = "v3_activation_readiness_v1"
 
-# TWSE-only proxy threshold: TWSE has ~826 registered + ~1150 unregistered ≈ 1976 total.
-# 1500 is a conservative floor: if non-0050 >= 1500 we can infer TWSE data is present.
-TWSE_PROXY_MIN = 1_500
+# TWSE-only proxy threshold: post-RC2 clean universe TWSE ≈ 723 non-0050 stocks.
+# 1,000 is a conservative floor: if non-0050 >= 1,000 we can infer TWSE data is present.
+TWSE_PROXY_MIN = 1_000
 
-# TPEx proxy: same as full market gate (>= 5000 means both TWSE+TPEx present)
-TPEX_PROXY_MIN = MIN_COVERED_STOCKS  # 5000
+# TPEx proxy: requires TWSE+TPEx combined (>= observed reference ~1,595 means both present).
+# Updated from 5,000 (warrant era) to 1,595 (observed TWSE+TPEx average, Nov 2026 post-RC2).
+TPEX_PROXY_MIN = 1_595
 
 # State/log files for cron evidence
 _STATE_FILE = Path("data/.cron_state.json")

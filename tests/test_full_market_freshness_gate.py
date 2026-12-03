@@ -250,29 +250,30 @@ def test_FM14_blocked_status_prevents_prospective():
 
 
 def test_FM15_min_covered_stocks_constant():
-    """MIN_COVERED_STOCKS must be >= 5000 to block TWSE-only partial market writes.
+    """MIN_COVERED_STOCKS must be >= 1,000 to block near-empty market writes.
 
-    Calibrated: TWSE-only ≈ 1,976 non-0050; TWSE+TPEx ≈ 6,956.
-    Threshold < 1,977 would let a TWSE-only write pass as FULL_MARKET_FRESH.
+    Updated from 5,000 (warrant era) to 1,500 (clean post-RC2 universe, Nov 2026).
+    Calibrated: TWSE-only ≈ 723 non-0050; TWSE+TPEx ≈ 1,595.
+    Threshold of 1,500 correctly blocks TWSE-only (723) while passing TWSE+TPEx (1,595+).
     """
-    assert MIN_COVERED_STOCKS >= 5_000
+    assert 1_000 <= MIN_COVERED_STOCKS <= 2_000
 
 
-def test_FM21_twse_only_1976_is_blocked(tmp_path):
-    """TWSE-only write (~1,976 non-0050) must NOT pass as FULL_MARKET_FRESH.
+def test_FM21_twse_only_723_is_blocked(tmp_path):
+    """TWSE-only write (~723 non-0050) must NOT pass as FULL_MARKET_FRESH.
 
-    Root cause of defect: with threshold=1,000 these 1,976 stocks would pass.
-    With threshold=5,000 they correctly show PARTIAL_MARKET_UPDATE.
+    Post-RC2 clean universe: TWSE-only ≈ 723 stocks, TWSE+TPEx ≈ 1,595.
+    With threshold=1,500: 723 < 1,500 → PARTIAL_MARKET_UPDATE (blocked).
     """
     db = _make_db(tmp_path)
     conn = sqlite3.connect(db)
     _insert(conn, "0050", "2026-11-05")
-    for i in range(1_976):  # realistic TWSE-only stock count (4-digit non-0050)
+    for i in range(723):  # realistic TWSE-only stock count (clean post-RC2)
         _insert(conn, f"{2000 + i:04d}", "2026-11-05")
     r = check_market_freshness(conn, date(2026, 11, 5), is_trading_day=True)
     conn.close()
     assert r.status == FreshnessStatus.PARTIAL_MARKET_UPDATE, (
-        f"TWSE-only (1,976 stocks) should be PARTIAL_MARKET_UPDATE, got {r.status}. "
+        f"TWSE-only (723 stocks) should be PARTIAL_MARKET_UPDATE, got {r.status}. "
         f"threshold={MIN_COVERED_STOCKS}, non_bm_count={r.non_benchmark_count}"
     )
     assert r.is_blocked, "TWSE-only scenario must be blocked (shadow must not run)"

@@ -628,8 +628,11 @@ class TestTC09_CoverageGate:
 
         assert _TPEX_MIN_STOCKS == 50
 
-    def test_min_covered_stocks_5000(self):
-        """backfill_daily_prices.py uses 5000 to decide if a date needs re-fetching."""
+    def test_min_covered_stocks_1500(self):
+        """backfill_daily_prices.py uses 1500 to decide if a date needs re-fetching.
+
+        Updated from 5000 (warrant era) to 1500 (clean post-RC2 universe, Nov 2026).
+        """
         import os
 
         spec_path = os.path.join(
@@ -640,8 +643,8 @@ class TestTC09_CoverageGate:
         with open(spec_path) as f:
             content = f.read()
         assert (
-            "_MIN_COVERED_STOCKS = 5_000" in content
-            or "_MIN_COVERED_STOCKS = 5000" in content
+            "_MIN_COVERED_STOCKS = 1_500" in content
+            or "_MIN_COVERED_STOCKS = 1500" in content
         )
 
     def test_coverage_gate_passes_with_enough_stocks(self):

@@ -172,11 +172,33 @@ def test_AR03_market_coverage_pass_full_market():
 
 
 def test_AR04_market_coverage_fail_twse_only():
-    """AR-04: Market coverage gate FAIL with TWSE-only data (1800 stocks < 5000)."""
-    conn = _make_twse_only_db("2026-11-06")
+    """AR-04: Market coverage gate FAIL with partial data (723 stocks < 1500 threshold).
+
+    Updated: post-RC2 clean TWSE-only count ≈ 723 stocks. Threshold updated to 1,500.
+    """
+    conn = sqlite3.connect(":memory:")
+    conn.executescript("""
+        CREATE TABLE daily_prices (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            stock_id TEXT, date TEXT, open REAL, high REAL, low REAL,
+            close REAL, volume REAL, amount REAL, change_pct REAL
+        );
+        CREATE TABLE stocks (stock_id TEXT PRIMARY KEY, name TEXT, market TEXT);
+    """)
+    conn.execute(
+        "INSERT INTO daily_prices (stock_id, date, open, high, low, close, volume, amount, change_pct) "
+        "VALUES ('0050', '2026-11-06', 99.0, 100.0, 98.0, 99.5, 50000.0, 4975000.0, -0.5)"
+    )
+    for i in range(723):  # post-RC2 TWSE-only count
+        conn.execute(
+            "INSERT INTO daily_prices (stock_id, date, open, high, low, close, volume, amount, change_pct) "
+            "VALUES (?, '2026-11-06', 50.0, 51.0, 49.0, 50.5, 1000.0, 50500.0, 0.0)",
+            (f"{2000 + i}",),
+        )
+    conn.commit()
     r = check_market_coverage_gate(conn, "2026-11-06")
     assert r.status == DataGateStatus.FAIL_PARTIAL_MARKET
-    assert r.stock_count == 1800
+    assert r.stock_count == 723
     conn.close()
 
 
@@ -574,20 +596,27 @@ def test_AR32_market_gate_report_blocked_no_0050():
 
 
 def test_AR33_twse_proxy_threshold():
-    """AR-33: TWSE proxy passes at >= 1500 non-0050 stocks."""
-    assert TWSE_PROXY_MIN == 1_500
-    # Verify threshold logic
+    """AR-33: TWSE proxy passes at >= TWSE_PROXY_MIN (1000) non-0050 stocks.
+
+    Updated: TWSE_PROXY_MIN updated from 1,500 to 1,000 (post-RC2 TWSE ≈ 723 stocks).
+    With 1800 stocks >= TPEX_PROXY_MIN (1595), result is 'both_present', not 'twse_only'.
+    """
+    assert TWSE_PROXY_MIN == 1_000
+    assert TPEX_PROXY_MIN == 1_595
+    # 1800 stocks >= TPEX_PROXY_MIN (1595) → both_present
     conn = _make_twse_only_db("2026-11-06")  # 1800 non-0050 stocks
     adapter = _make_readonly_adapter_from_conn(conn)
     report = build_market_data_gate_report(adapter, "2026-11-06")
-    assert "PASS(proxy:twse_only)" in report.twse_status
-    assert "FAIL(proxy:tpex_missing)" in report.tpex_status
+    assert "PASS(proxy:both_present)" in report.tpex_status
     conn.close()
 
 
 def test_AR34_tpex_proxy_requires_full_market():
-    """AR-34: TPEx proxy requires >= 5000 non-0050 stocks."""
-    assert TPEX_PROXY_MIN == MIN_COVERED_STOCKS  # 5000
+    """AR-34: TPEx proxy requires >= TPEX_PROXY_MIN (1595) non-0050 stocks.
+
+    Updated: TPEX_PROXY_MIN updated from 5,000 to 1,595 (post-RC2 TWSE+TPEx ≈ 1,595).
+    """
+    assert TPEX_PROXY_MIN == 1_595
     conn = _make_full_market_db("2026-11-06")
     adapter = _make_readonly_adapter_from_conn(conn)
     report = build_market_data_gate_report(adapter, "2026-11-06")

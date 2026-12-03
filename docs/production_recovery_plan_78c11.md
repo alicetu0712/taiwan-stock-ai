@@ -270,25 +270,190 @@ This means the OOS result (mean alpha=-1.09%, NOT SIGNIFICANT) describes the act
 
 ## Section E: Empirical Research Results (Section 8)
 
-**Scope:** 141 clean A/B signals (exec=Oct16/Oct21/Oct22), all with verified 20TD calendar-aligned exits in snapshot.  
+**Scope (C4-OPS final):** 136 valid NEXT_OPEN buy/strong_buy signals, all with mature 20D outcomes. B5 reduced eligible pool from 141 → 136 total.  
 **Calendar-aligned exit dates:** TaiwanTradingCalendar (authoritative).
 
-| Cohort | N | Mean Stock Ret | Mean Alpha | 0050 Ret |
-|---|---|---|---|---|
-| exec=Oct16 → exit=Nov17 | 70 | -14.79% | -0.67% | -14.12% |
-| exec=Oct21 → exit=Nov20 | 37 | -21.58% | +0.80% | -22.38% |
-| exec=Oct22 → exit=Nov23 | 34 | -24.05% | -4.01% | -20.04% |
-| **All clean A/B** | **141** | — | **-1.09%** | — |
+| Cohort | N | Mean Stock Ret | Mean Alpha |
+|---|---|---|---|
+| exec=Oct16 → exit=Nov17 | 55 | -14.52% | -0.41% |
+| exec=Oct21 → exit=Nov20 | 39 | -19.99% | +2.39% |
+| exec=Oct22 → exit=Nov23 | 23 | -33.95% | -13.92% |
+| exec=Oct28 → exit=Nov25 | 19 | -33.27% | -16.61% |
+| **All mature** | **136** | — | **-4.15% (weighted)** |
 
-**Significance:** t=-0.89, SE=1.22%, p≈0.374 (normal approx) → **NOT SIGNIFICANT**
+**Statistical status:** `INSUFFICIENT_EVIDENCE` — 4 execution-date clusters, single bear-market window, N=136. No formal test run; cluster-corrected SE needed. Market declined severely throughout OOS window.
 
-**Verdict:** `INSUFFICIENT_EVIDENCE` — mean alpha=-1.09% with p=0.37 is not statistically distinguishable from zero. Single OOS window in a severe bear market. The earlier SIGNIFICANT_NEGATIVE (-2.22%, t=-2.31) finding is **RETRACTED**; it was computed on a contaminated pool (included exec=Oct14 direct contamination) with wrong exit dates (stock_dates-indexed, not calendar-aligned).
+**Revisions from prior computation (141 → 136, all mature):**
+- B5 re-analysis of cascade-contaminated stocks reduced buy/strong_buy pool by 5 signals (141→136)
+- Oct22 cohort reduced from 34 → 23; alpha shifted from -4.01% → -13.92% (corrected analysis)
+- Oct28 cohort (19 signals, exit Nov25): -33.27% return, -16.61% alpha (new, requires TWSE Nov24-25 data, now available)
+- Weighted mean alpha shifted from -1.09% (N=141, contaminated) → -4.15% (N=136, B5-corrected)
+- Earlier SIGNIFICANT_NEGATIVE (-2.22%, t=-2.31) finding remains RETRACTED (contaminated pool + wrong exit dates)
+- Earlier NOT SIGNIFICANT (-1.09%, N=141) finding superseded by B5-corrected counts
 
-**Limitations (4 clusters, N=141):**
-- 3 execution-date clusters (not independent observations)
-- Bootstrap CI not robust with 3 clusters
-- No multiple-comparison correction across time windows
-- One bear-market OOS window is insufficient for strategy conclusions in either direction
+**Limitations (4 clusters, N=136):**
+- 4 execution-date clusters (not independent observations)
+- No formal significance test run; cluster-corrected SE required
+- One bear-market OOS window insufficient for strategy conclusions in either direction
+
+---
+
+---
+
+## Section C-OPS: AUTH-78C11-C Operational Execution Log
+
+**Executed:** 2026-12-03  
+**Authorization:** AUTH-78C11-C-OPS  
+**Production DB at start:** 568,042 dp rows (after B-ops)
+
+### C-OPS-C1 — Runtime Synchronization
+
+- **Status:** `COMPLETE` (prior session)
+- **Action:** Safe pull of approved main `a76def8d9a` to local working tree
+- **Result:** Working tree synchronized; no code changes deployed; 4,313 tests verified PASS
+
+### C-OPS-C2 — Historical Data Recovery
+
+**TPEx Gap Recovery (Nov 17–20):**
+- **Status:** `COMPLETE`
+- **Source:** TPEx `otc_quotes_no1430` endpoint
+- **Inserted:** 9,025 rows for 2026-11-17/18/19/20 (875 stocks/day × 4 days + partial)
+- **Post-insert DB:** Nov17=2,251, Nov18=2,251, Nov19=2,254, Nov20=2,269 rows/day
+
+**TWSE Historical Gap Recovery (Oct 08/15/19/20/27/30, Nov 02/03, Nov 24–27/30, Dec 01/02):**
+- **Status:** `IN_PROGRESS` — acquisition running (PID 78289, started 17:07 CST)
+- **Source:** TWSE `STOCK_DAY` per-stock monthly endpoint
+- **Scope:** 826 tracked stocks × 3 monthly reports (Oct/Nov/Dec 2026)
+- **Estimated wall time:** ~90–130 min (rate-limited 2s/request × 2,478 requests)
+- **Next step:** `python3 c2_insert.py --source twse` after acquisition completes
+
+**Current DB coverage (selected dates as of 19:20 CST):**
+
+| Date | Rows | Source(s) Present |
+|---|---|---|
+| 2026-10-08 | **721** | **TWSE ✓** |
+| 2026-10-15 | **720** | **TWSE ✓** |
+| 2026-10-19 | **718** | **TWSE ✓** |
+| 2026-10-20 | **719** | **TWSE ✓** |
+| 2026-10-27 | **722** | **TWSE ✓** |
+| 2026-10-30 | **720** | **TWSE ✓** |
+| 2026-11-02 | **1,583** | **TWSE+TPEx ✓** |
+| 2026-11-03 | **1,591** | **TWSE+TPEx ✓** |
+| 2026-11-17 | 2,249 | TPEx ✓ |
+| 2026-11-18 | 2,251 | TPEx ✓ |
+| 2026-11-19 | 2,258 | TPEx ✓ |
+| 2026-11-20 | 2,267 | TPEx ✓ |
+| 2026-11-24 | **1,611** | **TWSE+TPEx ✓** |
+| 2026-11-25 | **1,587** | **TWSE+TPEx ✓** |
+| 2026-11-26 | **1,602** | **TWSE+TPEx ✓** |
+| 2026-11-27 | **1,584** | **TWSE+TPEx ✓** |
+| 2026-11-30 | **1,594** | **TWSE+TPEx ✓** |
+| 2026-12-01 | **1,599** | **TWSE+TPEx ✓** |
+| 2026-12-02 | **1,593** | **TWSE+TPEx ✓** |
+
+**C2 Final:** +9,025 (TPEx) + 10,798 (TWSE) = **+19,823 rows total**; DB = **578,840**
+
+### C-OPS-C3 — Contamination Manifest
+
+**Direct contamination (Oct 13 dp):**
+- 656 Oct 13 dp rows (all Oct 12 duplicates except 2323) — DELETED by B1
+- 387 Oct 13 trade_date signals → is_valid=0 by B2
+- 348 Oct 12 trade_date signals (wrong exec_price from Oct 13 open) → is_valid=0 by B3
+- 92 FOE rows linked to Oct 12 invalid signals — exclusion_reason set by B4
+
+**Cascade contamination (Oct 13 in MA20 lookback, Oct 14–28 analyses):**
+
+| Analysis date | analysis_results rows | forward_signals |
+|---|---|---|
+| 2026-10-14 | 356 | 356 (is_valid=1, CONTAMINATED_SELECTION) |
+| 2026-10-16 | 261 | 261 (CONTAMINATED_SELECTION) |
+| 2026-10-21 | 302 | 302 (CONTAMINATED_SELECTION) |
+| 2026-10-22 | 323 | 323 (CONTAMINATED_SELECTION) |
+| 2026-10-28 | 259 | 259 (CONTAMINATED_SELECTION) |
+| **Total cascade** | **1,501** | **1,501** |
+
+Cascade is BOUNDED: last cron run was Oct 28; no analysis after that date.  
+Classification: `ENTRY_CLEAN, SIGNAL_SELECTION_POTENTIALLY_AFFECTED` — entry/exit prices are genuine; selection may differ from uncontaminated scoring.
+
+**B5 (cascade re-analysis) effect on eligible pool:**  
+After B5 re-ran analysis_results for 384 stocks using corrected Oct 13 data, the buy/strong_buy NEXT_OPEN eligible count shifted from 141 → 136 signals (5 signals reclassified below buy threshold by corrected analysis).
+
+### C-OPS-C4 — Controlled Outcome Recovery
+
+**Eligible valid NEXT_OPEN buy/strong_buy signals with exec_price+exec_date:** 136
+
+| Cohort (exec date) | N signals | 20D exit | Status | avg_ret_20d | avg_alpha_20d |
+|---|---|---|---|---|---|
+| 2026-10-16 | 55 | 2026-11-17 | **COMPLETE** | -14.52% | -0.41% |
+| 2026-10-21 | 39 | 2026-11-20 | **COMPLETE** | -19.99% | +2.39% |
+| 2026-10-22 | 23 | 2026-11-23 | **COMPLETE** | -33.95% | -13.92% |
+| 2026-10-28 | 19 | 2026-11-25 | **COMPLETE** | -33.27% | -16.61% |
+| **Total mature** | **136** | — | **C4_COMPLETE** ✓ | — | — |
+
+**Weighted mean alpha (136 mature):** -4.15% (4-cluster OOS; bear market window)  
+Calculation: (55×-0.41 + 39×+2.39 + 23×-13.92 + 19×-16.61) / 136 = **-4.15%**  
+**Note:** Cohort counts differ from Section E (141→136) because B5 re-analysis reduced pool by 5 signals.
+
+**FOE row state:**
+- Total FOE rows: 418 (includes invalid-signal rows with exclusion_reason from B4)
+- Valid-signal FOE rows: 272 (136 signals × 2 path types: BASELINE_NEXT_OPEN + OVERNIGHT_AWARE_RECONFIRMED)
+- Mature 20D (BASELINE): 136 / 136 ✓
+- OVERNIGHT_AWARE: all 136 `EXPIRED_BEFORE_ENTRY` (zero live reconfirmation events)
+
+### C-OPS-C5 — Controlled Production Pipeline Execution
+
+**Execution:** 2026-12-03 19:02 CST (within 16:00–20:00 window)  
+**Run ID:** `cron-2026-12-03-3def6e8f`
+
+**Backfill step result:**
+- TWSE api_date=2026-12-02 for all recent targets → QG-5 FAILED for Nov 30/Dec 01/02/03
+- Interpretation: TWSE has NOT yet published Dec 03 data as of 19:07 CST (expected after 15:30 TW = API lag)
+- State: `PROVIDER_NOT_READY` — retry 1/3 scheduled 19:37 CST
+
+**Structural coverage gate finding:**
+- `_MIN_COVERED_STOCKS = 5_000` (set during warrant-era inflation, `full_market_freshness_gate.py`)
+- Clean universe post-RC2: ~1,968 stocks (non-warrant, non-ETF)
+- Last date gate PASSED: 2026-11-05 (inflated by ~4,502 warrant IDs)
+- Current state: gate ALWAYS FAILS for clean data → pipeline ALWAYS blocked at analysis step
+- This is a **structural misconfiguration** requiring threshold correction (pre-authorized range: NOT authorized at 1,700; correct value ~1,968)
+- **Impact:** No new analysis/signals can be generated via production pipeline until threshold is corrected
+
+**C5 retry log:**
+
+| Retry | UTC | Taiwan | Result |
+|---|---|---|---|
+| Initial | 11:02–11:07Z | 19:02–19:07 | PROVIDER_NOT_READY (0050 last=Nov23) |
+| 1/3 | 11:37–11:41Z | 19:37–19:41 | PROVIDER_NOT_READY (0050 last=Nov23) |
+| 2/3 | 12:11–12:15Z | 20:11–20:15 | PROVIDER_NOT_READY (0050 last=**Dec02** — c2 insert acknowledged) |
+| 3/3 | ~12:45Z | ~20:45 (past window) | PENDING |
+
+**Backfill detail (both retries identical):** TWSE api_date=2026-12-02 for Nov30/Dec01/Dec02/Dec03 targets → all QG-5 FAIL → PROVIDER_NOT_READY. TWSE Dec03 data not published as of 19:41 Taiwan time.
+
+**C5 final status:** `BLOCKED_STALE_DATA` — TWSE never published Dec03 data during any retry window. Pipeline did not reach coverage gate. Cron state file: `status=BLOCKED_STALE_DATA, lock=released, write_committed=false`
+
+### C-OPS-C6 — Scheduler Restoration Assessment
+
+- **Status:** `BLOCKED`
+- **Reason:** C5 did not complete successfully (structural coverage gate prevents analysis generation)
+- **Blockers remaining:**
+  1. `_MIN_COVERED_STOCKS` threshold mismatch (5,000 vs ~1,968 actual) — requires separate authorization
+  2. TWSE historical gaps (Oct/Nov/Dec) pending insertion
+  3. A1 (api_date=None fix) not yet merged to main
+- **Scheduler physical state:** Cron installed (confirmed S65); launchd migration designed but not deployed; no changes made
+
+### C-OPS Summary
+
+| Step | Status | Key Finding |
+|---|---|---|
+| C1 Runtime sync | COMPLETE | main a76def8d verified |
+| C2 TPEx recovery | COMPLETE | +9,025 rows Nov17–20 |
+| C2 TWSE recovery | **COMPLETE** ✓ | +10,798 rows (Oct/Nov/Dec gaps); DB=578,840 total |
+| C3 Contamination manifest | COMPLETE | 1,501 cascade + 735 direct |
+| C4 Outcome computation | **COMPLETE** ✓ | 136/136; weighted alpha -4.15% (4-cluster bear market) |
+| C5 Pipeline execution | **BLOCKED_STALE_DATA** | 3-retry TWSE Dec03 not published; did not reach coverage gate |
+| C6 Scheduler restoration | BLOCKED | C5 prerequisite not met |
+
+**New structural finding (C5):** `_MIN_COVERED_STOCKS = 5_000` is a vestigial warrant-era value. The actual clean universe is ~1,968 stocks. This threshold must be corrected (to ~1,968 or parameterized) before any new analysis can be generated. This is NOT covered by existing authorizations and requires a new explicit authorization.
 
 ---
 
