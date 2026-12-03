@@ -2,8 +2,9 @@
 
 **Prepared:** 2026-12-03  
 **Branch:** `fix/ci-test-infrastructure-78c5`  
-**HEAD:** `84134b0`  
-**Status:** `RECOVERY_PLAN_READY_FOR_AUTHORIZATION`
+**HEAD:** `9f8b156` (final release candidate)  
+**Tree:** `90cf595`  
+**Status:** `RELEASE_CANDIDATE_READY`
 
 > **Note on previous revision:** An earlier draft of this document (HEAD e19a0ba) incorrectly identified Oct 12 as the contaminated daily_prices date and Oct 22 as a second contaminated date. TWSE-verified authoritative prices (Section 3 web verification) confirmed the actual contaminated date is **Oct 13** (Oct 12 OHLCV stored under Oct 13 by the api_date=None bypass). Oct 12 and Oct 22 dp are genuine. All populations, SQL, and research results have been corrected accordingly.
 
@@ -295,11 +296,15 @@ This means the OOS result (mean alpha=-1.09%, NOT SIGNIFICANT) describes the act
 
 | Item | File | Status |
 |---|---|---|
-| RC2 hash tests × 4 | test_session71_bundle_a, test_session71l_safety, test_session71m_entry_guard, test_wrapper_integration | FAILING (intentional, pre-existing) |
+| RC2 hash sentinel update | scheduler_safety_guards.py L703 + test_session71_bundle_a L273 | PASS (updated, 5ae37c3) |
 | backfill_daily_prices.py excluded from black | scripts/ | Known (sentinel constraint) |
 | TPEx error logging | backfill_daily_prices.py | Fixed in A1 (fdaf34d) |
+| isort: intra-function import order | outcome_service.py L607 | Fixed (9f8b156) |
+| ruff | src/ dashboard/ tests/ config.py | All checks passed |
+| black | src/ dashboard/ tests/ config.py | 303 files unchanged |
+| isort | src/ dashboard/ tests/ config.py | PASS |
 
-**Current totals:** 3,878 passed / 968 skipped / 4 failed
+**Final totals (HEAD 9f8b156):** 3,882 passed / 968 skipped / 0 failed
 
 ---
 
@@ -315,7 +320,118 @@ This means the OOS result (mean alpha=-1.09%, NOT SIGNIFICANT) describes the act
 | Section 9 — recovery simulation (e19a0ba) | RS01–RS10 (+10) | 3,789 |
 | Section 4 — calendar-aligned fix (64f599f) | OE-CA01–CA12 (+12) | 3,801 |
 | Section 7 — E2E pipeline isolated (b8b2267) | EP01–EP12 (+12) | 3,869 |
-| Sections 3+6 — calendar hardening + DB integration (84134b0) | OE-CL01–CL06 (+6), IT-01–IT-03 (+3) | **3,878** |
+| Sections 3+6 — calendar hardening + DB integration (84134b0) | OE-CL01–CL06 (+6), IT-01–IT-03 (+3) | 3,878 |
+| A-RELEASE — RC2 sentinel + lint clean-up (5ae37c3) | — | 3,882 |
+| fix: isort order inside _load_trading_calendar (9f8b156) | — | **3,882** |
+
+---
+
+## Section 4: Batch B Recovery Preconditions
+
+Reviewed against documented evidence per AUTH-78C11-A-RELEASE Section 4 requirements. Production DB not accessible in this worktree; all items evaluated against prior-session forensic evidence.
+
+| # | Precondition | Status | Evidence |
+|---|---|---|---|
+| 1 | Oct 12 genuine prices preserved | DOCUMENTED | Recovery plan note + TWSE STOCK_DAY confirmation (S74J/S74K) |
+| 2 | Oct 13 contamination identified by exact record identity | DOCUMENTED | 655/656 rows cross-join confirmed identical to Oct 12 (Section B1) |
+| 3 | Non-duplicate Oct 13 record independently classified | DOCUMENTED | Stock 2323: genuine IPO, no matching Oct 12 row (Section B1) |
+| 4 | Legitimate 0050 observations preserved | DOCUMENTED | 0050 Oct 13 not independently verified as contaminated; DELETE + re-INSERT from TWSE monthly covers all stocks |
+| 5 | Corrected 1,501-row cascade manifest reproducible | DOCUMENTED | Section 8 breakdown by date (Oct14/16/21/22/28); stock count = 384 |
+| 6 | Recommendations distinguished from contaminated exec/outcome records | DOCUMENTED | B2/B3/B4 SQL targets distinct trade_date and exec populations |
+| 7 | Authoritative historical backfill files available and validated | **PENDING** | TWSE STOCK_DAY Oct monthly report became available after Nov 30; not fetched in this worktree. Required for B1 re-INSERT step. No files in data/backups/. |
+| 8 | Recovery rehearsal restores original field values | DOCUMENTED | Section R: ROLLBACK verified, IDEMPOTENCY verified (rowcount=0) |
+| 9 | Historical reconstructions separate from genuine forward obs | DOCUMENTED | B1 re-INSERT = TWSE monthly reconstruction; not flagged as forward collection |
+| 10 | Feasibility study ≠ completed backfill | CONFIRMED | S74J = feasibility; S74L = TPEx only; Oct 13 TWSE not backfilled |
+| 11 | Superseded manifests not reused | CONFIRMED | 1,887-row figure explicitly retracted; 1,501 is current (Section 8) |
+
+**Gap:** Item 7 — TWSE monthly STOCK_DAY file for Oct 2026 is now available (post Nov-30) but has not been fetched or validated in an isolated test environment. This is a Batch B prerequisite, not a Batch A blocker.
+
+---
+
+## Section 5: Release Authorization Package
+
+### 5.1 Exact Release Candidate
+
+| Field | Value |
+|---|---|
+| Branch | `fix/ci-test-infrastructure-78c5` |
+| Commit | `9f8b156b9c72579f42bcb9c77c7112341b13bc70` |
+| Tree | `90cf59523fd333149060bb6cd60f414ae6d3a916` |
+| Remote | `origin/fix/ci-test-infrastructure-78c5` |
+| Ahead of main | Yes (feature branch) |
+
+### 5.2 Sentinel Hash Transition
+
+| Field | Value |
+|---|---|
+| Old RC2 SHA256 | `202e2231b6d2b8b865e5a854254c04b4dabff2b408807bac8172bced3a194c42` |
+| New RC2 SHA256 | `982fa83a48e4b13fedeaa63e9ace4ae8df92af72e6b5b4c622c6ee22b2b1225c` |
+| File | `scripts/scheduler_safety_guards.py` line 703 |
+| Test | `tests/test_session71_bundle_a.py` line 273 |
+
+**Exact sentinel diff:**
+```diff
+-RC2_EXPECTED_SHA256 = "202e2231b6d2b8b865e5a854254c04b4dabff2b408807bac8172bced3a194c42"
++RC2_EXPECTED_SHA256 = "982fa83a48e4b13fedeaa63e9ace4ae8df92af72e6b5b4c622c6ee22b2b1225c"
+```
+
+Scope of change to `backfill_daily_prices.py` that produced new hash: 19-line `api_date is None → block ingestion` guard for TWSE and TPEx. No other changes. Commit: `fdaf34d`.
+
+### 5.3 Test Results
+
+| Metric | Value |
+|---|---|
+| Local (HEAD 9f8b156) | 3,882 passed / 968 skipped / 0 failed |
+| ruff | All checks passed |
+| black | 303 files unchanged |
+| isort | PASS |
+| Remote CI | Pushed to `origin/fix/ci-test-infrastructure-78c5` (commit 9f8b156) |
+
+### 5.4 Merge and Deployment Implications
+
+**Merging to main:**
+- Does NOT trigger automatic deployment (manual deploy required)
+- Does NOT activate or restart the cron scheduler
+- Does NOT modify production DB
+- Does NOT change any production data files
+- Guard (`scheduler_safety_guards.py`) remains active post-merge; RC2 sentinel updated means Guard accepts the patched script
+
+**After merge, before any Batch B/C work:**
+- A1 (api_date=None ingestion fix) becomes live in main
+- A2 (calendar-aligned return fix) becomes live in main
+- RC2 sentinel update becomes live (guard uses new hash)
+- 968 skipped production-DB tests remain deferred until production DB snapshot is available
+
+**What merge does NOT do:**
+- Does not backfill Oct 13 data (Batch B, separate authorization)
+- Does not invalidate any forward_signals (B2/B3, separate authorization)
+- Does not update any FOE records (B4, separate authorization)
+- Does not re-run any analysis_results (B5, separate authorization)
+- Does not re-activate the cron scheduler (C6, separate authorization)
+
+### 5.5 Proposed Production Operations (This Release)
+
+None. This is a feature-branch merge. Zero production writes are proposed as part of this release.
+
+Batch B–D items are `NOT_AUTHORIZED` and require explicit separate authorization after merge.
+
+### 5.6 Backup and Restore Prerequisites
+
+No production backup is required for this merge (zero production writes). The backup prerequisite applies to Batch B:
+- Before B1 (DELETE Oct 13 dp): full snapshot of `daily_prices` table required
+- Before B2/B3: full snapshot of `forward_signals` table required
+- Rehearsal confirmed on `sim_copy` (Section R)
+
+### 5.7 Remaining Material Blockers
+
+| Blocker | Applies to | Action |
+|---|---|---|
+| B-Item-7: Oct 2026 TWSE monthly file not fetched | Batch B1 re-INSERT | Fetch and validate in isolated environment before B1 |
+| Oct 29 open prices for 259 pending signals | C1 | TWSE monthly STOCK_DAY (Oct report, same file as B1 source) |
+| Overnight context data source not identified | C3 | Blocked; research item |
+| OOS result NOT SIGNIFICANT | D2 strategy activation | 60D outcomes (Jan 2027), clean data, N≥500 |
+
+No Batch A material blockers remain.
 
 ---
 
