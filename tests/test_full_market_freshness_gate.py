@@ -149,9 +149,9 @@ def test_FM07_one_below_threshold_blocked(tmp_path):
         _insert(conn, f"stock_{i}", "2026-11-05")
     r = check_market_freshness(conn, date(2026, 11, 5), is_trading_day=True)
     conn.close()
-    assert r.status == FreshnessStatus.PARTIAL_MARKET_UPDATE, (
-        f"Expected PARTIAL_MARKET_UPDATE at 94.99%, got {r.status}: {r.detail}"
-    )
+    assert (
+        r.status == FreshnessStatus.PARTIAL_MARKET_UPDATE
+    ), f"Expected PARTIAL_MARKET_UPDATE at 94.99%, got {r.status}: {r.detail}"
     assert r.is_blocked
 
 

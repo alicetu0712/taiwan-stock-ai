@@ -733,16 +733,27 @@ def test_BF32_target_d_never_substituted_when_api_date_none(tmp_path):
 from scripts.backfill_daily_prices import _parse_twse_stock_day_all_csv  # noqa: E402
 
 
-def _csv_row(roc_date: str, code: str, name: str, vol: str = "1,000", amt: str = "100,000",
-             o: str = "100.0", h: str = "101.0", lo: str = "99.0", c: str = "100.5") -> str:
+def _csv_row(
+    roc_date: str,
+    code: str,
+    name: str,
+    vol: str = "1,000",
+    amt: str = "100,000",
+    o: str = "100.0",
+    h: str = "101.0",
+    lo: str = "99.0",
+    c: str = "100.5",
+) -> str:
     return f'"{roc_date}","{code}","{name}","{vol}","{amt}","{o}","{h}","{lo}","{c}","0.50","0.50%"'
 
 
-_VALID_CSV = "\n".join([
-    _csv_row("1151203", "2330", "台積電"),
-    _csv_row("1151203", "0050", "元大台灣50"),
-    _csv_row("1151203", "2317", "鴻海"),
-])
+_VALID_CSV = "\n".join(
+    [
+        _csv_row("1151203", "2330", "台積電"),
+        _csv_row("1151203", "0050", "元大台灣50"),
+        _csv_row("1151203", "2317", "鴻海"),
+    ]
+)
 
 
 def test_BF33_csv_valid_parses_all_stocks():
@@ -769,7 +780,11 @@ def test_BF35_csv_bom_stripped():
 
 def test_BF36_csv_warrant_suffix_rejected():
     """Stock code with letter suffix (e.g. '00400A') must be rejected — not a 4-digit code."""
-    csv_text = _csv_row("1151203", "00400A", "某ETF") + "\n" + _csv_row("1151203", "2330", "台積電")
+    csv_text = (
+        _csv_row("1151203", "00400A", "某ETF")
+        + "\n"
+        + _csv_row("1151203", "2330", "台積電")
+    )
     df, api_date = _parse_twse_stock_day_all_csv(csv_text)
     assert "00400A" not in df["stock_id"].values
     assert "2330" in df["stock_id"].values
@@ -810,11 +825,13 @@ def test_BF40_csv_stale_date_returned_for_qg5():
 
 def test_BF41_csv_inconsistent_dates_in_file():
     """Rows with dates differing from the first valid date are silently skipped."""
-    mixed_csv = "\n".join([
-        _csv_row("1151203", "2330", "台積電"),   # Dec 03 — first valid date
-        _csv_row("1151202", "2317", "鴻海"),     # Dec 02 — inconsistent → skip
-        _csv_row("1151203", "2454", "聯發科"),   # Dec 03 — same as first → keep
-    ])
+    mixed_csv = "\n".join(
+        [
+            _csv_row("1151203", "2330", "台積電"),  # Dec 03 — first valid date
+            _csv_row("1151202", "2317", "鴻海"),  # Dec 02 — inconsistent → skip
+            _csv_row("1151203", "2454", "聯發科"),  # Dec 03 — same as first → keep
+        ]
+    )
     df, api_date = _parse_twse_stock_day_all_csv(mixed_csv)
     assert api_date == date(2026, 12, 3)
     assert "2317" not in df["stock_id"].values
@@ -824,10 +841,14 @@ def test_BF41_csv_inconsistent_dates_in_file():
 
 def test_BF42_csv_excluded_name_filtered():
     """Stocks with excluded keyword in name (e.g. 'WARRANT') must be filtered out."""
-    csv_text = "\n".join([
-        _csv_row("1151203", "2330", "台積電認購"),   # contains "認購" (call warrant keyword)
-        _csv_row("1151203", "2317", "鴻海"),
-    ])
+    csv_text = "\n".join(
+        [
+            _csv_row(
+                "1151203", "2330", "台積電認購"
+            ),  # contains "認購" (call warrant keyword)
+            _csv_row("1151203", "2317", "鴻海"),
+        ]
+    )
     df, api_date = _parse_twse_stock_day_all_csv(csv_text)
     # 2330 name contains "認購" which is in EXCLUDE_KEYWORDS
     assert "2317" in df["stock_id"].values

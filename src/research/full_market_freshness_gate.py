@@ -100,13 +100,15 @@ class FreshnessReport:
 
 @dataclass
 class CoverageGateConfig:
-    overall_threshold: float = 0.95   # fraction of reference required for FULL_MARKET_FRESH
+    overall_threshold: float = (
+        0.95  # fraction of reference required for FULL_MARKET_FRESH
+    )
     twse_threshold: float = 0.90
     tpex_threshold: float = 0.85
-    reference_window_days: int = 10   # look-back window for TPEx reference denominator
-    twse_lookback_days: int = 30      # look-back for TWSE reference (stocks table activity)
-    twse_ref_floor: int = 500         # floor if stocks table returns too few active stocks
-    tpex_ref_floor: int = 800         # floor if no TPEx reference data available
+    reference_window_days: int = 10  # look-back window for TPEx reference denominator
+    twse_lookback_days: int = 30  # look-back for TWSE reference (stocks table activity)
+    twse_ref_floor: int = 500  # floor if stocks table returns too few active stocks
+    tpex_ref_floor: int = 800  # floor if no TPEx reference data available
 
 
 @dataclass
@@ -116,9 +118,9 @@ class FullCoverageReport:
     benchmark_present: bool
     benchmark_date: Optional[date]
     # Overall coverage
-    observed_count: int        # non-0050 stocks with today's data
-    reference_count: int       # denominator (TWSE ref + TPEx ref)
-    coverage_ratio: float      # observed_count / reference_count
+    observed_count: int  # non-0050 stocks with today's data
+    reference_count: int  # denominator (TWSE ref + TPEx ref)
+    coverage_ratio: float  # observed_count / reference_count
     threshold_met: bool
     # Per-market
     twse_observed: int
@@ -128,9 +130,9 @@ class FullCoverageReport:
     tpex_reference: int
     tpex_coverage: float
     # Anomalies
-    missing_known: List[str]   # TWSE stocks (from stocks table) not seen today
-    duplicate_count: int       # extra rows beyond one per stock_id on trade_date
-    invalid_ohlcv_count: int   # stocks with NULL open or close
+    missing_known: List[str]  # TWSE stocks (from stocks table) not seen today
+    duplicate_count: int  # extra rows beyond one per stock_id on trade_date
+    invalid_ohlcv_count: int  # stocks with NULL open or close
     # Source-date
     benchmark_date_matches: bool  # 0050 date == trade_date
     # Human-readable
@@ -193,12 +195,17 @@ def check_market_coverage(
             date.fromisoformat(benchmark_date_str) if benchmark_date_str else None
         )
         benchmark_present = benchmark_date is not None
-        benchmark_date_matches = benchmark_date == trade_date if benchmark_date else False
+        benchmark_date_matches = (
+            benchmark_date == trade_date if benchmark_date else False
+        )
 
         # Check whether stocks table exists; if not, skip per-market split.
-        _has_stocks_table = conn.execute(
-            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='stocks'"
-        ).fetchone()[0] > 0
+        _has_stocks_table = (
+            conn.execute(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='stocks'"
+            ).fetchone()[0]
+            > 0
+        )
 
         if not _has_stocks_table:
             # Simplified path: no stocks table → cannot split TWSE/TPEx
@@ -208,8 +215,12 @@ def check_market_coverage(
                 (str(trade_date),),
             ).fetchone()
             observed_count = non_bm_row[0] if non_bm_row else 0
-            reference_count = max(MIN_COVERED_STOCKS, config.twse_ref_floor + config.tpex_ref_floor)
-            coverage_ratio = observed_count / reference_count if reference_count > 0 else 0.0
+            reference_count = max(
+                MIN_COVERED_STOCKS, config.twse_ref_floor + config.tpex_ref_floor
+            )
+            coverage_ratio = (
+                observed_count / reference_count if reference_count > 0 else 0.0
+            )
             threshold_met = coverage_ratio >= config.overall_threshold
             dup_row = conn.execute(
                 "SELECT COALESCE(SUM(dup), 0) FROM (SELECT stock_id, (COUNT(*)-1) AS dup "
@@ -225,7 +236,11 @@ def check_market_coverage(
                 _status = FreshnessStatus.UNKNOWN
                 _detail = "No 0050 data in daily_prices"
             elif benchmark_date < trade_date:
-                _status = FreshnessStatus.PROVIDER_NOT_READY if is_trading_day is True else FreshnessStatus.STALE
+                _status = (
+                    FreshnessStatus.PROVIDER_NOT_READY
+                    if is_trading_day is True
+                    else FreshnessStatus.STALE
+                )
                 _detail = f"0050 last_date={benchmark_date}, today={trade_date}"
             elif observed_count == 0:
                 _status = FreshnessStatus.BENCHMARK_ONLY_UPDATED
@@ -330,7 +345,9 @@ def check_market_coverage(
         tpex_observed = tpex_obs_row[0] if tpex_obs_row else 0
 
         observed_count = twse_observed + tpex_observed
-        coverage_ratio = observed_count / reference_count if reference_count > 0 else 0.0
+        coverage_ratio = (
+            observed_count / reference_count if reference_count > 0 else 0.0
+        )
         twse_coverage = twse_observed / twse_reference if twse_reference > 0 else 0.0
         tpex_coverage = tpex_observed / tpex_reference if tpex_reference > 0 else 0.0
         threshold_met = coverage_ratio >= config.overall_threshold

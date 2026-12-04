@@ -246,7 +246,9 @@ def test_threshold_boundary_at_exactly_95pct():
     conn.commit()
 
     rpt = check_market_coverage(conn, TRADE_DATE, config=config)
-    assert rpt.status == FreshnessStatus.FULL_MARKET_FRESH, f"expected FRESH, got {rpt.status}: {rpt.detail}"
+    assert (
+        rpt.status == FreshnessStatus.FULL_MARKET_FRESH
+    ), f"expected FRESH, got {rpt.status}: {rpt.detail}"
     assert rpt.coverage_ratio >= 0.95
 
 
