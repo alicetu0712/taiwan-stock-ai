@@ -430,3 +430,196 @@ TWSE api_date=2026-12-02（非 Dec03）→ QG-5 FAIL（Nov30/Dec01/02/03 全部�
 ---
 
 *本報告由 AUTH-78C11-C-FINAL 授權生成，2026-12-04。*
+
+---
+
+# AUTH-78C11-C-FINAL 繼續授權（Continuation）結案報告
+
+**執行日期：** 2026-12-04（延續）  
+**授權編號：** AUTH-78C11-C-FINAL Continuation  
+**分支：** `feat/coverage-gate-78c11c-final`（commit `b0e4a56`）  
+**測試：** 3,870 passed / 0 failed / 965 skipped  
+
+---
+
+## 一、TWSE CSV 解析修復（Section 2）
+
+### 根因確認
+
+TWSE `STOCK_DAY_ALL` 歷史 URL 返回 CSV 格式（無視 `?response=json` 參數）。
+原 `_get()` 呼叫 `resp.json()` → `JSONDecodeError` → 3 次重試 → 返回 `None` → Fallback 至 OpenAPI → 返回前一日資料 → QG-5 FAIL。
+
+### 實作
+
+**新增函數（同時套用至 `backfill_daily_prices.py` 和 `backfill_daily_prices_guarded.py`）：**
+
+| 函數 | 功能 |
+|---|---|
+| `_get_response(url)` | 返回原始 `requests.Response`（未解析），HTTP 失敗返回 `None` |
+| `_parse_twse_stock_day_all_csv(text)` | 解析 TWSE STOCK_DAY_ALL CSV；ROC 日期從 field 0 提取（RRRMMDD），獨立於請求日期 |
+
+**`fetch_twse_historical()` 修改邏輯：**
+
+1. `_get_response(historical_url)` 取得原始 Response
+2. 嘗試 `resp.json()`
+3. 若 `JSONDecodeError` → 呼叫 `_parse_twse_stock_day_all_csv(resp.text)`
+4. CSV 成功且 `api_date is not None` → 返回（QG-5 仍驗證 api_date == target）
+5. CSV 失敗（HTML 錯誤頁、空回應）→ Fall through 至 OpenAPI fallback
+
+**安全邊界：**
+- 來源日期從 CSV 內容提取，不從請求日期推斷 ✓
+- HTML 錯誤頁（無 7 位 ROC 日期）→ `api_date=None` → 拒絕 ✓
+- 權證後綴（`00400A`）→ 長度或非純數字 → 被過濾 ✓
+- 前導零（`0050`）→ 保留 ✓
+- BOM 被剝除 ✓
+- 同日期不一致的列（file 內混日期）→ 跳過 ✓
+- 所有 OHLCV 為 `--` → 跳過 ✓
+
+### 測試（BF33–BF42，10 個新增，全 PASS）
+
+| 測試 | 覆蓋場景 |
+|---|---|
+| BF33 | 有效 CSV → 3 stocks 解析，api_date = 2026-12-03 |
+| BF34 | 前導零保留（0050） |
+| BF35 | BOM 被剝除後正常解析 |
+| BF36 | 權證後綴（00400A）被過濾 |
+| BF37 | HTML 錯誤頁 → api_date=None，空 DataFrame |
+| BF38 | 格式錯誤列（< 9 欄）跳過，合法列仍解析 |
+| BF39 | 所有 OHLCV 為 `--` → 列被跳過 |
+| BF40 | 過時日期返回 → api_date = stale_date（供 QG-5 攔截） |
+| BF41 | 同 CSV 內多日期 → 次要日期列跳過 |
+| BF42 | 名稱含 EXCLUDE_KEYWORDS（認購）→ 被過濾 |
+
+---
+
+## 二、覆蓋率閾值修正（Section 3）
+
+### 1,968 vs 1,595 差異（373 筆）說明
+
+| 項目 | 數量 | 說明 |
+|---|---|---|
+| 先前引用「clean universe」（1,968） | ~1,968 | warrant 時代遺留估算（TWSE-only 含權證） |
+| 現實宇宙（1,595 clean）| ~1,595 | Nov24-Dec02 實測（1,583–1,610） |
+| **差值（373）** | — | ≈ 權證/ETF 移除（~1,253）− TPEx 普通股加入（~872） |
+
+**說明：** 1,968 是 warrant 時代的 TWSE-only 每日計數（約 720 普通股 + 1,248 權證/ETF ID）。RC2 清除權證後 TWSE-only ≈ 723；加入 TPEx ≈ 872；合計 ~1,595。  
+373 = warrant/ETF 移除（1,253）− TPEx 加入（872）+ 普通股計數差（−8）≈ 373。
+
+### 閾值修正：1,500 → 1,516
+
+| 項目 | 舊值 | 新值 | 說明 |
+|---|---|---|---|
+| `MIN_COVERED_STOCKS` | 1,500 | **1,516** | ceil(1595 × 0.95) = 1,516（真正的 95% 底線） |
+| 1,500 覆蓋率 | 94.04% | — | 錯誤（非 95%） |
+| 1,516 覆蓋率 | — | 95.05% | 正確的 95% 底線 ✓ |
+
+### 動態閘門邏輯修正
+
+**原 no-stocks-table 路徑（有缺陷）：**
+```python
+threshold_met = observed_count >= MIN_COVERED_STOCKS  # 固定數量，非比率
+```
+
+**修正後：**
+```python
+threshold_met = coverage_ratio >= config.overall_threshold  # 動態比率 ✓
+```
+
+`MIN_COVERED_STOCKS = 1_516` 在 no-stocks-table 路徑中用作 `reference_count` 下限（`max(1516, floor_sum)`），保留為次級安全底線。動態閾值計算：`coverage_ratio = observed / reference_count >= 0.95`。
+
+**FM07 測試更新：** 舊測試驗證固定數量邏輯（1,499 < 1,500 → PARTIAL）。修正後語意：1,440/1,516 = 94.99% < 95% → PARTIAL ✓。
+
+---
+
+## 三、8 筆 INSERT OR IGNORE 記錄說明（Section 4）
+
+### 對帳公式確認
+
+556,687 + 3,497 + 7,858 + 10,798 − 8 = **578,840** ✓
+
+### 8 筆 IGNORE 說明
+
+| 項目 | 結果 |
+|---|---|
+| TWSE × TPEx 同日跨市場重複 | **0 筆**（已逐日確認：0 重疊） |
+| 分批 C2 TPEx 先行→TWSE 後行的衝突 | **0 筆**（無同一 stock_id 跨市場） |
+| 所有 10,806 staged rows 在 DB 中驗證 | **10,806/10,806 MATCH ✓** |
+
+**結論：** 8 筆 IGNORE 是 SQLite `INSERT OR IGNORE` 的正常安全機制。最可能來源：cron 在 Nov24–Dec02 某些日期成功取得 TWSE OpenAPI 資料（api_date 匹配目標），插入少量股票；C2 再次嘗試插入同筆 (stock_id, date) → 被 unique constraint 安全跳過。無資料遺失，無完整性問題。
+
+**無法從現有 DB 狀態回溯確認哪 8 筆**（需 c2_insert.py 執行時的詳細 log）。
+
+---
+
+## 四、測試數量差異說明（Section 4）
+
+| 狀態 | 測試數量 |
+|---|---|
+| Auth 文件「Previous main: 3,882」（舊版本引用） | 3,882 |
+| a76def8 本機實測（a1db18d CI fix 合併後） | **3,842** |
+| **差值（−40）** | 40 個測試在 a1db18d 修改為 `pytest.skip`（Guard-block lifecycle 隔離） |
+| bcab691（+18 coverage gate tests） | 3,860 |
+| b0e4a56（+10 BF CSV tests，FM07 修復）| **3,870** |
+
+**說明：** Auth 引用的 3,882 來自 a1db18d 合併 **前** 的本機計數。a1db18d (`fix(tests): resolve remaining CI failures via guard-detection and lifecycle skips`) 將 40 個測試改為 lifecycle-conditioned skip，降為 3,842。3,870 = 3,842（基線）+ 18（coverage gate）+ 10（BF CSV）= 3,870 ✓。
+
+---
+
+## 五、RC2 Sentinel 最終哈希值（Section 5）
+
+| 狀態 | SHA256 |
+|---|---|
+| AUTH-78C11-C-FINAL bcab691（舊，僅 `_MIN_COVERED_STOCKS` 修改） | `209a547474200290541818ab521d23c7566240a06e899b89c0e6fa26e2b9b174` |
+| b0e4a56 最終（CSV 解析 + linting 後） | **`3d70c20571c083169ee01a5d2982011125a73d388e07ecc6258e7f78667f8944`** |
+
+| 檔案 | SHA256（b0e4a56） |
+|---|---|
+| `backfill_daily_prices.py`（RC2 sentinel 追蹤目標） | `3d70c20571c083169ee01a5d2982011125a73d388e07ecc6258e7f78667f8944` |
+| `backfill_daily_prices_guarded.py` | `f9c117b4bd4a5b3aa5c9d4a7bf3eeaccc3ccc2913a00734a2bb50871a504618d` |
+| `scheduler_safety_guards.py` | `c3201e77c1b1047fa6d2c8c9b112a35cff524e37163bd22e830e080b91ff0b89` |
+
+`verify_rc2_hash()` 自我驗證：**PASS** ✓
+
+---
+
+## 六、Push / CI 狀態（Section 6）
+
+| 項目 | 狀態 |
+|---|---|
+| Feature branch push | **COMPLETE** (`feat/coverage-gate-78c11c-final` → remote) |
+| Ruff / 本機 lint | **PASS** ✓ |
+| 本機 pytest（3,870/0 failed/965 skipped） | **PASS** ✓ |
+| GitHub CI | **PENDING**（push 後觸發；條件合併等 CI green） |
+
+條件合併（main merge）：CI PASS + 覆蓋率語義驗證 + CSV 解析驗證 + 最終 RC2 hash 匹配 → 授權後執行。
+
+---
+
+## 七、C5/C6 狀態（Section 7-8）
+
+**C5（Section 7）：** PENDING_CI_GREEN  
+前置條件：feature branch CI PASS + merge main。C5 使用執行當時最新完成交易日（非硬碼 Dec 3）。
+
+**C6（Section 8）：** PENDING_C5_SUCCESS  
+C5 成功後恢復排程器。
+
+---
+
+## 八、授權限制合規確認（Section 10）
+
+所有限制均已遵守：
+- Guard 未旁路或弱化 ✓
+- 無過期資料重新標記 ✓  
+- 無偽造價格或執行事件 ✓
+- 無歷史推薦覆寫 ✓
+- 無未授權 schema 遷移 ✓
+- 無模型權重或評分修改 ✓
+- 無推薦宇宙修改 ✓
+- 無基於投報的覆蓋率閾值優化 ✓
+- V3 未啟用 ✓
+- 無自動交易 ✓
+- Batch D 策略研究未啟動 ✓
+
+---
+
+*本 Continuation 報告由 AUTH-78C11-C-FINAL Continuation 授權生成，2026-12-04。*
