@@ -374,5 +374,5 @@ def test_check_market_freshness_backward_compat_stale():
 
 
 def test_min_covered_stocks_constant_updated():
-    """Module-level MIN_COVERED_STOCKS is 1,500 (not the old 5,000)."""
-    assert MIN_COVERED_STOCKS == 1_500
+    """MIN_COVERED_STOCKS = 1,516 = ceil(1595×0.95), the true 95% secondary safety floor."""
+    assert MIN_COVERED_STOCKS == 1_516

@@ -725,3 +725,109 @@ def test_BF32_target_d_never_substituted_when_api_date_none(tmp_path):
         written == 0
     ), "No rows must be written when api_date is None — no substitution"
     assert summary["total_inserted"] == 0
+
+
+# ── BF33–BF42: TWSE CSV parser (_parse_twse_stock_day_all_csv) ──────────────
+
+
+from scripts.backfill_daily_prices import _parse_twse_stock_day_all_csv  # noqa: E402
+
+
+def _csv_row(roc_date: str, code: str, name: str, vol: str = "1,000", amt: str = "100,000",
+             o: str = "100.0", h: str = "101.0", lo: str = "99.0", c: str = "100.5") -> str:
+    return f'"{roc_date}","{code}","{name}","{vol}","{amt}","{o}","{h}","{lo}","{c}","0.50","0.50%"'
+
+
+_VALID_CSV = "\n".join([
+    _csv_row("1151203", "2330", "台積電"),
+    _csv_row("1151203", "0050", "元大台灣50"),
+    _csv_row("1151203", "2317", "鴻海"),
+])
+
+
+def test_BF33_csv_valid_parses_all_stocks():
+    """Valid CSV → all 3 stocks parsed, api_date = 2026-12-03."""
+    df, api_date = _parse_twse_stock_day_all_csv(_VALID_CSV)
+    assert api_date == date(2026, 12, 3)
+    assert len(df) == 3
+    assert set(df["stock_id"]) == {"2330", "0050", "2317"}
+
+
+def test_BF34_csv_leading_zeros_preserved():
+    """Stock code 0050 must be preserved with leading zero, not truncated."""
+    df, api_date = _parse_twse_stock_day_all_csv(_VALID_CSV)
+    assert "0050" in df["stock_id"].values
+
+
+def test_BF35_csv_bom_stripped():
+    """CSV with UTF-8 BOM (EF BB BF) must parse correctly."""
+    bom_csv = "﻿" + _VALID_CSV
+    df, api_date = _parse_twse_stock_day_all_csv(bom_csv)
+    assert api_date == date(2026, 12, 3)
+    assert len(df) == 3
+
+
+def test_BF36_csv_warrant_suffix_rejected():
+    """Stock code with letter suffix (e.g. '00400A') must be rejected — not a 4-digit code."""
+    csv_text = _csv_row("1151203", "00400A", "某ETF") + "\n" + _csv_row("1151203", "2330", "台積電")
+    df, api_date = _parse_twse_stock_day_all_csv(csv_text)
+    assert "00400A" not in df["stock_id"].values
+    assert "2330" in df["stock_id"].values
+
+
+def test_BF37_csv_no_valid_date_returns_none():
+    """HTML error page or header-only response → api_date=None, empty DataFrame."""
+    html_text = "<html><body>Service Unavailable</body></html>"
+    df, api_date = _parse_twse_stock_day_all_csv(html_text)
+    assert api_date is None
+    assert df.empty
+
+
+def test_BF38_csv_malformed_row_skipped():
+    """Row with fewer than 9 fields is skipped; valid rows still parsed."""
+    malformed = '"1151203","2330"'  # only 2 fields
+    csv_text = malformed + "\n" + _csv_row("1151203", "2317", "鴻海")
+    df, api_date = _parse_twse_stock_day_all_csv(csv_text)
+    assert api_date == date(2026, 12, 3)
+    assert "2317" in df["stock_id"].values
+    assert len(df) == 1
+
+
+def test_BF39_csv_all_null_ohlcv_skipped():
+    """Row where all OHLCV are '--' (null) must be skipped."""
+    null_row = '"1151203","2330","台積電","--","--","--","--","--","--","--","--"'
+    df, api_date = _parse_twse_stock_day_all_csv(null_row)
+    assert df.empty
+
+
+def test_BF40_csv_stale_date_returned_for_qg5():
+    """CSV with source date != target must return that source date — QG-5 rejects it."""
+    stale_csv = _csv_row("1151202", "2330", "台積電")  # Dec 02 not Dec 03
+    df, api_date = _parse_twse_stock_day_all_csv(stale_csv)
+    assert api_date == date(2026, 12, 2)
+    assert not df.empty
+
+
+def test_BF41_csv_inconsistent_dates_in_file():
+    """Rows with dates differing from the first valid date are silently skipped."""
+    mixed_csv = "\n".join([
+        _csv_row("1151203", "2330", "台積電"),   # Dec 03 — first valid date
+        _csv_row("1151202", "2317", "鴻海"),     # Dec 02 — inconsistent → skip
+        _csv_row("1151203", "2454", "聯發科"),   # Dec 03 — same as first → keep
+    ])
+    df, api_date = _parse_twse_stock_day_all_csv(mixed_csv)
+    assert api_date == date(2026, 12, 3)
+    assert "2317" not in df["stock_id"].values
+    assert "2330" in df["stock_id"].values
+    assert "2454" in df["stock_id"].values
+
+
+def test_BF42_csv_excluded_name_filtered():
+    """Stocks with excluded keyword in name (e.g. 'WARRANT') must be filtered out."""
+    csv_text = "\n".join([
+        _csv_row("1151203", "2330", "台積電認購"),   # contains "認購" (call warrant keyword)
+        _csv_row("1151203", "2317", "鴻海"),
+    ])
+    df, api_date = _parse_twse_stock_day_all_csv(csv_text)
+    # 2330 name contains "認購" which is in EXCLUDE_KEYWORDS
+    assert "2317" in df["stock_id"].values

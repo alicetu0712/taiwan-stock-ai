@@ -270,7 +270,7 @@ class TestNoDrift:
 
         with open("scripts/backfill_daily_prices.py", "rb") as f:
             actual = hashlib.sha256(f.read()).hexdigest()
-        expected = "209a547474200290541818ab521d23c7566240a06e899b89c0e6fa26e2b9b174"
+        expected = "3d70c20571c083169ee01a5d2982011125a73d388e07ecc6258e7f78667f8944"
         assert actual == expected, f"RC-2 hash mismatch: {actual}"
 
     def test_model_version_unchanged(self):

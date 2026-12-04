@@ -136,15 +136,22 @@ def test_FM06_exact_threshold_passes(tmp_path):
 
 
 def test_FM07_one_below_threshold_blocked(tmp_path):
-    """MIN_COVERED_STOCKS - 1 non-0050 stocks → PARTIAL_MARKET_UPDATE."""
+    """94.9% coverage (< 95%) → PARTIAL_MARKET_UPDATE.
+
+    No-stocks-table path: reference_count = max(MIN_COVERED_STOCKS=1516, floor 500+800=1300) = 1516.
+    95% threshold = int(1516 * 0.95) = 1440.  Adding 1440 stocks → 94.99% < 95% → PARTIAL.
+    """
     db = _make_db(tmp_path)
     conn = sqlite3.connect(db)
     _insert(conn, "0050", "2026-11-05")
-    for i in range(MIN_COVERED_STOCKS - 1):
+    # 1440/1516 = 94.99% < 95% → one below ratio threshold
+    for i in range(1440):
         _insert(conn, f"stock_{i}", "2026-11-05")
     r = check_market_freshness(conn, date(2026, 11, 5), is_trading_day=True)
     conn.close()
-    assert r.status == FreshnessStatus.PARTIAL_MARKET_UPDATE
+    assert r.status == FreshnessStatus.PARTIAL_MARKET_UPDATE, (
+        f"Expected PARTIAL_MARKET_UPDATE at 94.99%, got {r.status}: {r.detail}"
+    )
     assert r.is_blocked
 
 

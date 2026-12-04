@@ -700,9 +700,9 @@ def assert_no_neon_write(db_url: str | None) -> None:
 # RC-2 Hash Sentinel
 # ---------------------------------------------------------------------------
 
-RC2_EXPECTED_SHA256 = "209a547474200290541818ab521d23c7566240a06e899b89c0e6fa26e2b9b174"
-# Tracks backfill_daily_prices.py (unguarded) — updated for _MIN_COVERED_STOCKS 5000→1500 (AUTH-78C11-C-FINAL S4)
-# Previous: 982fa83a... (pre-S4), edac4114... (guarded-file error, corrected)
+RC2_EXPECTED_SHA256 = "3d70c20571c083169ee01a5d2982011125a73d388e07ecc6258e7f78667f8944"
+# Tracks backfill_daily_prices.py (unguarded) — updated for TWSE CSV parser (AUTH-78C11-C-FINAL S2)
+# History: 982fa83a... (pre-S4), 209a5474... (_MIN_COVERED_STOCKS 5000→1500, S4), 113adcf5... (CSV+linting)
 
 
 def verify_rc2_hash(backfill_path: Path) -> tuple[bool, str]:

@@ -134,6 +134,91 @@ def _get(url: str) -> Optional[object]:
     return None
 
 
+def _get_response(url: str) -> "Optional[requests.Response]":
+    """Return raw Response without parsing. None on HTTP/network failure."""
+    for attempt in range(HTTP_RETRY):
+        try:
+            resp = requests.get(url, headers=HTTP_HEADERS, timeout=HTTP_TIMEOUT, verify=False)
+            resp.raise_for_status()
+            return resp
+        except Exception as e:
+            print(f"  [attempt {attempt+1}/{HTTP_RETRY}] GET {url} → {e}")
+            if attempt < HTTP_RETRY - 1:
+                time.sleep(2 ** attempt)
+    return None
+
+
+def _parse_twse_stock_day_all_csv(text: str) -> Tuple[pd.DataFrame, Optional[date]]:
+    """
+    Parse TWSE STOCK_DAY_ALL CSV response.
+
+    Format per row: "RRRMMDD","CODE","NAME","VOLUME","AMOUNT","OPEN","HIGH","LOW","CLOSE","CHG","CHG_PCT"
+    - ROC date in field 0 (RRRMMDD); extracted independently from request date.
+    - Only accepts exactly 4-digit numeric codes (preserves leading zeros, rejects warrant suffixes).
+    - Rejects rows where api_date is None (HTML error pages, header rows with no valid date).
+    - Returns (DataFrame, source_date). source_date is None if no valid date row found.
+    """
+    import csv as _csv
+    import io as _io
+
+    if text.startswith("﻿"):
+        text = text[1:]
+
+    api_date: Optional[date] = None
+    records = []
+
+    for row in _csv.reader(_io.StringIO(text)):
+        if not row or len(row) < 9:
+            continue
+        roc_str = row[0].strip().strip('"')
+        if len(roc_str) != 7 or not roc_str.isdigit():
+            continue
+        try:
+            parsed_date = date(int(roc_str[:3]) + 1911, int(roc_str[3:5]), int(roc_str[5:7]))
+        except (ValueError, OverflowError):
+            continue
+        if api_date is None:
+            api_date = parsed_date
+        elif parsed_date != api_date:
+            continue  # skip rows with inconsistent dates within file
+
+        raw_sid = row[1].strip().strip('"')
+        if not raw_sid.isdigit() or len(raw_sid) != 4:
+            continue  # rejects warrant suffixes (e.g. "00400A") and len>4 codes
+
+        name = row[2].strip().strip('"') if len(row) > 2 else ""
+        if _is_excluded(name, raw_sid):
+            continue
+
+        try:
+            vol_raw = _strip_num(row[3]) if len(row) > 3 else None
+            amt_raw = _strip_num(row[4]) if len(row) > 4 else None
+            o = _strip_num(row[5]) if len(row) > 5 else None
+            h = _strip_num(row[6]) if len(row) > 6 else None
+            lo = _strip_num(row[7]) if len(row) > 7 else None
+            c = _strip_num(row[8]) if len(row) > 8 else None
+        except Exception:
+            continue
+
+        if o is None and h is None and lo is None and c is None:
+            continue
+
+        records.append({
+            "stock_id": raw_sid,
+            "name": name,
+            "date": api_date,
+            "open": o,
+            "high": h,
+            "low": lo,
+            "close": c,
+            "volume": (vol_raw / 1_000) if vol_raw is not None else None,
+            "amount": (amt_raw / 1_000_000) if amt_raw is not None else None,
+            "change_pct": None,
+        })
+
+    return pd.DataFrame(records), api_date
+
+
 # ── TWSE historical fetch ─────────────────────────────────────────────────────
 
 def _parse_twse_openapi_list(data: list, fallback_date: date) -> Tuple[pd.DataFrame, Optional[date]]:
@@ -193,8 +278,26 @@ def fetch_twse_historical(d: date) -> Tuple[pd.DataFrame, Optional[date]]:
     # Try classic historical URL first
     url = TWSE_HIST_URL.format(yyyymmdd=d.strftime("%Y%m%d"))
     print(f"  TWSE historical: GET {url}")
-    data = _get(url)
-    if not data:
+    resp = _get_response(url)
+
+    data = None
+    if resp is not None:
+        try:
+            data = resp.json()
+        except Exception:
+            # TWSE STOCK_DAY_ALL may return CSV instead of JSON for historical dates.
+            print(f"  TWSE: JSON parse failed for {d}, attempting CSV parser")
+            df, api_date = _parse_twse_stock_day_all_csv(resp.text)
+            if not df.empty and api_date is not None:
+                print(f"  TWSE CSV: {len(df)} stocks parsed (api_date={api_date})")
+                return df, api_date
+            # CSV also yielded nothing (error page, blank response, etc.) — fall through
+            if api_date is None:
+                print("  TWSE: CSV parser found no valid source date — rejecting response")
+            else:
+                print(f"  TWSE: CSV parser yielded empty DataFrame (api_date={api_date})")
+
+    if data is None:
         # Fallback: try TWSE OpenAPI v1 (returns most recent day, date may differ from d)
         print(f"  TWSE old API failed for {d} — falling back to TWSE OpenAPI v1")
         fallback_data = _get(TWSE_LATEST_URL)

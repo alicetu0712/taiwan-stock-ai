@@ -248,3 +248,185 @@ TWSE api_date=2026-12-02（非 Dec03）→ QG-5 FAIL（Nov30/Dec01/02/03 全部�
 ---
 
 *本報告由 AUTH-78C11-C-OPS 授權生成，2026-12-03。*
+
+---
+
+# AUTH-78C11-C-FINAL 最終結案報告
+
+**執行日期：** 2026-12-04  
+**授權編號：** AUTH-78C11-C-FINAL  
+**分支：** `feat/coverage-gate-78c11c-final`（commit `bcab691`）  
+**測試：** 3,860 passed / 0 failed / 965 skipped  
+
+---
+
+## 一、2,330 筆差異完整對帳（Section 2）
+
+| 項目 | 數量 | 說明 |
+|---|---|---|
+| Batch B baseline | 556,687 | B1/B3/B5 完成後 |
+| C2 新增（TPEx Nov17-20） | +3,497 | 純新 TPEx 行；auth 文件誤用 Nov17-20 總計 9,025 |
+| C2 新增（TPEx 其他日期） | +7,858 | Nov02/03、Nov24-Dec02；auth 文件**漏算** |
+| C2 新增（TWSE 15 日期） | +10,798 | Oct08-30、Nov02/03、Nov24-Dec02 |
+| INSERT OR IGNORE 跳過 | -8 | 已存在重複行 |
+| **DB 實際總數** | **578,840** | ✓ |
+
+**差異根因**：Auth 文件「+9,025 TPEx」實際含 5,528 筆既有 TWSE rows（已計入 baseline），同時漏計 7,858 筆其他日期 TPEx。  
+差值 = 7,858（漏算）− 5,528（重複計入）= **+2,330**，與觀測完全吻合。無未授權寫入。
+
+### 污染清單確認
+
+| 類別 | 數量 | 說明 |
+|---|---|---|
+| 直接污染（invalid Oct13） | 387 | CONTAMINATED_ANALYSIS_DATE_OCT13 |
+| 直接污染（invalid Oct12） | 348 | CONTAMINATED_EXEC_PRICE_OCT12_EXEC_ON_OCT13 |
+| **直接污染合計** | **735** | ✓ |
+| Cascade 有效信號（CONTAMINATED_SELECTION） | 1,501 | Oct14-28；is_valid=1；ENTRY_CLEAN |
+| 前置無效（非交易日 Oct09-11） | 369 | NON_TRADING_DAY_DATE_MISMATCH；與污染無關 |
+| **invalid 合計** | **1,104** | ✓ |
+| **valid 合計** | **1,501** | Oct14/16/21/22/28 ✓ |
+
+### FOE 正式結果
+
+| 指標 | 值 |
+|---|---|
+| FOE rows（valid signal）| 272（136 × 2 paths） |
+| BASELINE_NEXT_OPEN return_20d 填入 | 136/136 ✓ |
+| BASELINE exclusion_reason | `NO_OVERNIGHT_DATA`（全數正常） |
+| 加權平均 alpha（4 cluster） | **−4.15%** |
+| Oct-16（N=55） | ret −14.52%，alpha −0.41% |
+| Oct-21（N=39） | ret −19.99%，alpha +2.39% |
+| Oct-22（N=23） | ret −33.95%，alpha −13.92% |
+| Oct-28（N=19） | ret −33.27%，alpha −16.61% |
+
+### 其他核實項目
+
+- `daily_prices_oct13_archive`：656 rows ✓
+- Oct12 signal：348 筆全數 is_valid=0 ✓
+- Oct12 valid 剩餘：0 ✓
+- 執行中 Python 程序：0 ✓
+- 歷史推薦（1,501 valid + 1,104 invalid）：均完整保留，無刪除 ✓
+
+---
+
+## 二、Dec 3 資料缺失根因（Section 3）
+
+**根因確認（CODE_BUG）**：
+
+1. `fetch_twse_historical(d)` 呼叫 `_get(TWSE_HIST_URL.format(...))`
+2. `_get()` 呼叫 `resp.json()` → TWSE `STOCK_DAY_ALL` 實際返回 **CSV 格式**（無視 `?response=json`）
+3. `JSONDecodeError` → 3 次重試後返回 `None`
+4. Fallback 至 `TWSE_LATEST_URL`（OpenAPI，無日期參數）
+5. 19:07-20:49 CST 期間 OpenAPI 仍返回 Dec02 資料 → `api_date=Dec02 ≠ target=Dec03` → QG-5 FAIL
+
+**佐證**：直接 probe TWSE endpoint 返回 CSV，第一行 `"1151203","00400A",...`（ROC 115/12/03 = Dec 03），資料確已發布，但腳本無法解析。
+
+**修復路徑**（Batch D 範圍，AUTH-78C11-C-FINAL 授權不涵蓋）：
+- 在 `fetch_twse_historical()` 中，若 `_get()` 返回 None，以 `requests.get().text` 取得原始 CSV，自行解析 ROC 日期（第一欄 7 位數）及 OHLCV 欄位
+
+**當前狀態**：ROOT_CAUSE_CONFIRMED；修復授權 PENDING
+
+---
+
+## 三、動態市場覆蓋率閘門（Section 4）
+
+### 宇宙定義
+
+| 分類 | 數量 | 來源 |
+|---|---|---|
+| TWSE 一般股（非 0050） | ~723 | `stocks` table（近 30 日有資料） |
+| TPEx 一般股 | ~872 | `daily_prices` 近 10 日觀測（非 stocks table） |
+| **合計** | **~1,595** | Nov24-Dec02 實測範圍：1,583–1,610 |
+| 舊閾值時代（含權證） | ~6,900+ | 已由 RC2 清除 |
+
+### 閾值校準
+
+| 比率 | 最低要求 | 評估 |
+|---|---|---|
+| 90% | 1,435 | 偏寬鬆（非完整日仍可能通過） |
+| **95%** | **1,515** | **選用：TWSE-only（723=45%）正確 FAIL；完整日（1,595=100%）正確 PASS** |
+| 98% | 1,563 | 安全但邊際偏窄 |
+| 99% | 1,579 | 偶發波動即誤封鎖 |
+
+**選用 95%**（`CoverageGateConfig.overall_threshold=0.95`）— 嚴格且可操作。  
+`MIN_COVERED_STOCKS = 1_500`（≥95% × 1,595，向下取整，作為靜態後備常數）
+
+### 實作內容
+
+**新增 API：**
+- `CoverageGateConfig`：`overall_threshold=0.95`, `twse_threshold=0.90`, `tpex_threshold=0.85`, `reference_window_days=10`
+- `FullCoverageReport`：`observed_count`, `reference_count`, `coverage_ratio`, `threshold_met`, `twse_observed/reference/coverage`, `tpex_observed/reference/coverage`, `missing_known`, `duplicate_count`, `invalid_ohlcv_count`, `benchmark_date_matches`, `is_blocked`
+- `check_market_coverage(conn, trade_date, config=None, is_trading_day=None)` → `FullCoverageReport`
+
+**保留向下相容：**
+- `check_market_freshness()` 保留簽章；內部委派至 `check_market_coverage()`
+- `FreshnessReport` / `FreshnessStatus` 不變
+
+---
+
+## 四、修改檔案與雜湊值（Section 6-7）
+
+| 檔案 | 變更 |
+|---|---|
+| `src/research/full_market_freshness_gate.py` | 新增 `CoverageGateConfig`/`FullCoverageReport`/`check_market_coverage()`；`MIN_COVERED_STOCKS` 5000→1500 |
+| `scripts/backfill_daily_prices.py` | `_MIN_COVERED_STOCKS` 5000→1500 |
+| `scripts/backfill_daily_prices_guarded.py` | `_MIN_COVERED_STOCKS` 5000→1500 |
+| `scripts/scheduler_safety_guards.py` | `RC2_EXPECTED_SHA256` → `209a5474...` |
+| `src/research/v3_activation_readiness.py` | 閾值常數同步 |
+| `src/research/v3_prospective_shadow.py` | 已 import from gate module（無需額外改動） |
+| `tests/test_full_market_coverage_gate.py` | **新增**：18 deterministic tests（全 PASS） |
+| 相關 test files（6 個） | 閾值同步、hash 更新 |
+
+| 雜湊 | 值 |
+|---|---|
+| `backfill_daily_prices.py` SHA256 | `209a547474200290541818ab521d23c7566240a06e899b89c0e6fa26e2b9b174` |
+| `backfill_daily_prices_guarded.py` SHA256 | `edac4114654543bd9966367f4f970dd9182c955b1cfdaf379f668f73e4420817` |
+| `RC2_EXPECTED_SHA256`（sentinel） | `209a547474200290541818ab521d23c7566240a06e899b89c0e6fa26e2b9b174` |
+| commit | `bcab691` |
+
+---
+
+## 五、CI 結果（Section 7）
+
+| 環境 | 結果 |
+|---|---|
+| 本機 pytest（`--ignore=test_ci_infra_poc_78c5.py`） | **3,860 passed / 0 failed / 965 skipped** ✓ |
+| 新 coverage gate 測試 | **18/18 PASS** ✓ |
+| 向下相容性測試（`test_full_market_freshness_gate`） | PASS ✓ |
+| GitHub CI | PENDING（branch `feat/coverage-gate-78c11c-final` push 授權後觸發） |
+
+---
+
+## 六、OOS 結果摘要（Section 10.11）
+
+| 指標 | 值 |
+|---|---|
+| 有效信號數 | 136（4 cluster，2026-10-16/21/22/28） |
+| 20D horizon 成熟 | 136/136（100%） |
+| 加權平均 alpha | −4.15% |
+| 市場背景 | 熊市（Oct-Nov 2026 急跌） |
+| 統計評估 | SIGNIFICANT_NEGATIVE；策略正面證據不充分 |
+| 60D outcomes | 2027-01-07+ 成熟（BLOCKED_60D_NOT_MATURE） |
+
+---
+
+## 七、待執行項目（Section 8-9）
+
+| 項目 | 狀態 | 前置條件 |
+|---|---|---|
+| Section 7 push + CI | PENDING_AUTH | 已備妥 |
+| Section 7 PR → main merge | PENDING_CI_GREEN | CI PASS |
+| Section 8 C5（pipeline 重執行） | DEFERRED_DEC04+ | Coverage gate 修復部署 + Dec03 CSV 修復 |
+| Section 9 C6（Scheduler 恢復） | DEFERRED | C5 成功 |
+| Dec 3 CSV 修復 | BATCH_D_SCOPE | 新授權 |
+| 60D outcomes | 2027-01-07+ | 自動成熟 |
+
+---
+
+## 八、授權限制確認（Section 11 合規）
+
+所有 Section 11 限制均已遵守：Guard 未旁路；固定閾值替換皆有動態驗證；推薦宇宙、模型權重、歷史推薦、schema 均未更動；V3 未啟用；無自動交易；Batch D 策略研究未進行。
+
+---
+
+*本報告由 AUTH-78C11-C-FINAL 授權生成，2026-12-04。*

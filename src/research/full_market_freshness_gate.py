@@ -17,25 +17,30 @@ Statuses:
 Threshold calibration (Nov 2026, post-RC2 clean universe):
   Reference count: ~1,595 non-0050 stocks (723 TWSE + 872 TPEx, observed Nov24-Dec02 2026)
   Min observed: 1,583 (Nov27) / Max: 1,611 (Nov24)
-  90% → 1,435: too permissive (partial TPEx day could pass)
-  95% → 1,515: recommended — TWSE-only (723) gives 45%, clearly fails
-  98% → 1,563: robust, observed min 1,583 > 1,563
-  99% → 1,579: observed min 1,583 barely passes; risk of false positive
+  90% → ceil(1595×0.90) = 1,435: too permissive (partial TPEx day could pass)
+  95% → ceil(1595×0.95) = 1,516: recommended — TWSE-only (723) gives 45%, clearly fails
+  98% → ceil(1595×0.98) = 1,563: robust, observed min 1,583 > 1,563
+  99% → ceil(1595×0.99) = 1,579: observed min 1,583 barely passes; risk of false positive
   Selected: 95% (CoverageGateConfig default) — strictest operationally defensible
+
+MIN_COVERED_STOCKS is a secondary safety floor for environments without a stocks table
+(test fixtures, CLI diagnostics). The primary gate uses dynamic ratio check:
+  coverage_ratio = observed / reference_count >= config.overall_threshold (95%)
 """
 
 from __future__ import annotations
 
 import sqlite3
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import date, timedelta
 from enum import Enum
 from typing import List, Optional
 
-# Module-level constant kept for backward compatibility with existing importers.
-# Updated from 5,000 (warrant-era) to 1,500 (clean post-RC2 universe, Nov 2026).
-# ~95% of observed universe (~1,595 TWSE+TPEx). TWSE-only (~723) stays below threshold.
-MIN_COVERED_STOCKS = 1_500
+# Secondary safety floor for the no-stocks-table path (test fixtures, CLI diagnostics).
+# 1,516 = ceil(1,595 × 0.95) — the strict 95% floor of the Nov 2026 clean universe.
+# Primary gate uses dynamic ratio: observed/reference_count >= config.overall_threshold.
+# Updated from 5,000 (warrant-era) to 1,516 (post-RC2, Nov 2026).
+MIN_COVERED_STOCKS = 1_516
 
 
 class FreshnessStatus(str, Enum):
@@ -205,7 +210,7 @@ def check_market_coverage(
             observed_count = non_bm_row[0] if non_bm_row else 0
             reference_count = max(MIN_COVERED_STOCKS, config.twse_ref_floor + config.tpex_ref_floor)
             coverage_ratio = observed_count / reference_count if reference_count > 0 else 0.0
-            threshold_met = observed_count >= MIN_COVERED_STOCKS
+            threshold_met = coverage_ratio >= config.overall_threshold
             dup_row = conn.execute(
                 "SELECT COALESCE(SUM(dup), 0) FROM (SELECT stock_id, (COUNT(*)-1) AS dup "
                 "FROM daily_prices WHERE date=? AND stock_id!='0050' GROUP BY stock_id)",
@@ -227,10 +232,16 @@ def check_market_coverage(
                 _detail = f"0050 updated to {trade_date}, non-0050 count=0"
             elif threshold_met:
                 _status = FreshnessStatus.FULL_MARKET_FRESH
-                _detail = f"non-0050 count={observed_count} >= threshold={MIN_COVERED_STOCKS}"
+                _detail = (
+                    f"coverage={coverage_ratio:.1%} ({observed_count}/{reference_count}) "
+                    f">= threshold={config.overall_threshold:.0%}"
+                )
             else:
                 _status = FreshnessStatus.PARTIAL_MARKET_UPDATE
-                _detail = f"non-0050 count={observed_count} < threshold={MIN_COVERED_STOCKS}"
+                _detail = (
+                    f"coverage={coverage_ratio:.1%} ({observed_count}/{reference_count}) "
+                    f"< threshold={config.overall_threshold:.0%}"
+                )
             return FullCoverageReport(
                 status=_status,
                 trade_date=trade_date,
