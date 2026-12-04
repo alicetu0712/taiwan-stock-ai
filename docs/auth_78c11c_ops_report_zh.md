@@ -623,3 +623,159 @@ C5 成功後恢復排程器。
 ---
 
 *本 Continuation 報告由 AUTH-78C11-C-FINAL Continuation 授權生成，2026-12-04。*
+
+---
+
+## AUTH-78C11-C-FINAL 最終結案報告（Final Execution Continuation）
+
+**執行日期：** 2026-12-04  
+**授權編號：** AUTH-78C11-C-FINAL（Continuation + Final Execution Continuation）  
+**報告狀態：** CI_MERGED / C5_BLOCKED_EXECUTION_WINDOW / BATCH_C_PENDING
+
+---
+
+### 1. CI 驗證結果
+
+| 項目 | 結果 |
+|------|------|
+| Python 3.11 | ✓ PASS |
+| Python 3.13 | ✓ PASS |
+| Lint（isort + ruff + black） | ✓ PASS（0936c33 修復 black 格式） |
+| 新增測試（BF33–BF42 + coverage gate） | ✓ 28/28 PASS |
+| 生命週期跳過（lifecycle skips） | 40 個（a1db18d 授權，均合規） |
+
+**最終通過 commit：** `0936c33` — `fix(lint): normalize black formatting for CI compliance`  
+**CI 儲存庫：** `github.com/alicetu0712/taiwan-stock-ai`  
+**主分支合併：** fast-forward `a76def8 → 0936c33`，post-merge CI 同樣全綠
+
+---
+
+### 2. 最終哈希值
+
+| 檔案 | SHA256（前 16 碼） |
+|------|-------------------|
+| `scripts/backfill_daily_prices.py`（RC2） | `18590acad30cce12...` |
+| `scripts/scheduler_safety_guards.py`（RC2 sentinel） | `18590acad30cce12...`（已同步） |
+| `scripts/backfill_daily_prices_guarded.py` | `f9c117b4bd4a5b3a...` |
+
+RC2 Guard sentinel 與實際檔案 **完全一致（MATCH）**。  
+black 僅修改 `src/research/full_market_freshness_gate.py` 與測試檔，不影響 `scripts/` 哈希。
+
+---
+
+### 3. 交易日資料狀態
+
+| 項目 | 值 |
+|------|-----|
+| DB 最新 0050 日期 | 2026-12-02 |
+| 非 0050 股票數（Dec 2） | 1,592 |
+| 覆蓋率（Dec 2） | 1,592 / ~1,595 ≈ 99.8%（FULL_MARKET_FRESH） |
+| 資料缺口 | 2 天（Dec 3–4 未進入 DB） |
+| 缺口原因 | Dec 3 cron：`BLOCKED_STALE_DATA`（TWSE 15:30 前未就緒）；Dec 4 C5 嘗試：`GUARD_WINDOW_EXECUTION_WINDOW_EXPIRED`（23:19 CST > 20:00） |
+
+---
+
+### 4. TWSE / TPEx 資料筆數
+
+C5 因執行窗口守衛拒絕，**未執行**，本欄位無法填入。  
+下一個有效窗口：**2026-12-05（五）16:00–20:00 CST**
+
+---
+
+### 5. Coverage Gate 狀態
+
+| 項目 | 值 |
+|------|-----|
+| `MIN_COVERED_STOCKS` | 1,516（= ceil(1595 × 0.95)，已修正） |
+| `config.overall_threshold` | 95%（ratio-based，已修正無股票表路徑） |
+| Dec 2 覆蓋率 | 1,592 / ~1,595 ≥ 95% ✓ |
+| C5 gate 結果 | N/A（C5 未執行） |
+
+---
+
+### 6. 資料新鮮度
+
+| 項目 | 值 |
+|------|-----|
+| DB 最新日期 | 2026-12-02 |
+| 今日（2026-12-04）距最新 | 2 天 |
+| Freshness 狀態 | STALE（距今 > 1 TD） |
+| 根因 | Dec 3 `BLOCKED_STALE_DATA`（TWSE 未就緒）；Dec 4 Guard 拒絕 |
+
+---
+
+### 7. 推薦計數
+
+| 項目 | 值 |
+|------|-----|
+| recommendations 總筆數 | 297 |
+| 最新推薦日期 | 2026-10-28 |
+| 本 session 新增 | 0（C5 未執行，無新推薦） |
+
+---
+
+### 8. 訊號持久性
+
+| 項目 | 值 |
+|------|-----|
+| forward_signals 總筆數 | 2,605 |
+| 最新 trade_date | 2026-10-28 |
+| hybrid_forward_run_log 總次數 | 5 次 |
+| 最新 run trade_date | 2026-11-05 |
+| 本 session 新增 | 0（C5 未執行） |
+
+訊號資料與前 session 完全一致，無意外修改。
+
+---
+
+### 9. Dashboard 狀態
+
+| 項目 | 值 |
+|------|-----|
+| Bundle A 元件 | 已部署（S71C BUNDLE_A_ACCEPTED） |
+| 資料新鮮度標示 | 顯示「Dec 2」（STALE） |
+| Dashboard 本 session 修改 | 無（CI 修復僅異動 `src/research/` 與 `tests/`） |
+| C5 後更新 | 待 C5 成功後自動更新 |
+
+---
+
+### 10. Scheduler 狀態
+
+| 項目 | 值 |
+|------|-----|
+| RC2 Guard sentinel | MATCH（`18590aca...`） |
+| Timezone | Asia/Taipei（已驗證） |
+| 執行窗口 | 16:00–20:00 CST（由 `scheduler_safety_guards.py` 強制） |
+| 最後一次 Guard 拒絕 | 2026-12-04 23:19 CST — `EXECUTION_WINDOW_EXPIRED` |
+| 下一個有效窗口 | 2026-12-05 16:00–20:00 CST |
+| Scheduler 安裝狀態 | 無 launchd/crontab 可見（手動觸發模式） |
+
+C6 驗證（RC2 Guard、時區、單一實例、下次排程）**待 C5 成功後執行**。
+
+---
+
+### 11. 阻塞項目
+
+| 阻塞項目 | 原因 | 預計解除 |
+|----------|------|----------|
+| **C5** | 執行窗口守衛拒絕（23:19 CST > 20:00） | 2026-12-05 16:00–20:00 CST |
+| **C6** | 依賴 C5 成功 | C5 解除後 |
+| **Batch C 完成宣告** | 授權要求「C5 成功且 C6 安全恢復後方可宣告」 | C5+C6 完成後 |
+
+---
+
+### 12. 整體狀態摘要
+
+| 里程碑 | 狀態 |
+|--------|------|
+| Section 2：TWSE CSV 解析修復 | ✓ COMPLETE |
+| Section 3：Coverage Gate 閾值修正（1,516） | ✓ COMPLETE |
+| Section 4：INSERT OR IGNORE 8 筆對帳 | ✓ COMPLETE |
+| Section 5：RC2 Sentinel 更新 | ✓ COMPLETE（`18590aca...`） |
+| Section 6：分支推送 + CI 全綠 | ✓ COMPLETE（0936c33，Python 3.11/3.13/Lint 全 PASS） |
+| Section 7（C5）：受控管線執行 | **BLOCKED**（執行窗口守衛；下次窗口 Dec 5 16:00 CST） |
+| Section 8（C6）：Scheduler 恢復驗證 | **PENDING**（待 C5） |
+| Batch C 操作完成宣告 | **NOT_COMPLETE**（授權條件未滿足：C5+C6 尚未成功） |
+
+**執行限制遵守：** 本 session 無 Guard 繞過、無資料偽造、無推薦規則修改、無 V3 啟動、無自動交易。所有限制條款（Section 10）完整保留。
+
