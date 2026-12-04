@@ -41,6 +41,7 @@ from enum import Enum
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
+from src.research.full_market_freshness_gate import MIN_COVERED_STOCKS
 from src.research.v3_backtest_engine import (
     _REGIME_PARAMS,
     EXPIRY_DAYS,
@@ -68,9 +69,6 @@ V3_COMPARISON_HASH = "1feb7a6b294a063d"
 
 # Prospective capture window: decisions must be captured within N hours of market close
 CAPTURE_WINDOW_HOURS = 2
-
-# Min stocks for FULL MARKET gate — imported from gate module to stay in sync
-from src.research.full_market_freshness_gate import MIN_COVERED_STOCKS
 
 # Statistical thresholds for evidence reporting
 MIN_SIGNALS_FOR_CI = 20

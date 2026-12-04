@@ -7,13 +7,10 @@ All tests use in-memory SQLite to avoid production DB dependencies.
 import sqlite3
 from datetime import date
 
-import pytest
-
 from src.research.full_market_freshness_gate import (
     MIN_COVERED_STOCKS,
     CoverageGateConfig,
     FreshnessStatus,
-    FullCoverageReport,
     check_market_coverage,
     check_market_freshness,
 )
