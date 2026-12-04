@@ -38,9 +38,8 @@ import sqlite3
 import sys
 import time
 from datetime import date, timedelta
-from typing import List, Optional, Tuple
-
 from pathlib import Path
+from typing import List, Optional, Tuple
 
 import pandas as pd
 import requests
