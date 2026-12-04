@@ -10,12 +10,12 @@ from datetime import date
 import pytest
 
 from src.research.full_market_freshness_gate import (
+    MIN_COVERED_STOCKS,
     CoverageGateConfig,
     FreshnessStatus,
     FullCoverageReport,
     check_market_coverage,
     check_market_freshness,
-    MIN_COVERED_STOCKS,
 )
 
 TRADE_DATE = date(2026, 12, 3)
