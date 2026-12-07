@@ -330,8 +330,10 @@ def main() -> None:
                     if newest_coverage:
                         st.caption(f"覆蓋 {newest_coverage:,} 檔（{newest}）")
                 if newest_fs_date:
+                    # 官方訊號日期 = forward_signals 最新 trade_date
+                    # 影子研究決策 (hybrid_forward_decision) 僅存於本機 SQLite
                     data_freshness_banner(
-                        newest_fs_date, source_label="信號", compact=True
+                        newest_fs_date, source_label="官方訊號", compact=True
                     )
                 if first_rec:
                     st.caption(f"研究起始：{first_rec}")
@@ -346,18 +348,27 @@ def main() -> None:
                         " …" if len(_missing_sessions) > 3 else ""
                     )
                     st.caption(f"缺失交易日：{_ms_str}")
-                # Item 7: Latest Neon sync from cron_state.json
+                # Item 7: Neon sync status from cron_state.json
+                # Shows automated-run result; neon_manual_retry records post-failure
+                # manual retries without overwriting original failure record.
                 _cron_state_path = Path("data/.cron_state.json")
                 if _cron_state_path.exists():
                     try:
                         _cs = json.loads(_cron_state_path.read_text())
                         _cs_status = _cs.get("status", "")
                         _cs_date = _cs.get("scheduled_date", "")
+                        _retry = _cs.get("neon_manual_retry")
                         if (
                             "SUCCESS" in _cs_status
                             and "NEON_SYNC_FAILED" not in _cs_status
                         ):
                             st.caption(f"Neon 同步：{_cs_date} ✓")
+                        elif "NEON_SYNC_FAILED" in _cs_status and _retry and _retry.get("success"):
+                            # Automated sync failed but manual retry succeeded
+                            st.caption(
+                                f"Neon：{_cs_date} 自動✗ → 手動✓"
+                                f"（+{_retry.get('total_inserted', 0)} 筆）"
+                            )
                         elif "NEON_SYNC_FAILED" in _cs_status:
                             st.caption(f"Neon：{_cs_date} SQLite ✓ Neon ✗")
                         elif _cs_date:
