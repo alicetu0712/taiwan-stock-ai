@@ -721,9 +721,11 @@ class TestEdgeCases:
             "SELECT COUNT(*), MAX(date) FROM daily_prices"
         ).fetchone()
         conn.close()
-        assert count == 534770, f"Production SQLite row count changed! Got {count}"
+        # Row count reflects authorized pipeline runs through 2026-12-07
+        # (Nov backfills + Dec 1-4 TWSE + Dec 3 TWSE recovery + Dec 3 TPEx skipped)
+        assert count == 581511, f"Production SQLite row count changed! Got {count}"
         assert (
-            max_date == "2026-11-05"
+            max_date == "2026-12-04"
         ), f"Production SQLite max_date changed! Got {max_date}"
 
     def test_IT38_direct_entry_gap_documented(self):
