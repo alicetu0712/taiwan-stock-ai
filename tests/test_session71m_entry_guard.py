@@ -106,7 +106,10 @@ class TestEntryAuthorization:
 
     def test_M01_direct_original_execute_blocked(self, tmp_path):
         """M-01: Direct --execute without wrapper lock → exit code 2 (fail closed)."""
-        result = _run_guarded(tmp_path, "--execute", lock_held=False)
+        result = _run_guarded(
+            tmp_path, "--execute", "--start", "2026-11-12", "--end", "2026-11-12",
+            lock_held=False,
+        )
         assert (
             result.returncode == 2
         ), f"Expected exit 2, got {result.returncode}. stderr: {result.stderr[:300]}"
@@ -220,6 +223,10 @@ class TestEntryAuthorization:
         result = _run_guarded(
             tmp_path,
             "--execute",
+            "--start",
+            "2026-11-12",
+            "--end",
+            "2026-11-12",
             env_extra={"CALLED_FROM_WRAPPER": "1"},
             lock_held=False,
         )
@@ -247,7 +254,10 @@ class TestEntryAuthorization:
 
     def test_M05_no_env_no_lock_rejected(self, tmp_path):
         """M-05: No env var, no lock, no fake parent → rejected (direct invocation scenario)."""
-        result = _run_guarded(tmp_path, "--execute", env_extra={}, lock_held=False)
+        result = _run_guarded(
+            tmp_path, "--execute", "--start", "2026-11-12", "--end", "2026-11-12",
+            env_extra={}, lock_held=False,
+        )
         assert (
             result.returncode == 2
         ), f"No auth at all must be rejected. returncode={result.returncode}"
@@ -257,6 +267,10 @@ class TestEntryAuthorization:
         result = _run_guarded(
             tmp_path,
             "--execute",
+            "--start",
+            "2026-11-12",
+            "--end",
+            "2026-11-12",
             env_extra={"BACKFILL_ALLOW_DIRECT": "1"},
             lock_held=False,
         )

@@ -166,18 +166,42 @@ def _alert(trade_date: date, alert_type: str, message: str) -> None:
         _log(f"[alert] ERROR recording {alert_type}: {exc}")
 
 
+def _load_neon_url_from_env_file() -> str:
+    """Read NEON_URL from .env file without loading the whole environment."""
+    env_file = Path(__file__).resolve().parent.parent / ".env"
+    if not env_file.exists():
+        return ""
+    try:
+        for line in env_file.read_text(encoding="utf-8").splitlines():
+            stripped = line.strip()
+            if stripped.startswith("#") or "=" not in stripped:
+                continue
+            k, _, v = stripped.partition("=")
+            if k.strip() == "NEON_URL":
+                val = v.strip()
+                # Remove surrounding quotes if present
+                if len(val) >= 2 and val[0] in ('"', "'") and val[-1] == val[0]:
+                    val = val[1:-1]
+                return val
+    except Exception:
+        pass
+    return ""
+
+
 def _run_neon_sync(trade_date: date) -> dict:
     """
     Incremental SQLite → Neon sync after a successful pipeline run.
 
     Syncs daily_prices (--all-prices --days 2) plus all other dashboard tables.
-    Does NOT expose DATABASE_URL in result dict or state file (_save_state strips it).
+    Reads NEON_URL from environment; falls back to .env file for scheduler context
+    (launchd/cron do not source shell profiles).
+    Never exposes credential value in logs, result dict, or state file.
     Returns {"success": bool, "inserted": int, "error": str|None}.
     """
-    neon_url = os.environ.get("DATABASE_URL", "")
+    neon_url = os.environ.get("NEON_URL", "") or _load_neon_url_from_env_file()
     if not neon_url:
-        _log("[neon_sync] DATABASE_URL not set — skipping Neon sync")
-        return {"success": False, "error": "DATABASE_URL_NOT_SET", "inserted": 0}
+        _log("[neon_sync] NEON_URL not set — skipping Neon sync")
+        return {"success": False, "error": "NEON_URL_NOT_SET", "inserted": 0}
 
     sync_script = SCRIPTS_DIR / "sync_to_neon.py"
     if not sync_script.exists():
@@ -186,7 +210,7 @@ def _run_neon_sync(trade_date: date) -> dict:
 
     _log(f"[neon_sync] Starting incremental sync for {trade_date}...")
     env = os.environ.copy()
-    env["NEON_URL"] = neon_url
+    env["NEON_URL"] = neon_url  # explicit pass; value never logged
     try:
         proc = subprocess.run(
             [PYTHON, str(sync_script), "--all-prices", "--days", "2"],
