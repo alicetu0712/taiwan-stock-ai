@@ -99,6 +99,14 @@ def _shadow_fail():
     return lambda: {"exit_code": 1, "stdout": "", "stderr": "shadow error"}
 
 
+def _neon_sync_ok():
+    return lambda trade_date: {"success": True, "inserted": 42, "error": None}
+
+
+def _neon_sync_fail(error="DATABASE_URL_NOT_SET"):
+    return lambda trade_date: {"success": False, "inserted": 0, "error": error}
+
+
 def _run_pipeline_at(
     tmp_path,
     hour,
@@ -108,6 +116,7 @@ def _run_pipeline_at(
     shadow=None,
     freshness=None,
     trading_day=True,
+    neon_sync=None,
 ):
     """Helper: run integrated pipeline with mocked clock + paths."""
     state = tmp_path / ".cron_state.json"
@@ -129,6 +138,7 @@ def _run_pipeline_at(
             _backfill_runner=backfill or _backfill_ok(),
             _shadow_runner=shadow or _shadow_ok(),
             _freshness_checker=freshness or _freshness_ok(),
+            _neon_sync_runner=neon_sync if neon_sync is not None else _neon_sync_ok(),
         )
 
 
@@ -141,6 +151,7 @@ def _run_pipeline_at_today(
     shadow=None,
     freshness=None,
     trading_day=True,
+    neon_sync=None,
 ):
     """Date-anchored variant of _run_pipeline_at.
 
@@ -171,6 +182,7 @@ def _run_pipeline_at_today(
             _backfill_runner=backfill or _backfill_ok(),
             _shadow_runner=shadow or _shadow_ok(),
             _freshness_checker=freshness or _freshness_ok(),
+            _neon_sync_runner=neon_sync if neon_sync is not None else _neon_sync_ok(),
         )
 
 
@@ -730,3 +742,84 @@ class TestEdgeCases:
         assert "WARNING" in msg
         # This test documents the gap — it does NOT fix it.
         # Closing this gap requires modifying backfill_daily_prices.py (Deployment Prerequisite).
+
+    # -----------------------------------------------------------------------
+    # IT-39 ~ IT-42: Neon sync integration (AUTH-78C11-C-FINAL Section 1)
+    # -----------------------------------------------------------------------
+
+    def test_IT39_success_neon_sync_ok_keeps_success_status(self, tmp_path):
+        """IT-39: When neon sync succeeds, pipeline status remains SUCCESS."""
+        result = _run_pipeline_at(tmp_path, hour=16, neon_sync=_neon_sync_ok())
+        assert result["status"] == "SUCCESS"
+        assert result["steps"]["neon_sync"]["success"] is True
+        assert result["steps"]["neon_sync"]["inserted"] == 42
+        assert result["steps"]["neon_sync"]["error"] is None
+
+    def test_IT40_neon_sync_fail_downgrades_to_success_neon_sync_failed(self, tmp_path):
+        """IT-40: Neon sync failure downgrades SUCCESS → SUCCESS_NEON_SYNC_FAILED."""
+        result = _run_pipeline_at(
+            tmp_path, hour=16, neon_sync=_neon_sync_fail("DATABASE_URL_NOT_SET")
+        )
+        assert result["status"] == "SUCCESS_NEON_SYNC_FAILED"
+        assert result["steps"]["neon_sync"]["success"] is False
+        assert result["steps"]["neon_sync"]["error"] == "DATABASE_URL_NOT_SET"
+        # write_committed must still be True — SQLite data was written
+        assert result.get("write_committed") is True
+
+    def test_IT41_neon_sync_timeout_downgrades_status(self, tmp_path):
+        """IT-41: Neon sync timeout is treated as failure (SUCCESS_NEON_SYNC_FAILED)."""
+        result = _run_pipeline_at(
+            tmp_path, hour=16, neon_sync=_neon_sync_fail("TIMEOUT")
+        )
+        assert result["status"] == "SUCCESS_NEON_SYNC_FAILED"
+        assert result["steps"]["neon_sync"]["error"] == "TIMEOUT"
+        # Data is committed to SQLite regardless
+        assert result.get("write_committed") is True
+
+    def test_IT42_success_neon_sync_failed_has_write_committed(self, tmp_path):
+        """IT-42: SUCCESS_NEON_SYNC_FAILED must have write_committed=True.
+
+        SQLite data is preserved even when Neon sync fails; the same-day re-run
+        guard (write_committed check) will block duplicate writes.
+        """
+        result = _run_pipeline_at(
+            tmp_path, hour=16, neon_sync=_neon_sync_fail("DATABASE_URL_NOT_SET")
+        )
+        assert result["status"] == "SUCCESS_NEON_SYNC_FAILED"
+        assert (
+            result.get("write_committed") is True
+        ), "write_committed must be True so the same-day guard prevents duplicate writes"
+        # neon_sync step must be recorded in steps for auditability
+        assert "neon_sync" in result["steps"]
+
+    def test_IT43_neon_sync_not_called_on_shadow_fail(self, tmp_path):
+        """IT-43: Neon sync must NOT be invoked if the shadow runner fails."""
+        called = []
+
+        def _tracking_sync(trade_date):
+            called.append(trade_date)
+            return {"success": True, "inserted": 0, "error": None}
+
+        result = _run_pipeline_at(
+            tmp_path, hour=16, shadow=_shadow_fail(), neon_sync=_tracking_sync
+        )
+        assert result["status"] == "SHADOW_FAILED"
+        assert called == [], "Neon sync must not be called when shadow runner fails"
+
+    def test_IT44_neon_sync_not_called_on_backfill_fail(self, tmp_path):
+        """IT-44: Neon sync must NOT be invoked if backfill fails."""
+        called = []
+
+        def _tracking_sync(trade_date):
+            called.append(trade_date)
+            return {"success": True, "inserted": 0, "error": None}
+
+        result = _run_pipeline_at(
+            tmp_path, hour=16, backfill=_backfill_fail(), neon_sync=_tracking_sync
+        )
+        assert result["status"] in {
+            "BACKFILL_FAILED",
+            "QG_BLOCKED",
+            "FRESHNESS_QG_FAIL",
+        }
+        assert called == [], "Neon sync must not be called when backfill fails"

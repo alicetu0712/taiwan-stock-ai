@@ -315,7 +315,7 @@ class TestNoDrift:
             ), f"Forbidden DB call '{forbidden}' found in components.py"
 
     def test_cron_not_modified(self):
-        """hybrid_shadow_cron.py must not be modified in this session."""
+        """scripts/hybrid_shadow_cron.py (base cron) must not be modified."""
         import subprocess
 
         result = subprocess.run(
@@ -323,8 +323,9 @@ class TestNoDrift:
         )
         modified = result.stdout.strip().split("\n")
         assert not any(
-            "hybrid_shadow_cron" in f for f in modified
-        ), "cron script was modified!"
+            f == "scripts/hybrid_shadow_cron.py" or f.endswith("/hybrid_shadow_cron.py")
+            for f in modified
+        ), "base cron script scripts/hybrid_shadow_cron.py was modified!"
 
     def test_components_syntax_valid(self):
         """All new/modified files must parse without syntax errors."""

@@ -166,6 +166,63 @@ def _alert(trade_date: date, alert_type: str, message: str) -> None:
         _log(f"[alert] ERROR recording {alert_type}: {exc}")
 
 
+def _run_neon_sync(trade_date: date) -> dict:
+    """
+    Incremental SQLite → Neon sync after a successful pipeline run.
+
+    Syncs daily_prices (--all-prices --days 2) plus all other dashboard tables.
+    Does NOT expose DATABASE_URL in result dict or state file (_save_state strips it).
+    Returns {"success": bool, "inserted": int, "error": str|None}.
+    """
+    neon_url = os.environ.get("DATABASE_URL", "")
+    if not neon_url:
+        _log("[neon_sync] DATABASE_URL not set — skipping Neon sync")
+        return {"success": False, "error": "DATABASE_URL_NOT_SET", "inserted": 0}
+
+    sync_script = SCRIPTS_DIR / "sync_to_neon.py"
+    if not sync_script.exists():
+        _log("[neon_sync] sync_to_neon.py not found — skipping")
+        return {"success": False, "error": "SCRIPT_NOT_FOUND", "inserted": 0}
+
+    _log(f"[neon_sync] Starting incremental sync for {trade_date}...")
+    env = os.environ.copy()
+    env["NEON_URL"] = neon_url
+    try:
+        proc = subprocess.run(
+            [PYTHON, str(sync_script), "--all-prices", "--days", "2"],
+            capture_output=True,
+            text=True,
+            timeout=300,
+            env=env,
+        )
+        output = proc.stdout + proc.stderr
+        # Parse inserted count from sync output line
+        inserted = 0
+        for line in output.splitlines():
+            if "daily_prices" in line and "新增" in line:
+                import re
+
+                m = re.search(r"新增\s*(\d+)", line)
+                if m:
+                    inserted += int(m.group(1))
+        if proc.returncode == 0:
+            _log(f"[neon_sync] OK — +{inserted} daily_price rows synced")
+            return {"success": True, "inserted": inserted, "error": None}
+        else:
+            _log(f"[neon_sync] FAILED (exit={proc.returncode}): {output[-500:]}")
+            return {
+                "success": False,
+                "inserted": inserted,
+                "error": f"exit={proc.returncode}",
+            }
+    except subprocess.TimeoutExpired:
+        _log("[neon_sync] TIMEOUT after 300s")
+        return {"success": False, "inserted": 0, "error": "TIMEOUT"}
+    except Exception as exc:
+        _log(f"[neon_sync] ERROR: {exc}")
+        return {"success": False, "inserted": 0, "error": str(exc)}
+
+
 # ── File lock ──────────────────────────────────────────────────────────────────
 
 
@@ -324,6 +381,7 @@ def run_cron_pipeline(
     _freshness_checker: Optional[
         object
     ] = None,  # callable(conn, date, is_trading_day) -> report
+    _neon_sync_runner: Optional[object] = None,  # callable(trade_date) -> dict
 ) -> dict:
     """
     Full daily cron pipeline with Scheduler Safety Guards.
@@ -614,6 +672,31 @@ def run_cron_pipeline(
             result["status"] = "SUCCESS"
             _log("[cron] Pipeline SUCCESS ✓")
 
+            # ── Step 7: Neon sync (incremental) ──────────────────────────────
+            # Sync daily_prices and dashboard tables to Neon after every successful
+            # SQLite write. Failure degrades to SUCCESS_NEON_SYNC_FAILED — data is
+            # written to SQLite but Dashboard will not reflect the new session.
+            _neon_fn = (
+                _neon_sync_runner if _neon_sync_runner is not None else _run_neon_sync
+            )
+            sync_result = _neon_fn(today)
+            result["steps"]["neon_sync"] = {
+                "success": sync_result["success"],
+                "inserted": sync_result.get("inserted", 0),
+                "error": sync_result.get("error"),
+            }
+            if not sync_result["success"]:
+                result["status"] = "SUCCESS_NEON_SYNC_FAILED"
+                _log(
+                    f"[cron] Neon sync FAILED: {sync_result.get('error')} — "
+                    "Dashboard will show stale data until next successful sync"
+                )
+                _alert(
+                    today,
+                    "NEON_SYNC_FAILED",
+                    f"Neon sync failed: {sync_result.get('error')} on {today}",
+                )
+
     finally:
         lock.release()
         result["steps"]["lock"] = "released"
@@ -728,6 +811,7 @@ def _cli() -> None:
 
     clean_statuses = {
         "SUCCESS",
+        "SUCCESS_NEON_SYNC_FAILED",  # SQLite written but Dashboard sync failed
         "DRY_RUN_OK",
         "SKIPPED_NON_TRADING_DAY",
         "DATA_NOT_READY",
