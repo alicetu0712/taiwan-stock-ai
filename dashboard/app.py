@@ -266,11 +266,24 @@ def main() -> None:
             from sqlalchemy import func
 
             from src.database import MODEL_VERSION as _MV
-            from src.database import DailyPrice, Recommendation, get_session
+            from src.database import (
+                DailyPrice,
+                ForwardSignal,
+                Recommendation,
+                get_session,
+            )
 
             s = get_session()
             cnt = s.query(func.count(DailyPrice.id)).scalar()
             newest = s.query(func.max(DailyPrice.date)).scalar()
+            newest_coverage = (
+                s.query(func.count(DailyPrice.stock_id.distinct()))
+                .filter(DailyPrice.date == newest)
+                .scalar()
+                if newest
+                else 0
+            )
+            newest_fs_date = s.query(func.max(ForwardSignal.trade_date)).scalar()
             first_rec = s.query(func.min(Recommendation.date)).scalar()
             s.close()
             if cnt > 0:
@@ -280,6 +293,12 @@ def main() -> None:
                     from dashboard.components import data_freshness_banner
 
                     data_freshness_banner(newest, source_label="股價庫", compact=True)
+                    if newest_coverage:
+                        st.caption(f"覆蓋 {newest_coverage:,} 檔（{newest}）")
+                if newest_fs_date:
+                    data_freshness_banner(
+                        newest_fs_date, source_label="信號", compact=True
+                    )
                 if first_rec:
                     st.caption(f"研究起始：{first_rec}")
             else:
