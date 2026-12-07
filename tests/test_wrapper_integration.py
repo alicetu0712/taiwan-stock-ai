@@ -108,6 +108,14 @@ def _neon_sync_fail(error="NEON_URL_NOT_SET"):
     return lambda trade_date: {"success": False, "inserted": 0, "error": error}
 
 
+def _official_ok():
+    return lambda trade_date: {"exit_code": 0, "stdout": "official ok", "stderr": ""}
+
+
+def _official_fail():
+    return lambda trade_date: {"exit_code": 1, "stdout": "", "stderr": "main.py error"}
+
+
 def _run_pipeline_at(
     tmp_path,
     hour,
@@ -118,6 +126,7 @@ def _run_pipeline_at(
     freshness=None,
     trading_day=True,
     neon_sync=None,
+    official_pipeline=None,
 ):
     """Helper: run integrated pipeline with mocked clock + paths."""
     state = tmp_path / ".cron_state.json"
@@ -140,6 +149,9 @@ def _run_pipeline_at(
             _shadow_runner=shadow or _shadow_ok(),
             _freshness_checker=freshness or _freshness_ok(),
             _neon_sync_runner=neon_sync if neon_sync is not None else _neon_sync_ok(),
+            _official_pipeline_runner=(
+                official_pipeline if official_pipeline is not None else _official_ok()
+            ),
         )
 
 
@@ -153,6 +165,7 @@ def _run_pipeline_at_today(
     freshness=None,
     trading_day=True,
     neon_sync=None,
+    official_pipeline=None,
 ):
     """Date-anchored variant of _run_pipeline_at.
 
@@ -184,6 +197,9 @@ def _run_pipeline_at_today(
             _shadow_runner=shadow or _shadow_ok(),
             _freshness_checker=freshness or _freshness_ok(),
             _neon_sync_runner=neon_sync if neon_sync is not None else _neon_sync_ok(),
+            _official_pipeline_runner=(
+                official_pipeline if official_pipeline is not None else _official_ok()
+            ),
         )
 
 
@@ -525,17 +541,23 @@ class TestWriteOutcomeMapping:
         payload = json.loads(state.read_text())
         assert payload.get("write_committed") is True
 
-    def test_IT21_shadow_fail_after_write_committed(self, tmp_path):
-        """IT-21: Shadow fails after write_committed=True → SHADOW_FAILED; still write_committed."""
+    def test_IT21_shadow_fail_official_success_gives_success(self, tmp_path):
+        """IT-21 (updated): Shadow fails but official pipeline succeeds → SUCCESS.
+
+        Shadow failure is non-blocking: shadow output is research-only.
+        Official pipeline success determines the final pipeline status.
+        """
         result = _run_pipeline_at(
             tmp_path,
             hour=16,
             shadow=_shadow_fail(),
         )
-        assert result["status"] == "SHADOW_FAILED"
+        assert result["status"] == "SUCCESS"
         assert (
             result.get("write_committed") is True
         ), "write_committed must remain True even when shadow fails"
+        assert result["steps"]["shadow"]["exit_code"] == 1, "Shadow failure recorded in steps"
+        assert result["steps"]["official_pipeline"]["exit_code"] == 0
 
     def test_IT22_backfill_fail_no_write_committed(self, tmp_path):
         """IT-22: Backfill fails → BACKFILL_FAILED; write_committed never set."""
@@ -795,8 +817,11 @@ class TestEdgeCases:
         # neon_sync step must be recorded in steps for auditability
         assert "neon_sync" in result["steps"]
 
-    def test_IT43_neon_sync_not_called_on_shadow_fail(self, tmp_path):
-        """IT-43: Neon sync must NOT be invoked if the shadow runner fails."""
+    def test_IT43_shadow_fail_official_success_neon_sync_called(self, tmp_path):
+        """IT-43 (updated): Shadow failure is non-blocking — Neon sync IS called when official succeeds.
+
+        Shadow is research-only; its failure must not suppress ForwardSignal delivery to Neon.
+        """
         called = []
 
         def _tracking_sync(trade_date):
@@ -806,8 +831,8 @@ class TestEdgeCases:
         result = _run_pipeline_at(
             tmp_path, hour=16, shadow=_shadow_fail(), neon_sync=_tracking_sync
         )
-        assert result["status"] == "SHADOW_FAILED"
-        assert called == [], "Neon sync must not be called when shadow runner fails"
+        assert result["status"] == "SUCCESS"
+        assert len(called) == 1, "Neon sync must be called when official pipeline succeeds"
 
     def test_IT44_neon_sync_not_called_on_backfill_fail(self, tmp_path):
         """IT-44: Neon sync must NOT be invoked if backfill fails."""
@@ -936,3 +961,107 @@ class TestNeonSyncEnvContract:
             result = mock_loader()
 
         assert result == "postgresql://host/db"
+
+
+# ---------------------------------------------------------------------------
+# IT49–IT53: Official pipeline integration (AUTH-78C11-C-FINAL §2)
+# ---------------------------------------------------------------------------
+
+
+class TestOfficialPipelineIntegration:
+    """
+    Regression tests proving the official v8.0 production pipeline is integrated.
+
+    Contracts verified:
+      - Official pipeline is invoked after shadow on every successful execute run
+      - Official pipeline failure → OFFICIAL_PIPELINE_FAILED; Neon sync NOT called
+      - Shadow failure alone does NOT stop official pipeline or Neon sync
+      - SUCCESS requires official pipeline success (shadow success never substitutes)
+      - Shadow and official step outcomes are both recorded in result["steps"]
+    """
+
+    def test_IT49_official_pipeline_called_after_shadow(self, tmp_path):
+        """IT-49: Official pipeline runner is called on every successful execute run."""
+        called_with = []
+
+        def _tracking_official(trade_date):
+            called_with.append(trade_date)
+            return {"exit_code": 0, "stdout": "ok", "stderr": ""}
+
+        result = _run_pipeline_at(
+            tmp_path, hour=17, official_pipeline=_tracking_official
+        )
+        assert result["status"] == "SUCCESS"
+        assert len(called_with) == 1, "Official pipeline must be called exactly once"
+        assert "official_pipeline" in result["steps"]
+        assert result["steps"]["official_pipeline"]["exit_code"] == 0
+
+    def test_IT50_official_fail_gives_official_pipeline_failed(self, tmp_path):
+        """IT-50: Official pipeline failure → OFFICIAL_PIPELINE_FAILED; Neon sync NOT called."""
+        neon_called = []
+
+        def _tracking_sync(trade_date):
+            neon_called.append(trade_date)
+            return {"success": True, "inserted": 0, "error": None}
+
+        result = _run_pipeline_at(
+            tmp_path,
+            hour=17,
+            official_pipeline=_official_fail(),
+            neon_sync=_tracking_sync,
+        )
+        assert result["status"] == "OFFICIAL_PIPELINE_FAILED"
+        assert neon_called == [], "Neon sync must NOT be called when official pipeline fails"
+        assert result["steps"]["official_pipeline"]["exit_code"] == 1
+        # write_committed is True (prices written), but official signals were not
+        assert result.get("write_committed") is True
+
+    def test_IT51_shadow_fail_official_success_gives_success(self, tmp_path):
+        """IT-51: Shadow failure + official success → SUCCESS; Neon sync called.
+
+        Shadow is research-only. Its failure must not suppress ForwardSignal delivery.
+        """
+        neon_called = []
+
+        def _tracking_sync(trade_date):
+            neon_called.append(trade_date)
+            return {"success": True, "inserted": 10, "error": None}
+
+        result = _run_pipeline_at(
+            tmp_path,
+            hour=17,
+            shadow=_shadow_fail(),
+            official_pipeline=_official_ok(),
+            neon_sync=_tracking_sync,
+        )
+        assert result["status"] == "SUCCESS"
+        assert len(neon_called) == 1, "Neon sync must run when official succeeds"
+        assert result["steps"]["shadow"]["exit_code"] == 1
+        assert result["steps"]["official_pipeline"]["exit_code"] == 0
+
+    def test_IT52_shadow_success_official_success_gives_success(self, tmp_path):
+        """IT-52: Shadow success + official success → SUCCESS (happy path)."""
+        result = _run_pipeline_at(
+            tmp_path,
+            hour=17,
+            shadow=_shadow_ok(),
+            official_pipeline=_official_ok(),
+        )
+        assert result["status"] == "SUCCESS"
+        assert result["steps"]["shadow"]["exit_code"] == 0
+        assert result["steps"]["official_pipeline"]["exit_code"] == 0
+
+    def test_IT53_shadow_success_official_fail_gives_official_pipeline_failed(self, tmp_path):
+        """IT-53: Shadow success + official failure → OFFICIAL_PIPELINE_FAILED.
+
+        Shadow success must never substitute for official production success.
+        """
+        result = _run_pipeline_at(
+            tmp_path,
+            hour=17,
+            shadow=_shadow_ok(),
+            official_pipeline=_official_fail(),
+        )
+        assert result["status"] == "OFFICIAL_PIPELINE_FAILED"
+        assert result["steps"]["shadow"]["exit_code"] == 0
+        assert result["steps"]["official_pipeline"]["exit_code"] == 1

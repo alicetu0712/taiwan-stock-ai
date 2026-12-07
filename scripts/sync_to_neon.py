@@ -221,6 +221,7 @@ def main():
         DailyPrice,
         DailyReport,
         ExecutionLog,
+        ForwardSignal,
         PositionMonitor,
         Recommendation,
         ResearchStatus,
@@ -315,6 +316,58 @@ def main():
         neon_s.commit()
         logger.info(f"  position_monitor: 新增 {pm_ins}，更新 {pm_upd}")
         total += pm_ins + pm_upd
+
+        # forward_signals（官方 v8.0 生產信號；使用 trade_date 欄）
+        # Dedup by (trade_date, stock_id) — the operative unique constraint in SQLite.
+        # Outcome fields (fwd_return_*, alpha_*, stop_triggered_day, etc.) are updated
+        # on each sync as they mature; feature fields are immutable so updates are no-ops.
+        from sqlalchemy import inspect as _insp_fs
+        from sqlalchemy import text as _text_fs
+
+        since_fs = date.today() - timedelta(days=args.days)
+        fs_rows = (
+            local_s.query(ForwardSignal)
+            .filter(ForwardSignal.trade_date >= since_fs)
+            .all()
+        )
+        if fs_rows:
+            fs_cols = [c.key for c in _insp_fs(ForwardSignal).columns]
+            existing_fs_keys = {
+                (r[0], r[1])
+                for r in neon_s.execute(
+                    _text_fs(
+                        "SELECT trade_date, stock_id FROM forward_signals "
+                        "WHERE trade_date >= :since"
+                    ),
+                    {"since": since_fs},
+                ).fetchall()
+            }
+            fs_ins = fs_upd = 0
+            for row in fs_rows:
+                key = (row.trade_date, row.stock_id)
+                if key in existing_fs_keys:
+                    update_pairs = ", ".join(
+                        f"{col} = :{col}"
+                        for col in fs_cols
+                        if col not in ("id", "trade_date", "stock_id")
+                    )
+                    neon_s.execute(
+                        _text_fs(
+                            f"UPDATE forward_signals SET {update_pairs} "
+                            "WHERE trade_date = :trade_date AND stock_id = :stock_id"
+                        ),
+                        {col: getattr(row, col) for col in fs_cols},
+                    )
+                    fs_upd += 1
+                else:
+                    kwargs = {col: getattr(row, col) for col in fs_cols if col != "id"}
+                    neon_s.add(ForwardSignal(**kwargs))
+                    fs_ins += 1
+            neon_s.commit()
+            logger.info(f"  forward_signals: 新增 {fs_ins}，更新 {fs_upd}")
+            total += fs_ins + fs_upd
+        else:
+            logger.info(f"  forward_signals: 本機無近 {args.days} 天資料，略過")
 
         # DailyPrice
         # --skip-prices: 略過（每日 Cron 用）

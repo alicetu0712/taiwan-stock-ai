@@ -389,6 +389,63 @@ def _run_shadow(scripts_dir: Optional[Path] = None) -> dict:
     }
 
 
+def _run_official_pipeline(
+    trade_date: date,
+    scripts_dir: Optional[Path] = None,
+) -> dict:
+    """
+    Run the official v8.0 production pipeline (main.py) for trade_date.
+
+    main.py fetches prices from TWSE API, writes ForwardSignals / AnalysisResults /
+    Recommendations to SQLite, and runs its own internal Neon sync for analysis
+    tables (Step 11, --skip-prices).  ForwardSignals reach Neon via the outer
+    _run_neon_sync() call that now includes forward_signals in sync_to_neon.py.
+    """
+    sd = scripts_dir or SCRIPTS_DIR
+    main_py = sd.parent / "main.py"
+    if not main_py.exists():
+        _log(f"[official] main.py not found at {main_py}")
+        return {"exit_code": 2, "stdout": "", "stderr": "MAIN_PY_NOT_FOUND"}
+
+    _log(f"[official] Running official v8.0 pipeline for {trade_date}")
+    env = os.environ.copy()
+    if not env.get("NEON_URL"):
+        neon_url = _load_neon_url_from_env_file()
+        if neon_url:
+            env["NEON_URL"] = neon_url
+
+    try:
+        result = subprocess.run(
+            [PYTHON, str(main_py), "--date", str(trade_date)],
+            capture_output=True,
+            text=True,
+            cwd=str(sd.parent),
+            env=env,
+            timeout=600,
+        )
+    except subprocess.TimeoutExpired:
+        _log("[official] TIMEOUT after 600s")
+        return {"exit_code": 1, "stdout": "", "stderr": "TIMEOUT"}
+    except Exception as exc:
+        _log(f"[official] ERROR: {exc}")
+        return {"exit_code": 1, "stdout": "", "stderr": str(exc)}
+
+    if result.returncode == 0:
+        lines = [ln for ln in result.stdout.splitlines() if ln.strip()]
+        for line in lines[-10:]:
+            _log(f"[official] {line}")
+        _log("[official] Done (exit=0) ✓")
+    else:
+        _log(f"[official] FAILED (exit={result.returncode})")
+        if result.stderr:
+            _log(f"[official] stderr: {result.stderr[:500]}")
+    return {
+        "exit_code": result.returncode,
+        "stdout": result.stdout,
+        "stderr": result.stderr,
+    }
+
+
 # ── Main pipeline ──────────────────────────────────────────────────────────────
 
 
@@ -406,6 +463,7 @@ def run_cron_pipeline(
         object
     ] = None,  # callable(conn, date, is_trading_day) -> report
     _neon_sync_runner: Optional[object] = None,  # callable(trade_date) -> dict
+    _official_pipeline_runner: Optional[object] = None,  # callable(trade_date) -> dict
 ) -> dict:
     """
     Full daily cron pipeline with Scheduler Safety Guards.
@@ -421,8 +479,9 @@ def run_cron_pipeline(
       4b. Full-market freshness verification (with retry)
       4c. Mark WRITE_COMMITTED after freshness FULL_MARKET_FRESH
        5. Create DB backup
-       6. Run shadow runner
-       7. Mark SUCCESS, release lock
+       6. Run shadow runner (research only, non-blocking)
+      6b. Run official v8.0 production pipeline (main.py)
+       7. Neon sync (runs only on official pipeline success)
 
     Injection parameters (_*_override) are for offline testing ONLY.
     Pass None (default) for all production runs.
@@ -671,7 +730,9 @@ def run_cron_pipeline(
             else:
                 result["steps"]["backup"] = str(backup_path.name)
 
-        # ── Step 6: Shadow runner ─────────────────────────────────────────────
+        # ── Step 6: Shadow runner (research only, non-blocking) ──────────────
+        # Shadow failure is recorded but does NOT stop the official pipeline.
+        # "Shadow failures must not invalidate otherwise successful official run."
         if _shadow_runner is not None:
             shadow_result = _shadow_runner()
         else:
@@ -679,47 +740,66 @@ def run_cron_pipeline(
 
         result["steps"]["shadow"] = {"exit_code": shadow_result["exit_code"]}
 
-        last_date = _get_db_last_date(effective_db_path)
-        result["last_data_date"] = str(last_date) if last_date else None
-
         if shadow_result["exit_code"] != 0:
-            _log("[cron] Shadow runner FAILED")
-            result["status"] = "SHADOW_FAILED"
-            # write_committed=True is already in result — SQLite data IS written
-            # Shadow failure does NOT allow re-write of daily prices
+            _log("[shadow] Shadow runner FAILED — research output unavailable; official pipeline continues")
             _alert(
                 today,
                 "SHADOW_FAILED",
                 f"run_hybrid_forward_shadow.py exit={shadow_result['exit_code']} on {today}",
             )
         else:
-            result["status"] = "SUCCESS"
-            _log("[cron] Pipeline SUCCESS ✓")
+            _log("[shadow] Done ✓")
 
-            # ── Step 7: Neon sync (incremental) ──────────────────────────────
-            # Sync daily_prices and dashboard tables to Neon after every successful
-            # SQLite write. Failure degrades to SUCCESS_NEON_SYNC_FAILED — data is
-            # written to SQLite but Dashboard will not reflect the new session.
-            _neon_fn = (
-                _neon_sync_runner if _neon_sync_runner is not None else _run_neon_sync
+        # ── Step 6b: Official v8.0 production pipeline ───────────────────────
+        # Determines final SUCCESS/OFFICIAL_PIPELINE_FAILED status.
+        # "Shadow success must never substitute for official production success."
+        if _official_pipeline_runner is not None:
+            official_result = _official_pipeline_runner(window.scheduled_date)
+        else:
+            official_result = _run_official_pipeline(window.scheduled_date)
+
+        result["steps"]["official_pipeline"] = {"exit_code": official_result["exit_code"]}
+        last_date = _get_db_last_date(effective_db_path)
+        result["last_data_date"] = str(last_date) if last_date else None
+
+        if official_result["exit_code"] != 0:
+            _log("[official] Official pipeline FAILED — no ForwardSignals written for today")
+            result["status"] = "OFFICIAL_PIPELINE_FAILED"
+            _alert(
+                today,
+                "OFFICIAL_PIPELINE_FAILED",
+                f"main.py exit={official_result['exit_code']} on {today}",
             )
-            sync_result = _neon_fn(today)
-            result["steps"]["neon_sync"] = {
-                "success": sync_result["success"],
-                "inserted": sync_result.get("inserted", 0),
-                "error": sync_result.get("error"),
-            }
-            if not sync_result["success"]:
-                result["status"] = "SUCCESS_NEON_SYNC_FAILED"
-                _log(
-                    f"[cron] Neon sync FAILED: {sync_result.get('error')} — "
-                    "Dashboard will show stale data until next successful sync"
-                )
-                _alert(
-                    today,
-                    "NEON_SYNC_FAILED",
-                    f"Neon sync failed: {sync_result.get('error')} on {today}",
-                )
+            _save_state(result, effective_state_file)
+            return result
+
+        result["status"] = "SUCCESS"
+        _log("[cron] Pipeline SUCCESS ✓")
+
+        # ── Step 7: Neon sync (incremental) ──────────────────────────────────
+        # Runs only when official pipeline succeeded. Syncs daily_prices,
+        # forward_signals, and all dashboard tables. Failure degrades to
+        # SUCCESS_NEON_SYNC_FAILED — SQLite data is written, Dashboard will lag.
+        _neon_fn = (
+            _neon_sync_runner if _neon_sync_runner is not None else _run_neon_sync
+        )
+        sync_result = _neon_fn(today)
+        result["steps"]["neon_sync"] = {
+            "success": sync_result["success"],
+            "inserted": sync_result.get("inserted", 0),
+            "error": sync_result.get("error"),
+        }
+        if not sync_result["success"]:
+            result["status"] = "SUCCESS_NEON_SYNC_FAILED"
+            _log(
+                f"[cron] Neon sync FAILED: {sync_result.get('error')} — "
+                "Dashboard will show stale data until next successful sync"
+            )
+            _alert(
+                today,
+                "NEON_SYNC_FAILED",
+                f"Neon sync failed: {sync_result.get('error')} on {today}",
+            )
 
     finally:
         lock.release()
