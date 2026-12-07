@@ -94,7 +94,7 @@ def fetch_twse_stock_day_dec3(stock_id: str) -> Optional[dict]:
             r.raise_for_status()
             data = r.json()
             break
-        except Exception as e:
+        except Exception:
             if attempt < HTTP_RETRY - 1:
                 time.sleep(2 ** attempt)
             else:
@@ -183,7 +183,7 @@ def run_recovery(execute: bool) -> dict:
         return {"dry_run": True, "would_fetch": len(to_fetch)}
 
     # Execute
-    inserted = skipped = not_trading = errors = 0
+    inserted = not_trading = errors = 0
     rows_to_insert = []
 
     for idx, sid in enumerate(to_fetch):
@@ -221,12 +221,12 @@ def run_recovery(execute: bool) -> dict:
     conn2.close()
 
     print(f"\n{'='*60}")
-    print(f"Dec 3 Recovery Complete:")
+    print("Dec 3 Recovery Complete:")
     print(f"  inserted     : {inserted}")
     print(f"  not_trading  : {not_trading}  (suspended/delisted on Dec 3)")
     print(f"  errors       : {errors}")
     print(f"  SQLite Dec 3 : {final_count} distinct stocks")
-    print(f"  TPEx Dec 3   : UNAVAILABLE (structural API limitation)")
+    print("  TPEx Dec 3   : UNAVAILABLE (structural API limitation)")
     print(f"{'='*60}\n")
 
     return {

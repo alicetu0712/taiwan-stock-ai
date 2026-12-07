@@ -16,7 +16,8 @@ DB 啟動邏輯位於 dashboard/db.py
 import logging
 import os
 import sys
-from datetime import date
+import json
+from datetime import date, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -285,7 +286,40 @@ def main() -> None:
             )
             newest_fs_date = s.query(func.max(ForwardSignal.trade_date)).scalar()
             first_rec = s.query(func.min(Recommendation.date)).scalar()
+            # Items 2+3+4: Dynamic coverage check — last 45 days
+            # Reference uses last 10 days (excludes today) so warrant expiry
+            # (Nov 20) stays outside the window once we're 11+ days past it.
+            _forty_five_ago = date.today() - timedelta(days=45)
+            _ten_ago = date.today() - timedelta(days=11)
+            _cov_rows = (
+                s.query(DailyPrice.date, func.count(DailyPrice.stock_id.distinct()))
+                .filter(
+                    DailyPrice.stock_id != "0050", DailyPrice.date >= _forty_five_ago
+                )
+                .group_by(DailyPrice.date)
+                .order_by(DailyPrice.date)
+                .all()
+            )
+            # Reference count = max over last 10 days only (dynamic, not fixed)
+            _ref_rows = [
+                (d, c) for d, c in _cov_rows if d >= _ten_ago and d < date.today()
+            ]
             s.close()
+            _latest_complete = None
+            _cov_lag = None
+            _missing_sessions: list = []
+            if _cov_rows and _ref_rows:
+                _ref = max(c for _, c in _ref_rows)
+                _threshold_cov = round(_ref * 0.95)
+                _pass_dates = sorted(d for d, c in _cov_rows if c >= _threshold_cov)
+                if _pass_dates:
+                    _latest_complete = _pass_dates[-1]
+                    _all_cov = {d: c for d, c in _cov_rows}
+                    _dates_after = sorted(d for d in _all_cov if d > _latest_complete)
+                    _cov_lag = len(_dates_after)
+                    _missing_sessions = [
+                        d for d in _dates_after if _all_cov[d] < _threshold_cov
+                    ]
             if cnt > 0:
                 st.metric("股價資料", f"{cnt:,} 筆")
                 if newest:
@@ -301,6 +335,35 @@ def main() -> None:
                     )
                 if first_rec:
                     st.caption(f"研究起始：{first_rec}")
+                # Items 2+3+4: Complete market-data date, lag, missing sessions
+                if _latest_complete:
+                    st.caption(
+                        f"完整市場：{_latest_complete}"
+                        + (f"（落後 {_cov_lag} 交易日）" if _cov_lag else "")
+                    )
+                if _missing_sessions:
+                    _ms_str = "、".join(str(d) for d in _missing_sessions[:3]) + (
+                        " …" if len(_missing_sessions) > 3 else ""
+                    )
+                    st.caption(f"缺失交易日：{_ms_str}")
+                # Item 7: Latest Neon sync from cron_state.json
+                _cron_state_path = Path("data/.cron_state.json")
+                if _cron_state_path.exists():
+                    try:
+                        _cs = json.loads(_cron_state_path.read_text())
+                        _cs_status = _cs.get("status", "")
+                        _cs_date = _cs.get("scheduled_date", "")
+                        if (
+                            "SUCCESS" in _cs_status
+                            and "NEON_SYNC_FAILED" not in _cs_status
+                        ):
+                            st.caption(f"Neon 同步：{_cs_date} ✓")
+                        elif "NEON_SYNC_FAILED" in _cs_status:
+                            st.caption(f"Neon：{_cs_date} SQLite ✓ Neon ✗")
+                        elif _cs_date:
+                            st.caption(f"Neon：最後嘗試 {_cs_date}（待執行）")
+                    except Exception:
+                        pass
             else:
                 st.caption("股價資料存於本機\n需在家中執行分析")
             # Production model version
