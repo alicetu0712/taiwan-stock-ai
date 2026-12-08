@@ -29,6 +29,7 @@ import os
 import sys
 from datetime import date, datetime, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from config import LOGS_DIR, FINMIND_TOKEN, ANTHROPIC_API_KEY
 
@@ -61,6 +62,23 @@ def run_pipeline(trade_date: date = None, dry_run: bool = False, force: bool = F
             logger.info(
                 f"[Guard] {trade_date} 跳過分析（{_status.value}）。"
                 f"如需強制執行，使用 run_pipeline(force=True) 或 --force。"
+            )
+            return None
+
+    # Guard: 當日執行時，資料必須在收盤後才允許正式寫入
+    # 防止盤中直接呼叫 main.py 產生使用未完成收盤資料的正式訊號
+    # 此守衛與 hybrid_shadow_cron_integrated.py 共用 15:30 CST 閾值
+    _DATA_READY_HOUR, _DATA_READY_MINUTE = 15, 30
+    _is_today_run = (not dry_run and not force and trade_date == date.today())
+    if _is_today_run:
+        _now_taiwan = datetime.now(ZoneInfo("Asia/Taipei"))
+        _ready = (_now_taiwan.hour, _now_taiwan.minute) >= (_DATA_READY_HOUR, _DATA_READY_MINUTE)
+        if not _ready:
+            logger.error(
+                f"[Guard/DataReady] INTRADAY_DATA_NOT_READY: 現在 {_now_taiwan.strftime('%H:%M')} CST，"
+                f"資料尚未在 {_DATA_READY_HOUR:02d}:{_DATA_READY_MINUTE:02d} CST 收盤後發布。"
+                f"正式訊號寫入已阻止。如需盤中監控請使用 --dry-run。"
+                f"如需強制執行請使用 --force（僅供授權研究使用）。"
             )
             return None
 
@@ -168,15 +186,24 @@ def run_pipeline(trade_date: date = None, dry_run: bool = False, force: bool = F
         n_universe = len(price_df["stock_id"].unique())
 
         # ── Step 1b: 把今日股價存入 DailyPrice 表（僅非回補模式）──
+        # 規則：完整官方資料（change_pct not null）可修正已存在的不完整資料；
+        #       不完整資料（change_pct is null）不得覆蓋已有完整資料。
         if not dry_run and not is_backfill:
             try:
                 from src.database import DailyPrice
                 new_rows = 0
+                updated_rows = 0
+                skipped_rows = 0
+                incoming_complete = all(
+                    row.get("change_pct") is not None
+                    for _, row in price_df.iterrows()
+                    if row.get("stock_id")
+                )
                 for _, row in price_df.iterrows():
-                    exists = session.query(DailyPrice).filter_by(
+                    existing = session.query(DailyPrice).filter_by(
                         stock_id=row["stock_id"], date=trade_date
                     ).first()
-                    if not exists:
+                    if not existing:
                         session.add(DailyPrice(
                             stock_id   = row["stock_id"],
                             date       = trade_date,
@@ -189,8 +216,25 @@ def run_pipeline(trade_date: date = None, dry_run: bool = False, force: bool = F
                             change_pct = row.get("change_pct"),
                         ))
                         new_rows += 1
+                    else:
+                        existing_complete = existing.change_pct is not None
+                        row_complete = row.get("change_pct") is not None
+                        if row_complete and not existing_complete:
+                            # Incoming official data upgrades partial intraday data
+                            existing.close      = row.get("close")
+                            existing.high       = row.get("high")
+                            existing.low        = row.get("low")
+                            existing.volume     = row.get("volume")
+                            existing.amount     = row.get("amount")
+                            existing.change_pct = row.get("change_pct")
+                            updated_rows += 1
+                        else:
+                            skipped_rows += 1
                 session.commit()
-                logger.info(f"[Step 1b] 今日股價已存入 DB：{new_rows} 筆新增")
+                logger.info(
+                    f"[Step 1b] 今日股價 DB 更新：{new_rows} 新增 / "
+                    f"{updated_rows} 修正（官方覆蓋盤中）/ {skipped_rows} 跳過"
+                )
             except Exception as e:
                 logger.warning(f"今日股價存入 DB 失敗（{e}），繼續執行")
                 session.rollback()
