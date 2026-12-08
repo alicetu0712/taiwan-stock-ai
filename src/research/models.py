@@ -9,7 +9,7 @@ ISOLATION RULE: ResearchBase is a SEPARATE DeclarativeBase.
 
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from typing import Optional
 
 from sqlalchemy import (
@@ -81,7 +81,7 @@ class V2ShadowSignal(ResearchBase):
 
     # Audit
     created_at: Mapped[datetime] = mapped_column(
-        DateTime, default=datetime.utcnow, nullable=False
+        DateTime, default=lambda: datetime.now(timezone.utc), nullable=False
     )
     data_bars: Mapped[Optional[int]] = mapped_column(Integer)
     reasons_json: Mapped[Optional[str]] = mapped_column(String(500))
@@ -120,5 +120,5 @@ class V2ShadowOutcome(ResearchBase):
     v1_fwd_return_60d: Mapped[Optional[float]] = mapped_column(Float)
 
     filled_at: Mapped[datetime] = mapped_column(
-        DateTime, default=datetime.utcnow, nullable=False
+        DateTime, default=lambda: datetime.now(timezone.utc), nullable=False
     )
