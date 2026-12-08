@@ -107,7 +107,12 @@ class TestEntryAuthorization:
     def test_M01_direct_original_execute_blocked(self, tmp_path):
         """M-01: Direct --execute without wrapper lock → exit code 2 (fail closed)."""
         result = _run_guarded(
-            tmp_path, "--execute", "--start", "2026-11-12", "--end", "2026-11-12",
+            tmp_path,
+            "--execute",
+            "--start",
+            "2026-11-12",
+            "--end",
+            "2026-11-12",
             lock_held=False,
         )
         assert (
@@ -255,8 +260,14 @@ class TestEntryAuthorization:
     def test_M05_no_env_no_lock_rejected(self, tmp_path):
         """M-05: No env var, no lock, no fake parent → rejected (direct invocation scenario)."""
         result = _run_guarded(
-            tmp_path, "--execute", "--start", "2026-11-12", "--end", "2026-11-12",
-            env_extra={}, lock_held=False,
+            tmp_path,
+            "--execute",
+            "--start",
+            "2026-11-12",
+            "--end",
+            "2026-11-12",
+            env_extra={},
+            lock_held=False,
         )
         assert (
             result.returncode == 2

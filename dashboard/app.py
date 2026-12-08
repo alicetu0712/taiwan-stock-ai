@@ -363,7 +363,11 @@ def main() -> None:
                             and "NEON_SYNC_FAILED" not in _cs_status
                         ):
                             st.caption(f"Neon 同步：{_cs_date} ✓")
-                        elif "NEON_SYNC_FAILED" in _cs_status and _retry and _retry.get("success"):
+                        elif (
+                            "NEON_SYNC_FAILED" in _cs_status
+                            and _retry
+                            and _retry.get("success")
+                        ):
                             # Automated sync failed but manual retry succeeded
                             st.caption(
                                 f"Neon：{_cs_date} 自動✗ → 手動✓"

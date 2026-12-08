@@ -90,16 +90,22 @@ def _load_v2_signals(research_version: str, limit: int = 300) -> list:
             )
         except ProgrammingError as e:
             # PostgreSQL: missing column (42703), missing table (42P01), permission
-            logger.warning(f"V2 shadow signals schema/permission error ({type(e).__name__}): {e}")
+            logger.warning(
+                f"V2 shadow signals schema/permission error ({type(e).__name__}): {e}"
+            )
             return [_V2_SIGNALS_SCHEMA_ERROR]
         except OperationalError as e:
             # SQLite schema errors: "no such column", "no such table"
             # PostgreSQL OperationalError: connection timeout, refused (NOT schema errors)
             err_lower = str(e).lower()
             if "no such column" in err_lower or "no such table" in err_lower:
-                logger.warning(f"V2 shadow signals schema error (SQLite) ({type(e).__name__}): {e}")
+                logger.warning(
+                    f"V2 shadow signals schema error (SQLite) ({type(e).__name__}): {e}"
+                )
                 return [_V2_SIGNALS_SCHEMA_ERROR]
-            logger.warning(f"V2 shadow signals connection/operational error ({type(e).__name__}): {e}")
+            logger.warning(
+                f"V2 shadow signals connection/operational error ({type(e).__name__}): {e}"
+            )
             return [_V2_SIGNALS_CONNECTION_ERROR]
         finally:
             s.close()

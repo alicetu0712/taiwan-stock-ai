@@ -556,7 +556,9 @@ class TestWriteOutcomeMapping:
         assert (
             result.get("write_committed") is True
         ), "write_committed must remain True even when shadow fails"
-        assert result["steps"]["shadow"]["exit_code"] == 1, "Shadow failure recorded in steps"
+        assert (
+            result["steps"]["shadow"]["exit_code"] == 1
+        ), "Shadow failure recorded in steps"
         assert result["steps"]["official_pipeline"]["exit_code"] == 0
 
     def test_IT22_backfill_fail_no_write_committed(self, tmp_path):
@@ -832,7 +834,9 @@ class TestEdgeCases:
             tmp_path, hour=16, shadow=_shadow_fail(), neon_sync=_tracking_sync
         )
         assert result["status"] == "SUCCESS"
-        assert len(called) == 1, "Neon sync must be called when official pipeline succeeds"
+        assert (
+            len(called) == 1
+        ), "Neon sync must be called when official pipeline succeeds"
 
     def test_IT44_neon_sync_not_called_on_backfill_fail(self, tmp_path):
         """IT-44: Neon sync must NOT be invoked if backfill fails."""
@@ -906,7 +910,9 @@ class TestNeonSyncEnvContract:
         assert result["error"] == "NEON_URL_NOT_SET"
         assert result["inserted"] == 0
 
-    def test_IT47_env_file_fallback_when_neon_url_not_in_environ(self, tmp_path, monkeypatch):
+    def test_IT47_env_file_fallback_when_neon_url_not_in_environ(
+        self, tmp_path, monkeypatch
+    ):
         """IT-47: When NEON_URL absent from env, .env file fallback supplies it."""
         monkeypatch.delenv("NEON_URL", raising=False)
 
@@ -1011,7 +1017,9 @@ class TestOfficialPipelineIntegration:
             neon_sync=_tracking_sync,
         )
         assert result["status"] == "OFFICIAL_PIPELINE_FAILED"
-        assert neon_called == [], "Neon sync must NOT be called when official pipeline fails"
+        assert (
+            neon_called == []
+        ), "Neon sync must NOT be called when official pipeline fails"
         assert result["steps"]["official_pipeline"]["exit_code"] == 1
         # write_committed is True (prices written), but official signals were not
         assert result.get("write_committed") is True
@@ -1051,7 +1059,9 @@ class TestOfficialPipelineIntegration:
         assert result["steps"]["shadow"]["exit_code"] == 0
         assert result["steps"]["official_pipeline"]["exit_code"] == 0
 
-    def test_IT53_shadow_success_official_fail_gives_official_pipeline_failed(self, tmp_path):
+    def test_IT53_shadow_success_official_fail_gives_official_pipeline_failed(
+        self, tmp_path
+    ):
         """IT-53: Shadow success + official failure → OFFICIAL_PIPELINE_FAILED.
 
         Shadow success must never substitute for official production success.

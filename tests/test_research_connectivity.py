@@ -79,7 +79,9 @@ class TestLoadV2SignalsErrorClassification:
     def _mock_session_raises(self, exc):
         """Return a mock get_session() whose query chain raises exc."""
         s = MagicMock()
-        s.query.return_value.filter.return_value.order_by.return_value.limit.return_value.all.side_effect = exc
+        s.query.return_value.filter.return_value.order_by.return_value.limit.return_value.all.side_effect = (
+            exc
+        )
         s.close = MagicMock()
         return s
 
@@ -92,8 +94,12 @@ class TestLoadV2SignalsErrorClassification:
             _load_v2_signals,
         )
 
-        exc = OperationalError("SELECT", None, Exception("no such table: v2_shadow_signals"))
-        with patch("src.database.get_session", return_value=self._mock_session_raises(exc)):
+        exc = OperationalError(
+            "SELECT", None, Exception("no such table: v2_shadow_signals")
+        )
+        with patch(
+            "src.database.get_session", return_value=self._mock_session_raises(exc)
+        ):
             result = _load_v2_signals("v2_research_v2")
 
         assert result == [_V2_SIGNALS_SCHEMA_ERROR]
@@ -108,7 +114,9 @@ class TestLoadV2SignalsErrorClassification:
         )
 
         exc = ProgrammingError("SELECT", None, Exception("relation does not exist"))
-        with patch("src.database.get_session", return_value=self._mock_session_raises(exc)):
+        with patch(
+            "src.database.get_session", return_value=self._mock_session_raises(exc)
+        ):
             result = _load_v2_signals("v2_research_v2")
 
         assert result == [_V2_SIGNALS_SCHEMA_ERROR]
@@ -123,7 +131,9 @@ class TestLoadV2SignalsErrorClassification:
         )
 
         exc = OperationalError("SELECT", None, Exception("connection refused"))
-        with patch("src.database.get_session", return_value=self._mock_session_raises(exc)):
+        with patch(
+            "src.database.get_session", return_value=self._mock_session_raises(exc)
+        ):
             result = _load_v2_signals("v2_research_v2")
 
         assert result == [_V2_SIGNALS_CONNECTION_ERROR]
@@ -136,7 +146,9 @@ class TestLoadV2SignalsErrorClassification:
         )
 
         exc = RuntimeError("unexpected internal error")
-        with patch("src.database.get_session", return_value=self._mock_session_raises(exc)):
+        with patch(
+            "src.database.get_session", return_value=self._mock_session_raises(exc)
+        ):
             result = _load_v2_signals("v2_research_v2")
 
         assert result == [_V2_SIGNALS_CONNECTION_ERROR]
@@ -150,7 +162,9 @@ class TestLoadV2SignalsErrorClassification:
         from dashboard._pages.entry_timing_research import _load_v2_signals
 
         exc = OperationalError("SELECT", None, Exception("connection timed out"))
-        with patch("src.database.get_session", return_value=self._mock_session_raises(exc)):
+        with patch(
+            "src.database.get_session", return_value=self._mock_session_raises(exc)
+        ):
             with caplog.at_level(logging.WARNING):
                 _load_v2_signals("v2_research_v3_unique")
 
@@ -200,7 +214,9 @@ class TestSyncV2ShadowSignals:
 
         try:
             with caplog.at_level(logging.INFO):
-                result = _sync_v2_shadow_signals(local_s, dst_s, local_engine, dst_engine, days=90)
+                result = _sync_v2_shadow_signals(
+                    local_s, dst_s, local_engine, dst_engine, days=90
+                )
         finally:
             local_s.close()
             dst_s.close()
@@ -227,7 +243,9 @@ class TestSyncV2ShadowSignals:
         dst_s = DstS()
 
         try:
-            result = _sync_v2_shadow_signals(local_s, dst_s, local_engine, dst_engine, days=90)
+            result = _sync_v2_shadow_signals(
+                local_s, dst_s, local_engine, dst_engine, days=90
+            )
         finally:
             local_s.close()
             dst_s.close()
@@ -263,7 +281,9 @@ class TestSyncV2ShadowSignals:
 
         try:
             with caplog.at_level(logging.WARNING):
-                result = _sync_v2_shadow_signals(local_s, neon_s, local_engine, neon_engine, days=90)
+                result = _sync_v2_shadow_signals(
+                    local_s, neon_s, local_engine, neon_engine, days=90
+                )
         finally:
             local_s.close()
             neon_s.close()
@@ -290,7 +310,9 @@ class TestSyncV2ShadowSignals:
             local_s = LocalS()
             dst_s = DstS()
             try:
-                _sync_v2_shadow_signals(local_s, dst_s, local_engine, dst_engine, days=90)
+                _sync_v2_shadow_signals(
+                    local_s, dst_s, local_engine, dst_engine, days=90
+                )
             finally:
                 local_s.close()
                 dst_s.close()
