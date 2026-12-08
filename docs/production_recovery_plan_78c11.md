@@ -12,6 +12,8 @@
 
 ## Batch A — Release
 
+**Status:** `MERGED` — main `a76def8d9abeec4d3314816ba33e36206f9fae05` (2026-12-03)
+
 **Prerequisite for all subsequent batches.**
 
 ### A1 — Ingestion Fix (IMPLEMENTED_ON_FEATURE_BRANCH)
@@ -32,64 +34,42 @@
 
 ## Batch B — Data Recovery
 
-**Requires Batch A merged first. All items NOT_AUTHORIZED.**
+**Requires Batch A merged first.**
+
+**Execution date:** 2026-12-03  
+**Script:** `recovery_78c11b.py` (staging area)  
+**Backup:** `data/backups/platform_pre_78c11b_20261203_140248.db` (SHA256: `d6b3ba562dfd692ba6ff1f45a8f9f51e91c1c753b1b040c703baa73fae472a97`)  
+**TWSE acquisition:** 656/656 stocks, 0 errors, 0 missing Oct13, 0 missing Oct29
 
 ### B1 — Delete Contaminated Oct 13 dp (656 rows)
 
-- **Status:** `NOT_AUTHORIZED`
-- **Root cause:** api_date=None bypass — cron ran Oct 13, TWSE returned Oct 12 data, bypass stored Oct 12 OHLCV under Oct 13. 655/656 Oct 13 rows are identical to Oct 12 (confirmed by DB cross-join). 1 exception: stock 2323 has genuine Oct 13 dp (no matching Oct 12 row).
-- **SQL:** `DELETE FROM daily_prices WHERE date='2026-10-13';`
-- **Followed by:** INSERT real Oct 13 OHLCV from TWSE STOCK_DAY monthly report (available after Nov 30)
-- **Precondition:** A1 deployed, ingestion guard active
-- **Risk:** Irreversible without backup restore; sim_copy rehearsal PASS (see Section 6)
+- **Status:** `COMPLETED` (2026-12-03)
+- **Root cause:** api_date=None bypass — cron ran Oct 13, TWSE returned Oct 12 data, bypass stored Oct 12 OHLCV under Oct 13. 655/656 Oct 13 rows are identical to Oct 12 (confirmed by DB cross-join). Note: stock 2323 "IPO claim" in earlier draft was incorrect — TWSE confirms 2323 had Oct 12 data (open=11.50); DB simply lacked Oct 12 row. 2323 Oct 13 contamination confirmed (archived close=11.05 ≠ genuine Oct 13 close=10.85).
+- **Result:** 656 rows archived to `daily_prices_oct13_archive`, 656 deleted, 656 genuine re-inserted from TWSE. `total_dp` 556,032 → 556,032 (B1 net-zero; B5 added 655).
+- **Oct12 preserved:** 655 ✓ | **Oct22 preserved:** 655 ✓
+- **Archive table:** `daily_prices_oct13_archive` (656 rows, `archive_reason=OCT13_CONTAMINATION_B1_78C11`)
 
 ### B2 — Invalidate Directly Contaminated Signals (trade_date=Oct 13, 387 rows)
 
-- **Status:** `NOT_AUTHORIZED`
-- **Reason:** Analysis used contaminated Oct 13 dp (Oct 12 OHLCV). Signal selection and RSI/MA features are based on wrong prices.
-- **SQL:**
-  ```sql
-  UPDATE forward_signals
-  SET is_valid=0, invalid_reason='CONTAMINATED_ANALYSIS_DATE_OCT13'
-  WHERE trade_date='2026-10-13' AND is_valid=1;
-  ```
-- **Affected A/B:** 63 (exec=Oct 14 cohort — excluded from clean research pool)
-- **Precondition:** B1 complete
+- **Status:** `COMPLETED` as part of B3 (AUTH-78C11-B naming: B3a)
+- **Result:** 387 signals marked `is_valid=0, invalid_reason='CONTAMINATED_ANALYSIS_DATE_OCT13'`
 
 ### B3 — Invalidate Indirectly Contaminated Signals (trade_date=Oct 12, 348 rows)
 
-- **Status:** `NOT_AUTHORIZED`
-- **Reason:** Analysis used genuine Oct 12 dp, but exec_price sourced from contaminated Oct 13 dp open (= Oct 12 open, not real Oct 13 open). Entry price is wrong.
-- **SQL:**
-  ```sql
-  UPDATE forward_signals
-  SET is_valid=0, invalid_reason='CONTAMINATED_EXEC_PRICE_OCT12_EXEC_ON_OCT13'
-  WHERE trade_date='2026-10-12' AND is_valid=1;
-  ```
-- **Affected A/B:** 64 (exec=Oct 13 cohort — excluded from clean research pool)
-- **Precondition:** B1 complete
+- **Status:** `COMPLETED` as part of B3 (AUTH-78C11-B naming: B3b)
+- **Result:** 348 signals marked `is_valid=0, invalid_reason='CONTAMINATED_EXEC_PRICE_OCT12_EXEC_ON_OCT13'`
+- **Remaining valid signals:** 1,501 (from pre-B3 total of 2,236)
 
 ### B4 — Invalidate FOE Records (146 rows total)
 
-- **Status:** `NOT_AUTHORIZED`
-- **SQL:**
-  ```sql
-  UPDATE forward_outcome_evaluations
-  SET exclusion_reason='CONTAMINATED_ANALYSIS_DATE_OCT13'
-  WHERE signal_date='2026-10-13';  -- 54 rows
-
-  UPDATE forward_outcome_evaluations
-  SET exclusion_reason='CONTAMINATED_EXEC_PRICE_OCT12_EXEC_ON_OCT13'
-  WHERE signal_date='2026-10-12';  -- 92 rows
-  ```
-- **Precondition:** B2, B3 complete
+- **Status:** `COMPLETED` as part of B3 (AUTH-78C11-B naming: B3c/B3d)
+- **Result:** 54 Oct13 FOE rows marked `exclusion_reason='CONTAMINATED_ANALYSIS_DATE_OCT13'`; 92 Oct12 FOE rows marked `exclusion_reason='CONTAMINATED_EXEC_PRICE_OCT12_EXEC_ON_OCT13'`
 
 ### B5 — Re-run Analysis for Cascade-Contaminated Stocks
 
-- **Status:** `NOT_AUTHORIZED`
+- **Status:** `DEFERRED_TO_BATCH_C` — `analysis_results` has no `is_valid` column; schema migration not authorized
 - **Scope:** 383 stocks with analysis_results for dates Oct 14–Oct 28 whose MA lookback included the contaminated Oct 13 dp
-- **Action:** Re-run `compute_analysis_results()` for these 383 stocks after B1 (Oct 13 dp deletion + re-insertion)
-- **Note:** No `is_valid` column in `analysis_results`; re-run overwrites existing rows
+- **Resolution path:** Re-run `compute_analysis_results()` after cron re-activation (C6)
 
 ---
 
@@ -99,10 +79,9 @@
 
 ### C1 — Source Oct 29 Execution Prices (259 pending signals)
 
-- **Status:** `NOT_AUTHORIZED` (data gap)
-- **Blocker:** Oct 29 open prices unavailable (1-stock day, 0050-only)
-- **Source:** TWSE monthly STOCK_DAY report (after Nov 30)
-- **Action:** Set `execution_date='2026-10-29'`, `execution_price=open_at_oct29` for 259 pending signals
+- **Status:** `PARTIAL_COMPLETE` — Oct 29 open prices inserted for 655 stocks (256 of 259 pending signals now have price data; signal `execution_date` update NOT yet run — scheduled separately after outcome computation authorized)
+- **B5 execution (AUTH-78C11-B naming):** `daily_prices` Oct 29: 1 row → 656 rows (655 newly inserted, 1 existing 0050 preserved)
+- **Remaining action:** `UPDATE forward_signals SET execution_date='2026-10-29', execution_price=open FROM daily_prices WHERE ...` — requires C2 authorization
 
 ### C2 — Run Calendar-Aligned Outcome Computation (1,629 genuine signals)
 
@@ -344,7 +323,7 @@ Reviewed against documented evidence per AUTH-78C11-A-RELEASE Section 4 requirem
 | 10 | Feasibility study ≠ completed backfill | CONFIRMED | S74J = feasibility; S74L = TPEx only; Oct 13 TWSE not backfilled |
 | 11 | Superseded manifests not reused | CONFIRMED | 1,887-row figure explicitly retracted; 1,501 is current (Section 8) |
 
-**Gap:** Item 7 — TWSE monthly STOCK_DAY file for Oct 2026 is now available (post Nov-30) but has not been fetched or validated in an isolated test environment. This is a Batch B prerequisite, not a Batch A blocker.
+**Item 7 resolved:** TWSE monthly STOCK_DAY data acquired 2026-12-03: 656/656 stocks, 0 errors, 0 missing Oct13, 0 missing Oct29, 0 invalid OHLCV. All pre-conditions PASS.
 
 ---
 
@@ -432,6 +411,91 @@ No production backup is required for this merge (zero production writes). The ba
 | OOS result NOT SIGNIFICANT | D2 strategy activation | 60D outcomes (Jan 2027), clean data, N≥500 |
 
 No Batch A material blockers remain.
+
+---
+
+## Section 10: Batch B Execution Summary
+
+**Executed:** 2026-12-03 by AUTH-78C11-B  
+**DB state before:** `total_dp=556,032`, `forward_signals valid=2,236`  
+**DB state after:** `total_dp=556,687`, `forward_signals valid=1,501`
+
+### Recovery Journal (COMMIT record)
+
+| Field | Value |
+|---|---|
+| `total_dp` | 556,687 |
+| `oct13_genuine` | 656 |
+| `oct12_preserved` | 655 |
+| `oct22_preserved` | 655 |
+| `total_valid` | 1,501 |
+| `fs_oct13_marked` | 387 |
+| `fs_oct12_marked` | 348 |
+| `foe_oct13_marked` | 54 |
+| `foe_oct12_marked` | 92 |
+| `oct29_inserted` | 655 (1 already_exists) |
+
+### Section 9 Post-Recovery Verification
+
+| Check | Result |
+|---|---|
+| `PRAGMA integrity_check` | OK |
+| Duplicate key scan `daily_prices(stock_id,date)` | 0 duplicates |
+| Oct 13 genuine prices (0050) | open=112.55, close=112.40 ≠ archived (open=114.20) ✓ |
+| Stock 2323 contamination | archived close=11.05 ≠ genuine close=10.85 ✓ |
+| Oct 12 unchanged | 655 rows ✓ |
+| Oct 22 unchanged | 655 rows ✓ |
+| B3 metadata | 387+348 signals marked; 54+92 FOE records marked ✓ |
+| Oct 29 count | 656 rows (from 1) ✓ |
+| Backup SHA256 | `d6b3ba562dfd...` MATCH ✓ |
+| RC2 sentinel | MISMATCH — pre-existing (local main at f659a92 experimental). **Not a Batch B issue.** |
+
+**RC2 mismatch explanation:** Local `main` worktree is at unpushed experimental commit `f659a92` (`_MIN_COVERED_STOCKS=1700`), changing `backfill_daily_prices.py` hash to `5eb4674c...`. The approved sentinel `982fa83a...` is in `origin/main` (`a76def8`). No change to the backfill script occurred during Batch B. This is the documented Batch C blocker.
+
+### Newly Discovered Partial Oct/Nov Dates
+
+During pre-execution DB audit, the following trading days were found with only 0050 (1 row):
+
+| Date | Stock in DB | Note |
+|---|---|---|
+| 2026-10-08 | 0050 | Partial coverage — cron ran but individual stocks missing |
+| 2026-10-15 | 0050 | Partial coverage |
+| 2026-10-19 | 0050 | Partial coverage |
+| 2026-10-20 | 0050 | Partial coverage |
+| 2026-10-27 | 0050 | Partial coverage |
+| 2026-10-29 | 0050 | **Fixed by B5** — now 656 rows |
+| 2026-10-30 | 0050 | Partial coverage |
+| 2026-11-02 | 0050 | Partial coverage |
+| 2026-11-03 | 0050 | Partial coverage |
+
+**Status:** Oct 29 fixed by B5. The remaining 8 dates (Oct 08/15/19/20/27/30, Nov 02/03) are **outside current authorized scope**. TWSE Oct 2026 monthly data for all 656 stocks was acquired and can supply Oct 08/15/19/20/27/30 without re-fetching. Nov 02/03 would require a separate Nov 2026 monthly fetch. All 8 deferred to Batch C authorization.
+
+**Impact assessment:** These partial dates affect `analysis_results` lookback windows but do not introduce contamination (no spurious data, only missing data). The existing clean 141-signal OOS cohort (exec=Oct16/Oct21/Oct22) is not affected — their execution prices and exit prices have been verified from genuine OHLCV rows.
+
+---
+
+## Section 11: Batch C Preparation
+
+### Runtime Code Gap (Blocker for C6 — Cron Re-activation)
+
+The local main worktree (`/Users/alicetu/Desktop/Antigravity/stock_platform`) is at `f659a92` (unpushed experimental commit). To run cron with the approved RC2-guarded backfill:
+
+1. `git pull origin main` in the production worktree (pulls `a76def8` with approved `_MIN_COVERED_STOCKS=5000`)
+2. RC2 Guard will then accept the hash `982fa83a...`
+3. No other changes needed
+
+**Do NOT merge or push `f659a92` without separate authorization.** Experimental threshold change requires coverage feasibility study.
+
+### Remaining Batch C Items
+
+| Item | Blocker | Status |
+|---|---|---|
+| C1: Set execution_date/price for 259 pending signals | Requires C2 authorization | PENDING |
+| C2: Run calendar-aligned outcome computation | Requires explicit authorization | NOT_AUTHORIZED |
+| C3: Overnight context data source | Source not identified | BLOCKED |
+| C4: Re-run FOE outcomes | C3 prerequisite | BLOCKED |
+| C5: 00662 split adjustment | Minor; rec=D only | NOT_AUTHORIZED |
+| C6: Scheduler cron re-activation | Pull origin/main first; then explicit auth | NOT_AUTHORIZED |
 
 ---
 
