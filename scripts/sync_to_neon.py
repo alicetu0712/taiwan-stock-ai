@@ -113,6 +113,7 @@ def _reset_pg_sequences(engine) -> None:
         ("forward_outcome_evaluations", "forward_outcome_evaluations_id_seq"),
         ("user_trades", "user_trades_id_seq"),
         ("daily_reports", "daily_reports_id_seq"),
+        ("v2_shadow_signals", "v2_shadow_signals_id_seq"),
     ]
     failures: list[str] = []
     with engine.connect() as conn:
@@ -145,6 +146,81 @@ def _reset_pg_sequences(engine) -> None:
             "Sequence reset FAILED for the following sequences — "
             "next pipeline INSERT may hit UniqueViolation:\n  " + "\n  ".join(failures)
         )
+
+
+def _sync_v2_shadow_signals(local_s, neon_s, local_engine, neon_engine, days: int) -> int:
+    """Sync v2_shadow_signals from local SQLite to Neon.
+
+    Silently skips if the local table was never created (run migrate_entry_timing_v2.py
+    to create it).  Also skips if Neon table is absent.
+    Dedup key: (trade_date, stock_id, research_version) — the 3-col unique constraint.
+    Returns count of inserted + updated rows.
+    """
+    from sqlalchemy import inspect as _insp_v2
+    from sqlalchemy import text as _text_v2
+
+    from src.research.models import V2ShadowSignal
+
+    if "v2_shadow_signals" not in set(_insp_v2(local_engine).get_table_names()):
+        logger.info("  v2_shadow_signals: 本機無此表，略過")
+        return 0
+
+    since_v2 = date.today() - timedelta(days=days)
+    v2_rows = (
+        local_s.query(V2ShadowSignal)
+        .filter(V2ShadowSignal.trade_date >= since_v2)
+        .all()
+    )
+    if not v2_rows:
+        logger.info(f"  v2_shadow_signals: 本機無近 {days} 天資料，略過")
+        return 0
+
+    if "v2_shadow_signals" not in set(_insp_v2(neon_engine).get_table_names()):
+        logger.warning(
+            "  v2_shadow_signals: Neon 無此表，略過"
+            "（需先執行 migrate_entry_timing_v2.py）"
+        )
+        return 0
+
+    v2_cols = [c.key for c in _insp_v2(V2ShadowSignal).columns]
+    # Normalize keys to str: SQLite raw SQL returns date strings; PostgreSQL returns date objects.
+    # Using str() makes the dedup comparison dialect-agnostic.
+    existing_v2_keys = {
+        (str(r[0]), str(r[1]), str(r[2]))
+        for r in neon_s.execute(
+            _text_v2(
+                "SELECT trade_date, stock_id, research_version "
+                "FROM v2_shadow_signals WHERE trade_date >= :since"
+            ),
+            {"since": since_v2},
+        ).fetchall()
+    }
+    v2_ins = v2_upd = 0
+    for row in v2_rows:
+        key = (str(row.trade_date), str(row.stock_id), str(row.research_version))
+        if key in existing_v2_keys:
+            update_pairs = ", ".join(
+                f"{col} = :{col}"
+                for col in v2_cols
+                if col not in ("id", "trade_date", "stock_id", "research_version")
+            )
+            neon_s.execute(
+                _text_v2(
+                    f"UPDATE v2_shadow_signals SET {update_pairs} "
+                    "WHERE trade_date = :trade_date "
+                    "AND stock_id = :stock_id "
+                    "AND research_version = :research_version"
+                ),
+                {col: getattr(row, col) for col in v2_cols},
+            )
+            v2_upd += 1
+        else:
+            kwargs = {col: getattr(row, col) for col in v2_cols if col != "id"}
+            neon_s.add(V2ShadowSignal(**kwargs))
+            v2_ins += 1
+    neon_s.commit()
+    logger.info(f"  v2_shadow_signals: 新增 {v2_ins}，更新 {v2_upd}")
+    return v2_ins + v2_upd
 
 
 def main():
@@ -368,6 +444,9 @@ def main():
             total += fs_ins + fs_upd
         else:
             logger.info(f"  forward_signals: 本機無近 {args.days} 天資料，略過")
+
+        # v2_shadow_signals（研究用 Shadow 信號；本機表不存在時自動略過）
+        total += _sync_v2_shadow_signals(local_s, neon_s, local_engine, neon_engine, args.days)
 
         # DailyPrice
         # --skip-prices: 略過（每日 Cron 用）

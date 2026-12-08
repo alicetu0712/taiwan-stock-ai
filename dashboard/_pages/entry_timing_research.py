@@ -90,16 +90,16 @@ def _load_v2_signals(research_version: str, limit: int = 300) -> list:
             )
         except ProgrammingError as e:
             # PostgreSQL: missing column (42703), missing table (42P01), permission
-            logger.warning(f"V2 shadow signals schema/permission error: {e}")
+            logger.warning(f"V2 shadow signals schema/permission error ({type(e).__name__}): {e}")
             return [_V2_SIGNALS_SCHEMA_ERROR]
         except OperationalError as e:
             # SQLite schema errors: "no such column", "no such table"
             # PostgreSQL OperationalError: connection timeout, refused (NOT schema errors)
             err_lower = str(e).lower()
             if "no such column" in err_lower or "no such table" in err_lower:
-                logger.warning(f"V2 shadow signals schema error (SQLite): {e}")
+                logger.warning(f"V2 shadow signals schema error (SQLite) ({type(e).__name__}): {e}")
                 return [_V2_SIGNALS_SCHEMA_ERROR]
-            logger.warning(f"V2 shadow signals connection/operational error: {e}")
+            logger.warning(f"V2 shadow signals connection/operational error ({type(e).__name__}): {e}")
             return [_V2_SIGNALS_CONNECTION_ERROR]
         finally:
             s.close()
@@ -124,7 +124,7 @@ def _load_v2_signals(research_version: str, limit: int = 300) -> list:
             for r in rows
         ]
     except Exception as e:
-        logger.warning(f"V2 shadow signals load failed: {e}")
+        logger.warning(f"V2 shadow signals load failed ({type(e).__name__}): {e}")
         return [_V2_SIGNALS_CONNECTION_ERROR]
 
 
@@ -283,9 +283,12 @@ def _render_signal_list(research_version: str) -> None:
 
     if rows and rows[0] == _V2_SIGNALS_CONNECTION_ERROR:
         st.error(
-            "**無法連線研究資料庫** — 請確認 `USE_NEON` / `DATABASE_URL` 設定正確，"
-            "並查看後台日誌。"
+            "**研究資料庫連線失敗** — Neon 連線暫時中斷或快取保留了舊錯誤。  \n\n"
+            "請點擊「🔄 重試連線」清除快取並重新查詢，或查看後台日誌取得詳細錯誤類型。"
         )
+        if st.button("🔄 重試連線", key="et_retry_conn"):
+            _load_v2_signals.clear()
+            st.rerun()
         return
 
     if not rows:
