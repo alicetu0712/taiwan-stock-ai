@@ -43,12 +43,13 @@ from datetime import date
 from pathlib import Path
 
 CONTAMINATION_DATE = date(2026, 12, 8)
-INVALID_REASON = (
-    "INTRADAY_CONTAMINATION_DEC8: OHLCV captured at 11:08 CST via direct main.py call "
-    "(bypassing DATA_READY guard); close wrong for 10/11 TWSE-verified stocks; "
-    "volume 41-67% of final. Official data: 2548=99.10, 3443=6390, 1476=401.5, "
-    "1519=509, 2395=654. Not suitable for research OOS sampling."
-)
+# locked_at range: 03:14-06:47 UTC (11:14-14:47 CST) — ALL before 15:30 CST DATA_READY threshold.
+# Official close differs for TWSE-verified stocks (2548: used=100.0, official=99.10;
+# 3443: used=6460, official=6390; 1476: used=395, official=401.5; etc.).
+# SQLite Dec8 1950 rows = official 16:30 TWSE data; Neon 2007 rows = all intraday.
+INVALID_REASON = "DATA_NOT_READY_DEC8: locked 11:14-14:47CST < 15:30 cutoff"
+# Full basis: locked_at 03:14-06:47 UTC (11:14-14:47 CST), all before 15:30 CST
+# DATA_READY threshold. SQLite official 16:30 data differs for 569/1950 stocks.
 
 
 def _load_neon_url() -> str | None:

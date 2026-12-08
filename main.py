@@ -186,23 +186,22 @@ def run_pipeline(trade_date: date = None, dry_run: bool = False, force: bool = F
         n_universe = len(price_df["stock_id"].unique())
 
         # ── Step 1b: 把今日股價存入 DailyPrice 表（僅非回補模式）──
-        # 規則：完整官方資料（change_pct not null）可修正已存在的不完整資料；
-        #       不完整資料（change_pct is null）不得覆蓋已有完整資料。
+        # 規則：通過 DATA_READY guard 的執行必然是官方收盤後資料；
+        #       若 incoming 有完整 OHLCV（close IS NOT NULL），視為官方資料，
+        #       可覆蓋已存在的任何值（含盤中不完整資料）。
+        #       TWSE 不保證每次回傳 change_pct，故不以 change_pct 判斷完整性。
         if not dry_run and not is_backfill:
             try:
                 from src.database import DailyPrice
                 new_rows = 0
                 updated_rows = 0
                 skipped_rows = 0
-                incoming_complete = all(
-                    row.get("change_pct") is not None
-                    for _, row in price_df.iterrows()
-                    if row.get("stock_id")
-                )
                 for _, row in price_df.iterrows():
                     existing = session.query(DailyPrice).filter_by(
                         stock_id=row["stock_id"], date=trade_date
                     ).first()
+                    # Row is "official" if it has a valid close (passed DATA_READY guard)
+                    row_has_close = row.get("close") is not None
                     if not existing:
                         session.add(DailyPrice(
                             stock_id   = row["stock_id"],
@@ -216,20 +215,18 @@ def run_pipeline(trade_date: date = None, dry_run: bool = False, force: bool = F
                             change_pct = row.get("change_pct"),
                         ))
                         new_rows += 1
+                    elif row_has_close:
+                        # Official data (post-DATA_READY) overwrites any existing row
+                        existing.open       = row.get("open")
+                        existing.close      = row.get("close")
+                        existing.high       = row.get("high")
+                        existing.low        = row.get("low")
+                        existing.volume     = row.get("volume")
+                        existing.amount     = row.get("amount")
+                        existing.change_pct = row.get("change_pct")
+                        updated_rows += 1
                     else:
-                        existing_complete = existing.change_pct is not None
-                        row_complete = row.get("change_pct") is not None
-                        if row_complete and not existing_complete:
-                            # Incoming official data upgrades partial intraday data
-                            existing.close      = row.get("close")
-                            existing.high       = row.get("high")
-                            existing.low        = row.get("low")
-                            existing.volume     = row.get("volume")
-                            existing.amount     = row.get("amount")
-                            existing.change_pct = row.get("change_pct")
-                            updated_rows += 1
-                        else:
-                            skipped_rows += 1
+                        skipped_rows += 1
                 session.commit()
                 logger.info(
                     f"[Step 1b] 今日股價 DB 更新：{new_rows} 新增 / "

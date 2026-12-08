@@ -76,57 +76,50 @@ class TestDataReadyGuard:
 # ---------------------------------------------------------------------------
 
 class TestDailyPriceControlledUpsert:
-    """Official data (change_pct not null) upgrades partial intraday data."""
+    """Official data (close IS NOT NULL, after DATA_READY guard) overwrites existing rows.
 
-    def _simulate_upsert(self, existing_change_pct, incoming_change_pct):
-        """Simulate Step 1b logic: return action taken."""
-        if existing_change_pct is None and incoming_change_pct is not None:
+    Revised logic (post Dec-8 incident): TWSE does not always return change_pct
+    for official EOD data. Using change_pct as the "official" indicator caused
+    official close values to not overwrite wrong intraday data in Neon.
+    New criterion: incoming close IS NOT NULL = official (DATA_READY guard ensures
+    any run reaching this step is post-close official data).
+    """
+
+    def _simulate_upsert(self, incoming_close, existing_close=99.0):
+        """Simulate Step 1b logic: return action taken (new logic)."""
+        row_has_close = incoming_close is not None
+        if row_has_close:
             return "UPDATED"
-        elif existing_change_pct is not None and incoming_change_pct is None:
-            return "SKIPPED_PROTECT_OFFICIAL"
-        elif existing_change_pct is None and incoming_change_pct is None:
-            return "SKIPPED_BOTH_PARTIAL"
         else:
-            return "SKIPPED_BOTH_OFFICIAL"
+            return "SKIPPED_NO_CLOSE"
 
     def test_DI06_official_upgrades_partial(self):
-        """Incoming official data (change_pct not null) replaces partial row."""
-        result = self._simulate_upsert(
-            existing_change_pct=None,       # intraday: no change_pct
-            incoming_change_pct=1.42,       # official: has change_pct
-        )
+        """Incoming official data (close not null) replaces existing row."""
+        result = self._simulate_upsert(incoming_close=99.10)  # official close
         assert result == "UPDATED"
 
-    def test_DI07_partial_cannot_overwrite_official(self):
-        """Partial incoming data (change_pct null) cannot overwrite official row."""
-        result = self._simulate_upsert(
-            existing_change_pct=1.42,       # official: has change_pct
-            incoming_change_pct=None,       # partial: no change_pct
-        )
-        assert result == "SKIPPED_PROTECT_OFFICIAL"
+    def test_DI07_official_with_no_change_pct_still_updates(self):
+        """TWSE sometimes returns official close without change_pct — must still update."""
+        # This was the root cause of the Dec 8 Neon repair failure:
+        # 2548 official close=99.10 had change_pct=None → old logic skipped → wrong
+        result = self._simulate_upsert(incoming_close=99.10)  # close present, change_pct absent
+        assert result == "UPDATED"
 
     def test_DI08_idempotent_official_reruns(self):
-        """Official data running again: both have change_pct — no update needed."""
-        result = self._simulate_upsert(
-            existing_change_pct=1.42,
-            incoming_change_pct=1.42,
-        )
-        assert result == "SKIPPED_BOTH_OFFICIAL"
+        """Official data running again (same close) → still updated (idempotent)."""
+        result = self._simulate_upsert(incoming_close=99.10)
+        assert result == "UPDATED"
 
     def test_DI09_first_partial_write_inserts(self):
         """No existing row → always insert (regardless of completeness)."""
         # First write: no existing row → new_rows += 1 (insert)
         # This is handled by the 'not existing' branch, not the UPSERT branch
-        # Both complete and partial data can be first-written
         assert True  # First write always inserts (no existing row)
 
-    def test_DI10_both_partial_no_upgrade(self):
-        """Both partial (change_pct null): no upgrade, no overwrite."""
-        result = self._simulate_upsert(
-            existing_change_pct=None,
-            incoming_change_pct=None,
-        )
-        assert result == "SKIPPED_BOTH_PARTIAL"
+    def test_DI10_missing_close_skipped(self):
+        """Incoming row with close=None (failed API fetch) → skip, preserve existing."""
+        result = self._simulate_upsert(incoming_close=None)
+        assert result == "SKIPPED_NO_CLOSE"
 
 
 # ---------------------------------------------------------------------------
@@ -149,13 +142,12 @@ class TestContaminationIsolation:
         assert hasattr(Recommendation, 'invalid_reason')
 
     def test_DI13_contamination_reason_format(self):
-        """Contamination reason string follows expected format."""
-        reason = (
-            "INTRADAY_CONTAMINATION: close/volume captured before 15:30 CST; "
-            "official close differs; not suitable for research OOS sampling"
-        )
-        assert reason.startswith("INTRADAY_CONTAMINATION")
-        assert "15:30" in reason
+        """Contamination reason string follows expected format and fits varchar(60)."""
+        from scripts.isolate_dec8_contamination import INVALID_REASON
+        # Must fit in varchar(60) column
+        assert len(INVALID_REASON) <= 60, f"Reason too long: {len(INVALID_REASON)} > 60"
+        # Must indicate data was not ready (timestamp-based, not change_pct-based)
+        assert "DATA_NOT_READY" in INVALID_REASON or "CST" in INVALID_REASON
 
     def test_DI14_contaminated_signals_excluded_from_research(self):
         """is_valid=False signals must be excluded from OOS research queries."""
