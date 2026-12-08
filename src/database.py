@@ -259,6 +259,8 @@ class Recommendation(Base):
         String(20), default="active"
     )  # active / invalidated / superseded
 
+    __table_args__ = (UniqueConstraint("date", "stock_id", "tier", name="uq_rec_date_stock_tier"),)
+
 
 class DecisionJournal(Base):
     """研究決策日誌（Research Lifecycle）"""
