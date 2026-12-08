@@ -577,7 +577,11 @@ def _render_candidate_card(
 
 
 def render_rec_card(
-    r: dict, current_regime: str = "neutral", portfolio_exposure: dict = None
+    r: dict,
+    current_regime: str = "neutral",
+    portfolio_exposure: dict = None,
+    live_prices: dict = None,
+    avg_volumes: dict = None,
 ) -> None:
     from src.engines.decision import decision_label
     from src.engines.decision import position_sizing as _ps
@@ -1005,6 +1009,83 @@ def render_rec_card(
                             st.success(f"組合角度：{ctx['message']}")
                 except Exception:
                     pass
+
+    # ── Live Entry Assessment (Shadow) ────────────────────────────
+    _live_prices = live_prices or {}
+    _avg_vols = avg_volumes or {}
+    sid = r.get("sid") or r.get("stock_id", "")
+    with st.expander("📡 盤中進場狀態（Shadow）", expanded=False):
+        st.caption(
+            "⚠️ 正式策略驗證完成前，盤中衍生訊號僅作觀察或 Shadow 使用。"
+            "不代表官方交易建議，不覆寫正式歷史訊號。"
+        )
+        try:
+            from src.services.live_entry_service import compute_live_entry_assessment
+            from src.collectors.intraday_collector import best_price, quote_date_status
+            from datetime import date as _date
+
+            quote = _live_prices.get(sid)
+            _live_p = best_price(quote) if quote else None
+            _live_t = quote.update_time if quote else None
+            _q_qual = quote_date_status(quote) if quote else "unknown"
+            _avg_vol = _avg_vols.get(sid)
+            _intra_vol = (quote.volume if quote and quote.volume else None)
+
+            _sig_date = r.get("price_date")  # closest available date proxy
+
+            assessment = compute_live_entry_assessment(
+                official_close=r.get("price"),
+                official_trade_signal=r.get("trade_signal") or "wait",
+                official_setup_type=r.get("setup_type") or "none",
+                entry_low=r.get("entry_low"),
+                entry_high=r.get("entry_high"),
+                stop_price=r.get("stop_price"),
+                target1=r.get("target1"),
+                signal_date=_sig_date,
+                live_price=_live_p,
+                live_price_time=_live_t,
+                quote_quality=_q_qual,
+                intraday_volume=_intra_vol,
+                avg_20d_volume=_avg_vol,
+            )
+
+            # State badge + live price
+            _live_p_str = f"NT${assessment.live_price:.1f}" if assessment.live_price else "—"
+            _live_t_str = f" @ {assessment.live_price_time}" if assessment.live_price_time else ""
+            _diff_str = (
+                f" ({assessment.price_vs_official:+.1f}% vs 昨收)"
+                if assessment.price_vs_official is not None
+                else ""
+            )
+            st.html(f"""
+<div style="background:#f9fafb;border:1px solid #e8eaf0;border-radius:10px;padding:12px 14px">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+    <span style="font-size:0.65rem;font-weight:700;color:#78909c;letter-spacing:.05em">盤中狀態</span>
+    <span style="background:{assessment.state_color};color:#fff;font-size:0.78rem;font-weight:700;
+                 padding:3px 10px;border-radius:12px">{assessment.state_label}</span>
+  </div>
+  <div style="font-size:0.82rem;font-weight:700;color:#1a1a2e;margin-bottom:4px">
+    即時價：{_live_p_str}{_live_t_str}{_diff_str}
+  </div>
+  <div style="font-size:0.73rem;color:#546e7a;margin-bottom:6px">{assessment.reason_vs_official}</div>
+  {'<div style="font-size:0.68rem;color:#888">相對成交量：' + f'{assessment.rel_volume:.1f}x 20D 均量</div>' if assessment.rel_volume else ''}
+  {f'<div style="font-size:0.73rem;color:#37474f;margin-top:4px">下一關鍵價：<b>{assessment.next_key_price:.1f}</b>（{assessment.next_key_label}）</div>' if assessment.next_key_price else ''}
+  {f'<div style="font-size:0.73rem;color:#1565c0;margin-top:4px">即時 R/R：<b>{assessment.live_rr:.1f}x</b></div>' if assessment.live_rr else ''}
+</div>""")
+
+            if assessment.unmet_conditions:
+                _cond_rows = "".join(
+                    f'<div style="font-size:0.72rem;color:#c62828;padding:2px 0">❌ {c.description}</div>'
+                    for c in assessment.unmet_conditions
+                )
+                st.html(f"""
+<div style="background:#fff8f8;border-left:3px solid #ef9a9a;padding:7px 10px;margin-top:6px;border-radius:0 6px 6px 0">
+  <div style="font-size:0.62rem;font-weight:700;color:#b71c1c;margin-bottom:3px">尚未滿足的進場條件</div>
+  {_cond_rows}
+</div>""")
+
+        except Exception as _le_err:
+            st.caption(f"盤中評估暫時無法取得（{_le_err}）")
 
     # ── Level 3: 專業數據 / Raw Data ──────────────────────────────
     with st.expander("🧪 專業數據 / Raw Data", expanded=False):
@@ -1453,14 +1534,22 @@ def page_today(selected_date: date) -> None:
             portfolio_exposure = _lpe()
         except Exception:
             portfolio_exposure = {}
+        # Live Entry Assessment: batch-fetch prices + avg volumes once per render
+        _rec_sids = tuple(r.get("sid") or r.get("stock_id", "") for r in recs if r.get("sid") or r.get("stock_id"))
+        try:
+            from dashboard.loaders import load_live_prices as _llp, load_avg_volumes as _lav
+            _live_prices = _llp(_rec_sids)
+            _avg_volumes = _lav(_rec_sids)
+        except Exception:
+            _live_prices, _avg_volumes = {}, {}
         cols_data = [recs[i::2] for i in range(2)]
         col_left, col_right = st.columns(2)
         for rec in cols_data[0]:
             with col_left:
-                render_rec_card(rec, current_regime, portfolio_exposure)
+                render_rec_card(rec, current_regime, portfolio_exposure, _live_prices, _avg_volumes)
         for rec in cols_data[1]:
             with col_right:
-                render_rec_card(rec, current_regime, portfolio_exposure)
+                render_rec_card(rec, current_regime, portfolio_exposure, _live_prices, _avg_volumes)
     else:
         st.info("今日尚無分析資料，請先執行分析。")
 
