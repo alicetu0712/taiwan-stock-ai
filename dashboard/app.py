@@ -13,10 +13,10 @@ dashboard/app.py — Research Dashboard (thin router)
 DB 啟動邏輯位於 dashboard/db.py
 """
 
+import json
 import logging
 import os
 import sys
-import json
 from datetime import date, timedelta
 from pathlib import Path
 
