@@ -272,7 +272,9 @@ def update_candidate_pool(session, check_date: date) -> dict:
         for r in session.query(AnalysisResult)
         .filter(
             AnalysisResult.date == check_date,
-            AnalysisResult.is_valid.isnot(False),  # A3: exclude isolated (e.g. Dec 8) rows
+            AnalysisResult.is_valid.isnot(
+                False
+            ),  # A3: exclude isolated (e.g. Dec 8) rows
         )
         .all()
     }

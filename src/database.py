@@ -262,7 +262,9 @@ class Recommendation(Base):
         String(20), default="active"
     )  # active / invalidated / superseded
 
-    __table_args__ = (UniqueConstraint("date", "stock_id", "tier", name="uq_rec_date_stock_tier"),)
+    __table_args__ = (
+        UniqueConstraint("date", "stock_id", "tier", name="uq_rec_date_stock_tier"),
+    )
 
 
 class DecisionJournal(Base):
@@ -1550,16 +1552,19 @@ def _migrate_recommendations_unique_constraint(engine) -> None:
 
     # Pre-flight duplicate inventory (both dialects).
     with engine.connect() as conn:
-        dupes = conn.execute(text(
-            "SELECT date, stock_id, tier, COUNT(*) c FROM recommendations "
-            "GROUP BY date, stock_id, tier HAVING COUNT(*) > 1"
-        )).fetchall()
+        dupes = conn.execute(
+            text(
+                "SELECT date, stock_id, tier, COUNT(*) c FROM recommendations "
+                "GROUP BY date, stock_id, tier HAVING COUNT(*) > 1"
+            )
+        ).fetchall()
     if dupes:
         logger.warning(
             "_migrate_recommendations_unique_constraint: %d duplicate "
             "(date, stock_id, tier) groups exist — SKIPPING constraint creation. "
             "Resolve duplicates first: %s",
-            len(dupes), [tuple(d) for d in dupes[:10]],
+            len(dupes),
+            [tuple(d) for d in dupes[:10]],
         )
         return
 
@@ -1585,10 +1590,12 @@ def _migrate_recommendations_unique_constraint(engine) -> None:
     else:
         # SQLite: UNIQUE INDEX provides equivalent enforcement.
         with engine.begin() as conn:
-            conn.execute(text(
-                "CREATE UNIQUE INDEX IF NOT EXISTS uq_rec_date_stock_tier "
-                "ON recommendations (date, stock_id, tier)"
-            ))
+            conn.execute(
+                text(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS uq_rec_date_stock_tier "
+                    "ON recommendations (date, stock_id, tier)"
+                )
+            )
         logger.info(
             "_migrate_recommendations_unique_constraint: "
             "uq_rec_date_stock_tier UNIQUE INDEX ensured (SQLite)"

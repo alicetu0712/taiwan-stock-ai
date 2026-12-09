@@ -3,6 +3,7 @@ tests/test_rr_calculator.py — shared gross/net R/R calculator (B M1-M10)
 
 Expected values derived by hand from the documented formulas.
 """
+
 from __future__ import annotations
 
 import pytest
@@ -64,4 +65,5 @@ class TestRR08_BackwardCompat:
     def test_RR10_main_delegates_to_shared(self):
         # main._compute_rr must delegate to the shared helper and agree.
         from main import _compute_rr
+
         assert _compute_rr(100.0, 96.0, 108.0) == compute_rr_gross(100.0, 96.0, 108.0)

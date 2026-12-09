@@ -39,48 +39,50 @@ class LiveEntryState(str, Enum):
       Any state → CONDITIONS_NOT_MET (缺量/缺確認)
       Any state → OVERBOUGHT_WARNING (超漲)
     """
-    WAITING_BREAKOUT    = "waiting_breakout"     # 等待突破：官方訊號有效，價格尚未突破進場區
-    BREAKOUT_CONFIRMED  = "breakout_confirmed"   # 突破確認：今日突破並有量
-    WAITING_PULLBACK    = "waiting_pullback"     # 等待回測：突破後等回測確認
-    PULLBACK_ENTRY      = "pullback_entry"       # 回測買點：突破後回測至前高附近
-    FAILED_BREAKOUT     = "failed_breakout"      # 突破失敗：突破後回落前高下方
-    OVERBOUGHT_WARNING  = "overbought_warning"   # 超漲警戒：短期漲幅過大（>5% ATR）
-    CONDITIONS_NOT_MET  = "conditions_not_met"   # 技術條件未達：缺量或其他確認條件
-    SIGNAL_EXPIRED      = "signal_expired"       # 訊號過期：超過有效期限（預設 20TD）
-    MONITORING          = "monitoring"           # 觀察中：無即時報價或市場休市
+
+    WAITING_BREAKOUT = "waiting_breakout"  # 等待突破：官方訊號有效，價格尚未突破進場區
+    BREAKOUT_CONFIRMED = "breakout_confirmed"  # 突破確認：今日突破並有量
+    WAITING_PULLBACK = "waiting_pullback"  # 等待回測：突破後等回測確認
+    PULLBACK_ENTRY = "pullback_entry"  # 回測買點：突破後回測至前高附近
+    FAILED_BREAKOUT = "failed_breakout"  # 突破失敗：突破後回落前高下方
+    OVERBOUGHT_WARNING = "overbought_warning"  # 超漲警戒：短期漲幅過大（>5% ATR）
+    CONDITIONS_NOT_MET = "conditions_not_met"  # 技術條件未達：缺量或其他確認條件
+    SIGNAL_EXPIRED = "signal_expired"  # 訊號過期：超過有效期限（預設 20TD）
+    MONITORING = "monitoring"  # 觀察中：無即時報價或市場休市
 
 
 # Human-readable labels for display
 _STATE_LABELS: dict[str, str] = {
-    LiveEntryState.WAITING_BREAKOUT:   "等待突破",
+    LiveEntryState.WAITING_BREAKOUT: "等待突破",
     LiveEntryState.BREAKOUT_CONFIRMED: "突破確認 ✓",
-    LiveEntryState.WAITING_PULLBACK:   "等待回測",
-    LiveEntryState.PULLBACK_ENTRY:     "回測買點",
-    LiveEntryState.FAILED_BREAKOUT:    "突破失敗 ✗",
+    LiveEntryState.WAITING_PULLBACK: "等待回測",
+    LiveEntryState.PULLBACK_ENTRY: "回測買點",
+    LiveEntryState.FAILED_BREAKOUT: "突破失敗 ✗",
     LiveEntryState.OVERBOUGHT_WARNING: "超漲警戒 ⚠",
     LiveEntryState.CONDITIONS_NOT_MET: "條件未達",
-    LiveEntryState.SIGNAL_EXPIRED:     "訊號過期",
-    LiveEntryState.MONITORING:         "觀察中",
+    LiveEntryState.SIGNAL_EXPIRED: "訊號過期",
+    LiveEntryState.MONITORING: "觀察中",
 }
 
 _STATE_COLORS: dict[str, str] = {
-    LiveEntryState.WAITING_BREAKOUT:   "#f57f17",   # amber
-    LiveEntryState.BREAKOUT_CONFIRMED: "#2e7d32",   # green
-    LiveEntryState.WAITING_PULLBACK:   "#1565c0",   # blue
-    LiveEntryState.PULLBACK_ENTRY:     "#00897b",   # teal
-    LiveEntryState.FAILED_BREAKOUT:    "#c62828",   # red
-    LiveEntryState.OVERBOUGHT_WARNING: "#e65100",   # deep orange
-    LiveEntryState.CONDITIONS_NOT_MET: "#78909c",   # blue-grey
-    LiveEntryState.SIGNAL_EXPIRED:     "#616161",   # grey
-    LiveEntryState.MONITORING:         "#90a4ae",   # light blue-grey
+    LiveEntryState.WAITING_BREAKOUT: "#f57f17",  # amber
+    LiveEntryState.BREAKOUT_CONFIRMED: "#2e7d32",  # green
+    LiveEntryState.WAITING_PULLBACK: "#1565c0",  # blue
+    LiveEntryState.PULLBACK_ENTRY: "#00897b",  # teal
+    LiveEntryState.FAILED_BREAKOUT: "#c62828",  # red
+    LiveEntryState.OVERBOUGHT_WARNING: "#e65100",  # deep orange
+    LiveEntryState.CONDITIONS_NOT_MET: "#78909c",  # blue-grey
+    LiveEntryState.SIGNAL_EXPIRED: "#616161",  # grey
+    LiveEntryState.MONITORING: "#90a4ae",  # light blue-grey
 }
 
 
 @dataclass
 class UnmetCondition:
     """尚未滿足的進場條件"""
-    code: str           # 條件代碼（VOLUME / PRICE_RANGE / SETUP）
-    description: str    # 中文描述
+
+    code: str  # 條件代碼（VOLUME / PRICE_RANGE / SETUP）
+    description: str  # 中文描述
 
 
 @dataclass
@@ -107,30 +109,33 @@ class LiveEntryAssessment:
       is_shadow           永遠為 True（確保 shadow constraint）
       computed_at         評估時間 ISO string
     """
+
     state: LiveEntryState
     state_label: str
     state_color: str
     live_price: Optional[float] = None
     live_price_time: Optional[str] = None
     quote_quality: str = "unknown"
-    price_vs_official: Optional[float] = None   # %
+    price_vs_official: Optional[float] = None  # %
     entry_low: Optional[float] = None
     entry_high: Optional[float] = None
     next_key_price: Optional[float] = None
     next_key_label: str = ""
-    live_rr: Optional[float] = None          # gross R/R at live price
-    live_rr_net: Optional[float] = None      # net R/R (after round-trip cost)
+    live_rr: Optional[float] = None  # gross R/R at live price
+    live_rr_net: Optional[float] = None  # net R/R (after round-trip cost)
     unmet_conditions: list[UnmetCondition] = field(default_factory=list)
-    rel_volume: Optional[float] = None          # e.g. 1.5 = 150% of 20D avg
+    rel_volume: Optional[float] = None  # e.g. 1.5 = 150% of 20D avg
     reason_vs_official: str = ""
-    is_shadow: bool = True                      # invariant: always True
+    is_shadow: bool = True  # invariant: always True
     computed_at: str = field(
         default_factory=lambda: datetime.now().strftime("%H:%M:%S")
     )
 
     def __post_init__(self) -> None:
         if not self.is_shadow:
-            raise ValueError("LiveEntryAssessment.is_shadow must be True (shadow constraint)")
+            raise ValueError(
+                "LiveEntryAssessment.is_shadow must be True (shadow constraint)"
+            )
 
 
 # Display label for the relative-volume metric. IMPORTANT (C3 honesty):
@@ -180,7 +185,9 @@ def compute_relative_volume(
 
     time_factor = 1.0
     if current_time_cst is not None:
-        market_open = current_time_cst.replace(hour=9, minute=0, second=0, microsecond=0)
+        market_open = current_time_cst.replace(
+            hour=9, minute=0, second=0, microsecond=0
+        )
         full_day_minutes = 270.0
         elapsed = (current_time_cst - market_open).total_seconds() / 60.0
         elapsed = max(1.0, min(elapsed, full_day_minutes))
@@ -256,7 +263,11 @@ def compute_live_entry_assessment(
             official_close=official_close,
             stop_price=stop_price,
             target1=target1,
-            reason="無即時報價或報價為昨日資料" if quote_quality == "stale" else "市場休市或報價未刷新",
+            reason=(
+                "無即時報價或報價為昨日資料"
+                if quote_quality == "stale"
+                else "市場休市或報價未刷新"
+            ),
             intraday_volume=intraday_volume,
             avg_20d_volume=avg_20d_volume,
             current_time_cst=current_time_cst,
@@ -267,10 +278,12 @@ def compute_live_entry_assessment(
 
     # ── 量能條件（時間比例估算量比，非真正同時段相對量 — C3）─────────
     if rel_vol is not None and rel_vol < 0.8:
-        unmet.append(UnmetCondition(
-            code="VOLUME",
-            description=f"{RELATIVE_VOLUME_LABEL}偏低（約 {rel_vol:.1f}x 20D 日均量），突破可信度不足",
-        ))
+        unmet.append(
+            UnmetCondition(
+                code="VOLUME",
+                description=f"{RELATIVE_VOLUME_LABEL}偏低（約 {rel_vol:.1f}x 20D 日均量），突破可信度不足",
+            )
+        )
 
     # ── 官方訊號 sell/reduce → 不評估進場 ────────────────────────
     if official_trade_signal in ("sell", "reduce"):
@@ -293,10 +306,12 @@ def compute_live_entry_assessment(
 
     # ── 無進場區間 ────────────────────────────────────────────────
     if entry_low is None or entry_high is None:
-        unmet.append(UnmetCondition(
-            code="PRICE_RANGE",
-            description="官方訊號未設定進場區間，無法評估突破條件",
-        ))
+        unmet.append(
+            UnmetCondition(
+                code="PRICE_RANGE",
+                description="官方訊號未設定進場區間，無法評估突破條件",
+            )
+        )
         return _make_assessment(
             state=LiveEntryState.CONDITIONS_NOT_MET,
             live_price=live_price,
@@ -368,7 +383,11 @@ def compute_live_entry_assessment(
             official_close=official_close,
             stop_price=stop_price,
             target1=target1,
-            reason=f"突破進場區上緣 {entry_high:.1f}，量能確認（{rel_vol:.1f}x）" if rel_vol else f"突破進場區上緣 {entry_high:.1f}",
+            reason=(
+                f"突破進場區上緣 {entry_high:.1f}，量能確認（{rel_vol:.1f}x）"
+                if rel_vol
+                else f"突破進場區上緣 {entry_high:.1f}"
+            ),
             next_key_price=target1,
             next_key_label="目標一",
             unmet=unmet,
@@ -447,6 +466,7 @@ def compute_live_entry_assessment(
 
 # ── 私有輔助 ─────────────────────────────────────────────────────────────────
 
+
 def _make_assessment(
     *,
     state: LiveEntryState,
@@ -469,7 +489,9 @@ def _make_assessment(
     """組裝 LiveEntryAssessment，計算 live_rr（毛/淨）和 price_vs_official。"""
     price_vs_official: Optional[float] = None
     if live_price and official_close and official_close > 0:
-        price_vs_official = round((live_price - official_close) / official_close * 100, 2)
+        price_vs_official = round(
+            (live_price - official_close) / official_close * 100, 2
+        )
 
     # Shared gross/net R/R (B M1-M10): single source of truth for all R/R.
     from src.services.rr_calculator import compute_rr

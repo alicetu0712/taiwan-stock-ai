@@ -21,21 +21,20 @@ Security constraint (from AUTH-78C11-C-FINAL Section 8):
 
 from __future__ import annotations
 
-import pytest
 from datetime import date, datetime
+
+import pytest
 
 from src.services.live_entry_service import (
     RELATIVE_VOLUME_CAVEAT,
     RELATIVE_VOLUME_LABEL,
     LiveEntryAssessment,
     LiveEntryState,
-    UnmetCondition,
     compute_live_entry_assessment,
     compute_relative_volume,
-    get_state_label,
     get_state_color,
+    get_state_label,
 )
-
 
 # States that must NEVER present an actionable buy (C2 safety audit).
 _NON_ACTIONABLE_STATES = {
@@ -50,10 +49,19 @@ _NON_ACTIONABLE_STATES = {
 def _mk(**over):
     """Helper: assessment with sensible defaults, overridable per-test."""
     base = dict(
-        official_close=100.0, official_trade_signal="buy", official_setup_type="breakout",
-        entry_low=100.0, entry_high=102.0, stop_price=96.0, target1=110.0,
-        signal_date=date.today(), live_price=101.0, live_price_time="10:00:00",
-        quote_quality="valid", intraday_volume=3000.0, avg_20d_volume=3000.0,
+        official_close=100.0,
+        official_trade_signal="buy",
+        official_setup_type="breakout",
+        entry_low=100.0,
+        entry_high=102.0,
+        stop_price=96.0,
+        target1=110.0,
+        signal_date=date.today(),
+        live_price=101.0,
+        live_price_time="10:00:00",
+        quote_quality="valid",
+        intraday_volume=3000.0,
+        avg_20d_volume=3000.0,
     )
     base.update(over)
     return compute_live_entry_assessment(**base)
@@ -116,13 +124,20 @@ class TestLE30_StaleQuoteNeverActionable:
 # LE01-LE05: LiveEntryState enum & shadow constraint
 # ---------------------------------------------------------------------------
 
+
 class TestLE01_AllStatesExist:
     """LE01: All 9 required states are defined."""
 
     _REQUIRED = {
-        "waiting_breakout", "breakout_confirmed", "waiting_pullback",
-        "pullback_entry", "failed_breakout", "overbought_warning",
-        "conditions_not_met", "signal_expired", "monitoring",
+        "waiting_breakout",
+        "breakout_confirmed",
+        "waiting_pullback",
+        "pullback_entry",
+        "failed_breakout",
+        "overbought_warning",
+        "conditions_not_met",
+        "signal_expired",
+        "monitoring",
     }
 
     def test_LE01_nine_states_defined(self):
@@ -212,6 +227,7 @@ class TestLE05_AssessmentHasRequiredFields:
 # LE06-LE10: compute_relative_volume
 # ---------------------------------------------------------------------------
 
+
 class TestLE06_RelVolumeBasic:
     """LE06: Basic relative volume calculation."""
 
@@ -265,6 +281,7 @@ class TestLE10_RelVolumeTimeAdjusted:
 # LE11-LE15: State transitions
 # ---------------------------------------------------------------------------
 
+
 class TestLE11_BreakoutConfirmed:
     """LE11: Breakout confirmed when price above entry_high with volume."""
 
@@ -278,11 +295,11 @@ class TestLE11_BreakoutConfirmed:
             stop_price=96.0,
             target1=110.0,
             signal_date=date.today(),
-            live_price=103.0,        # above entry_high
+            live_price=103.0,  # above entry_high
             live_price_time="10:00:00",
             quote_quality="valid",
             intraday_volume=5000.0,
-            avg_20d_volume=3000.0,   # rel_vol ≈ 1.67x (no time adj)
+            avg_20d_volume=3000.0,  # rel_vol ≈ 1.67x (no time adj)
         )
         assert a.state == LiveEntryState.BREAKOUT_CONFIRMED
 
@@ -300,7 +317,7 @@ class TestLE12_WaitingBreakout:
             stop_price=96.0,
             target1=110.0,
             signal_date=date.today(),
-            live_price=98.0,         # below entry_low (not < entry_low * 0.98)
+            live_price=98.0,  # below entry_low (not < entry_low * 0.98)
             live_price_time="10:00:00",
             quote_quality="valid",
             intraday_volume=3000.0,
@@ -322,7 +339,7 @@ class TestLE13_FailedBreakout:
             stop_price=96.0,
             target1=110.0,
             signal_date=date.today(),
-            live_price=97.0,         # < 100 * 0.98 = 98 → failed
+            live_price=97.0,  # < 100 * 0.98 = 98 → failed
             live_price_time="10:00:00",
             quote_quality="valid",
             intraday_volume=3000.0,
@@ -344,7 +361,7 @@ class TestLE14_OverboughtWarning:
             stop_price=96.0,
             target1=115.0,
             signal_date=date.today(),
-            live_price=106.0,        # +6% above official close
+            live_price=106.0,  # +6% above official close
             live_price_time="10:00:00",
             quote_quality="valid",
             intraday_volume=5000.0,
@@ -366,19 +383,23 @@ class TestLE15_InRangeState:
             stop_price=96.0,
             target1=110.0,
             signal_date=date.today(),
-            live_price=101.5,        # within range
+            live_price=101.5,  # within range
             live_price_time="10:00:00",
             quote_quality="valid",
             intraday_volume=3000.0,
             avg_20d_volume=3000.0,
         )
-        assert a.state in (LiveEntryState.WAITING_BREAKOUT, LiveEntryState.PULLBACK_ENTRY)
+        assert a.state in (
+            LiveEntryState.WAITING_BREAKOUT,
+            LiveEntryState.PULLBACK_ENTRY,
+        )
         assert a.next_key_price == 103.0
 
 
 # ---------------------------------------------------------------------------
 # LE16-LE20: Edge cases
 # ---------------------------------------------------------------------------
+
 
 class TestLE16_StaleQuote:
     """LE16: Stale quote → MONITORING state."""
@@ -395,7 +416,7 @@ class TestLE16_StaleQuote:
             signal_date=date.today(),
             live_price=101.0,
             live_price_time="13:30:00",
-            quote_quality="stale",   # stale quote
+            quote_quality="stale",  # stale quote
             intraday_volume=3000.0,
             avg_20d_volume=3000.0,
         )
@@ -411,7 +432,7 @@ class TestLE16_StaleQuote:
             stop_price=96.0,
             target1=110.0,
             signal_date=date.today(),
-            live_price=None,         # no price
+            live_price=None,  # no price
             live_price_time=None,
             quote_quality="unknown",
             intraday_volume=None,
@@ -474,7 +495,7 @@ class TestLE19_NoEntryRange:
             official_close=100.0,
             official_trade_signal="wait",
             official_setup_type="none",
-            entry_low=None,          # no range
+            entry_low=None,  # no range
             entry_high=None,
             stop_price=None,
             target1=None,
@@ -503,11 +524,11 @@ class TestLE20_LowVolumeBreakout:
             stop_price=96.0,
             target1=110.0,
             signal_date=date.today(),
-            live_price=103.0,        # above entry_high (breakout)
+            live_price=103.0,  # above entry_high (breakout)
             live_price_time="10:00:00",
             quote_quality="valid",
-            intraday_volume=200.0,   # very low
-            avg_20d_volume=4000.0,   # rel_vol ≈ 0.05x → VOLUME unmet
+            intraday_volume=200.0,  # very low
+            avg_20d_volume=4000.0,  # rel_vol ≈ 0.05x → VOLUME unmet
         )
         assert a.state == LiveEntryState.WAITING_PULLBACK
         codes = {c.code for c in a.unmet_conditions}
@@ -517,6 +538,7 @@ class TestLE20_LowVolumeBreakout:
 # ---------------------------------------------------------------------------
 # LE21-LE25: Unmet conditions & R/R
 # ---------------------------------------------------------------------------
+
 
 class TestLE21_UnmetConditionVolume:
     """LE21: Low relative volume produces VOLUME unmet condition."""
@@ -534,7 +556,7 @@ class TestLE21_UnmetConditionVolume:
             live_price=99.0,
             live_price_time="10:00:00",
             quote_quality="valid",
-            intraday_volume=500.0,   # 50% of avg → rel_vol ≈ 0.5 < 0.8
+            intraday_volume=500.0,  # 50% of avg → rel_vol ≈ 0.5 < 0.8
             avg_20d_volume=1000.0,
         )
         codes = {c.code for c in a.unmet_conditions}
@@ -594,11 +616,11 @@ class TestLE24_ShadowIsAlwaysTrue:
     """LE24: is_shadow must be True in all state outcomes."""
 
     _TEST_CASES = [
-        ("monitoring",   None,  "unknown"),
-        ("expired",      100.0, "valid"),
-        ("in_range",     101.5, "valid"),
-        ("breakout",     103.0, "valid"),
-        ("failed",       97.0,  "valid"),
+        ("monitoring", None, "unknown"),
+        ("expired", 100.0, "valid"),
+        ("in_range", 101.5, "valid"),
+        ("breakout", 103.0, "valid"),
+        ("failed", 97.0, "valid"),
     ]
 
     def _run(self, live_price, quote_quality):
@@ -654,9 +676,12 @@ class TestLE25_ReasonNonEmpty:
 
     def test_LE25b_all_states_have_reason(self):
         for live_price, quality in [
-            (None, "unknown"), (101.0, "stale"),
-            (97.0, "valid"), (103.0, "valid"),
-            (99.0, "valid"), (106.0, "valid"),
+            (None, "unknown"),
+            (101.0, "stale"),
+            (97.0, "valid"),
+            (103.0, "valid"),
+            (99.0, "valid"),
+            (106.0, "valid"),
         ]:
             a = compute_live_entry_assessment(
                 official_close=100.0,
@@ -673,4 +698,6 @@ class TestLE25_ReasonNonEmpty:
                 intraday_volume=3000.0,
                 avg_20d_volume=3000.0,
             )
-            assert len(a.reason_vs_official) > 0, f"Empty reason for price={live_price}, quality={quality}"
+            assert (
+                len(a.reason_vs_official) > 0
+            ), f"Empty reason for price={live_price}, quality={quality}"

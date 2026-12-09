@@ -52,7 +52,6 @@ SAFETY:
 from __future__ import annotations
 
 import dataclasses
-import json
 import os
 import sqlite3
 from datetime import date
@@ -710,7 +709,10 @@ class TestTC10_CompletionMarker:
             "scheduled_date": "2026-11-10",
             "status": "SUCCESS_NEON_SYNC_FAILED",
         }
-        assert historical_state.get("steps", {}).get("data_freshness") == "PROVIDER_NOT_READY"
+        assert (
+            historical_state.get("steps", {}).get("data_freshness")
+            == "PROVIDER_NOT_READY"
+        )
 
 
 # ══════════════════════════════════════════════════════════════════════════════

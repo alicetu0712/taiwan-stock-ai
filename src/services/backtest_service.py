@@ -306,9 +306,11 @@ class BacktestService:
 
             s = get_session()
             # A3: exclude isolated analysis rows (e.g. Dec 8 intraday contamination)
-            ar_rows = s.query(AnalysisResult).filter(
-                AnalysisResult.is_valid.isnot(False)
-            ).all()
+            ar_rows = (
+                s.query(AnalysisResult)
+                .filter(AnalysisResult.is_valid.isnot(False))
+                .all()
+            )
             all_ids = {r.stock_id for r in ar_rows}
             all_prices_q = (
                 s.query(DailyPrice)

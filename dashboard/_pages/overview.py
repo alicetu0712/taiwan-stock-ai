@@ -622,14 +622,14 @@ def render_rec_card(
     assessment = None
     _quote_obj = None
     try:
-        from src.services.live_entry_service import compute_live_entry_assessment
         from src.collectors.intraday_collector import best_price, quote_date_status
+        from src.services.live_entry_service import compute_live_entry_assessment
 
         _quote_obj = _live_prices.get(sid_live)
         _lp = best_price(_quote_obj) if _quote_obj else None
         _lt = _quote_obj.update_time if _quote_obj else None
         _qq = quote_date_status(_quote_obj) if _quote_obj else "unknown"
-        _iv = (_quote_obj.volume if _quote_obj and _quote_obj.volume else None)
+        _iv = _quote_obj.volume if _quote_obj and _quote_obj.volume else None
         assessment = compute_live_entry_assessment(
             official_close=r.get("price"),
             official_trade_signal=r.get("trade_signal") or "wait",
@@ -791,41 +791,58 @@ def render_rec_card(
     live_block_html = ""
     if assessment is not None:
         _lp_str = f"NT${assessment.live_price:.1f}" if assessment.live_price else "—"
-        _lt_str = f" @ {assessment.live_price_time}" if assessment.live_price_time else ""
+        _lt_str = (
+            f" @ {assessment.live_price_time}" if assessment.live_price_time else ""
+        )
         _diff = (
             f'<span style="color:{"#2e7d32" if (assessment.price_vs_official or 0) >= 0 else "#c62828"}">'
-            f'{assessment.price_vs_official:+.1f}%</span>'
-            if assessment.price_vs_official is not None else ""
+            f"{assessment.price_vs_official:+.1f}%</span>"
+            if assessment.price_vs_official is not None
+            else ""
         )
         # Quote freshness tag
         _q = assessment.quote_quality
         _q_tag = {
-            "valid": ('#e8f5e9', '#2e7d32', '盤中即時'),
-            "stale": ('#fff3e0', '#e65100', '昨日收盤·非即時'),
-            "unknown": ('#eceff1', '#546e7a', '休市/未刷新'),
-        }.get(_q, ('#eceff1', '#546e7a', _q))
-        _plan_valid = assessment.state.value not in ("signal_expired", "failed_breakout", "conditions_not_met")
+            "valid": ("#e8f5e9", "#2e7d32", "盤中即時"),
+            "stale": ("#fff3e0", "#e65100", "昨日收盤·非即時"),
+            "unknown": ("#eceff1", "#546e7a", "休市/未刷新"),
+        }.get(_q, ("#eceff1", "#546e7a", _q))
+        _plan_valid = assessment.state.value not in (
+            "signal_expired",
+            "failed_breakout",
+            "conditions_not_met",
+        )
         _plan_valid_str = (
-            '<span style="color:#2e7d32;font-weight:700">計畫有效</span>' if _plan_valid
+            '<span style="color:#2e7d32;font-weight:700">計畫有效</span>'
+            if _plan_valid
             else '<span style="color:#c62828;font-weight:700">計畫失效/過期</span>'
         )
         _nextkey = (
-            f'下一關鍵價 <b>{assessment.next_key_price:.1f}</b>（{assessment.next_key_label}）'
-            if assessment.next_key_price else '—'
+            f"下一關鍵價 <b>{assessment.next_key_price:.1f}</b>（{assessment.next_key_label}）"
+            if assessment.next_key_price
+            else "—"
         )
         _rr = (
-            f'即時 R/R 毛 <b>{assessment.live_rr:.1f}x</b>'
-            + (f' / 淨 <b>{assessment.live_rr_net:.1f}x</b>' if assessment.live_rr_net is not None else '')
-        ) if assessment.live_rr else ''
+            (
+                f"即時 R/R 毛 <b>{assessment.live_rr:.1f}x</b>"
+                + (
+                    f" / 淨 <b>{assessment.live_rr_net:.1f}x</b>"
+                    if assessment.live_rr_net is not None
+                    else ""
+                )
+            )
+            if assessment.live_rr
+            else ""
+        )
         _relvol = (
-            f'·估算量比 {assessment.rel_volume:.1f}x' if assessment.rel_volume else ''
+            f"·估算量比 {assessment.rel_volume:.1f}x" if assessment.rel_volume else ""
         )
         _unmet_inline = ""
         if assessment.unmet_conditions:
             _unmet_inline = (
                 '<div style="font-size:0.7rem;color:#c62828;margin-top:4px">尚未達成：'
                 + "；".join(c.description for c in assessment.unmet_conditions[:2])
-                + '</div>'
+                + "</div>"
             )
         live_block_html = f"""
   <!-- Live Entry (Shadow) — main card -->
@@ -1111,8 +1128,8 @@ def render_rec_card(
         else:
             try:
                 from src.services.live_entry_service import (
-                    RELATIVE_VOLUME_LABEL,
                     RELATIVE_VOLUME_CAVEAT,
+                    RELATIVE_VOLUME_LABEL,
                 )
             except Exception:
                 RELATIVE_VOLUME_LABEL, RELATIVE_VOLUME_CAVEAT = "量比", ""
@@ -1267,10 +1284,12 @@ def _live_autorefresh_and_meta() -> dict:
     # market hours. API 失敗時 intraday_collector 回傳 None（不以昨收冒充即時）。
     if in_hours:
         try:
+
             @st.fragment(run_every=30)
             def _heartbeat():
                 # Rerun at app scope so cards re-fetch (load_live_prices TTL=30s expires).
                 st.rerun(scope="app")
+
             _heartbeat()
         except Exception:
             # Older Streamlit without fragment run_every / scope — degrade gracefully.
@@ -1633,10 +1652,16 @@ def page_today(selected_date: date) -> None:
             portfolio_exposure = {}
         # Live Entry Assessment: batch-fetch prices + avg volumes once per render
         # C1: real auto-refresh during market hours (not just cache TTL)
-        _live_prices_meta = _live_autorefresh_and_meta()
-        _rec_sids = tuple(r.get("sid") or r.get("stock_id", "") for r in recs if r.get("sid") or r.get("stock_id"))
+        _live_autorefresh_and_meta()
+        _rec_sids = tuple(
+            r.get("sid") or r.get("stock_id", "")
+            for r in recs
+            if r.get("sid") or r.get("stock_id")
+        )
         try:
-            from dashboard.loaders import load_live_prices as _llp, load_avg_volumes as _lav
+            from dashboard.loaders import load_avg_volumes as _lav
+            from dashboard.loaders import load_live_prices as _llp
+
             _live_prices = _llp(_rec_sids)
             _avg_volumes = _lav(_rec_sids)
         except Exception:
@@ -1645,10 +1670,14 @@ def page_today(selected_date: date) -> None:
         col_left, col_right = st.columns(2)
         for rec in cols_data[0]:
             with col_left:
-                render_rec_card(rec, current_regime, portfolio_exposure, _live_prices, _avg_volumes)
+                render_rec_card(
+                    rec, current_regime, portfolio_exposure, _live_prices, _avg_volumes
+                )
         for rec in cols_data[1]:
             with col_right:
-                render_rec_card(rec, current_regime, portfolio_exposure, _live_prices, _avg_volumes)
+                render_rec_card(
+                    rec, current_regime, portfolio_exposure, _live_prices, _avg_volumes
+                )
     else:
         st.info("今日尚無分析資料，請先執行分析。")
 

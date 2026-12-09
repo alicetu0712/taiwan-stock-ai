@@ -30,6 +30,7 @@ DEFAULT_ROUND_TRIP_COST_PCT = 0.585
 @dataclass(frozen=True)
 class RRResult:
     """毛 / 淨 R/R 計算結果。"""
+
     rr_gross: Optional[float]
     rr_net: Optional[float]
     risk_per_share: Optional[float]

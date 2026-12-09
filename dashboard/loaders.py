@@ -1215,15 +1215,18 @@ def load_live_prices(stock_ids: tuple) -> dict:
     if not stock_ids:
         return {}
     try:
+        from sqlalchemy import select
+
         from src.collectors.intraday_collector import fetch_intraday
         from src.database import Stock, get_session
-        from sqlalchemy import select
 
         # 取得 market_map（TWSE/TPEx）以正確組 ex_ch 參數
         s = get_session()
-        stock_rows = s.execute(
-            select(Stock).where(Stock.stock_id.in_(list(stock_ids)))
-        ).scalars().all()
+        stock_rows = (
+            s.execute(select(Stock).where(Stock.stock_id.in_(list(stock_ids))))
+            .scalars()
+            .all()
+        )
         s.close()
         market_map = {r.stock_id: (r.market or "TWSE") for r in stock_rows}
         return fetch_intraday(list(stock_ids), market_map=market_map)
@@ -1244,19 +1247,24 @@ def load_avg_volumes(stock_ids: tuple) -> dict:
     if not stock_ids:
         return {}
     try:
-        from sqlalchemy import select, func
+        from sqlalchemy import select
+
         from src.database import DailyPrice, get_session
 
         s = get_session()
         # 取最近 20 筆日線（每支股票）
         result = {}
         for sid in stock_ids:
-            rows = s.execute(
-                select(DailyPrice.volume)
-                .where(DailyPrice.stock_id == sid, DailyPrice.volume.isnot(None))
-                .order_by(DailyPrice.date.desc())
-                .limit(20)
-            ).scalars().all()
+            rows = (
+                s.execute(
+                    select(DailyPrice.volume)
+                    .where(DailyPrice.stock_id == sid, DailyPrice.volume.isnot(None))
+                    .order_by(DailyPrice.date.desc())
+                    .limit(20)
+                )
+                .scalars()
+                .all()
+            )
             if rows:
                 result[sid] = sum(rows) / len(rows)
         s.close()

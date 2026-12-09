@@ -402,12 +402,10 @@ class TestN11_IsolationGuard:
 
     def test_no_neon_tech_url_anywhere_in_env(self):
         """No env var may contain a neon.tech endpoint (catches leaks via any key)."""
-        leaked = {
-            k: v for k, v in os.environ.items() if "neon.tech" in str(v)
-        }
-        assert not leaked, (
-            f"Production neon.tech endpoint leaked into test env via: {sorted(leaked)}"
-        )
+        leaked = {k: v for k, v in os.environ.items() if "neon.tech" in str(v)}
+        assert (
+            not leaked
+        ), f"Production neon.tech endpoint leaked into test env via: {sorted(leaked)}"
 
     def test_no_production_database_url(self):
         """DATABASE_URL must not reference a production endpoint."""
@@ -483,10 +481,10 @@ class TestN12_ModuleScopeIsolation:
 
     def test_no_sk_ant_key_anywhere_in_env(self):
         """No env var may contain a real Anthropic key prefix (catches leaks via any key)."""
-        leaked = {
-            k for k, v in os.environ.items() if str(v).startswith("sk-ant-")
-        }
-        assert not leaked, f"Anthropic sk-ant- key leaked into test env via: {sorted(leaked)}"
+        leaked = {k for k, v in os.environ.items() if str(v).startswith("sk-ant-")}
+        assert (
+            not leaked
+        ), f"Anthropic sk-ant- key leaked into test env via: {sorted(leaked)}"
 
     def test_no_postgres_in_database_url(self):
         db_url = os.environ.get("DATABASE_URL", "")

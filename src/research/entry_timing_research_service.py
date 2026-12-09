@@ -44,7 +44,9 @@ class EntryTimingResearchService:
                 session.query(ForwardSignal)
                 .filter(ForwardSignal.trade_date == trade_date)
                 .filter(ForwardSignal.decision_label.isnot(None))
-                .filter(ForwardSignal.is_valid.isnot(False))  # A2: exclude isolated signals
+                .filter(
+                    ForwardSignal.is_valid.isnot(False)
+                )  # A2: exclude isolated signals
                 .all()
             )
 
