@@ -175,6 +175,12 @@ class TestEntryAuthorization:
         lock = tmp_path / ".cron.lock"
         now = TAIPEI_TZ.localize(datetime(2026, 11, 12, 17, 0, 0))
 
+        def _official_ok(trade_date):
+            return {"exit_code": 0, "stdout": "ok", "stderr": ""}
+
+        def _neon_ok(trade_date):
+            return {"success": True, "inserted": 0, "error": None}
+
         with patch(
             "scripts.hybrid_shadow_cron_integrated.CALENDAR.is_trading_day",
             return_value=True,
@@ -189,6 +195,8 @@ class TestEntryAuthorization:
                 _backfill_runner=bf,
                 _shadow_runner=sh,
                 _freshness_checker=fr,
+                _official_pipeline_runner=_official_ok,
+                _neon_sync_runner=_neon_ok,
             )
         assert (
             result.get("write_committed") is True

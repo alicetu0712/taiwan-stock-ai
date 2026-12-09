@@ -396,6 +396,8 @@ class TestStateGuardIntegration:
                 _backfill_runner=capturing_backfill,
                 _shadow_runner=_shadow_ok(),
                 _freshness_checker=_freshness_ok(),
+                _official_pipeline_runner=_official_ok(),
+                _neon_sync_runner=_neon_sync_ok(),
             )
         assert "RUNNING" in running_pid, "State must be RUNNING when backfill is called"
 
@@ -1075,3 +1077,28 @@ class TestOfficialPipelineIntegration:
         assert result["status"] == "OFFICIAL_PIPELINE_FAILED"
         assert result["steps"]["shadow"]["exit_code"] == 0
         assert result["steps"]["official_pipeline"]["exit_code"] == 1
+
+    def test_IT54_no_subprocess_run_when_runner_injected(self, tmp_path):
+        """IT-54: Negative control — subprocess.run must NOT be called when
+        _official_pipeline_runner is injected.
+
+        If this test fails, it means the mock is being bypassed and the real
+        main.py subprocess path is active during tests (production DB risk).
+        """
+        import subprocess as _subprocess
+
+        def _guard_subprocess(*args, **kwargs):
+            raise AssertionError(
+                "subprocess.run must not be called when _official_pipeline_runner "
+                f"is injected. Called with: {args}"
+            )
+
+        with patch.object(_subprocess, "run", side_effect=_guard_subprocess):
+            result = _run_pipeline_at(
+                tmp_path,
+                hour=17,
+                official_pipeline=_official_ok(),
+            )
+        assert result["status"] == "SUCCESS", (
+            f"Pipeline must succeed via injected runner, not subprocess: {result}"
+        )
