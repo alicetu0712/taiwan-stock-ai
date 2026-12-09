@@ -1092,15 +1092,14 @@ def _dc_code(rec) -> str | None:
 
 
 def _compute_rr(close, stop_price, target1) -> float | None:
-    """(target1 - close) / (close - stop_price), None if inputs invalid."""
-    try:
-        risk = float(close) - float(stop_price)
-        reward = float(target1) - float(close)
-        if risk > 0:
-            return round(reward / risk, 2)
-    except (TypeError, ZeroDivisionError):
-        pass
-    return None
+    """Gross R/R = (target1 - close) / (close - stop_price).
+
+    Delegates to the shared src.services.rr_calculator.compute_rr so Decision
+    Center, Live Entry, and Backtest all use one definition (B M1-M10).
+    """
+    from src.services.rr_calculator import compute_rr_gross
+
+    return compute_rr_gross(close, stop_price, target1)
 
 
 def _dq_json(dq_map, stock_id) -> str | None:

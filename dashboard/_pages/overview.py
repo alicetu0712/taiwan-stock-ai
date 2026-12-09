@@ -813,7 +813,10 @@ def render_rec_card(
             f'下一關鍵價 <b>{assessment.next_key_price:.1f}</b>（{assessment.next_key_label}）'
             if assessment.next_key_price else '—'
         )
-        _rr = f'即時 R/R <b>{assessment.live_rr:.1f}x</b>' if assessment.live_rr else ''
+        _rr = (
+            f'即時 R/R 毛 <b>{assessment.live_rr:.1f}x</b>'
+            + (f' / 淨 <b>{assessment.live_rr_net:.1f}x</b>' if assessment.live_rr_net is not None else '')
+        ) if assessment.live_rr else ''
         _relvol = (
             f'·估算量比 {assessment.rel_volume:.1f}x' if assessment.rel_volume else ''
         )

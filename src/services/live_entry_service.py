@@ -118,7 +118,8 @@ class LiveEntryAssessment:
     entry_high: Optional[float] = None
     next_key_price: Optional[float] = None
     next_key_label: str = ""
-    live_rr: Optional[float] = None
+    live_rr: Optional[float] = None          # gross R/R at live price
+    live_rr_net: Optional[float] = None      # net R/R (after round-trip cost)
     unmet_conditions: list[UnmetCondition] = field(default_factory=list)
     rel_volume: Optional[float] = None          # e.g. 1.5 = 150% of 20D avg
     reason_vs_official: str = ""
@@ -465,16 +466,17 @@ def _make_assessment(
     avg_20d_volume: Optional[float] = None,
     current_time_cst: Optional[datetime] = None,
 ) -> LiveEntryAssessment:
-    """組裝 LiveEntryAssessment，計算 live_rr 和 price_vs_official。"""
+    """組裝 LiveEntryAssessment，計算 live_rr（毛/淨）和 price_vs_official。"""
     price_vs_official: Optional[float] = None
     if live_price and official_close and official_close > 0:
         price_vs_official = round((live_price - official_close) / official_close * 100, 2)
 
-    live_rr: Optional[float] = None
-    if live_price and stop_price and target1 and live_price > stop_price:
-        risk = live_price - stop_price
-        if risk > 0:
-            live_rr = round((target1 - live_price) / risk, 2)
+    # Shared gross/net R/R (B M1-M10): single source of truth for all R/R.
+    from src.services.rr_calculator import compute_rr
+
+    _rr = compute_rr(live_price, stop_price, target1)
+    live_rr = _rr.rr_gross
+    live_rr_net = _rr.rr_net
 
     rel_vol = compute_relative_volume(intraday_volume, avg_20d_volume, current_time_cst)
 
@@ -491,6 +493,7 @@ def _make_assessment(
         next_key_price=next_key_price,
         next_key_label=next_key_label,
         live_rr=live_rr,
+        live_rr_net=live_rr_net,
         unmet_conditions=unmet or [],
         rel_volume=rel_vol,
         reason_vs_official=reason,
