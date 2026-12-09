@@ -1099,6 +1099,6 @@ class TestOfficialPipelineIntegration:
                 hour=17,
                 official_pipeline=_official_ok(),
             )
-        assert result["status"] == "SUCCESS", (
-            f"Pipeline must succeed via injected runner, not subprocess: {result}"
-        )
+        assert (
+            result["status"] == "SUCCESS"
+        ), f"Pipeline must succeed via injected runner, not subprocess: {result}"
