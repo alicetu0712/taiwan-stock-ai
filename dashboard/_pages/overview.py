@@ -1347,11 +1347,17 @@ def render_rec_card(
     if _sa_sid:
         with st.expander("📈 K 線與情境分析", expanded=False):
             try:
-                from dashboard._pages.scenario_analysis import render_scenario_section as _rss
+                from dashboard._pages.scenario_analysis import (
+                    render_scenario_section as _rss,
+                )
+
                 _rss(_sa_sid, r, live_price=_live_p_for_chart)
             except Exception as _sa_err:
                 import logging as _lg
-                _lg.getLogger(__name__).exception("scenario_analysis failed for %s", _sa_sid)
+
+                _lg.getLogger(__name__).exception(
+                    "scenario_analysis failed for %s", _sa_sid
+                )
                 st.caption(f"K 線情境分析載入失敗：{_sa_err}")
 
     # ── 盤中觀察細節（Shadow）— detail view reuses main-card assessment ──

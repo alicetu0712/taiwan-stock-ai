@@ -27,7 +27,7 @@ from __future__ import annotations
 import logging
 import sqlite3
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Tuple
+from typing import List, Optional, Tuple
 
 import numpy as np
 
@@ -133,11 +133,25 @@ def _load_computed(cur, signals: Optional[List[str]] = None) -> List[dict]:
     )
     rows = cur.fetchall()
     cols = [
-        "signal_id", "stock_id", "trade_date", "trade_signal",
-        "pt_score", "ma20_gap", "ma60_gap", "ma60_slope", "vol_ratio", "market_regime",
-        "return_5d", "return_10d", "return_20d", "alpha_20d",
-        "mae_20d", "mfe_20d",
-        "stop_hit_date", "target1_hit_date", "stop_target_ambiguous_date",
+        "signal_id",
+        "stock_id",
+        "trade_date",
+        "trade_signal",
+        "pt_score",
+        "ma20_gap",
+        "ma60_gap",
+        "ma60_slope",
+        "vol_ratio",
+        "market_regime",
+        "return_5d",
+        "return_10d",
+        "return_20d",
+        "alpha_20d",
+        "mae_20d",
+        "mfe_20d",
+        "stop_hit_date",
+        "target1_hit_date",
+        "stop_target_ambiguous_date",
     ]
     return [dict(zip(cols, r)) for r in rows]
 
@@ -196,7 +210,15 @@ def run_all_hypotheses(db_path: str = "data/platform.db") -> List[HypothesisResu
             effect_size_d=round(d_h1, 4) if d_h1 is not None else None,
             p_value=round(p_h1, 4) if p_h1 is not None else None,
             test_name=test_h1,
-            verdict=_verdict(p_h1, d_h1, (np.mean(vals_sb) > np.mean(vals_buy)) if vals_sb and vals_buy else False),
+            verdict=_verdict(
+                p_h1,
+                d_h1,
+                (
+                    (np.mean(vals_sb) > np.mean(vals_buy))
+                    if vals_sb and vals_buy
+                    else False
+                ),
+            ),
             caveat=_cluster_warning(len(set(stocks_sb))),
         )
     )
@@ -225,7 +247,15 @@ def run_all_hypotheses(db_path: str = "data/platform.db") -> List[HypothesisResu
             effect_size_d=round(d_h2, 4) if d_h2 is not None else None,
             p_value=round(p_h2, 4) if p_h2 is not None else None,
             test_name=test_h2,
-            verdict=_verdict(p_h2, d_h2, (np.mean(vals_active) > np.mean(vals_wait)) if vals_active and vals_wait else False),
+            verdict=_verdict(
+                p_h2,
+                d_h2,
+                (
+                    (np.mean(vals_active) > np.mean(vals_wait))
+                    if vals_active and vals_wait
+                    else False
+                ),
+            ),
             caveat=_cluster_warning(len(set(stocks_active))),
         )
     )
@@ -255,7 +285,15 @@ def run_all_hypotheses(db_path: str = "data/platform.db") -> List[HypothesisResu
             p_value=round(p_h3, 4) if p_h3 is not None else None,
             test_name=test_h3,
             # H3 says high gap leads to LOWER return → mean_a should be < mean_b
-            verdict=_verdict(p_h3, d_h3, (np.mean(vals_hi_gap) < np.mean(vals_lo_gap)) if vals_hi_gap and vals_lo_gap else False),
+            verdict=_verdict(
+                p_h3,
+                d_h3,
+                (
+                    (np.mean(vals_hi_gap) < np.mean(vals_lo_gap))
+                    if vals_hi_gap and vals_lo_gap
+                    else False
+                ),
+            ),
             caveat=_cluster_warning(len(set(stocks_hi))),
         )
     )
@@ -284,7 +322,15 @@ def run_all_hypotheses(db_path: str = "data/platform.db") -> List[HypothesisResu
             effect_size_d=round(d_h4, 4) if d_h4 is not None else None,
             p_value=round(p_h4, 4) if p_h4 is not None else None,
             test_name=test_h4,
-            verdict=_verdict(p_h4, d_h4, (np.mean(vals_hi_vol) > np.mean(vals_lo_vol)) if vals_hi_vol and vals_lo_vol else False),
+            verdict=_verdict(
+                p_h4,
+                d_h4,
+                (
+                    (np.mean(vals_hi_vol) > np.mean(vals_lo_vol))
+                    if vals_hi_vol and vals_lo_vol
+                    else False
+                ),
+            ),
             caveat=_cluster_warning(len(set(stocks_hv))),
         )
     )
@@ -313,13 +359,25 @@ def run_all_hypotheses(db_path: str = "data/platform.db") -> List[HypothesisResu
             effect_size_d=round(d_h5, 4) if d_h5 is not None else None,
             p_value=round(p_h5, 4) if p_h5 is not None else None,
             test_name=test_h5,
-            verdict=_verdict(p_h5, d_h5, (np.mean(vals_bull) > np.mean(vals_notbull)) if vals_bull and vals_notbull else False),
+            verdict=_verdict(
+                p_h5,
+                d_h5,
+                (
+                    (np.mean(vals_bull) > np.mean(vals_notbull))
+                    if vals_bull and vals_notbull
+                    else False
+                ),
+            ),
             caveat=_cluster_warning(len(set(stocks_bull))),
         )
     )
 
     # ── H6: top quartile pt_score → better 20D return (buy+strong_buy) ──────
-    sb_buy_with_pt = [r for r in buy_sb_rows if r["pt_score"] is not None and r["return_20d"] is not None]
+    sb_buy_with_pt = [
+        r
+        for r in buy_sb_rows
+        if r["pt_score"] is not None and r["return_20d"] is not None
+    ]
     if sb_buy_with_pt:
         pt_scores = [r["pt_score"] for r in sb_buy_with_pt]
         q75 = float(np.percentile(pt_scores, 75))
@@ -348,7 +406,15 @@ def run_all_hypotheses(db_path: str = "data/platform.db") -> List[HypothesisResu
             effect_size_d=round(d_h6, 4) if d_h6 is not None else None,
             p_value=round(p_h6, 4) if p_h6 is not None else None,
             test_name=test_h6,
-            verdict=_verdict(p_h6, d_h6, (np.mean(vals_top_pt) > np.mean(vals_bot_pt)) if vals_top_pt and vals_bot_pt else False),
+            verdict=_verdict(
+                p_h6,
+                d_h6,
+                (
+                    (np.mean(vals_top_pt) > np.mean(vals_bot_pt))
+                    if vals_top_pt and vals_bot_pt
+                    else False
+                ),
+            ),
             caveat=_cluster_warning(len(set(stocks_top_pt))),
         )
     )
@@ -356,7 +422,8 @@ def run_all_hypotheses(db_path: str = "data/platform.db") -> List[HypothesisResu
     # ── H7: top pt_score + low ma20_gap = better MAE/MFE ratio ──────────────
     # Composite condition: pt_score top 50% AND ma20_gap ≤ 5% (less chasing)
     good_condition_rows = [
-        r for r in buy_sb_rows
+        r
+        for r in buy_sb_rows
         if r["pt_score"] is not None
         and r["ma20_gap"] is not None
         and r["mae_20d"] is not None
@@ -373,22 +440,26 @@ def run_all_hypotheses(db_path: str = "data/platform.db") -> List[HypothesisResu
             return mfe / mae
 
         vals_good_rr = [
-            v for r in good_condition_rows
+            v
+            for r in good_condition_rows
             if r["pt_score"] >= pt_med and r["ma20_gap"] <= 5.0
             if (v := _rr(r)) is not None
         ]
         stocks_good_rr = [
-            r["stock_id"] for r in good_condition_rows
+            r["stock_id"]
+            for r in good_condition_rows
             if r["pt_score"] >= pt_med and r["ma20_gap"] <= 5.0
             if _rr(r) is not None
         ]
         vals_other_rr = [
-            v for r in good_condition_rows
+            v
+            for r in good_condition_rows
             if not (r["pt_score"] >= pt_med and r["ma20_gap"] <= 5.0)
             if (v := _rr(r)) is not None
         ]
         stocks_other_rr = [
-            r["stock_id"] for r in good_condition_rows
+            r["stock_id"]
+            for r in good_condition_rows
             if not (r["pt_score"] >= pt_med and r["ma20_gap"] <= 5.0)
             if _rr(r) is not None
         ]
@@ -409,11 +480,21 @@ def run_all_hypotheses(db_path: str = "data/platform.db") -> List[HypothesisResu
             mean_a=round(float(np.mean(vals_good_rr)), 4) if vals_good_rr else None,
             mean_b=round(float(np.mean(vals_other_rr)), 4) if vals_other_rr else None,
             median_a=round(float(np.median(vals_good_rr)), 4) if vals_good_rr else None,
-            median_b=round(float(np.median(vals_other_rr)), 4) if vals_other_rr else None,
+            median_b=(
+                round(float(np.median(vals_other_rr)), 4) if vals_other_rr else None
+            ),
             effect_size_d=round(d_h7, 4) if d_h7 is not None else None,
             p_value=round(p_h7, 4) if p_h7 is not None else None,
             test_name=test_h7,
-            verdict=_verdict(p_h7, d_h7, (np.mean(vals_good_rr) > np.mean(vals_other_rr)) if vals_good_rr and vals_other_rr else False),
+            verdict=_verdict(
+                p_h7,
+                d_h7,
+                (
+                    (np.mean(vals_good_rr) > np.mean(vals_other_rr))
+                    if vals_good_rr and vals_other_rr
+                    else False
+                ),
+            ),
             caveat=_cluster_warning(len(set(stocks_good_rr))),
         )
     )
@@ -485,7 +566,9 @@ def compute_summary_stats(db_path: str = "data/platform.db") -> dict:
         if vals:
             summary[f"mean_20d_{sig}"] = round(float(np.mean(vals)), 4)
             summary[f"median_20d_{sig}"] = round(float(np.median(vals)), 4)
-            summary[f"pct_positive_{sig}"] = round(float(np.mean(np.array(vals) > 0) * 100), 1)
+            summary[f"pct_positive_{sig}"] = round(
+                float(np.mean(np.array(vals) > 0) * 100), 1
+            )
 
     # MAE/MFE for buy+strong_buy
     mae_vals = [r["mae_20d"] for r in buy_sb if r["mae_20d"] is not None]
@@ -493,12 +576,22 @@ def compute_summary_stats(db_path: str = "data/platform.db") -> dict:
     if mae_vals:
         summary["buy_sb_mae_mean"] = round(float(np.mean(mae_vals)), 4)
         summary["buy_sb_mfe_mean"] = round(float(np.mean(mfe_vals)), 4)
-        summary["buy_sb_mfe_mae_ratio"] = round(float(np.mean(mfe_vals)) / float(np.mean(mae_vals)), 3)
+        summary["buy_sb_mfe_mae_ratio"] = round(
+            float(np.mean(mfe_vals)) / float(np.mean(mae_vals)), 3
+        )
 
     # Stop/target hit rates (buy+strong_buy only)
     n_bs = len(buy_sb)
-    n_stop = sum(1 for r in buy_sb if r["stop_hit_date"] is not None and r["stop_target_ambiguous_date"] is None)
-    n_t1 = sum(1 for r in buy_sb if r["target1_hit_date"] is not None and r["stop_target_ambiguous_date"] is None)
+    n_stop = sum(
+        1
+        for r in buy_sb
+        if r["stop_hit_date"] is not None and r["stop_target_ambiguous_date"] is None
+    )
+    n_t1 = sum(
+        1
+        for r in buy_sb
+        if r["target1_hit_date"] is not None and r["stop_target_ambiguous_date"] is None
+    )
     n_ambig = sum(1 for r in buy_sb if r["stop_target_ambiguous_date"] is not None)
     if n_bs > 0:
         summary["buy_sb_stop_hit_rate"] = round(n_stop / n_bs * 100, 1)
@@ -517,8 +610,12 @@ def compute_summary_stats(db_path: str = "data/platform.db") -> dict:
     summary["v2_distribution"] = v2_distribution
 
     # Unique stocks
-    unique_stocks_all = len({r["stock_id"] for r in all_rows if r["return_20d"] is not None})
-    unique_stocks_buy_sb = len({r["stock_id"] for r in buy_sb if r["return_20d"] is not None})
+    unique_stocks_all = len(
+        {r["stock_id"] for r in all_rows if r["return_20d"] is not None}
+    )
+    unique_stocks_buy_sb = len(
+        {r["stock_id"] for r in buy_sb if r["return_20d"] is not None}
+    )
     summary["unique_stocks_total_computed"] = unique_stocks_all
     summary["unique_stocks_buy_sb"] = unique_stocks_buy_sb
 

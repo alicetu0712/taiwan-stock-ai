@@ -20,29 +20,27 @@ DESIGN CONSTRAINTS
 
 from __future__ import annotations
 
-import hashlib
-import json
 import logging
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from typing import Dict, List, Optional, Tuple
 
 logger = logging.getLogger(__name__)
 
-RESEARCH_VERSION = "v8.0_outcomes_v2"   # v2: corrected alpha formula
+RESEARCH_VERSION = "v8.0_outcomes_v2"  # v2: corrected alpha formula
 RESEARCH_VERSION_V1 = "v8.0_outcomes_v1"  # v1: buggy (gross excess) — kept for audit
 ROUND_TRIP_COST = 0.585  # mirrors production
-HORIZONS = (5, 10, 20)   # 60D deferred — windows not mature
+HORIZONS = (5, 10, 20)  # 60D deferred — windows not mature
 
 
 # ── Outcome status codes ──────────────────────────────────────
 class OutcomeStatus:
     COMPUTED = "COMPUTED"
-    EXPIRED_NO_ENTRY = "EXPIRED_NO_ENTRY"      # no execution_price
-    NO_OPEN_PRICE = "NO_OPEN_PRICE"            # execution_price is None
-    BENCHMARK_MISSING = "BENCHMARK_MISSING"    # 0050 data gap
-    DATA_SHORT = "DATA_SHORT"                  # < N TD available
-    CONTAMINATED = "CONTAMINATED"              # is_valid=False signals
+    EXPIRED_NO_ENTRY = "EXPIRED_NO_ENTRY"  # no execution_price
+    NO_OPEN_PRICE = "NO_OPEN_PRICE"  # execution_price is None
+    BENCHMARK_MISSING = "BENCHMARK_MISSING"  # 0050 data gap
+    DATA_SHORT = "DATA_SHORT"  # < N TD available
+    CONTAMINATED = "CONTAMINATED"  # is_valid=False signals
 
 
 @dataclass
@@ -83,7 +81,9 @@ class SignalOutcome:
     computed_at: str = ""
 
 
-def _net_return(entry: float, exit_price: float, cost_pct: float = ROUND_TRIP_COST) -> float:
+def _net_return(
+    entry: float, exit_price: float, cost_pct: float = ROUND_TRIP_COST
+) -> float:
     """Net return % including round-trip transaction cost."""
     gross = (exit_price / entry - 1.0) * 100.0
     return gross - cost_pct
@@ -198,9 +198,19 @@ def _compute_horizons(
                 break
             lo = low_map.get(d)
             hi = high_map.get(d)
-            if stop_price is not None and stop_hit_d is None and lo is not None and lo <= stop_price:
+            if (
+                stop_price is not None
+                and stop_hit_d is None
+                and lo is not None
+                and lo <= stop_price
+            ):
                 stop_hit_d = d
-            if target1 is not None and t1_hit_d is None and hi is not None and hi >= target1:
+            if (
+                target1 is not None
+                and t1_hit_d is None
+                and hi is not None
+                and hi >= target1
+            ):
                 t1_hit_d = d
 
         if stop_hit_d is not None and t1_hit_d is not None and stop_hit_d == t1_hit_d:
@@ -319,7 +329,6 @@ class OutcomeWriter:
         Compute outcomes for all valid ForwardSignals.
         Returns summary statistics.
         """
-        import sqlite3
 
         conn = self._get_conn()
         cur = conn.cursor()
@@ -383,7 +392,12 @@ class OutcomeWriter:
             sid = row[0]
             if sid != cur_stock:
                 if cur_stock is not None:
-                    stock_price_data[cur_stock] = (cur_dates, cur_close, cur_high, cur_low)
+                    stock_price_data[cur_stock] = (
+                        cur_dates,
+                        cur_close,
+                        cur_high,
+                        cur_low,
+                    )
                 cur_stock = sid
                 cur_dates, cur_close, cur_high, cur_low = [], {}, {}, {}
             d = date.fromisoformat(row[1])
@@ -414,7 +428,11 @@ class OutcomeWriter:
             sid = row[0]
             if sid != cur_stock:
                 if cur_stock is not None:
-                    stock_full_data[cur_stock] = (cur_dates_full, cur_close_full, cur_low_full)
+                    stock_full_data[cur_stock] = (
+                        cur_dates_full,
+                        cur_close_full,
+                        cur_low_full,
+                    )
                 cur_stock = sid
                 cur_dates_full, cur_close_full, cur_low_full = [], {}, {}
             d = date.fromisoformat(row[1])
@@ -436,10 +454,22 @@ class OutcomeWriter:
 
         for sig in signals:
             (
-                sig_id, stock_id, trade_date_str, trade_signal, pt_score,
-                ma20_gap, ma60_gap, ma60_slope, vol_ratio,
-                market_regime, exec_date_str, exec_price,
-                stop_price, target1, entry_low, entry_high,
+                sig_id,
+                stock_id,
+                trade_date_str,
+                trade_signal,
+                pt_score,
+                ma20_gap,
+                ma60_gap,
+                ma60_slope,
+                vol_ratio,
+                market_regime,
+                exec_date_str,
+                exec_price,
+                stop_price,
+                target1,
+                entry_low,
+                entry_high,
             ) = sig
 
             base = dict(
@@ -534,7 +564,10 @@ class OutcomeWriter:
                 target1=target1,
             )
 
-            if "outcome_status" in computed and computed["outcome_status"] == OutcomeStatus.DATA_SHORT:
+            if (
+                "outcome_status" in computed
+                and computed["outcome_status"] == OutcomeStatus.DATA_SHORT
+            ):
                 base.update(
                     entry_convention="V1_NEXT_OPEN",
                     entry_date=exec_date_str,

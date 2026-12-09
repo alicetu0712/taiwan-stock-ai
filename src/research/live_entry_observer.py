@@ -21,10 +21,10 @@ DESIGN CONSTRAINTS
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass, field
-from datetime import date, datetime, time, timezone, timedelta
-from typing import Optional
 import zoneinfo
+from dataclasses import dataclass, field
+from datetime import datetime, time, timedelta, timezone
+from typing import Optional
 
 logger = logging.getLogger(__name__)
 
@@ -102,7 +102,9 @@ CREATE_INDEX_SQL = [
 class EntryObservation:
     stock_id: str
     signal_date: str
-    observed_at: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
+    observed_at: str = field(
+        default_factory=lambda: datetime.now(timezone.utc).isoformat()
+    )
     forward_signal_id: Optional[int] = None
     model_version: Optional[str] = None
     collection_version: str = COLLECTION_VERSION
@@ -133,12 +135,16 @@ class EntryObservation:
         """Evaluate all three V2 conditions atomically."""
         if self.last_price is None or self.entry_low is None or self.entry_high is None:
             return False
-        self.v2_price_in_range = int(self.entry_low <= self.last_price <= self.entry_high)
+        self.v2_price_in_range = int(
+            self.entry_low <= self.last_price <= self.entry_high
+        )
         # Caller must set v2_volume_confirmed and v2_momentum_ok externally
         if self.v2_volume_confirmed is None or self.v2_momentum_ok is None:
             self.v2_all_conditions = None
             return False
-        all_ok = bool(self.v2_price_in_range and self.v2_volume_confirmed and self.v2_momentum_ok)
+        all_ok = bool(
+            self.v2_price_in_range and self.v2_volume_confirmed and self.v2_momentum_ok
+        )
         self.v2_all_conditions = int(all_ok)
         return all_ok
 
@@ -192,10 +198,13 @@ class LiveEntryObserver:
         self.force_market_hours = force_market_hours
         self._last_record_at: dict = {}  # stock_id -> datetime (throttle)
         if not enable_collection:
-            logger.info("LiveEntryObserver: collection disabled (enable_collection=False)")
+            logger.info(
+                "LiveEntryObserver: collection disabled (enable_collection=False)"
+            )
 
     def _get_conn(self):
         import sqlite3
+
         conn = sqlite3.connect(self.db_path)
         conn.execute("PRAGMA journal_mode=WAL")
         return conn
@@ -212,7 +221,9 @@ class LiveEntryObserver:
 
     def purge_old_rows(self, retention_days: int = RETENTION_DAYS) -> int:
         """Remove rows older than retention_days. Returns number of rows deleted."""
-        cutoff = (datetime.now(timezone.utc) - timedelta(days=retention_days)).isoformat()
+        cutoff = (
+            datetime.now(timezone.utc) - timedelta(days=retention_days)
+        ).isoformat()
         try:
             conn = self._get_conn()
             cur = conn.execute(
@@ -222,7 +233,11 @@ class LiveEntryObserver:
             conn.commit()
             conn.close()
             if count:
-                logger.info("LiveEntryObserver: purged %d rows older than %d days", count, retention_days)
+                logger.info(
+                    "LiveEntryObserver: purged %d rows older than %d days",
+                    count,
+                    retention_days,
+                )
             return count
         except Exception as e:
             logger.error("LiveEntryObserver.purge_old_rows failed: %s", e)
@@ -253,7 +268,12 @@ class LiveEntryObserver:
         if last is not None:
             elapsed = (now - last).total_seconds()
             if elapsed < THROTTLE_SECONDS:
-                logger.debug("LiveEntryObserver: throttled %s (%.0fs < %ds)", obs.stock_id, elapsed, THROTTLE_SECONDS)
+                logger.debug(
+                    "LiveEntryObserver: throttled %s (%.0fs < %ds)",
+                    obs.stock_id,
+                    elapsed,
+                    THROTTLE_SECONDS,
+                )
                 return False
 
         try:

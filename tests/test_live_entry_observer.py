@@ -2,17 +2,15 @@
 tests/test_live_entry_observer.py — Live Entry Observer safety tests.
 LEO01-LEO20: covers schema, safety guards, idempotency, throttle, purge.
 """
+
 from __future__ import annotations
 
 import sqlite3
-import time as time_mod
-from datetime import datetime, timezone, timedelta
+import sys
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
 
-import pytest
-
-import sys
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from src.research.live_entry_observer import (
@@ -22,11 +20,12 @@ from src.research.live_entry_observer import (
     EntryObservation,
     LiveEntryObserver,
     get_market_phase,
-    is_market_hours,
 )
 
 
-def _make_observer(tmp_path, enable: bool = False, force_hours: bool = False) -> LiveEntryObserver:
+def _make_observer(
+    tmp_path, enable: bool = False, force_hours: bool = False
+) -> LiveEntryObserver:
     obs = LiveEntryObserver(
         db_path=str(tmp_path / "leo_test.db"),
         enable_collection=enable,
@@ -36,7 +35,9 @@ def _make_observer(tmp_path, enable: bool = False, force_hours: bool = False) ->
     return obs
 
 
-def _make_obs(stock_id="2330", signal_date="2026-12-10", observed_at=None, **kwargs) -> EntryObservation:
+def _make_obs(
+    stock_id="2330", signal_date="2026-12-10", observed_at=None, **kwargs
+) -> EntryObservation:
     return EntryObservation(
         stock_id=stock_id,
         signal_date=signal_date,
@@ -51,8 +52,9 @@ def _make_obs(stock_id="2330", signal_date="2026-12-10", observed_at=None, **kwa
 
 # ── LEO01-LEO04: Table safety ─────────────────────────────────────────────────
 
+
 def test_LEO01_migrate_creates_table(tmp_path):
-    obs = _make_observer(tmp_path)
+    _make_observer(tmp_path)
     conn = sqlite3.connect(str(tmp_path / "leo_test.db"))
     row = conn.execute(
         "SELECT name FROM sqlite_master WHERE type='table' AND name='live_entry_observations'"
@@ -76,15 +78,21 @@ def test_LEO03_protected_tables_defined():
 
 
 def test_LEO04_migrate_does_not_create_protected_tables(tmp_path):
-    obs = _make_observer(tmp_path)
+    _make_observer(tmp_path)
     conn = sqlite3.connect(str(tmp_path / "leo_test.db"))
-    tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+    tables = {
+        r[0]
+        for r in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'"
+        ).fetchall()
+    }
     conn.close()
     for t in PROTECTED_TABLES:
         assert t not in tables
 
 
 # ── LEO05-LEO07: Collection disabled guard ───────────────────────────────────
+
 
 def test_LEO05_disabled_does_not_write(tmp_path):
     obs = _make_observer(tmp_path, enable=False, force_hours=True)
@@ -109,8 +117,10 @@ def test_LEO07_outside_market_hours_blocked(tmp_path):
     """Outside market hours without force → rejected."""
     obs = _make_observer(tmp_path, enable=True, force_hours=False)
     # Patch _now_taipei to return a time outside market hours
-    from src.research import live_entry_observer as leo_mod
     import zoneinfo
+
+    from src.research import live_entry_observer as leo_mod
+
     midnight = datetime(2026, 12, 10, 0, 0, 0, tzinfo=zoneinfo.ZoneInfo("Asia/Taipei"))
     with patch.object(leo_mod, "_now_taipei", return_value=midnight):
         result = obs.record(_make_obs())
@@ -118,6 +128,7 @@ def test_LEO07_outside_market_hours_blocked(tmp_path):
 
 
 # ── LEO08-LEO10: Idempotency ──────────────────────────────────────────────────
+
 
 def test_LEO08_duplicate_observed_at_ignored(tmp_path):
     obs = _make_observer(tmp_path, enable=True, force_hours=True)
@@ -149,12 +160,15 @@ def test_LEO10_collection_version_stored(tmp_path):
     obs = _make_observer(tmp_path, enable=True, force_hours=True)
     obs.record(_make_obs())
     conn = sqlite3.connect(str(tmp_path / "leo_test.db"))
-    cv = conn.execute("SELECT collection_version FROM live_entry_observations").fetchone()[0]
+    cv = conn.execute(
+        "SELECT collection_version FROM live_entry_observations"
+    ).fetchone()[0]
     conn.close()
     assert cv == COLLECTION_VERSION
 
 
 # ── LEO11-LEO13: Throttle ────────────────────────────────────────────────────
+
 
 def test_LEO11_throttle_blocks_rapid_records(tmp_path):
     obs = _make_observer(tmp_path, enable=True, force_hours=True)
@@ -166,7 +180,9 @@ def test_LEO11_throttle_blocks_rapid_records(tmp_path):
 def test_LEO12_throttle_allows_different_stocks(tmp_path):
     obs = _make_observer(tmp_path, enable=True, force_hours=True)
     obs.record(_make_obs(stock_id="2330", observed_at="2026-12-10T05:00:00+00:00"))
-    result2 = obs.record(_make_obs(stock_id="2454", observed_at="2026-12-10T05:00:01+00:00"))
+    result2 = obs.record(
+        _make_obs(stock_id="2454", observed_at="2026-12-10T05:00:01+00:00")
+    )
     assert result2 is True  # different stock, not throttled
 
 
@@ -175,6 +191,7 @@ def test_LEO13_throttle_seconds_constant():
 
 
 # ── LEO14-LEO16: Purge ───────────────────────────────────────────────────────
+
 
 def test_LEO14_purge_old_rows(tmp_path):
     obs = _make_observer(tmp_path, enable=True, force_hours=True)
@@ -206,20 +223,24 @@ def test_LEO16_purge_does_not_delete_recent(tmp_path):
 
 # ── LEO17-LEO20: Market phase and get_today_summary ──────────────────────────
 
+
 def test_LEO17_market_phase_pre_open():
     import zoneinfo
+
     dt = datetime(2026, 12, 10, 8, 0, tzinfo=zoneinfo.ZoneInfo("Asia/Taipei"))
     assert get_market_phase(dt) == "pre_open"
 
 
 def test_LEO18_market_phase_continuous():
     import zoneinfo
+
     dt = datetime(2026, 12, 10, 10, 30, tzinfo=zoneinfo.ZoneInfo("Asia/Taipei"))
     assert get_market_phase(dt) == "continuous"
 
 
 def test_LEO19_market_phase_after_hours():
     import zoneinfo
+
     dt = datetime(2026, 12, 10, 14, 0, tzinfo=zoneinfo.ZoneInfo("Asia/Taipei"))
     assert get_market_phase(dt) == "after_hours"
 

@@ -14,6 +14,7 @@ SAFETY CONSTRAINTS
 - All forward paths explicitly labelled as HYPOTHETICAL
 - Hypothesis cards are display-only; not persisted anywhere
 """
+
 from __future__ import annotations
 
 import logging
@@ -34,6 +35,7 @@ SCENARIO_PATH_DAYS = 20  # hypothetical forward days
 
 # ── Date helpers ──────────────────────────────────────────────────────────────
 
+
 def next_biz_days(last_str: str, n: int = SCENARIO_PATH_DAYS) -> list[str]:
     """Return n business-day date strings starting the day after last_str."""
     d = datetime.strptime(last_str, "%Y-%m-%d")
@@ -46,6 +48,7 @@ def next_biz_days(last_str: str, n: int = SCENARIO_PATH_DAYS) -> list[str]:
 
 
 # ── Scenario path generator ───────────────────────────────────────────────────
+
 
 def scenario_paths(
     last_close: float,
@@ -84,8 +87,7 @@ def scenario_paths(
     else:
         half = n // 2
         b = [
-            last_close * (1 - 0.04 * abs(i - half) / max(half, 1))
-            for i in range(n + 1)
+            last_close * (1 - 0.04 * abs(i - half) / max(half, 1)) for i in range(n + 1)
         ]
 
     # Scenario C — breakdown
@@ -98,6 +100,7 @@ def scenario_paths(
 
 
 # ── Chart builder (D1 + D2) ──────────────────────────────────────────────────
+
 
 def build_ohlcv_chart(
     stock_id: str,
@@ -116,6 +119,7 @@ def build_ohlcv_chart(
     """
     try:
         import pandas as pd  # noqa: F401
+
         from dashboard.loaders import load_price_chart_data
     except Exception as exc:
         logger.warning("scenario_analysis: import failed: %s", exc)
@@ -199,7 +203,6 @@ def build_ohlcv_chart(
     )
 
     # Key level horizontal lines (via add_hline — no legend entry needed)
-    price = r.get("price")
     entry_low = r.get("entry_low")
     entry_high = r.get("entry_high")
     stop_p = r.get("stop_price") or r.get("stop_loss_price")
@@ -255,8 +258,10 @@ def build_ohlcv_chart(
         )
 
     # Latest price annotation
-    curr = live_price if live_price is not None else (
-        df["close"].iloc[-1] if len(df) > 0 else None
+    curr = (
+        live_price
+        if live_price is not None
+        else (df["close"].iloc[-1] if len(df) > 0 else None)
     )
     if curr is not None:
         lbl_txt = f"{'現價' if live_price is not None else '昨收'} {curr:.1f}"
@@ -284,7 +289,9 @@ def build_ohlcv_chart(
     future = next_biz_days(last_date_str, SCENARIO_PATH_DAYS)
     xs = [last_date_str] + future  # 21 points
 
-    path_a, path_b, path_c = scenario_paths(last_close, stop_p, t1, t2, SCENARIO_PATH_DAYS)
+    path_a, path_b, path_c = scenario_paths(
+        last_close, stop_p, t1, t2, SCENARIO_PATH_DAYS
+    )
 
     # Historical close series used as seed for future MA rolling calculation.
     # We use the last 60 historical closes as the warmup window.
@@ -292,24 +299,29 @@ def build_ohlcv_chart(
     _ma_seed_window = max(60, len(_hist_closes))
     _hist_seed = _hist_closes[-_ma_seed_window:]
 
-    def _future_mas(hyp_prices: list[float]) -> tuple[list[float | None], list[float | None]]:
+    def _future_mas(
+        hyp_prices: list[float],
+    ) -> tuple[list[float | None], list[float | None]]:
         """
         Compute MA20/MA60 for the 21 future points (index 0 = last historical).
         Uses historical closes as the rolling-window seed.
         Returns (ma20_vals, ma60_vals) where each is 21 elements, first may be None.
         """
         import statistics
+
         combined = _hist_seed + hyp_prices[1:]  # seed + 20 future points
         ma20, ma60 = [], []
         for i in range(len(hyp_prices)):  # 21 points
             end_idx = len(_hist_seed) + i
             ma20.append(
-                round(statistics.mean(combined[max(0, end_idx - 20):end_idx + 1]), 2)
-                if end_idx >= 19 else None
+                round(statistics.mean(combined[max(0, end_idx - 20) : end_idx + 1]), 2)
+                if end_idx >= 19
+                else None
             )
             ma60.append(
-                round(statistics.mean(combined[max(0, end_idx - 60):end_idx + 1]), 2)
-                if end_idx >= 59 else None
+                round(statistics.mean(combined[max(0, end_idx - 60) : end_idx + 1]), 2)
+                if end_idx >= 59
+                else None
             )
         return ma20, ma60
 
@@ -336,7 +348,10 @@ def build_ohlcv_chart(
             # Future MA20 and MA60 per scenario path (hypothetical)
             ma20_fut, ma60_fut = _future_mas(prices)
             sc_prefix = name.split("（")[0]  # "A: 突破" etc.
-            for ma_vals, ma_lbl, ma_w in [(ma20_fut, "MA20", 1.0), (ma60_fut, "MA60", 1.3)]:
+            for ma_vals, ma_lbl, ma_w in [
+                (ma20_fut, "MA20", 1.0),
+                (ma60_fut, "MA60", 1.3),
+            ]:
                 valid_xs = [x for x, v in zip(xs, ma_vals) if v is not None]
                 valid_ys = [v for v in ma_vals if v is not None]
                 if valid_ys:
@@ -376,6 +391,7 @@ def build_ohlcv_chart(
 
 
 # ── D3: Scenario description cards ───────────────────────────────────────────
+
 
 def scenario_cards_html(r: dict, live_price: Optional[float] = None) -> str:
     """Return HTML string with three scenario description cards. Empty if data missing."""
@@ -462,6 +478,7 @@ def scenario_cards_html(r: dict, live_price: Optional[float] = None) -> str:
 
 # ── D4: Compact R/R calculator ────────────────────────────────────────────────
 
+
 def _render_rr_calc(stock_id: str, r: dict, live_price: Optional[float]) -> None:
     """Render a compact R/R slider/input inside the scenario section."""
     price = r.get("price")
@@ -494,6 +511,7 @@ def _render_rr_calc(stock_id: str, r: dict, live_price: Optional[float]) -> None
     if hyp_entry > stop_p:
         try:
             from src.services.rr_calculator import compute_rr
+
             rr_res = compute_rr(hyp_entry, stop_p, hyp_t1)
             rr_gross = rr_res.rr_gross
             rr_net = rr_res.rr_net
@@ -503,10 +521,16 @@ def _render_rr_calc(stock_id: str, r: dict, live_price: Optional[float]) -> None
             rr_gross = round(upside / risk, 2) if risk > 0 else None
             rr_net = None
         rr_col = (
-            "#00897b" if (rr_gross or 0) >= 2.0 else "#ffb300" if (rr_gross or 0) >= 1.5 else "#e53935"
+            "#00897b"
+            if (rr_gross or 0) >= 2.0
+            else "#ffb300" if (rr_gross or 0) >= 1.5 else "#e53935"
         )
         risk_pct = round((hyp_entry - stop_p) / hyp_entry * 100, 1)
-        up_pct = round((hyp_t1 - hyp_entry) / hyp_entry * 100, 1) if hyp_t1 > hyp_entry else 0
+        up_pct = (
+            round((hyp_t1 - hyp_entry) / hyp_entry * 100, 1)
+            if hyp_t1 > hyp_entry
+            else 0
+        )
         net_str = f"｜淨 {rr_net}x" if rr_net is not None else ""
         st.html(
             f"<div style='font-size:0.72rem;margin-top:4px'>"
@@ -520,6 +544,7 @@ def _render_rr_calc(stock_id: str, r: dict, live_price: Optional[float]) -> None
 
 
 # ── Main entry point (D5: called from render_rec_card) ───────────────────────
+
 
 def render_scenario_section(
     stock_id: str,
