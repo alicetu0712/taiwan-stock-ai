@@ -576,6 +576,131 @@ def _render_candidate_card(
     )
 
 
+def _price_pos_chart_html(
+    price,
+    stop_p,
+    entry_low,
+    entry_high,
+    t1,
+    t2=None,
+    live_price=None,
+) -> str:
+    """Compact horizontal price-position strip.
+
+    Only renders levels that exist in the data — never invents support/resistance.
+    Returns "" if minimum viable levels are absent.
+    """
+    curr = live_price if live_price is not None else price
+    if curr is None or stop_p is None:
+        return ""
+    # Need at least one upside target
+    if t1 is None and entry_high is None:
+        return ""
+
+    all_vals = [
+        v for v in [stop_p, entry_low, entry_high, curr, t1, t2] if v is not None
+    ]
+    if len(all_vals) < 2:
+        return ""
+
+    min_v = min(all_vals) * 0.9975
+    max_v = max(all_vals) * 1.0025
+    span = max_v - min_v
+    if span <= 0:
+        return ""
+
+    def _p(v: float) -> float:
+        return max(1.5, min(98.5, (v - min_v) / span * 100))
+
+    # Position badge
+    if entry_low is not None and entry_high is not None:
+        if curr < entry_low:
+            badge = (
+                "<span style='background:#e3f2fd;color:#1565c0;font-size:0.58rem;"
+                "font-weight:700;padding:1px 7px;border-radius:8px'>現價低於進場區</span>"
+            )
+        elif curr > entry_high:
+            badge = (
+                "<span style='background:#fff3e0;color:#e65100;font-size:0.58rem;"
+                "font-weight:700;padding:1px 7px;border-radius:8px'>現價高於進場區</span>"
+            )
+        else:
+            badge = (
+                "<span style='background:#e8f5e9;color:#2e7d32;font-size:0.58rem;"
+                "font-weight:700;padding:1px 7px;border-radius:8px'>現價位於進場區</span>"
+            )
+    else:
+        badge = ""
+
+    # Entry zone band
+    entry_band = ""
+    if entry_low is not None and entry_high is not None:
+        el_p, eh_p = _p(entry_low), _p(entry_high)
+        entry_band = (
+            f"<div style='position:absolute;top:3px;bottom:3px;"
+            f"left:{el_p:.1f}%;width:{eh_p - el_p:.1f}%;"
+            f"background:#fff9c4;border:1px solid #f9a825;border-radius:2px'></div>"
+        )
+
+    # Price markers (vertical lines)
+    markers = ""
+    for v, color, z in [
+        (stop_p, "#c62828", 5),
+        (entry_low, "#f9a825", 6),
+        (entry_high, "#f9a825", 6),
+        (t1, "#2e7d32", 5),
+        (t2, "#66bb6a", 5),
+    ]:
+        if v is not None:
+            markers += (
+                f"<div style='position:absolute;top:0;bottom:0;"
+                f"left:{_p(v):.1f}%;width:2px;background:{color};z-index:{z}'></div>"
+            )
+    # Current price: thicker blue line
+    curr_line = (
+        f"<div style='position:absolute;top:-3px;bottom:-3px;"
+        f"left:{_p(curr):.1f}%;width:3px;background:#1565c0;z-index:10;border-radius:2px'>"
+        f"</div>"
+    )
+
+    # Labels row
+    label_defs = [
+        (stop_p, "停損", "#c62828"),
+        (entry_low, f"{entry_low:.0f}" if entry_low else None, "#e65100"),
+        (entry_high, f"{entry_high:.0f}" if entry_high else None, "#e65100"),
+        (curr, f"{'現價' if live_price else '昨收'}\n{curr:.0f}", "#1565c0"),
+        (t1, f"T1\n{t1:.0f}" if t1 else None, "#2e7d32"),
+        (t2, f"T2\n{t2:.0f}" if t2 else None, "#388e3c"),
+    ]
+    labels = ""
+    for v, text, color in label_defs:
+        if v is None or not text:
+            continue
+        p = _p(v)
+        lines = "".join(
+            f"<div style='font-size:0.5rem;line-height:1.3;color:{color};"
+            f"font-weight:700;white-space:nowrap'>{ln}</div>"
+            for ln in text.split("\n")
+        )
+        labels += (
+            f"<div style='position:absolute;left:{p:.1f}%;"
+            f"transform:translateX(-50%);top:1px;text-align:center'>{lines}</div>"
+        )
+
+    return f"""<div style='margin:4px 0 2px;padding:0 2px'>
+  <div style='display:flex;justify-content:space-between;align-items:center;margin-bottom:4px'>
+    <span style='font-size:0.6rem;font-weight:700;color:#90a4ae;letter-spacing:.04em'>價格位置</span>
+    {badge}
+  </div>
+  <div style='position:relative;height:26px;background:#eeeeee;border-radius:5px'>
+    {entry_band}{markers}{curr_line}
+  </div>
+  <div style='position:relative;height:30px;overflow:visible'>
+    {labels}
+  </div>
+</div>"""
+
+
 def render_rec_card(
     r: dict,
     current_regime: str = "neutral",
@@ -903,6 +1028,22 @@ def render_rec_card(
 
 </div>""")
 
+    # ── Price Position Chart (main card, after st.html) ──────────
+    _live_p_for_chart = None
+    if assessment and assessment.live_price:
+        _live_p_for_chart = assessment.live_price
+    _pp_html = _price_pos_chart_html(
+        price=price,
+        stop_p=stop_p,
+        entry_low=entry_low,
+        entry_high=entry_high,
+        t1=t1,
+        t2=t2,
+        live_price=_live_p_for_chart,
+    )
+    if _pp_html:
+        st.html(_pp_html)
+
     # ── Level 2: 為什麼這樣判斷？ ────────────────────────────────
     with st.expander("🔍 為什麼這樣判斷？", expanded=False):
         if card.pro_judgment:
@@ -1116,6 +1257,90 @@ def render_rec_card(
                             st.success(f"組合角度：{ctx['message']}")
                 except Exception:
                     pass
+
+            # ── Interactive R/R Calculator ────────────────────────
+            st.divider()
+            st.caption(
+                "**假設進場試算** — 修改進場價，即時重算 R/R（不影響原始交易計畫）"
+            )
+            _rr_default = float(
+                (_live_p_for_chart if _live_p_for_chart else price) or price
+            )
+            _rr_key = f"rr_custom_entry_{r.get('sid', r.get('stock_id', ''))}"
+            _custom_entry = st.number_input(
+                "假設進場價 (NT$)",
+                min_value=0.01,
+                value=round(_rr_default, 2),
+                step=0.5,
+                format="%.2f",
+                key=_rr_key,
+            )
+            # Compute using shared rr_calculator — read-only, no signal mutation
+            try:
+                from src.services.rr_calculator import compute_rr
+
+                _rr_res = compute_rr(_custom_entry, stop_p, t1)
+                _rr_gross_v = _rr_res.rr_gross
+                _rr_net_v = _rr_res.rr_net
+                _risk_pct = (
+                    round((_custom_entry - stop_p) / _custom_entry * 100, 1)
+                    if _custom_entry > stop_p
+                    else None
+                )
+                _t1_pct = (
+                    round((t1 - _custom_entry) / _custom_entry * 100, 1)
+                    if t1 and _custom_entry > 0
+                    else None
+                )
+                _t2_pct = (
+                    round((t2 - _custom_entry) / _custom_entry * 100, 1)
+                    if t2 and _custom_entry > 0
+                    else None
+                )
+            except Exception:
+                _rr_gross_v = _rr_net_v = _risk_pct = _t1_pct = _t2_pct = None
+
+            def _fmt(v, suffix=""):
+                return f"{v}{suffix}" if v is not None else "N/A"
+
+            _rr_col = (
+                "#00897b"
+                if (_rr_gross_v or 0) >= 2.0
+                else "#ffb300" if (_rr_gross_v or 0) >= 1.5 else "#e53935"
+            )
+            _t2_row = (
+                f"<div style='flex:1;min-width:60px;background:#e8f5e9;"
+                f"border-radius:6px;padding:5px 8px;text-align:center'>"
+                f"<div style='font-size:0.56rem;color:#2e7d32;font-weight:600'>T2</div>"
+                f"<div style='font-size:0.82rem;font-weight:800;color:#2e7d32'>"
+                f"{t2:.1f if t2 else 'N/A'}</div>"
+                f"<div style='font-size:0.56rem;color:#2e7d32'>"
+                f"{_fmt(_t2_pct, '%') if _t2_pct and _t2_pct > 0 else 'N/A'}</div></div>"
+                if t2
+                else ""
+            )
+            st.html(f"""
+<div style='display:flex;gap:7px;flex-wrap:wrap;margin-top:6px'>
+  <div style='flex:1;min-width:60px;background:#fce4ec;border-radius:6px;padding:5px 8px;text-align:center'>
+    <div style='font-size:0.56rem;color:#c62828;font-weight:600'>停損幅度</div>
+    <div style='font-size:0.82rem;font-weight:800;color:#c62828'>{stop_p:.1f}</div>
+    <div style='font-size:0.56rem;color:#c62828'>{_fmt(_risk_pct, '%') if _risk_pct and _risk_pct < 0 else ('−' + str(abs(_risk_pct)) + '%' if _risk_pct else 'N/A')}</div>
+  </div>
+  <div style='flex:1;min-width:60px;background:#e8f5e9;border-radius:6px;padding:5px 8px;text-align:center'>
+    <div style='font-size:0.56rem;color:#2e7d32;font-weight:600'>T1 目標</div>
+    <div style='font-size:0.82rem;font-weight:800;color:#2e7d32'>{t1:.1f}</div>
+    <div style='font-size:0.56rem;color:#2e7d32'>{('+' + str(_t1_pct) + '%') if _t1_pct and _t1_pct > 0 else 'N/A'}</div>
+  </div>
+  {_t2_row}
+  <div style='flex:1;min-width:60px;background:#e3f2fd;border-radius:6px;padding:5px 8px;text-align:center'>
+    <div style='font-size:0.56rem;color:#1565c0;font-weight:600'>毛 R/R</div>
+    <div style='font-size:0.82rem;font-weight:800;color:{_rr_col}'>{(_fmt(round(_rr_gross_v, 1), 'x')) if _rr_gross_v else 'N/A'}</div>
+    <div style='font-size:0.56rem;color:#546e7a'>淨 {(_fmt(round(_rr_net_v, 1), 'x')) if _rr_net_v else 'N/A'}</div>
+  </div>
+</div>
+<div style='font-size:0.58rem;color:#aaa;margin-top:4px'>
+  試算僅供參考，不影響原始計畫。停損 {stop_p:.1f}，原訂進場 {entry_low:.1f if entry_low else '—'}–{entry_high:.1f if entry_high else '—'}。
+</div>""")
 
     # ── 盤中觀察細節（Shadow）— detail view reuses main-card assessment ──
     with st.expander("📡 盤中觀察細節（Shadow）", expanded=False):
