@@ -615,6 +615,39 @@ def render_rec_card(
     # ── Build card via presenter ──────────────────────────────────
     card = DecisionPresenter().present(r, _ev)
 
+    # ── Live Entry Assessment (Shadow) — computed once, shown on MAIN card (C4) ──
+    _live_prices = live_prices or {}
+    _avg_vols = avg_volumes or {}
+    sid_live = r.get("sid") or r.get("stock_id", "")
+    assessment = None
+    _quote_obj = None
+    try:
+        from src.services.live_entry_service import compute_live_entry_assessment
+        from src.collectors.intraday_collector import best_price, quote_date_status
+
+        _quote_obj = _live_prices.get(sid_live)
+        _lp = best_price(_quote_obj) if _quote_obj else None
+        _lt = _quote_obj.update_time if _quote_obj else None
+        _qq = quote_date_status(_quote_obj) if _quote_obj else "unknown"
+        _iv = (_quote_obj.volume if _quote_obj and _quote_obj.volume else None)
+        assessment = compute_live_entry_assessment(
+            official_close=r.get("price"),
+            official_trade_signal=r.get("trade_signal") or "wait",
+            official_setup_type=r.get("setup_type") or "none",
+            entry_low=r.get("entry_low"),
+            entry_high=r.get("entry_high"),
+            stop_price=r.get("stop_price"),
+            target1=r.get("target1"),
+            signal_date=r.get("price_date"),
+            live_price=_lp,
+            live_price_time=_lt,
+            quote_quality=_qq,
+            intraday_volume=_iv,
+            avg_20d_volume=_avg_vols.get(sid_live),
+        )
+    except Exception:
+        assessment = None
+
     # ── Consec badge ──────────────────────────────────────────────
     consec_html = (
         f'<span style="font-size:0.63rem;color:#546e7a;background:#eceff1;'
@@ -754,6 +787,58 @@ def render_rec_card(
   {_chase_html}
 </div>"""
 
+    # ── Live Entry main-card block (C4: prominent, not hidden in expander) ──
+    live_block_html = ""
+    if assessment is not None:
+        _lp_str = f"NT${assessment.live_price:.1f}" if assessment.live_price else "—"
+        _lt_str = f" @ {assessment.live_price_time}" if assessment.live_price_time else ""
+        _diff = (
+            f'<span style="color:{"#2e7d32" if (assessment.price_vs_official or 0) >= 0 else "#c62828"}">'
+            f'{assessment.price_vs_official:+.1f}%</span>'
+            if assessment.price_vs_official is not None else ""
+        )
+        # Quote freshness tag
+        _q = assessment.quote_quality
+        _q_tag = {
+            "valid": ('#e8f5e9', '#2e7d32', '盤中即時'),
+            "stale": ('#fff3e0', '#e65100', '昨日收盤·非即時'),
+            "unknown": ('#eceff1', '#546e7a', '休市/未刷新'),
+        }.get(_q, ('#eceff1', '#546e7a', _q))
+        _plan_valid = assessment.state.value not in ("signal_expired", "failed_breakout", "conditions_not_met")
+        _plan_valid_str = (
+            '<span style="color:#2e7d32;font-weight:700">計畫有效</span>' if _plan_valid
+            else '<span style="color:#c62828;font-weight:700">計畫失效/過期</span>'
+        )
+        _nextkey = (
+            f'下一關鍵價 <b>{assessment.next_key_price:.1f}</b>（{assessment.next_key_label}）'
+            if assessment.next_key_price else '—'
+        )
+        _rr = f'即時 R/R <b>{assessment.live_rr:.1f}x</b>' if assessment.live_rr else ''
+        _relvol = (
+            f'·估算量比 {assessment.rel_volume:.1f}x' if assessment.rel_volume else ''
+        )
+        _unmet_inline = ""
+        if assessment.unmet_conditions:
+            _unmet_inline = (
+                '<div style="font-size:0.7rem;color:#c62828;margin-top:4px">尚未達成：'
+                + "；".join(c.description for c in assessment.unmet_conditions[:2])
+                + '</div>'
+            )
+        live_block_html = f"""
+  <!-- Live Entry (Shadow) — main card -->
+  <div style="background:#f5f7fa;border:1px solid #dfe6ee;border-radius:10px;padding:10px 12px;margin:8px 0">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px">
+      <span style="font-size:0.6rem;font-weight:700;color:#90a4ae;letter-spacing:.05em">盤中觀察（SHADOW · 非正式訊號）</span>
+      <span style="background:{assessment.state_color};color:#fff;font-size:0.72rem;font-weight:700;padding:2px 9px;border-radius:11px">{assessment.state_label}</span>
+    </div>
+    <div style="font-size:0.8rem;font-weight:700;color:#1a1a2e">
+      即時 {_lp_str}{_lt_str} {_diff}
+      <span style="background:{_q_tag[0]};color:{_q_tag[1]};font-size:0.58rem;font-weight:700;padding:1px 6px;border-radius:8px;margin-left:5px">{_q_tag[2]}</span>
+    </div>
+    <div style="font-size:0.72rem;color:#546e7a;margin-top:3px">{_nextkey}　{_rr}{_relvol}　·　{_plan_valid_str}</div>
+    {_unmet_inline}
+  </div>"""
+
     # ── Level 1: Main card ────────────────────────────────────────
     st.html(f"""
 <div style="border:1px solid #e0e0e0;border-radius:12px;padding:16px 18px;margin-bottom:4px;background:#fff">
@@ -780,7 +865,9 @@ def render_rec_card(
 
   {ev_summary_html}
 
-  <!-- 交易計畫 -->
+  {live_block_html}
+
+  <!-- 交易計畫（昨日正式訊號） -->
   {plan_html}
 
   <!-- MA20 乖離率 & 追高說明 -->
@@ -1010,69 +1097,34 @@ def render_rec_card(
                 except Exception:
                     pass
 
-    # ── Live Entry Assessment (Shadow) ────────────────────────────
-    _live_prices = live_prices or {}
-    _avg_vols = avg_volumes or {}
-    sid = r.get("sid") or r.get("stock_id", "")
-    with st.expander("📡 盤中進場狀態（Shadow）", expanded=False):
+    # ── 盤中觀察細節（Shadow）— detail view reuses main-card assessment ──
+    with st.expander("📡 盤中觀察細節（Shadow）", expanded=False):
         st.caption(
             "⚠️ 正式策略驗證完成前，盤中衍生訊號僅作觀察或 Shadow 使用。"
             "不代表官方交易建議，不覆寫正式歷史訊號。"
         )
-        try:
-            from src.services.live_entry_service import compute_live_entry_assessment
-            from src.collectors.intraday_collector import best_price, quote_date_status
-            from datetime import date as _date
-
-            quote = _live_prices.get(sid)
-            _live_p = best_price(quote) if quote else None
-            _live_t = quote.update_time if quote else None
-            _q_qual = quote_date_status(quote) if quote else "unknown"
-            _avg_vol = _avg_vols.get(sid)
-            _intra_vol = (quote.volume if quote and quote.volume else None)
-
-            _sig_date = r.get("price_date")  # closest available date proxy
-
-            assessment = compute_live_entry_assessment(
-                official_close=r.get("price"),
-                official_trade_signal=r.get("trade_signal") or "wait",
-                official_setup_type=r.get("setup_type") or "none",
-                entry_low=r.get("entry_low"),
-                entry_high=r.get("entry_high"),
-                stop_price=r.get("stop_price"),
-                target1=r.get("target1"),
-                signal_date=_sig_date,
-                live_price=_live_p,
-                live_price_time=_live_t,
-                quote_quality=_q_qual,
-                intraday_volume=_intra_vol,
-                avg_20d_volume=_avg_vol,
+        if assessment is None:
+            st.caption("盤中評估暫時無法取得（無報價或服務異常）。")
+        else:
+            try:
+                from src.services.live_entry_service import (
+                    RELATIVE_VOLUME_LABEL,
+                    RELATIVE_VOLUME_CAVEAT,
+                )
+            except Exception:
+                RELATIVE_VOLUME_LABEL, RELATIVE_VOLUME_CAVEAT = "量比", ""
+            st.markdown(f"**判斷依據**：{assessment.reason_vs_official}")
+            # Date/time provenance (B: price date / signal date / analysis date / quote time)
+            _sig_d = r.get("price_date")
+            st.caption(
+                f"訊號/價格日期：{_sig_d if _sig_d else '—'}　｜　"
+                f"行情時間：{assessment.live_price_time or '—'}　｜　"
+                f"報價品質：{assessment.quote_quality}"
             )
-
-            # State badge + live price
-            _live_p_str = f"NT${assessment.live_price:.1f}" if assessment.live_price else "—"
-            _live_t_str = f" @ {assessment.live_price_time}" if assessment.live_price_time else ""
-            _diff_str = (
-                f" ({assessment.price_vs_official:+.1f}% vs 昨收)"
-                if assessment.price_vs_official is not None
-                else ""
-            )
-            st.html(f"""
-<div style="background:#f9fafb;border:1px solid #e8eaf0;border-radius:10px;padding:12px 14px">
-  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-    <span style="font-size:0.65rem;font-weight:700;color:#78909c;letter-spacing:.05em">盤中狀態</span>
-    <span style="background:{assessment.state_color};color:#fff;font-size:0.78rem;font-weight:700;
-                 padding:3px 10px;border-radius:12px">{assessment.state_label}</span>
-  </div>
-  <div style="font-size:0.82rem;font-weight:700;color:#1a1a2e;margin-bottom:4px">
-    即時價：{_live_p_str}{_live_t_str}{_diff_str}
-  </div>
-  <div style="font-size:0.73rem;color:#546e7a;margin-bottom:6px">{assessment.reason_vs_official}</div>
-  {'<div style="font-size:0.68rem;color:#888">相對成交量：' + f'{assessment.rel_volume:.1f}x 20D 均量</div>' if assessment.rel_volume else ''}
-  {f'<div style="font-size:0.73rem;color:#37474f;margin-top:4px">下一關鍵價：<b>{assessment.next_key_price:.1f}</b>（{assessment.next_key_label}）</div>' if assessment.next_key_price else ''}
-  {f'<div style="font-size:0.73rem;color:#1565c0;margin-top:4px">即時 R/R：<b>{assessment.live_rr:.1f}x</b></div>' if assessment.live_rr else ''}
-</div>""")
-
+            if assessment.rel_volume is not None:
+                st.caption(
+                    f"{RELATIVE_VOLUME_LABEL}：約 {assessment.rel_volume:.1f}x 20D 日均量。{RELATIVE_VOLUME_CAVEAT}"
+                )
             if assessment.unmet_conditions:
                 _cond_rows = "".join(
                     f'<div style="font-size:0.72rem;color:#c62828;padding:2px 0">❌ {c.description}</div>'
@@ -1083,9 +1135,6 @@ def render_rec_card(
   <div style="font-size:0.62rem;font-weight:700;color:#b71c1c;margin-bottom:3px">尚未滿足的進場條件</div>
   {_cond_rows}
 </div>""")
-
-        except Exception as _le_err:
-            st.caption(f"盤中評估暫時無法取得（{_le_err}）")
 
     # ── Level 3: 專業數據 / Raw Data ──────────────────────────────
     with st.expander("🧪 專業數據 / Raw Data", expanded=False):
@@ -1179,6 +1228,51 @@ def render_rec_card(
 
         if card.dq_str:
             st.caption(card.dq_str)
+
+
+def _is_market_hours_cst() -> bool:
+    """True if now is within TWSE continuous-trading hours (09:00–13:30 CST, Mon–Fri)."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    now = datetime.now(ZoneInfo("Asia/Taipei"))
+    if now.weekday() >= 5:  # Sat/Sun
+        return False
+    return (now.hour, now.minute) >= (9, 0) and (now.hour, now.minute) <= (13, 30)
+
+
+def _live_autorefresh_and_meta() -> dict:
+    """C1: trigger a real page auto-refresh during market hours and render a
+    live-data freshness header. Uses native st.fragment(run_every=...) — no new
+    dependency. Outside market hours there is no polling (avoids全市場高頻輪詢).
+
+    Returns a small meta dict (currently unused by callers but kept for clarity).
+    """
+    in_hours = _is_market_hours_cst()
+    # Freshness header (always shown so users know whether data is live/closed/stale)
+    if in_hours:
+        st.caption(
+            "🟢 盤中即時觀察模式：Shadow 進場評估每 ~30 秒自動更新"
+            "（行情來源：TWSE MIS，約 5 秒延遲）。此為觀察用途，非正式交易訊號。"
+        )
+    else:
+        st.caption(
+            "⚪ 非交易時段：顯示最近一次成功取得的行情；盤中衍生狀態不自動更新。"
+        )
+
+    # Native auto-refresh: a fragment that reruns the whole app every 30s during
+    # market hours. API 失敗時 intraday_collector 回傳 None（不以昨收冒充即時）。
+    if in_hours:
+        try:
+            @st.fragment(run_every=30)
+            def _heartbeat():
+                # Rerun at app scope so cards re-fetch (load_live_prices TTL=30s expires).
+                st.rerun(scope="app")
+            _heartbeat()
+        except Exception:
+            # Older Streamlit without fragment run_every / scope — degrade gracefully.
+            pass
+    return {"in_market_hours": in_hours}
 
 
 def page_today(selected_date: date) -> None:
@@ -1535,6 +1629,8 @@ def page_today(selected_date: date) -> None:
         except Exception:
             portfolio_exposure = {}
         # Live Entry Assessment: batch-fetch prices + avg volumes once per render
+        # C1: real auto-refresh during market hours (not just cache TTL)
+        _live_prices_meta = _live_autorefresh_and_meta()
         _rec_sids = tuple(r.get("sid") or r.get("stock_id", "") for r in recs if r.get("sid") or r.get("stock_id"))
         try:
             from dashboard.loaders import load_live_prices as _llp, load_avg_volumes as _lav

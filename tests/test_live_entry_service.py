@@ -25,6 +25,8 @@ import pytest
 from datetime import date, datetime
 
 from src.services.live_entry_service import (
+    RELATIVE_VOLUME_CAVEAT,
+    RELATIVE_VOLUME_LABEL,
     LiveEntryAssessment,
     LiveEntryState,
     UnmetCondition,
@@ -33,6 +35,81 @@ from src.services.live_entry_service import (
     get_state_label,
     get_state_color,
 )
+
+
+# States that must NEVER present an actionable buy (C2 safety audit).
+_NON_ACTIONABLE_STATES = {
+    LiveEntryState.SIGNAL_EXPIRED,
+    LiveEntryState.FAILED_BREAKOUT,
+    LiveEntryState.CONDITIONS_NOT_MET,
+    LiveEntryState.OVERBOUGHT_WARNING,
+    LiveEntryState.MONITORING,
+}
+
+
+def _mk(**over):
+    """Helper: assessment with sensible defaults, overridable per-test."""
+    base = dict(
+        official_close=100.0, official_trade_signal="buy", official_setup_type="breakout",
+        entry_low=100.0, entry_high=102.0, stop_price=96.0, target1=110.0,
+        signal_date=date.today(), live_price=101.0, live_price_time="10:00:00",
+        quote_quality="valid", intraday_volume=3000.0, avg_20d_volume=3000.0,
+    )
+    base.update(over)
+    return compute_live_entry_assessment(**base)
+
+
+class TestLE26_RelativeVolumeHonesty:
+    """C3: the metric must be labeled as a time-proportional ESTIMATE, not真相."""
+
+    def test_LE26_label_is_estimate(self):
+        assert "估算" in RELATIVE_VOLUME_LABEL
+        assert RELATIVE_VOLUME_LABEL == "時間比例估算量比"
+
+    def test_LE26b_caveat_disclaims_true_same_period(self):
+        # Caveat must make clear it is NOT a true same-period historical relative volume.
+        assert "並非" in RELATIVE_VOLUME_CAVEAT or "不是" in RELATIVE_VOLUME_CAVEAT
+
+    def test_LE26c_volume_unmet_uses_estimate_label(self):
+        a = _mk(intraday_volume=200.0, avg_20d_volume=4000.0, live_price=99.0)
+        vol = [c for c in a.unmet_conditions if c.code == "VOLUME"]
+        assert vol and RELATIVE_VOLUME_LABEL in vol[0].description
+
+
+class TestLE27_SellNeverBecomesBuy:
+    """C2: SELL / REDUCE official signal must not become an actionable intraday buy."""
+
+    def test_LE27_sell_not_buy(self):
+        for sig in ("sell", "reduce"):
+            a = _mk(official_trade_signal=sig, live_price=103.0)  # above entry_high
+            assert a.state in _NON_ACTIONABLE_STATES
+            assert a.state != LiveEntryState.BREAKOUT_CONFIRMED
+
+
+class TestLE28_ExpiredNeverActionable:
+    """C2: expired signals must not produce an actionable buy prompt."""
+
+    def test_LE28_expired_not_breakout(self):
+        a = _mk(signal_date=date(2026, 11, 1), live_price=103.0)
+        assert a.state == LiveEntryState.SIGNAL_EXPIRED
+        assert a.state in _NON_ACTIONABLE_STATES
+
+
+class TestLE29_FailedBreakoutNotRecoveredByPriceAlone:
+    """C2: once price is below entry_low*0.98 it is FAILED, not silently re-confirmed."""
+
+    def test_LE29_failed_stays_failed(self):
+        a = _mk(live_price=97.0)  # < 100*0.98
+        assert a.state == LiveEntryState.FAILED_BREAKOUT
+
+
+class TestLE30_StaleQuoteNeverActionable:
+    """C2 / C1: stale (yesterday) quote must degrade to MONITORING, never buy."""
+
+    def test_LE30_stale_monitoring(self):
+        a = _mk(quote_quality="stale", live_price=103.0)
+        assert a.state == LiveEntryState.MONITORING
+        assert a.state in _NON_ACTIONABLE_STATES
 
 
 # ---------------------------------------------------------------------------
