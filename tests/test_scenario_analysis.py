@@ -146,7 +146,7 @@ def test_SA11_chart_returns_none_for_empty_df():
 
 def test_SA12_chart_returns_figure_for_valid_data():
     import plotly.graph_objects as go
-    df = _make_ohlcv(60)
+    df = _make_ohlcv(150)  # 150 days for MA60 warm-up
     with patch("dashboard.loaders.load_price_chart_data") as mock_load:
         mock_load.return_value = df
         result = build_ohlcv_chart("2330", _r_full())
@@ -155,7 +155,7 @@ def test_SA12_chart_returns_figure_for_valid_data():
 
 def test_SA13_chart_has_candlestick_trace():
     import plotly.graph_objects as go
-    df = _make_ohlcv(60)
+    df = _make_ohlcv(150)
     with patch("dashboard.loaders.load_price_chart_data") as mock_load:
         mock_load.return_value = df
         fig = build_ohlcv_chart("2330", _r_full())
@@ -164,19 +164,20 @@ def test_SA13_chart_has_candlestick_trace():
 
 
 def test_SA14_chart_has_ma_traces():
-    df = _make_ohlcv(60)
+    df = _make_ohlcv(150)
     with patch("dashboard.loaders.load_price_chart_data") as mock_load:
         mock_load.return_value = df
         fig = build_ohlcv_chart("2330", _r_full())
     scatter_names = [t.name for t in fig.data if hasattr(t, "name")]
-    # At least MA5 should be present (60 rows > 5)
+    # Both MA5 and MA60 should be present (150 rows > 60)
     assert any("MA5" in str(n) for n in scatter_names)
+    assert any("MA60" in str(n) for n in scatter_names)
 
 
 # ── SA15-SA16: scenario toggles in chart ─────────────────────────────────────
 
 def test_SA15_chart_excludes_scenario_a_when_disabled():
-    df = _make_ohlcv(60)
+    df = _make_ohlcv(150)
     with patch("dashboard.loaders.load_price_chart_data") as mock_load:
         mock_load.return_value = df
         fig = build_ohlcv_chart("2330", _r_full(), show_a=False, show_b=True, show_c=True)
@@ -186,7 +187,7 @@ def test_SA15_chart_excludes_scenario_a_when_disabled():
 
 
 def test_SA16_chart_excludes_scenario_c_when_disabled():
-    df = _make_ohlcv(60)
+    df = _make_ohlcv(150)
     with patch("dashboard.loaders.load_price_chart_data") as mock_load:
         mock_load.return_value = df
         fig = build_ohlcv_chart("2330", _r_full(), show_a=True, show_b=True, show_c=False)

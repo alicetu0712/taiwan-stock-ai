@@ -121,13 +121,19 @@ def build_ohlcv_chart(
         logger.warning("scenario_analysis: import failed: %s", exc)
         return None
 
-    df = load_price_chart_data(stock_id, days=90)
-    if df.empty or len(df) < 5:
+    # Load 150 days for MA60 warm-up; display last 90 days on chart.
+    # MA60 requires 60 prior rows — loading only 90 would leave 2/3 of displayed
+    # bars with no MA60 value.
+    df_full = load_price_chart_data(stock_id, days=150)
+    if df_full.empty or len(df_full) < 5:
         return None
 
-    # Moving averages
+    # Moving averages on full 150-row series (warm-up)
     for n in [5, 10, 20, 60]:
-        df[f"ma{n}"] = df["close"].rolling(n).mean()
+        df_full[f"ma{n}"] = df_full["close"].rolling(n).mean()
+
+    # Only display the most recent 90 days (MA60 is now valid for all displayed bars)
+    df = df_full.iloc[-90:].reset_index(drop=True)
 
     fig = make_subplots(
         rows=2,
@@ -270,12 +276,42 @@ def build_ohlcv_chart(
         )
 
     # ── D2: Hypothetical scenario paths ──────────────────────────────────────
+    # Note: future dates use weekday-only approximation (Taiwan holiday calendar
+    # cannot extend beyond last 0050 DailyPrice date, so hypothetical paths
+    # unavoidably use this heuristic — paths are explicitly hypothetical).
     last_close = df["close"].iloc[-1]
     last_date_str = df["date"].iloc[-1]
     future = next_biz_days(last_date_str, SCENARIO_PATH_DAYS)
     xs = [last_date_str] + future  # 21 points
 
     path_a, path_b, path_c = scenario_paths(last_close, stop_p, t1, t2, SCENARIO_PATH_DAYS)
+
+    # Historical close series used as seed for future MA rolling calculation.
+    # We use the last 60 historical closes as the warmup window.
+    _hist_closes = df["close"].tolist()
+    _ma_seed_window = max(60, len(_hist_closes))
+    _hist_seed = _hist_closes[-_ma_seed_window:]
+
+    def _future_mas(hyp_prices: list[float]) -> tuple[list[float | None], list[float | None]]:
+        """
+        Compute MA20/MA60 for the 21 future points (index 0 = last historical).
+        Uses historical closes as the rolling-window seed.
+        Returns (ma20_vals, ma60_vals) where each is 21 elements, first may be None.
+        """
+        import statistics
+        combined = _hist_seed + hyp_prices[1:]  # seed + 20 future points
+        ma20, ma60 = [], []
+        for i in range(len(hyp_prices)):  # 21 points
+            end_idx = len(_hist_seed) + i
+            ma20.append(
+                round(statistics.mean(combined[max(0, end_idx - 20):end_idx + 1]), 2)
+                if end_idx >= 19 else None
+            )
+            ma60.append(
+                round(statistics.mean(combined[max(0, end_idx - 60):end_idx + 1]), 2)
+                if end_idx >= 59 else None
+            )
+        return ma20, ma60
 
     _scenario_traces = [
         (show_a, "A: 突破（假設）", "#2e7d32", path_a),
@@ -297,6 +333,26 @@ def build_ohlcv_chart(
                 row=1,
                 col=1,
             )
+            # Future MA20 and MA60 per scenario path (hypothetical)
+            ma20_fut, ma60_fut = _future_mas(prices)
+            sc_prefix = name.split("（")[0]  # "A: 突破" etc.
+            for ma_vals, ma_lbl, ma_w in [(ma20_fut, "MA20", 1.0), (ma60_fut, "MA60", 1.3)]:
+                valid_xs = [x for x, v in zip(xs, ma_vals) if v is not None]
+                valid_ys = [v for v in ma_vals if v is not None]
+                if valid_ys:
+                    fig.add_trace(
+                        go.Scatter(
+                            x=valid_xs,
+                            y=valid_ys,
+                            name=f"{sc_prefix} {ma_lbl}（假設）",
+                            mode="lines",
+                            line=dict(color=color, width=ma_w, dash="dot"),
+                            opacity=0.4,
+                            showlegend=False,
+                        ),
+                        row=1,
+                        col=1,
+                    )
 
     fig.update_layout(
         height=480,
@@ -436,18 +492,26 @@ def _render_rr_calc(stock_id: str, r: dict, live_price: Optional[float]) -> None
         )
 
     if hyp_entry > stop_p:
-        risk = hyp_entry - stop_p
-        upside = hyp_t1 - hyp_entry
-        rr = round(upside / risk, 2) if risk > 0 else None
+        try:
+            from src.services.rr_calculator import compute_rr
+            rr_res = compute_rr(hyp_entry, stop_p, hyp_t1)
+            rr_gross = rr_res.rr_gross
+            rr_net = rr_res.rr_net
+        except Exception:
+            risk = hyp_entry - stop_p
+            upside = hyp_t1 - hyp_entry
+            rr_gross = round(upside / risk, 2) if risk > 0 else None
+            rr_net = None
         rr_col = (
-            "#00897b" if (rr or 0) >= 2.0 else "#ffb300" if (rr or 0) >= 1.5 else "#e53935"
+            "#00897b" if (rr_gross or 0) >= 2.0 else "#ffb300" if (rr_gross or 0) >= 1.5 else "#e53935"
         )
-        risk_pct = round(risk / hyp_entry * 100, 1)
-        up_pct = round(upside / hyp_entry * 100, 1) if upside > 0 else 0
+        risk_pct = round((hyp_entry - stop_p) / hyp_entry * 100, 1)
+        up_pct = round((hyp_t1 - hyp_entry) / hyp_entry * 100, 1) if hyp_t1 > hyp_entry else 0
+        net_str = f"｜淨 {rr_net}x" if rr_net is not None else ""
         st.html(
             f"<div style='font-size:0.72rem;margin-top:4px'>"
             f"停損 −{risk_pct}% ｜ T1 +{up_pct}% ｜ "
-            f"R/R <span style='color:{rr_col};font-weight:800'>{rr}x</span>"
+            f"毛 R/R <span style='color:{rr_col};font-weight:800'>{rr_gross}x</span>{net_str}"
             f"<span style='color:#aaa;margin-left:6px;font-size:0.63rem'>"
             f"（僅供參考，不影響正式訊號）</span></div>"
         )
