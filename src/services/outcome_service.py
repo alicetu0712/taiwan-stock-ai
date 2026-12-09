@@ -47,6 +47,9 @@ def compute_foe_outcomes(session, as_of_date: date) -> int:
             ForwardSignal.execution_price.isnot(None),
             ForwardSignal.execution_date.isnot(None),
             ForwardSignal.trade_signal.in_(["buy", "strong_buy"]),
+            ForwardSignal.is_valid.isnot(
+                False
+            ),  # A2: exclude isolated (e.g. Dec 8) signals
         )
         .all()
     )

@@ -349,6 +349,9 @@ def forward_evidence(setup_type: str, market_regime: str, engine=None) -> dict:
             .filter(
                 ForwardSignal.model_version == MODEL_VERSION,
                 ForwardSignal.setup_type == setup_type,
+                ForwardSignal.is_valid.isnot(
+                    False
+                ),  # A2: exclude isolated (e.g. Dec 8) signals
             )
             .all()
         )

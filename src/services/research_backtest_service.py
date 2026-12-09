@@ -990,6 +990,7 @@ def fill_execution_prices(session, as_of_date: date) -> int:
             ForwardSignal.execution_price_type == "NEXT_OPEN",
             ForwardSignal.execution_price.is_(None),
             ForwardSignal.trade_date < as_of_date,
+            ForwardSignal.is_valid.isnot(False),  # A2: exclude isolated signals
         )
         .all()
     )

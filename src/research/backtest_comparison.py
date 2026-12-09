@@ -64,7 +64,8 @@ def compare_v1_v2(
             )
             .filter(
                 # V1 baseline = actionable BUY / STRONG_BUY only
-                V2ShadowSignal.v1_decision_label.in_(_V1_ACTIONABLE)
+                V2ShadowSignal.v1_decision_label.in_(_V1_ACTIONABLE),
+                ForwardSignal.is_valid.isnot(False),  # A2: exclude isolated signals
             )
         )
         if start_date:

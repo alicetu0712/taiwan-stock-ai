@@ -639,7 +639,10 @@ def load_analysis_results(target_date: date) -> pd.DataFrame:
         rows = (
             s.execute(
                 select(AnalysisResult)
-                .where(AnalysisResult.date == target_date)
+                .where(
+                    AnalysisResult.date == target_date,
+                    AnalysisResult.is_valid.isnot(False),  # A3: exclude isolated rows
+                )
                 .order_by(AnalysisResult.total_score.desc())
             )
             .scalars()
@@ -1198,3 +1201,74 @@ def load_forward_signals_scorecard(limit: int = 200) -> list:
     except Exception as e:
         logger.warning(f"load_forward_signals_scorecard: {e}")
         return []
+
+
+@st.cache_data(ttl=30)
+def load_live_prices(stock_ids: tuple) -> dict:
+    """
+    盤中即時報價（TWSE MIS API, ~5s delay）。
+    TTL=30s：比 intraday_collector 內建 8s cache 稍長，避免多卡片重複打 API。
+
+    Returns:
+        {stock_id: IntradayQuote}
+    """
+    if not stock_ids:
+        return {}
+    try:
+        from sqlalchemy import select
+
+        from src.collectors.intraday_collector import fetch_intraday
+        from src.database import Stock, get_session
+
+        # 取得 market_map（TWSE/TPEx）以正確組 ex_ch 參數
+        s = get_session()
+        stock_rows = (
+            s.execute(select(Stock).where(Stock.stock_id.in_(list(stock_ids))))
+            .scalars()
+            .all()
+        )
+        s.close()
+        market_map = {r.stock_id: (r.market or "TWSE") for r in stock_rows}
+        return fetch_intraday(list(stock_ids), market_map=market_map)
+    except Exception as e:
+        logger.warning(f"load_live_prices failed: {e}")
+        return {}
+
+
+@st.cache_data(ttl=1800)
+def load_avg_volumes(stock_ids: tuple) -> dict:
+    """
+    過去 20 交易日日均成交量（千股）。
+    TTL=1800s：日線資料每日 16:30 更新一次，30 分快取足夠。
+
+    Returns:
+        {stock_id: float}  # 千股
+    """
+    if not stock_ids:
+        return {}
+    try:
+        from sqlalchemy import select
+
+        from src.database import DailyPrice, get_session
+
+        s = get_session()
+        # 取最近 20 筆日線（每支股票）
+        result = {}
+        for sid in stock_ids:
+            rows = (
+                s.execute(
+                    select(DailyPrice.volume)
+                    .where(DailyPrice.stock_id == sid, DailyPrice.volume.isnot(None))
+                    .order_by(DailyPrice.date.desc())
+                    .limit(20)
+                )
+                .scalars()
+                .all()
+            )
+            if rows:
+                result[sid] = sum(rows) / len(rows)
+        s.close()
+        return result
+    except Exception as e:
+        logger.warning(f"load_avg_volumes failed: {e}")
+        return {}

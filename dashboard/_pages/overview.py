@@ -576,8 +576,137 @@ def _render_candidate_card(
     )
 
 
+def _price_pos_chart_html(
+    price,
+    stop_p,
+    entry_low,
+    entry_high,
+    t1,
+    t2=None,
+    live_price=None,
+) -> str:
+    """Compact horizontal price-position strip.
+
+    Only renders levels that exist in the data — never invents support/resistance.
+    Returns "" if minimum viable levels are absent.
+    """
+    curr = live_price if live_price is not None else price
+    if curr is None or stop_p is None:
+        return ""
+    # Need at least one upside target
+    if t1 is None and entry_high is None:
+        return ""
+
+    all_vals = [
+        v for v in [stop_p, entry_low, entry_high, curr, t1, t2] if v is not None
+    ]
+    if len(all_vals) < 2:
+        return ""
+
+    min_v = min(all_vals) * 0.9975
+    max_v = max(all_vals) * 1.0025
+    span = max_v - min_v
+    if span <= 0:
+        return ""
+
+    def _p(v: float) -> float:
+        return max(1.5, min(98.5, (v - min_v) / span * 100))
+
+    # Position badge
+    if entry_low is not None and entry_high is not None:
+        if curr < entry_low:
+            badge = (
+                "<span style='background:#e3f2fd;color:#1565c0;font-size:0.58rem;"
+                "font-weight:700;padding:1px 7px;border-radius:8px'>現價低於進場區</span>"
+            )
+        elif curr > entry_high:
+            badge = (
+                "<span style='background:#fff3e0;color:#e65100;font-size:0.58rem;"
+                "font-weight:700;padding:1px 7px;border-radius:8px'>現價高於進場區</span>"
+            )
+        else:
+            badge = (
+                "<span style='background:#e8f5e9;color:#2e7d32;font-size:0.58rem;"
+                "font-weight:700;padding:1px 7px;border-radius:8px'>現價位於進場區</span>"
+            )
+    else:
+        badge = ""
+
+    # Entry zone band
+    entry_band = ""
+    if entry_low is not None and entry_high is not None:
+        el_p, eh_p = _p(entry_low), _p(entry_high)
+        entry_band = (
+            f"<div style='position:absolute;top:3px;bottom:3px;"
+            f"left:{el_p:.1f}%;width:{eh_p - el_p:.1f}%;"
+            f"background:#fff9c4;border:1px solid #f9a825;border-radius:2px'></div>"
+        )
+
+    # Price markers (vertical lines)
+    markers = ""
+    for v, color, z in [
+        (stop_p, "#c62828", 5),
+        (entry_low, "#f9a825", 6),
+        (entry_high, "#f9a825", 6),
+        (t1, "#2e7d32", 5),
+        (t2, "#66bb6a", 5),
+    ]:
+        if v is not None:
+            markers += (
+                f"<div style='position:absolute;top:0;bottom:0;"
+                f"left:{_p(v):.1f}%;width:2px;background:{color};z-index:{z}'></div>"
+            )
+    # Current price: thicker blue line
+    curr_line = (
+        f"<div style='position:absolute;top:-3px;bottom:-3px;"
+        f"left:{_p(curr):.1f}%;width:3px;background:#1565c0;z-index:10;border-radius:2px'>"
+        f"</div>"
+    )
+
+    # Labels row
+    label_defs = [
+        (stop_p, "停損", "#c62828"),
+        (entry_low, f"{entry_low:.0f}" if entry_low else None, "#e65100"),
+        (entry_high, f"{entry_high:.0f}" if entry_high else None, "#e65100"),
+        (curr, f"{'現價' if live_price else '昨收'}\n{curr:.0f}", "#1565c0"),
+        (t1, f"T1\n{t1:.0f}" if t1 else None, "#2e7d32"),
+        (t2, f"T2\n{t2:.0f}" if t2 else None, "#388e3c"),
+    ]
+    labels = ""
+    for v, text, color in label_defs:
+        if v is None or not text:
+            continue
+        p = _p(v)
+        lines = "".join(
+            f"<div style='font-size:0.5rem;line-height:1.3;color:{color};"
+            f"font-weight:700;white-space:nowrap'>{ln}</div>"
+            for ln in text.split("\n")
+        )
+        labels += (
+            f"<div style='position:absolute;left:{p:.1f}%;"
+            f"transform:translateX(-50%);top:1px;text-align:center'>{lines}</div>"
+        )
+
+    return f"""<div style='margin:4px 0 2px;padding:0 2px'>
+  <div style='display:flex;justify-content:space-between;align-items:center;margin-bottom:4px'>
+    <span style='font-size:0.6rem;font-weight:700;color:#90a4ae;letter-spacing:.04em'>價格位置</span>
+    {badge}
+  </div>
+  <div style='position:relative;height:26px;background:#eeeeee;border-radius:5px'>
+    {entry_band}{markers}{curr_line}
+  </div>
+  <div style='position:relative;height:30px;overflow:visible'>
+    {labels}
+  </div>
+</div>"""
+
+
 def render_rec_card(
-    r: dict, current_regime: str = "neutral", portfolio_exposure: dict = None
+    r: dict,
+    current_regime: str = "neutral",
+    portfolio_exposure: dict = None,
+    live_prices: dict = None,
+    avg_volumes: dict = None,
 ) -> None:
     from src.engines.decision import decision_label
     from src.engines.decision import position_sizing as _ps
@@ -610,6 +739,39 @@ def render_rec_card(
 
     # ── Build card via presenter ──────────────────────────────────
     card = DecisionPresenter().present(r, _ev)
+
+    # ── Live Entry Assessment (Shadow) — computed once, shown on MAIN card (C4) ──
+    _live_prices = live_prices or {}
+    _avg_vols = avg_volumes or {}
+    sid_live = r.get("sid") or r.get("stock_id", "")
+    assessment = None
+    _quote_obj = None
+    try:
+        from src.collectors.intraday_collector import best_price, quote_date_status
+        from src.services.live_entry_service import compute_live_entry_assessment
+
+        _quote_obj = _live_prices.get(sid_live)
+        _lp = best_price(_quote_obj) if _quote_obj else None
+        _lt = _quote_obj.update_time if _quote_obj else None
+        _qq = quote_date_status(_quote_obj) if _quote_obj else "unknown"
+        _iv = _quote_obj.volume if _quote_obj and _quote_obj.volume else None
+        assessment = compute_live_entry_assessment(
+            official_close=r.get("price"),
+            official_trade_signal=r.get("trade_signal") or "wait",
+            official_setup_type=r.get("setup_type") or "none",
+            entry_low=r.get("entry_low"),
+            entry_high=r.get("entry_high"),
+            stop_price=r.get("stop_price"),
+            target1=r.get("target1"),
+            signal_date=r.get("price_date"),
+            live_price=_lp,
+            live_price_time=_lt,
+            quote_quality=_qq,
+            intraday_volume=_iv,
+            avg_20d_volume=_avg_vols.get(sid_live),
+        )
+    except Exception:
+        assessment = None
 
     # ── Consec badge ──────────────────────────────────────────────
     consec_html = (
@@ -750,6 +912,78 @@ def render_rec_card(
   {_chase_html}
 </div>"""
 
+    # ── Live Entry main-card block (C4: prominent, not hidden in expander) ──
+    live_block_html = ""
+    if assessment is not None:
+        _lp_str = f"NT${assessment.live_price:.1f}" if assessment.live_price else "—"
+        _lt_str = (
+            f" @ {assessment.live_price_time}" if assessment.live_price_time else ""
+        )
+        _diff = (
+            f'<span style="color:{"#2e7d32" if (assessment.price_vs_official or 0) >= 0 else "#c62828"}">'
+            f"{assessment.price_vs_official:+.1f}%</span>"
+            if assessment.price_vs_official is not None
+            else ""
+        )
+        # Quote freshness tag
+        _q = assessment.quote_quality
+        _q_tag = {
+            "valid": ("#e8f5e9", "#2e7d32", "盤中即時"),
+            "stale": ("#fff3e0", "#e65100", "昨日收盤·非即時"),
+            "unknown": ("#eceff1", "#546e7a", "休市/未刷新"),
+        }.get(_q, ("#eceff1", "#546e7a", _q))
+        _plan_valid = assessment.state.value not in (
+            "signal_expired",
+            "failed_breakout",
+            "conditions_not_met",
+        )
+        _plan_valid_str = (
+            '<span style="color:#2e7d32;font-weight:700">計畫有效</span>'
+            if _plan_valid
+            else '<span style="color:#c62828;font-weight:700">計畫失效/過期</span>'
+        )
+        _nextkey = (
+            f"下一關鍵價 <b>{assessment.next_key_price:.1f}</b>（{assessment.next_key_label}）"
+            if assessment.next_key_price
+            else "—"
+        )
+        _rr = (
+            (
+                f"即時 R/R 毛 <b>{assessment.live_rr:.1f}x</b>"
+                + (
+                    f" / 淨 <b>{assessment.live_rr_net:.1f}x</b>"
+                    if assessment.live_rr_net is not None
+                    else ""
+                )
+            )
+            if assessment.live_rr
+            else ""
+        )
+        _relvol = (
+            f"·估算量比 {assessment.rel_volume:.1f}x" if assessment.rel_volume else ""
+        )
+        _unmet_inline = ""
+        if assessment.unmet_conditions:
+            _unmet_inline = (
+                '<div style="font-size:0.7rem;color:#c62828;margin-top:4px">尚未達成：'
+                + "；".join(c.description for c in assessment.unmet_conditions[:2])
+                + "</div>"
+            )
+        live_block_html = f"""
+  <!-- Live Entry (Shadow) — main card -->
+  <div style="background:#f5f7fa;border:1px solid #dfe6ee;border-radius:10px;padding:10px 12px;margin:8px 0">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px">
+      <span style="font-size:0.6rem;font-weight:700;color:#90a4ae;letter-spacing:.05em">盤中觀察（SHADOW · 非正式訊號）</span>
+      <span style="background:{assessment.state_color};color:#fff;font-size:0.72rem;font-weight:700;padding:2px 9px;border-radius:11px">{assessment.state_label}</span>
+    </div>
+    <div style="font-size:0.8rem;font-weight:700;color:#1a1a2e">
+      即時 {_lp_str}{_lt_str} {_diff}
+      <span style="background:{_q_tag[0]};color:{_q_tag[1]};font-size:0.58rem;font-weight:700;padding:1px 6px;border-radius:8px;margin-left:5px">{_q_tag[2]}</span>
+    </div>
+    <div style="font-size:0.72rem;color:#546e7a;margin-top:3px">{_nextkey}　{_rr}{_relvol}　·　{_plan_valid_str}</div>
+    {_unmet_inline}
+  </div>"""
+
     # ── Level 1: Main card ────────────────────────────────────────
     st.html(f"""
 <div style="border:1px solid #e0e0e0;border-radius:12px;padding:16px 18px;margin-bottom:4px;background:#fff">
@@ -776,7 +1010,9 @@ def render_rec_card(
 
   {ev_summary_html}
 
-  <!-- 交易計畫 -->
+  {live_block_html}
+
+  <!-- 交易計畫（昨日正式訊號） -->
   {plan_html}
 
   <!-- MA20 乖離率 & 追高說明 -->
@@ -791,6 +1027,22 @@ def render_rec_card(
   </div>
 
 </div>""")
+
+    # ── Price Position Chart (main card, after st.html) ──────────
+    _live_p_for_chart = None
+    if assessment and assessment.live_price:
+        _live_p_for_chart = assessment.live_price
+    _pp_html = _price_pos_chart_html(
+        price=price,
+        stop_p=stop_p,
+        entry_low=entry_low,
+        entry_high=entry_high,
+        t1=t1,
+        t2=t2,
+        live_price=_live_p_for_chart,
+    )
+    if _pp_html:
+        st.html(_pp_html)
 
     # ── Level 2: 為什麼這樣判斷？ ────────────────────────────────
     with st.expander("🔍 為什麼這樣判斷？", expanded=False):
@@ -1006,6 +1258,129 @@ def render_rec_card(
                 except Exception:
                     pass
 
+            # ── Interactive R/R Calculator ────────────────────────
+            st.divider()
+            st.caption(
+                "**假設進場試算** — 修改進場價，即時重算 R/R（不影響原始交易計畫）"
+            )
+            _rr_default = float(
+                (_live_p_for_chart if _live_p_for_chart else price) or price
+            )
+            _rr_key = f"rr_custom_entry_{r.get('sid', r.get('stock_id', ''))}"
+            _custom_entry = st.number_input(
+                "假設進場價 (NT$)",
+                min_value=0.01,
+                value=round(_rr_default, 2),
+                step=0.5,
+                format="%.2f",
+                key=_rr_key,
+            )
+            # Compute using shared rr_calculator — read-only, no signal mutation
+            try:
+                from src.services.rr_calculator import compute_rr
+
+                _rr_res = compute_rr(_custom_entry, stop_p, t1)
+                _rr_gross_v = _rr_res.rr_gross
+                _rr_net_v = _rr_res.rr_net
+                _risk_pct = (
+                    round((_custom_entry - stop_p) / _custom_entry * 100, 1)
+                    if _custom_entry > stop_p
+                    else None
+                )
+                _t1_pct = (
+                    round((t1 - _custom_entry) / _custom_entry * 100, 1)
+                    if t1 and _custom_entry > 0
+                    else None
+                )
+                _t2_pct = (
+                    round((t2 - _custom_entry) / _custom_entry * 100, 1)
+                    if t2 and _custom_entry > 0
+                    else None
+                )
+            except Exception:
+                _rr_gross_v = _rr_net_v = _risk_pct = _t1_pct = _t2_pct = None
+
+            def _fmt(v, suffix=""):
+                return f"{v}{suffix}" if v is not None else "N/A"
+
+            _rr_col = (
+                "#00897b"
+                if (_rr_gross_v or 0) >= 2.0
+                else "#ffb300" if (_rr_gross_v or 0) >= 1.5 else "#e53935"
+            )
+            _t2_row = (
+                f"<div style='flex:1;min-width:60px;background:#e8f5e9;"
+                f"border-radius:6px;padding:5px 8px;text-align:center'>"
+                f"<div style='font-size:0.56rem;color:#2e7d32;font-weight:600'>T2</div>"
+                f"<div style='font-size:0.82rem;font-weight:800;color:#2e7d32'>"
+                f"{t2:.1f if t2 else 'N/A'}</div>"
+                f"<div style='font-size:0.56rem;color:#2e7d32'>"
+                f"{_fmt(_t2_pct, '%') if _t2_pct and _t2_pct > 0 else 'N/A'}</div></div>"
+                if t2
+                else ""
+            )
+            st.html(f"""
+<div style='display:flex;gap:7px;flex-wrap:wrap;margin-top:6px'>
+  <div style='flex:1;min-width:60px;background:#fce4ec;border-radius:6px;padding:5px 8px;text-align:center'>
+    <div style='font-size:0.56rem;color:#c62828;font-weight:600'>停損幅度</div>
+    <div style='font-size:0.82rem;font-weight:800;color:#c62828'>{stop_p:.1f}</div>
+    <div style='font-size:0.56rem;color:#c62828'>{_fmt(_risk_pct, '%') if _risk_pct and _risk_pct < 0 else ('−' + str(abs(_risk_pct)) + '%' if _risk_pct else 'N/A')}</div>
+  </div>
+  <div style='flex:1;min-width:60px;background:#e8f5e9;border-radius:6px;padding:5px 8px;text-align:center'>
+    <div style='font-size:0.56rem;color:#2e7d32;font-weight:600'>T1 目標</div>
+    <div style='font-size:0.82rem;font-weight:800;color:#2e7d32'>{t1:.1f}</div>
+    <div style='font-size:0.56rem;color:#2e7d32'>{('+' + str(_t1_pct) + '%') if _t1_pct and _t1_pct > 0 else 'N/A'}</div>
+  </div>
+  {_t2_row}
+  <div style='flex:1;min-width:60px;background:#e3f2fd;border-radius:6px;padding:5px 8px;text-align:center'>
+    <div style='font-size:0.56rem;color:#1565c0;font-weight:600'>毛 R/R</div>
+    <div style='font-size:0.82rem;font-weight:800;color:{_rr_col}'>{(_fmt(round(_rr_gross_v, 1), 'x')) if _rr_gross_v else 'N/A'}</div>
+    <div style='font-size:0.56rem;color:#546e7a'>淨 {(_fmt(round(_rr_net_v, 1), 'x')) if _rr_net_v else 'N/A'}</div>
+  </div>
+</div>
+<div style='font-size:0.58rem;color:#aaa;margin-top:4px'>
+  試算僅供參考，不影響原始計畫。停損 {stop_p:.1f}，原訂進場 {entry_low:.1f if entry_low else '—'}–{entry_high:.1f if entry_high else '—'}。
+</div>""")
+
+    # ── 盤中觀察細節（Shadow）— detail view reuses main-card assessment ──
+    with st.expander("📡 盤中觀察細節（Shadow）", expanded=False):
+        st.caption(
+            "⚠️ 正式策略驗證完成前，盤中衍生訊號僅作觀察或 Shadow 使用。"
+            "不代表官方交易建議，不覆寫正式歷史訊號。"
+        )
+        if assessment is None:
+            st.caption("盤中評估暫時無法取得（無報價或服務異常）。")
+        else:
+            try:
+                from src.services.live_entry_service import (
+                    RELATIVE_VOLUME_CAVEAT,
+                    RELATIVE_VOLUME_LABEL,
+                )
+            except Exception:
+                RELATIVE_VOLUME_LABEL, RELATIVE_VOLUME_CAVEAT = "量比", ""
+            st.markdown(f"**判斷依據**：{assessment.reason_vs_official}")
+            # Date/time provenance (B: price date / signal date / analysis date / quote time)
+            _sig_d = r.get("price_date")
+            st.caption(
+                f"訊號/價格日期：{_sig_d if _sig_d else '—'}　｜　"
+                f"行情時間：{assessment.live_price_time or '—'}　｜　"
+                f"報價品質：{assessment.quote_quality}"
+            )
+            if assessment.rel_volume is not None:
+                st.caption(
+                    f"{RELATIVE_VOLUME_LABEL}：約 {assessment.rel_volume:.1f}x 20D 日均量。{RELATIVE_VOLUME_CAVEAT}"
+                )
+            if assessment.unmet_conditions:
+                _cond_rows = "".join(
+                    f'<div style="font-size:0.72rem;color:#c62828;padding:2px 0">❌ {c.description}</div>'
+                    for c in assessment.unmet_conditions
+                )
+                st.html(f"""
+<div style="background:#fff8f8;border-left:3px solid #ef9a9a;padding:7px 10px;margin-top:6px;border-radius:0 6px 6px 0">
+  <div style="font-size:0.62rem;font-weight:700;color:#b71c1c;margin-bottom:3px">尚未滿足的進場條件</div>
+  {_cond_rows}
+</div>""")
+
     # ── Level 3: 專業數據 / Raw Data ──────────────────────────────
     with st.expander("🧪 專業數據 / Raw Data", expanded=False):
         st.caption(card.tech_metrics)
@@ -1098,6 +1473,53 @@ def render_rec_card(
 
         if card.dq_str:
             st.caption(card.dq_str)
+
+
+def _is_market_hours_cst() -> bool:
+    """True if now is within TWSE continuous-trading hours (09:00–13:30 CST, Mon–Fri)."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    now = datetime.now(ZoneInfo("Asia/Taipei"))
+    if now.weekday() >= 5:  # Sat/Sun
+        return False
+    return (now.hour, now.minute) >= (9, 0) and (now.hour, now.minute) <= (13, 30)
+
+
+def _live_autorefresh_and_meta() -> dict:
+    """C1: trigger a real page auto-refresh during market hours and render a
+    live-data freshness header. Uses native st.fragment(run_every=...) — no new
+    dependency. Outside market hours there is no polling (avoids全市場高頻輪詢).
+
+    Returns a small meta dict (currently unused by callers but kept for clarity).
+    """
+    in_hours = _is_market_hours_cst()
+    # Freshness header (always shown so users know whether data is live/closed/stale)
+    if in_hours:
+        st.caption(
+            "🟢 盤中即時觀察模式：Shadow 進場評估每 ~30 秒自動更新"
+            "（行情來源：TWSE MIS，約 5 秒延遲）。此為觀察用途，非正式交易訊號。"
+        )
+    else:
+        st.caption(
+            "⚪ 非交易時段：顯示最近一次成功取得的行情；盤中衍生狀態不自動更新。"
+        )
+
+    # Native auto-refresh: a fragment that reruns the whole app every 30s during
+    # market hours. API 失敗時 intraday_collector 回傳 None（不以昨收冒充即時）。
+    if in_hours:
+        try:
+
+            @st.fragment(run_every=30)
+            def _heartbeat():
+                # Rerun at app scope so cards re-fetch (load_live_prices TTL=30s expires).
+                st.rerun(scope="app")
+
+            _heartbeat()
+        except Exception:
+            # Older Streamlit without fragment run_every / scope — degrade gracefully.
+            pass
+    return {"in_market_hours": in_hours}
 
 
 def page_today(selected_date: date) -> None:
@@ -1453,14 +1875,34 @@ def page_today(selected_date: date) -> None:
             portfolio_exposure = _lpe()
         except Exception:
             portfolio_exposure = {}
+        # Live Entry Assessment: batch-fetch prices + avg volumes once per render
+        # C1: real auto-refresh during market hours (not just cache TTL)
+        _live_autorefresh_and_meta()
+        _rec_sids = tuple(
+            r.get("sid") or r.get("stock_id", "")
+            for r in recs
+            if r.get("sid") or r.get("stock_id")
+        )
+        try:
+            from dashboard.loaders import load_avg_volumes as _lav
+            from dashboard.loaders import load_live_prices as _llp
+
+            _live_prices = _llp(_rec_sids)
+            _avg_volumes = _lav(_rec_sids)
+        except Exception:
+            _live_prices, _avg_volumes = {}, {}
         cols_data = [recs[i::2] for i in range(2)]
         col_left, col_right = st.columns(2)
         for rec in cols_data[0]:
             with col_left:
-                render_rec_card(rec, current_regime, portfolio_exposure)
+                render_rec_card(
+                    rec, current_regime, portfolio_exposure, _live_prices, _avg_volumes
+                )
         for rec in cols_data[1]:
             with col_right:
-                render_rec_card(rec, current_regime, portfolio_exposure)
+                render_rec_card(
+                    rec, current_regime, portfolio_exposure, _live_prices, _avg_volumes
+                )
     else:
         st.info("今日尚無分析資料，請先執行分析。")
 

@@ -40,7 +40,49 @@ from pathlib import Path
 import pytest
 from sqlalchemy import create_engine
 
-from src.research.market_source_verification_s50 import (
+# ---------------------------------------------------------------------------
+# A8: production-secret isolation — robust against import timing.
+#
+# config.py calls `load_dotenv(override=True)` at import time, which injects a
+# developer's local .env (production NEON_URL / ANTHROPIC_API_KEY) into os.environ.
+# That import can happen at collection OR lazily inside a test (e.g. `from main
+# import ...`), so a one-shot pop at session start is insufficient. Instead we wrap
+# dotenv.load_dotenv at conftest import time (before any src import below) so EVERY
+# call self-strips production secrets. The N11/N12 guard tests then assert absence
+# to detect any leak — they do NOT perform the removal themselves (no tautology).
+# ---------------------------------------------------------------------------
+_PROD_SECRET_ENV_KEYS = ("NEON_URL", "ANTHROPIC_API_KEY")
+_PROD_SECRET_VALUE_PATTERNS = ("neon.tech", "sk-ant-")
+
+
+def _strip_production_secrets() -> None:
+    for _key in _PROD_SECRET_ENV_KEYS:
+        os.environ.pop(_key, None)
+    _db = os.environ.get("DATABASE_URL", "")
+    if any(pat in _db for pat in _PROD_SECRET_VALUE_PATTERNS):
+        os.environ.pop("DATABASE_URL", None)
+
+
+def _install_dotenv_sanitizer() -> None:
+    import dotenv
+
+    if getattr(dotenv.load_dotenv, "_secrets_sanitized", False):
+        return
+    _orig = dotenv.load_dotenv
+
+    def _sanitizing_load_dotenv(*args, **kwargs):
+        result = _orig(*args, **kwargs)
+        _strip_production_secrets()
+        return result
+
+    _sanitizing_load_dotenv._secrets_sanitized = True  # type: ignore[attr-defined]
+    dotenv.load_dotenv = _sanitizing_load_dotenv
+
+
+_install_dotenv_sanitizer()
+_strip_production_secrets()  # strip anything already loaded before conftest
+
+from src.research.market_source_verification_s50 import (  # noqa: E402
     build_backfill_candidate_manifest,
     build_verified_historical_source_matrix,
 )
@@ -624,6 +666,20 @@ def _register_pytest_temp_root(tmp_path_factory):
     yield
     if temp_root in _PYTEST_TEMP_ROOT:
         _PYTEST_TEMP_ROOT.remove(temp_root)
+
+
+@pytest.fixture(autouse=True)
+def _isolate_production_secrets():
+    """A8 isolation boundary (function-scoped belt-and-suspenders).
+
+    The primary mechanism is the conftest-import-time dotenv sanitizer (see top of
+    file), which self-strips production secrets on EVERY load_dotenv call regardless
+    of import timing. This fixture additionally strips before each test body in case a
+    test set a secret directly. The N11/N12 guard tests assert absence to detect leaks;
+    they do NOT remove anything themselves (no tautology).
+    """
+    _strip_production_secrets()
+    yield
 
 
 @pytest.fixture(autouse=True)
