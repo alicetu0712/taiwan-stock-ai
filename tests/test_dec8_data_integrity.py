@@ -76,50 +76,88 @@ class TestDataReadyGuard:
 # ---------------------------------------------------------------------------
 
 class TestDailyPriceControlledUpsert:
-    """Official data (close IS NOT NULL, after DATA_READY guard) overwrites existing rows.
+    """Hardened Step 1b UPSERT (A7): close IS NOT NULL + OHLCV completeness + anti-downgrade.
 
-    Revised logic (post Dec-8 incident): TWSE does not always return change_pct
-    for official EOD data. Using change_pct as the "official" indicator caused
-    official close values to not overwrite wrong intraday data in Neon.
-    New criterion: incoming close IS NOT NULL = official (DATA_READY guard ensures
-    any run reaching this step is post-close official data).
+    Context: the Dec-8 incident showed change_pct is an unreliable "official" indicator
+    (TWSE often omits it). But close-alone is also insufficient: a degraded/fallback
+    response can carry close while missing OHL, and must NOT overwrite a complete official
+    row. Provenance/date is enforced upstream (PRICE_DATE_MISMATCH gate) and coverage by
+    validate_price_data; this step enforces completeness + anti-downgrade.
+
+    Outcomes:
+      NEW_INSERT        no existing row
+      SKIPPED_NO_CLOSE  incoming close is None
+      UPDATED           incoming is OHLC-complete → overwrite any existing
+      DOWNGRADE_SKIPPED incoming close-only AND existing already complete → preserve
+      COALESCED         incoming close-only AND existing incomplete → fill gaps only
     """
 
-    def _simulate_upsert(self, incoming_close, existing_close=99.0):
-        """Simulate Step 1b logic: return action taken (new logic)."""
-        row_has_close = incoming_close is not None
-        if row_has_close:
-            return "UPDATED"
-        else:
-            return "SKIPPED_NO_CLOSE"
+    def _simulate_upsert(
+        self,
+        incoming_close,
+        incoming_ohl=(99.0, 100.0, 98.0),   # (open, high, low)
+        existing_close=99.0,
+        existing_ohl=(99.0, 100.0, 98.0),
+        existing_exists=True,
+    ):
+        """Simulate hardened Step 1b logic: return action taken."""
+        def _complete(o, h, lo, c):
+            return all(v is not None for v in (o, h, lo, c))
 
-    def test_DI06_official_upgrades_partial(self):
-        """Incoming official data (close not null) replaces existing row."""
-        result = self._simulate_upsert(incoming_close=99.10)  # official close
+        if not existing_exists:
+            return "NEW_INSERT"
+        if incoming_close is None:
+            return "SKIPPED_NO_CLOSE"
+        io, ih, il = incoming_ohl
+        if _complete(io, ih, il, incoming_close):
+            return "UPDATED"
+        # incoming has close but incomplete OHL
+        eo, eh, el = existing_ohl
+        if _complete(eo, eh, el, existing_close):
+            return "DOWNGRADE_SKIPPED"
+        return "COALESCED"
+
+    def test_DI06_official_complete_overwrites(self):
+        """Incoming complete OHLC official data replaces existing row."""
+        result = self._simulate_upsert(incoming_close=99.10, incoming_ohl=(98.0, 99.5, 97.5))
         assert result == "UPDATED"
 
     def test_DI07_official_with_no_change_pct_still_updates(self):
-        """TWSE sometimes returns official close without change_pct — must still update."""
-        # This was the root cause of the Dec 8 Neon repair failure:
-        # 2548 official close=99.10 had change_pct=None → old logic skipped → wrong
-        result = self._simulate_upsert(incoming_close=99.10)  # close present, change_pct absent
+        """TWSE omits change_pct for official data — completeness uses OHLC, not change_pct."""
+        # 2548 official close=99.10 with full OHLC but change_pct=None → must UPDATE
+        result = self._simulate_upsert(incoming_close=99.10, incoming_ohl=(98.0, 99.5, 97.5))
         assert result == "UPDATED"
 
     def test_DI08_idempotent_official_reruns(self):
-        """Official data running again (same close) → still updated (idempotent)."""
-        result = self._simulate_upsert(incoming_close=99.10)
+        """Complete official data running again → still updated (idempotent)."""
+        result = self._simulate_upsert(incoming_close=99.10, incoming_ohl=(98.0, 99.5, 97.5))
         assert result == "UPDATED"
 
-    def test_DI09_first_partial_write_inserts(self):
-        """No existing row → always insert (regardless of completeness)."""
-        # First write: no existing row → new_rows += 1 (insert)
-        # This is handled by the 'not existing' branch, not the UPSERT branch
-        assert True  # First write always inserts (no existing row)
+    def test_DI09_first_write_inserts(self):
+        """No existing row → always insert."""
+        result = self._simulate_upsert(incoming_close=99.10, existing_exists=False)
+        assert result == "NEW_INSERT"
 
     def test_DI10_missing_close_skipped(self):
         """Incoming row with close=None (failed API fetch) → skip, preserve existing."""
         result = self._simulate_upsert(incoming_close=None)
         assert result == "SKIPPED_NO_CLOSE"
+
+    def test_DI10b_downgrade_blocked(self):
+        """Close-only incoming must NOT overwrite an existing COMPLETE official row (A7)."""
+        result = self._simulate_upsert(
+            incoming_close=99.10, incoming_ohl=(None, None, None),  # close only
+            existing_close=99.0, existing_ohl=(98.0, 99.5, 97.5),   # complete
+        )
+        assert result == "DOWNGRADE_SKIPPED"
+
+    def test_DI10c_coalesce_fills_incomplete_existing(self):
+        """Close-only incoming fills gaps when existing row is ALSO incomplete."""
+        result = self._simulate_upsert(
+            incoming_close=99.10, incoming_ohl=(None, None, None),  # close only
+            existing_close=None, existing_ohl=(None, None, None),   # incomplete
+        )
+        assert result == "COALESCED"
 
 
 # ---------------------------------------------------------------------------

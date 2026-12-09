@@ -305,7 +305,10 @@ class BacktestService:
             from src.database import AnalysisResult, DailyPrice, get_session
 
             s = get_session()
-            ar_rows = s.query(AnalysisResult).all()
+            # A3: exclude isolated analysis rows (e.g. Dec 8 intraday contamination)
+            ar_rows = s.query(AnalysisResult).filter(
+                AnalysisResult.is_valid.isnot(False)
+            ).all()
             all_ids = {r.stock_id for r in ar_rows}
             all_prices_q = (
                 s.query(DailyPrice)

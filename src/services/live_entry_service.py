@@ -132,28 +132,47 @@ class LiveEntryAssessment:
             raise ValueError("LiveEntryAssessment.is_shadow must be True (shadow constraint)")
 
 
+# Display label for the relative-volume metric. IMPORTANT (C3 honesty):
+# the value is a LINEAR time-proportional estimate, NOT a true same-period
+# historical relative volume. We must never claim it is the latter.
+RELATIVE_VOLUME_LABEL = "時間比例估算量比"
+RELATIVE_VOLUME_CAVEAT = (
+    "此為「時間比例估算量比」：以交易時段經過比例線性推估全日量，"
+    "再與 20TD 日均量比較。並非真正同時段歷史盤中成交量曲線比較；"
+    "早盤波動大，僅供粗略參考。"
+)
+
+
 def compute_relative_volume(
     intraday_volume: Optional[float],
     avg_20d_volume: Optional[float],
     current_time_cst: Optional[datetime] = None,
 ) -> Optional[float]:
     """
-    計算相對成交量（盤中時間調整）。
+    計算「時間比例估算量比」（C3 — NOT a true same-period relative volume）。
+
+    誠實說明（C3）：
+        本函式以「交易時段經過比例」線性推估全日量，再與 20TD 日均量比較。
+        這 **不是** 真正的同時段歷史相對量 —— 真正的同時段相對量需要歷史盤中
+        成交量曲線（intraday volume profile），本平台尚未蒐集該資料。
+        因此回傳值僅為粗略估算，UI 必須以 RELATIVE_VOLUME_LABEL
+        （「時間比例估算量比」）標示，不得宣稱為真正同時段相對量。
 
     Args:
-        intraday_volume:   目前累計成交量（千股）
-        avg_20d_volume:    過去 20TD 日均量（千股）
-        current_time_cst:  評估時間（台灣時間），用於時間調整；None 則不調整
+        intraday_volume:   目前累計成交量（千股；單位須與 avg_20d_volume 一致）
+        avg_20d_volume:    過去 20TD 日均量（千股；已排除當日未完成及污染資料）
+        current_time_cst:  評估時間（台灣時間），用於線性時間調整；None 則不調整
 
     Returns:
-        相對量比率，e.g. 1.5 = 150% of 20D avg；None = 無法計算
+        時間比例估算量比，e.g. 1.5 ≈ 推估全日量為 20D 均量的 150%；None = 無法計算
 
-    時間調整說明：
-        盤中累計量不能直接與日均量比較（早盤量較小）。
-        調整因子 = elapsed / full_day，其中：
-          full_day = 270 分鐘（09:00-13:30）
-          elapsed  = 目前時間距 09:00 分鐘數
-        adjusted_ratio = intraday_volume / (avg_20d_volume * time_factor)
+    線性時間調整（估算，非真實曲線）：
+        full_day = 270 分鐘（09:00-13:30）
+        elapsed  = 目前時間距 09:00 分鐘數（clamp 至 [1, 270]）
+        time_factor = elapsed / full_day
+        estimated_full_day = intraday_volume / time_factor
+        ratio = estimated_full_day / avg_20d_volume
+              = intraday_volume / (avg_20d_volume * time_factor)
     """
     if intraday_volume is None or avg_20d_volume is None or avg_20d_volume <= 0:
         return None
@@ -161,7 +180,6 @@ def compute_relative_volume(
     time_factor = 1.0
     if current_time_cst is not None:
         market_open = current_time_cst.replace(hour=9, minute=0, second=0, microsecond=0)
-        market_close = current_time_cst.replace(hour=13, minute=30, second=0, microsecond=0)
         full_day_minutes = 270.0
         elapsed = (current_time_cst - market_open).total_seconds() / 60.0
         elapsed = max(1.0, min(elapsed, full_day_minutes))
@@ -246,11 +264,11 @@ def compute_live_entry_assessment(
     rel_vol = compute_relative_volume(intraday_volume, avg_20d_volume, current_time_cst)
     unmet: list[UnmetCondition] = []
 
-    # ── 量能條件 ──────────────────────────────────────────────────
+    # ── 量能條件（時間比例估算量比，非真正同時段相對量 — C3）─────────
     if rel_vol is not None and rel_vol < 0.8:
         unmet.append(UnmetCondition(
             code="VOLUME",
-            description=f"成交量偏低（{rel_vol:.1f}x 20D 平均），突破可信度不足",
+            description=f"{RELATIVE_VOLUME_LABEL}偏低（約 {rel_vol:.1f}x 20D 日均量），突破可信度不足",
         ))
 
     # ── 官方訊號 sell/reduce → 不評估進場 ────────────────────────

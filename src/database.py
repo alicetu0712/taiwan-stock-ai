@@ -188,6 +188,9 @@ class AnalysisResult(Base):
     ma20_gap = Column(Float)  # (close−MA20)/MA20 × 100%
     volume_ratio = Column(Float)  # 當日量 / 20日均量
     trade_signal = Column(String(20))  # strong_buy/buy/wait/reduce/sell
+    # Data Integrity validity gate (A3): False = 此分析列不得參與正式排名或研究
+    is_valid = Column(Boolean, default=True)
+    invalid_reason = Column(String(60))
 
 
 class Recommendation(Base):
@@ -1171,6 +1174,10 @@ def _migrate_analysis_results(engine) -> None:
         ("score_change_10d", "FLOAT"),
         ("timing_change_5d", "FLOAT"),
         ("behavior_change_5d", "FLOAT"),
+        # Data Integrity validity gate (A3): allows isolating contaminated rows
+        # (e.g. Dec 8 intraday-derived analysis) from ranking / research consumers.
+        ("is_valid", "BOOLEAN DEFAULT 1"),
+        ("invalid_reason", "VARCHAR(60)"),
     ]
     _safe_add_cols(engine, "analysis_results", new_cols)
 
@@ -1525,6 +1532,69 @@ def _migrate_forward_signals_unique_constraint(engine) -> None:
     )
 
 
+def _migrate_recommendations_unique_constraint(engine) -> None:
+    """
+    Ensure recommendations has a UNIQUE(date, stock_id, tier) constraint.
+
+    PostgreSQL: adds named UNIQUE constraint idempotently (already applied on Neon
+    externally in AUTH-78C11-C-FINAL; this makes re-runs safe and reproducible).
+    SQLite: ALTER TABLE ADD CONSTRAINT is unsupported, so a UNIQUE INDEX is created
+    instead — functionally equivalent enforcement without rebuilding the table or
+    touching existing rows. Non-destructive: no DELETE, no data rewrite.
+
+    Pre-flight: if duplicate (date, stock_id, tier) groups already exist, this
+    function logs them and SKIPS creation (fail-open) rather than raising mid-pipeline;
+    the duplicates must be resolved explicitly before the constraint can be enforced.
+    """
+    from sqlalchemy import text
+
+    # Pre-flight duplicate inventory (both dialects).
+    with engine.connect() as conn:
+        dupes = conn.execute(text(
+            "SELECT date, stock_id, tier, COUNT(*) c FROM recommendations "
+            "GROUP BY date, stock_id, tier HAVING COUNT(*) > 1"
+        )).fetchall()
+    if dupes:
+        logger.warning(
+            "_migrate_recommendations_unique_constraint: %d duplicate "
+            "(date, stock_id, tier) groups exist — SKIPPING constraint creation. "
+            "Resolve duplicates first: %s",
+            len(dupes), [tuple(d) for d in dupes[:10]],
+        )
+        return
+
+    if engine.dialect.name == "postgresql":
+        with engine.begin() as conn:
+            conn.execute(text("""
+                DO $$ BEGIN
+                    IF NOT EXISTS (
+                        SELECT 1 FROM pg_constraint
+                        WHERE conname = 'uq_rec_date_stock_tier'
+                          AND conrelid = 'recommendations'::regclass
+                    ) THEN
+                        ALTER TABLE recommendations
+                        ADD CONSTRAINT uq_rec_date_stock_tier
+                        UNIQUE (date, stock_id, tier);
+                    END IF;
+                END $$;
+            """))
+        logger.info(
+            "_migrate_recommendations_unique_constraint: "
+            "uq_rec_date_stock_tier (date, stock_id, tier) ensured (PostgreSQL)"
+        )
+    else:
+        # SQLite: UNIQUE INDEX provides equivalent enforcement.
+        with engine.begin() as conn:
+            conn.execute(text(
+                "CREATE UNIQUE INDEX IF NOT EXISTS uq_rec_date_stock_tier "
+                "ON recommendations (date, stock_id, tier)"
+            ))
+        logger.info(
+            "_migrate_recommendations_unique_constraint: "
+            "uq_rec_date_stock_tier UNIQUE INDEX ensured (SQLite)"
+        )
+
+
 _TRADE_LIFECYCLE_TABLES = frozenset(
     {"actual_positions", "trade_executions", "position_plan_changes"}
 )
@@ -1610,6 +1680,7 @@ def init_db(
         _migrate_position_monitor(engine)
         _migrate_position_monitor_nullable(engine)
         _migrate_forward_signals_unique_constraint(engine)
+        _migrate_recommendations_unique_constraint(engine)
         _migrate_trade_lifecycle(engine)
     # allow_ddl=False: no DDL, no migrations, no data backfill.
 

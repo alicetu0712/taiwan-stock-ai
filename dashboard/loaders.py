@@ -639,7 +639,10 @@ def load_analysis_results(target_date: date) -> pd.DataFrame:
         rows = (
             s.execute(
                 select(AnalysisResult)
-                .where(AnalysisResult.date == target_date)
+                .where(
+                    AnalysisResult.date == target_date,
+                    AnalysisResult.is_valid.isnot(False),  # A3: exclude isolated rows
+                )
                 .order_by(AnalysisResult.total_score.desc())
             )
             .scalars()

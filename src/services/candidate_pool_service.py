@@ -269,7 +269,12 @@ def update_candidate_pool(session, check_date: date) -> dict:
     # ── 載入今日數據 ────────────────────────────────────────────
     today_ar_map = {
         r.stock_id: r
-        for r in session.query(AnalysisResult).filter_by(date=check_date).all()
+        for r in session.query(AnalysisResult)
+        .filter(
+            AnalysisResult.date == check_date,
+            AnalysisResult.is_valid.isnot(False),  # A3: exclude isolated (e.g. Dec 8) rows
+        )
+        .all()
     }
     today_rec_map = {
         r.stock_id: r

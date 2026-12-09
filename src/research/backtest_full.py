@@ -230,6 +230,7 @@ def run_full_backtest(
             ForwardSignal.trade_date <= to_date,
             ForwardSignal.decision_label.in_(list(v1_labels)),
             ForwardSignal.fwd_return_20d.isnot(None),
+            ForwardSignal.is_valid.isnot(False),  # A2: exclude isolated signals
         )
         .all()
     )

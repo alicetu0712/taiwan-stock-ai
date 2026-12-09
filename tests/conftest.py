@@ -626,6 +626,41 @@ def _register_pytest_temp_root(tmp_path_factory):
         _PYTEST_TEMP_ROOT.remove(temp_root)
 
 
+# Production credential patterns. If any env value matches these at the START of
+# a test body, a genuine production secret has leaked into the test environment.
+_PROD_SECRET_ENV_KEYS = ("NEON_URL", "ANTHROPIC_API_KEY")
+_PROD_SECRET_VALUE_PATTERNS = ("neon.tech", "sk-ant-")
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _isolate_production_secrets():
+    """REAL isolation mechanism (A8): remove production credentials from the test env.
+
+    Root cause: `config.py` calls `load_dotenv(override=True)` at import time. Because
+    conftest imports `src.*` during collection, a developer's local `.env` (which holds
+    the production NEON_URL / ANTHROPIC_API_KEY) is injected into `os.environ` BEFORE any
+    test runs. This fixture is the isolation boundary: it strips those secrets once, at
+    session start, so the whole suite runs clean.
+
+    The N11/N12 guard tests do NOT perform their own removal — they assert absence to
+    (a) verify this fixture actually ran and (b) detect any fixture/import that
+    re-introduces a production secret mid-session. That makes the assertion a genuine
+    leak detector rather than a tautology.
+    """
+    removed: dict[str, str] = {}
+    for key in _PROD_SECRET_ENV_KEYS:
+        if key in os.environ:
+            removed[key] = os.environ.pop(key)
+    # Also strip a production-pointing DATABASE_URL (keep harmless/local ones).
+    db_url = os.environ.get("DATABASE_URL", "")
+    if any(pat in db_url for pat in _PROD_SECRET_VALUE_PATTERNS):
+        removed["DATABASE_URL"] = os.environ.pop("DATABASE_URL")
+    yield removed
+    # Restore so post-session tooling (coverage upload etc.) behaves as before.
+    for key, val in removed.items():
+        os.environ[key] = val
+
+
 @pytest.fixture(autouse=True)
 def _block_production_sqlite_paths():
     """Guard liveness check (S78C.6B.2). Guard is installed at conftest import time.

@@ -186,51 +186,79 @@ def run_pipeline(trade_date: date = None, dry_run: bool = False, force: bool = F
         n_universe = len(price_df["stock_id"].unique())
 
         # ── Step 1b: 把今日股價存入 DailyPrice 表（僅非回補模式）──
-        # 規則：通過 DATA_READY guard 的執行必然是官方收盤後資料；
-        #       若 incoming 有完整 OHLCV（close IS NOT NULL），視為官方資料，
-        #       可覆蓋已存在的任何值（含盤中不完整資料）。
-        #       TWSE 不保證每次回傳 change_pct，故不以 change_pct 判斷完整性。
+        # 官方完整資料的多重驗證（A7 — 單憑 time guard + close 不足以證明官方完整）：
+        #   1. Provenance / date：上方 PRICE_DATE_MISMATCH gate 已確保
+        #      source_price_date == trade_date，否則整個 pipeline abort。
+        #   2. Coverage：validate_price_data() + n_universe 已於上方驗證涵蓋率。
+        #   3. Time guard：run_pipeline 入口 DATA_READY guard（15:30 CST）確保非盤中。
+        #   4. OHLCV 完整性（本段）：區分「完整列（OHLC 皆非空）」與「僅 close」。
+        #   5. 反降級（本段）：禁止以較不完整的 incoming 覆蓋已完整的既有列；
+        #      改用欄位級 coalesce 僅填補缺口，不以 None 清空既有良好值。
         if not dry_run and not is_backfill:
             try:
                 from src.database import DailyPrice
                 new_rows = 0
                 updated_rows = 0
                 skipped_rows = 0
+                downgrade_skipped = 0
+                coalesced_rows = 0
+
+                def _ohlc_complete(o, h, lo, c) -> bool:
+                    return all(v is not None for v in (o, h, lo, c))
+
                 for _, row in price_df.iterrows():
                     existing = session.query(DailyPrice).filter_by(
                         stock_id=row["stock_id"], date=trade_date
                     ).first()
-                    # Row is "official" if it has a valid close (passed DATA_READY guard)
-                    row_has_close = row.get("close") is not None
+                    r_open, r_high, r_low = row.get("open"), row.get("high"), row.get("low")
+                    r_close, r_vol, r_amt = row.get("close"), row.get("volume"), row.get("amount")
+                    r_chg = row.get("change_pct")
+                    row_has_close = r_close is not None
+                    incoming_complete = _ohlc_complete(r_open, r_high, r_low, r_close)
+
                     if not existing:
                         session.add(DailyPrice(
-                            stock_id   = row["stock_id"],
-                            date       = trade_date,
-                            open       = row.get("open"),
-                            high       = row.get("high"),
-                            low        = row.get("low"),
-                            close      = row.get("close"),
-                            volume     = row.get("volume"),
-                            amount     = row.get("amount"),
-                            change_pct = row.get("change_pct"),
+                            stock_id=row["stock_id"], date=trade_date,
+                            open=r_open, high=r_high, low=r_low, close=r_close,
+                            volume=r_vol, amount=r_amt, change_pct=r_chg,
                         ))
                         new_rows += 1
-                    elif row_has_close:
-                        # Official data (post-DATA_READY) overwrites any existing row
-                        existing.open       = row.get("open")
-                        existing.close      = row.get("close")
-                        existing.high       = row.get("high")
-                        existing.low        = row.get("low")
-                        existing.volume     = row.get("volume")
-                        existing.amount     = row.get("amount")
-                        existing.change_pct = row.get("change_pct")
+                    elif not row_has_close:
+                        # 無 close → 無法視為官方資料，保留既有值
+                        skipped_rows += 1
+                    elif incoming_complete:
+                        # 完整官方列（OHLC 皆具）→ 覆蓋既有任何值（修正盤中/fallback）
+                        existing.open = r_open
+                        existing.high = r_high
+                        existing.low = r_low
+                        existing.close = r_close
+                        existing.volume = r_vol
+                        existing.amount = r_amt
+                        existing.change_pct = r_chg
                         updated_rows += 1
                     else:
-                        skipped_rows += 1
+                        # incoming 有 close 但 OHL 不完整（降級/fallback 回應）
+                        existing_complete = _ohlc_complete(
+                            existing.open, existing.high, existing.low, existing.close
+                        )
+                        if existing_complete:
+                            # 反降級：不得以較不完整資料覆蓋已完整的官方列
+                            downgrade_skipped += 1
+                        else:
+                            # 既有列也不完整 → 欄位級 coalesce 僅填補缺口，不清空
+                            existing.open = r_open if r_open is not None else existing.open
+                            existing.high = r_high if r_high is not None else existing.high
+                            existing.low = r_low if r_low is not None else existing.low
+                            existing.close = r_close  # 已確認 not None
+                            existing.volume = r_vol if r_vol is not None else existing.volume
+                            existing.amount = r_amt if r_amt is not None else existing.amount
+                            existing.change_pct = r_chg if r_chg is not None else existing.change_pct
+                            coalesced_rows += 1
                 session.commit()
                 logger.info(
                     f"[Step 1b] 今日股價 DB 更新：{new_rows} 新增 / "
-                    f"{updated_rows} 修正（官方覆蓋盤中）/ {skipped_rows} 跳過"
+                    f"{updated_rows} 完整覆蓋 / {coalesced_rows} 缺口填補 / "
+                    f"{downgrade_skipped} 反降級跳過 / {skipped_rows} 無 close 跳過"
                 )
             except Exception as e:
                 logger.warning(f"今日股價存入 DB 失敗（{e}），繼續執行")

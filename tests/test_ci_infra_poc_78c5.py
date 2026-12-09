@@ -385,17 +385,29 @@ class TestN11_IsolationGuard:
         conn = sqlite3.connect(":memory:")
         conn.close()
 
-    def test_no_neon_url_in_environment(self, monkeypatch):
-        """Production Neon credentials must not be re-introduced by test infrastructure.
+    def test_no_neon_url_in_environment(self):
+        """Production Neon credential must be absent from the test environment.
 
-        Uses monkeypatch to simulate a clean CI environment (NEON_URL absent).
-        The assertion verifies that no test fixture or import re-introduces the credential
-        after removal — equivalent to what GitHub Actions unit-test jobs enforce.
+        GENUINE leak detector (A8): the removal is performed once by the
+        `_isolate_production_secrets` session fixture in conftest, NOT by this test.
+        This assertion therefore verifies two independent things:
+          1. the isolation fixture actually ran, and
+          2. no fixture/import re-introduced NEON_URL mid-session.
+        If `config.py`'s load_dotenv re-injects a production credential after the
+        fixture ran (the real leak scenario), this test FAILS — which is the point.
         """
-        monkeypatch.delenv("NEON_URL", raising=False)
         assert (
             "NEON_URL" not in os.environ
-        ), "NEON_URL re-introduced after removal — test infrastructure credential leak"
+        ), "NEON_URL present in test env — production credential leaked past isolation fixture"
+
+    def test_no_neon_tech_url_anywhere_in_env(self):
+        """No env var may contain a neon.tech endpoint (catches leaks via any key)."""
+        leaked = {
+            k: v for k, v in os.environ.items() if "neon.tech" in str(v)
+        }
+        assert not leaked, (
+            f"Production neon.tech endpoint leaked into test env via: {sorted(leaked)}"
+        )
 
     def test_no_production_database_url(self):
         """DATABASE_URL must not reference a production endpoint."""
@@ -460,13 +472,21 @@ class TestN12_ModuleScopeIsolation:
         with pytest.raises(AssertionError, match="ISOLATION GUARD"):
             sqlite3.connect("data/platform.db")
 
-    def test_no_anthropic_api_key_in_test_environment(self, monkeypatch):
-        # Prevents accidental API calls to Anthropic during tests.
-        # monkeypatch simulates clean CI environment; assertion verifies no re-introduction.
-        monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    def test_no_anthropic_api_key_in_test_environment(self):
+        # GENUINE leak detector (A8): removal is done once by the
+        # _isolate_production_secrets session fixture, NOT here. This assertion
+        # verifies the fixture ran and that nothing re-introduced the key, so
+        # accidental live LLM calls cannot be triggered during tests.
         assert (
             "ANTHROPIC_API_KEY" not in os.environ
-        ), "ANTHROPIC_API_KEY re-introduced after removal — LLM calls could be triggered"
+        ), "ANTHROPIC_API_KEY present in test env — leaked past isolation fixture; live LLM calls possible"
+
+    def test_no_sk_ant_key_anywhere_in_env(self):
+        """No env var may contain a real Anthropic key prefix (catches leaks via any key)."""
+        leaked = {
+            k for k, v in os.environ.items() if str(v).startswith("sk-ant-")
+        }
+        assert not leaked, f"Anthropic sk-ant- key leaked into test env via: {sorted(leaked)}"
 
     def test_no_postgres_in_database_url(self):
         db_url = os.environ.get("DATABASE_URL", "")
