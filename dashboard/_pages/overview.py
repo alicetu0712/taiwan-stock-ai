@@ -1342,6 +1342,16 @@ def render_rec_card(
   試算僅供參考，不影響原始計畫。停損 {stop_p:.1f}，原訂進場 {entry_low:.1f if entry_low else '—'}–{entry_high:.1f if entry_high else '—'}。
 </div>""")
 
+    # ── K線與情境分析 (D1-D4) ─────────────────────────────────────────────────
+    _sa_sid = r.get("sid") or r.get("stock_id", "")
+    if _sa_sid:
+        with st.expander("📈 K 線與情境分析", expanded=False):
+            try:
+                from dashboard._pages.scenario_analysis import render_scenario_section as _rss
+                _rss(_sa_sid, r, live_price=_live_p_for_chart)
+            except Exception as _sa_err:
+                st.caption(f"K 線情境分析載入失敗：{_sa_err}")
+
     # ── 盤中觀察細節（Shadow）— detail view reuses main-card assessment ──
     with st.expander("📡 盤中觀察細節（Shadow）", expanded=False):
         st.caption(
