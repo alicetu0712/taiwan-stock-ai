@@ -27,7 +27,12 @@ class LiveCard:
     reason: str  # live engine reason text (pass-through from ld.reason)
     overnight_l1_html: str  # HTML: compact risk icon + guidance badge
     plan_str: str  # plain text: "進場 X–X　停損 X　T1 X"
-    rr_display: str  # HTML: R/R value with VISUAL_ONLY color coding
+    rr_display: (
+        str  # HTML: R/R value with VISUAL_ONLY color coding (compact, for raw details)
+    )
+    rr_plain_block: (
+        str  # HTML: "現在進場划算嗎？" block with net R/R + plain description
+    )
 
     # ── Level 2: expander content ───────────────────────────────────────
     buy_note_html: str  # HTML: BUY ≠ good-entry note
@@ -104,6 +109,7 @@ class LivePresenter:
             ),
             plan_str=self.plan_str_from_rec(entry_low, entry_high, stop_p, t1),
             rr_display=self.rr_html(ld),
+            rr_plain_block=self.rr_plain_block_html(ld),
             buy_note_html=self.buy_note_html(ld),
             plain_html=self.plain_text_html(ld.plain_text),
             drop_html=(self.drop_scenario_html(ld, sig_price) if sig_price else ""),
@@ -162,10 +168,41 @@ class LivePresenter:
             f"💬 {plain_text}</div>"
         )
 
+    @staticmethod
+    def rr_plain_description(rr: float | None) -> str:
+        """White-language R/R description. No guarantees implied."""
+        if rr is None or rr <= 0:
+            return "目前無法合理評估風險報酬"
+        if rr < 1.0:
+            return "預計獲利小於承擔的風險"
+        if rr < 1.5:
+            return f"獲利空間僅略高於風險（{rr:.1f}x）"
+        return f"預計獲利為承擔風險的 {rr:.1f} 倍"
+
+    @staticmethod
+    def rr_per_100_text(rr: float | None) -> str:
+        """每承擔100元風險，預計可獲利XXX元。Returns '' if unavailable."""
+        if rr is None or rr <= 0:
+            return ""
+        profit = round(rr * 100)
+        return f"每承擔 100 元風險，預計可獲利約 {profit} 元。"
+
+    @staticmethod
+    def volume_plain_description(rel_vol: float | None) -> str:
+        """Convert rel_vol multiplier to plain-language %. Preserves estimation caveat."""
+        if rel_vol is None:
+            return ""
+        pct = round((rel_vol - 1.0) * 100)
+        if abs(pct) < 5:
+            return "成交量接近正常水準"
+        if pct > 0:
+            return f"成交量較預期正常水準多約 {pct}%"
+        return f"成交量較預期正常水準少約 {abs(pct)}%"
+
     @classmethod
     def rr_html(cls, ld: object) -> str:
         """
-        Render R/R display.
+        Render R/R display (compact, for card footer use).
 
         VISUAL_ONLY: _RR_VISUAL_HIGH / _RR_VISUAL_MID colour thresholds determine
         badge colour only — they do NOT affect execution guidance or trading decisions.
@@ -196,6 +233,46 @@ class LivePresenter:
         return (
             f'<span style="color:{color};font-weight:700"> R/R {rr:.1f}x</span>'
             f"{price_note}"
+        )
+
+    @classmethod
+    def rr_plain_block_html(cls, ld: object) -> str:
+        """
+        Structured R/R block for card footer: title + net R/R + plain description.
+
+        VISUAL_ONLY colour thresholds — no effect on execution guidance.
+        """
+        rr = getattr(ld, "rr_current", None)
+        if rr is None or rr <= 0:
+            desc = cls.rr_plain_description(None)
+            return (
+                f'<div style="margin-top:5px">'
+                f'<span style="font-size:0.65rem;color:#9e9e9e">現在進場划算嗎？　</span>'
+                f'<span style="font-size:0.72rem;color:#9e9e9e">{desc}</span>'
+                f"</div>"
+            )
+
+        if rr >= cls._RR_VISUAL_HIGH:
+            color = "#00897b"
+        elif rr >= cls._RR_VISUAL_MID:
+            color = "#f57f17"
+        else:
+            color = "#e53935"
+
+        desc = cls.rr_plain_description(rr)
+        per100 = cls.rr_per_100_text(rr)
+        per100_html = (
+            f'<span style="font-size:0.65rem;color:#78909c;margin-left:4px">{per100}</span>'
+            if per100
+            else ""
+        )
+        return (
+            f'<div style="margin-top:5px">'
+            f'<span style="font-size:0.65rem;color:#9e9e9e">現在進場划算嗎？　</span>'
+            f'<span style="color:{color};font-weight:700;font-size:0.78rem">淨 R/R {rr:.1f}x</span>'
+            f'<span style="font-size:0.72rem;color:#555;margin-left:6px">{desc}</span>'
+            f"{per100_html}"
+            f"</div>"
         )
 
     @classmethod

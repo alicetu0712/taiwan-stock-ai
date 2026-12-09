@@ -416,7 +416,12 @@ def _live_cards(
   <!-- 交易計劃摘要 -->
   <div style="font-size:0.68rem;color:#888;background:#f8f9fa;
               border-radius:6px;padding:5px 8px;margin-top:6px">
-    {card.plan_str}{card.rr_display}
+    {card.plan_str}
+    {card.rr_plain_block}
+    <div style="margin-top:5px;font-size:0.65rem;color:#78909c">
+      原交易計畫仍有效
+      <span style="color:#bdbdbd">· 不代表所有買進條件均已成立</span>
+    </div>
   </div>
 </div>"""
 
@@ -440,6 +445,8 @@ def _live_cards(
                         st.caption(f"訊號參考價：NT$ {sig_price:,.1f}")
                     if ld.intraday_low:
                         st.caption(f"盤中觀察低點：{ld.intraday_low:.1f}")
+                    if ld.rr_current is not None and ld.rr_current > 0:
+                        st.caption(f"R/R（以現價計）：{ld.rr_current:.2f}x")
                 with col_b:
                     if date_status != "valid":
                         st.caption(f"報價狀態：{date_status}")

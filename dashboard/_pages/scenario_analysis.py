@@ -412,9 +412,19 @@ def scenario_cards_html(r: dict, live_price: Optional[float] = None) -> str:
         return ""
 
     t1_pts = t1 - curr
-    rr = round(t1_pts / risk_pts, 1)
     stop_pct = round((stop_p - curr) / curr * 100, 1)
     t1_pct = round((t1 - curr) / curr * 100, 1)
+
+    # For breakout setups: Scenario A entry is assumed at the breakout trigger (t1),
+    # so R/R should be measured from t1 to t2.  When curr ≈ t1 the pre-breakout
+    # upside is near 0, which misleads; use post-breakout R/R if t2 is available.
+    is_breakout_setup = "breakout" in setup
+    if is_breakout_setup and t2 and (t1 - stop_p) > 0:
+        rr = round((t2 - t1) / (t1 - stop_p), 1)
+        rr_note = f"進場後（以 {t1:.1f} 為進場基準，目標 {t2:.1f}）"
+    else:
+        rr = round(t1_pts / risk_pts, 1) if risk_pts > 0 else 0
+        rr_note = ""
 
     e_str = (
         f"{entry_low:.1f}–{entry_high:.1f}"
@@ -451,7 +461,7 @@ def scenario_cards_html(r: dict, live_price: Optional[float] = None) -> str:
       <b>驗證：</b>{setup_note}。<br>
       <b>停損：</b>{stop_p:.1f}（{stop_pct}%）｜
       <b>T1：</b>{t1:.1f}（{t1_pct:+.1f}%）｜
-      <b>R/R：</b><span style="color:{rr_col};font-weight:700">{rr}x</span>
+      <b>R/R：</b><span style="color:{rr_col};font-weight:700">{rr}x</span>{'<span style="font-size:0.65rem;color:#78909c;margin-left:4px">' + rr_note + '</span>' if rr_note else ''}
       {'<br>' + t2_str if t2_str else ''}
     </div>
   </div>

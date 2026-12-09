@@ -428,6 +428,76 @@ def _load_coverage_detail(check_date) -> dict:
         return {}
 
 
+def _render_plain_summary(m: dict) -> None:
+    """主畫面白話摘要：讓使用者一眼看懂資料狀況是否影響今日選股。"""
+    price_m = m.get("price", {})
+    chip_m = m.get("chip", {})
+    fin_m = m.get("financial", {})
+    rev_m = m.get("revenue", {})
+    rec_m = m.get("recommendation", {})
+
+    today = date.today()
+    issues = []
+    ok_items = []
+
+    # 股價
+    price_latest = price_m.get("latest")
+    price_today_cnt = price_m.get("latest_cnt", 0)
+    if price_latest and price_latest >= today:
+        ok_items.append(f"今日股價已取得 {price_today_cnt:,} 檔")
+    elif price_latest:
+        days = (today - price_latest).days
+        issues.append(f"股價資料 {days} 天未更新（最後：{price_latest}）")
+    else:
+        issues.append("股價資料尚未取得")
+
+    # 三大法人
+    chip_latest = chip_m.get("latest")
+    if chip_latest:
+        chip_date = chip_latest if hasattr(chip_latest, "year") else date.fromisoformat(str(chip_latest))
+        chip_days = (today - chip_date).days
+        if chip_days > 7:
+            issues.append(
+                f"三大法人資料 {chip_days} 天未更新（最後：{chip_date}，籌碼分使用此舊資料）"
+            )
+        else:
+            ok_items.append(f"三大法人資料正常（{chip_latest}）")
+    else:
+        issues.append("三大法人無資料（籌碼分固定為中性 50 分）")
+
+    # 財務
+    fin_cov = fin_m.get("coverage_pct", 0.0)
+    if fin_cov >= 70:
+        ok_items.append(f"財務資料覆蓋 {fin_cov:.0f}%（年報）")
+    else:
+        issues.append(f"財務資料覆蓋率偏低 {fin_cov:.0f}%，品質分可能不準確")
+
+    # 月營收
+    rev_stocks = rev_m.get("stocks", 0)
+    if rev_stocks == 0:
+        issues.append("月營收資料從未收集（無法顯示月營收趨勢）")
+
+    # 推薦記錄
+    rec_30d = rec_m.get("last_30d", 0)
+    if rec_30d > 0:
+        ok_items.append(f"近 30 天有 {rec_30d} 筆推薦記錄")
+
+    # 顯示
+    if not issues:
+        st.success("✅ 所有監控的資料來源均正常")
+    else:
+        col_ok, col_warn = st.columns([1, 1])
+        with col_ok:
+            if ok_items:
+                st.markdown("**✅ 正常**")
+                for item in ok_items:
+                    st.caption(f"• {item}")
+        with col_warn:
+            st.markdown("**⚠️ 注意事項**")
+            for issue in issues:
+                st.caption(f"• {issue}")
+
+
 def page_data_health() -> None:
     st.subheader("🩺 資料品質監控")
     st.caption("各資料來源的新鮮度與覆蓋率。每 5 分鐘自動更新。")
@@ -440,6 +510,9 @@ def page_data_health() -> None:
     if not m:
         st.error("無法連線資料庫，請確認環境設定。")
         return
+
+    # ── 白話摘要（主畫面最優先） ──────────────────────────────
+    _render_plain_summary(m)
 
     st.markdown("---")
 
@@ -810,18 +883,42 @@ def page_data_health() -> None:
 
             other_ids = detail.get("other_missing_ids", [])
             if other_ids:
-                st.warning(
-                    f"⚠️ 以下 {len(other_ids)} 檔狀態正常但無今日收盤價（可能 API 未更新）：\n"
-                    + "、".join(other_ids)
-                )
+                # Classify structural non-tradeable stocks vs genuine API gaps
+                dr_ids = [s for s in other_ids if s.startswith("91")]
+                etf_ids = [s for s in other_ids if s in ("0060", "0080", "0081")]
+                genuine_ids = [
+                    s for s in other_ids if s not in dr_ids and s not in etf_ids
+                ]
+                notes = []
+                if dr_ids:
+                    notes.append(
+                        f"存託憑證 {len(dr_ids)} 檔（DR，無 TWSE 每日股價，屬正常）"
+                    )
+                if etf_ids:
+                    notes.append(f"ETF {len(etf_ids)} 檔（非股票商品，屬正常）")
+                if genuine_ids:
+                    notes.append(
+                        f"其他 {len(genuine_ids)} 檔（股票池名單可能包含已下市或合併股票，建議核查更新）"
+                    )
+                with st.expander(
+                    f"ℹ️ 分析股票池中 {len(other_ids)} 檔今日無收盤價（點擊展開說明）"
+                ):
+                    for note in notes:
+                        st.caption(f"• {note}")
+                    st.caption(
+                        "股票池名單最後同步時間可能早於部分股票下市或合併日期。"
+                        "正式選股不使用無收盤價的股票，選股結果不受影響。"
+                    )
+                    if genuine_ids:
+                        st.caption("待核查：" + "、".join(genuine_ids[:30]))
 
-        # ── 異常警示（DailyPrice 含分析宇宙外資料）──────────────
+        # ── 原始筆數說明（DailyPrice 含全市場資料，屬正常設計）──────────────
         anomaly_days = [r for r in cov_rows if r.get("anomaly")]
         if anomaly_days:
-            st.error(
-                f"⚠️ **資料異常：{len(anomaly_days)} 個交易日的 DailyPrice 原始筆數遠超分析股票池大小。**\n\n"
-                "表示 DailyPrice 包含非分析宇宙股票（如全市場股票、ETF、衍生品等）。"
-                "以下覆蓋率已修正為股票池內的實際覆蓋，原始資料筆數供診斷用。"
+            st.caption(
+                f"📌 股價資料庫包含全市場商品（每日約 {anomaly_days[-1]['raw_count']:,} 筆），"
+                "正式選股僅使用符合資格的分析股票池。"
+                "覆蓋率已修正為股票池內實際覆蓋數，不受全市場筆數影響。"
             )
 
         # ── 近 20 日明細表 ────────────────────────────────────────

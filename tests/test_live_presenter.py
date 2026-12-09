@@ -90,6 +90,118 @@ def test_plain_text_html_none_like():
     assert LivePresenter.plain_text_html("") == ""
 
 
+# ── rr_plain_description ─────────────────────────────────────────────────────
+
+
+def test_rr_plain_description_none():
+    assert LivePresenter.rr_plain_description(None) == "目前無法合理評估風險報酬"
+
+
+def test_rr_plain_description_zero():
+    assert LivePresenter.rr_plain_description(0.0) == "目前無法合理評估風險報酬"
+
+
+def test_rr_plain_description_below_one():
+    result = LivePresenter.rr_plain_description(0.7)
+    assert "小於" in result
+
+
+def test_rr_plain_description_low():
+    result = LivePresenter.rr_plain_description(1.1)
+    assert "略高" in result
+    assert "1.1" in result
+
+
+def test_rr_plain_description_high():
+    result = LivePresenter.rr_plain_description(2.5)
+    assert "2.5" in result
+    assert "倍" in result
+
+
+def test_rr_plain_description_no_guarantee():
+    for rr in [0.5, 1.2, 2.0, 3.5]:
+        assert "保證" not in LivePresenter.rr_plain_description(rr)
+
+
+# ── rr_per_100_text ───────────────────────────────────────────────────────────
+
+
+def test_rr_per_100_none_returns_empty():
+    assert LivePresenter.rr_per_100_text(None) == ""
+
+
+def test_rr_per_100_zero_returns_empty():
+    assert LivePresenter.rr_per_100_text(0.0) == ""
+
+
+def test_rr_per_100_calculation():
+    result = LivePresenter.rr_per_100_text(2.0)
+    assert "200" in result
+    assert "100" in result
+
+
+def test_rr_per_100_no_guarantee():
+    result = LivePresenter.rr_per_100_text(1.5)
+    assert "保證" not in result
+    assert "預計" in result
+
+
+# ── volume_plain_description ──────────────────────────────────────────────────
+
+
+def test_volume_plain_none_returns_empty():
+    assert LivePresenter.volume_plain_description(None) == ""
+
+
+def test_volume_plain_at_parity():
+    result = LivePresenter.volume_plain_description(1.0)
+    assert "正常" in result
+
+
+def test_volume_plain_above():
+    result = LivePresenter.volume_plain_description(1.2)
+    assert "多" in result
+    assert "20%" in result
+
+
+def test_volume_plain_below():
+    result = LivePresenter.volume_plain_description(0.8)
+    assert "少" in result
+    assert "20%" in result
+
+
+def test_volume_plain_no_buy_signal_claim():
+    for rv in [0.5, 1.0, 1.5, 2.0]:
+        result = LivePresenter.volume_plain_description(rv)
+        assert "突破成功" not in result
+        assert "買方較強" not in result
+
+
+# ── rr_plain_block_html ───────────────────────────────────────────────────────
+
+
+def test_rr_plain_block_html_none():
+
+    ld = MagicMock()
+    ld.rr_current = None
+    html = LivePresenter.rr_plain_block_html(ld)
+    assert "現在進場划算嗎" in html
+    assert "無法合理評估" in html
+
+
+def test_rr_plain_block_html_with_rr():
+    from src.engines.live_decision import LiveStatus
+
+    ld = MagicMock()
+    ld.rr_current = 2.0
+    ld.status = LiveStatus.IN_RANGE
+    html = LivePresenter.rr_plain_block_html(ld)
+    assert "現在進場划算嗎" in html
+    assert "淨 R/R" in html
+    assert "2.0x" in html
+    assert "200" in html  # per-100 calc
+
+
 # ── rr_html ───────────────────────────────────────────────────────────────────
 
 
@@ -363,6 +475,7 @@ def test_present_returns_live_card():
     assert card.l2_expanded is False
     assert "98.0–102.0" in card.plan_str
     assert "支撐確立" in card.plain_html
+    assert "現在進場划算嗎" in card.rr_plain_block
 
 
 def test_present_l2_expanded_for_rapid_drop():

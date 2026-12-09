@@ -938,7 +938,7 @@ def render_rec_card(
             "conditions_not_met",
         )
         _plan_valid_str = (
-            '<span style="color:#2e7d32;font-weight:700">計畫有效</span>'
+            '<span style="color:#2e7d32;font-weight:700">原交易計畫仍有效</span>'
             if _plan_valid
             else '<span style="color:#c62828;font-weight:700">計畫失效/過期</span>'
         )
@@ -947,28 +947,51 @@ def render_rec_card(
             if assessment.next_key_price
             else "—"
         )
-        _rr = (
-            (
-                f"即時 R/R 毛 <b>{assessment.live_rr:.1f}x</b>"
+        # Net R/R on main card; gross kept for expander
+        from src.presentation.live_presenter import LivePresenter as _LP
+
+        _rr_net_html = ""
+        if assessment.live_rr_net is not None and assessment.live_rr_net > 0:
+            _rr_val = assessment.live_rr_net
+            if _rr_val >= 2.0:
+                _rr_color = "#00897b"
+            elif _rr_val >= 1.0:
+                _rr_color = "#f57f17"
+            else:
+                _rr_color = "#e53935"
+            _rr_desc = _LP.rr_plain_description(_rr_val)
+            _rr_per100 = _LP.rr_per_100_text(_rr_val)
+            _rr_net_html = (
+                f'<div style="margin-top:4px">'
+                f'<span style="font-size:0.65rem;color:#9e9e9e">現在進場划算嗎？　</span>'
+                f'<span style="color:{_rr_color};font-weight:700;font-size:0.75rem">淨 R/R {_rr_val:.1f}x</span>'
+                f'<span style="font-size:0.68rem;color:#546e7a;margin-left:6px">{_rr_desc}</span>'
                 + (
-                    f" / 淨 <b>{assessment.live_rr_net:.1f}x</b>"
-                    if assessment.live_rr_net is not None
+                    f'<span style="font-size:0.63rem;color:#78909c;margin-left:4px">{_rr_per100}</span>'
+                    if _rr_per100
                     else ""
                 )
-            )
-            if assessment.live_rr
-            else ""
-        )
-        _relvol = (
-            f"·估算量比 {assessment.rel_volume:.1f}x" if assessment.rel_volume else ""
-        )
-        _unmet_inline = ""
-        if assessment.unmet_conditions:
-            _unmet_inline = (
-                '<div style="font-size:0.7rem;color:#c62828;margin-top:4px">尚未達成：'
-                + "；".join(c.description for c in assessment.unmet_conditions[:2])
                 + "</div>"
             )
+        elif assessment.live_rr is None:
+            _rr_net_html = (
+                '<div style="margin-top:4px">'
+                '<span style="font-size:0.65rem;color:#9e9e9e">現在進場划算嗎？　</span>'
+                '<span style="font-size:0.68rem;color:#9e9e9e">目前無法合理評估風險報酬</span>'
+                "</div>"
+            )
+
+        _relvol_html = ""
+        if assessment.rel_volume is not None:
+            _vol_desc = _LP.volume_plain_description(assessment.rel_volume)
+            _relvol_html = (
+                f'<div style="margin-top:4px">'
+                f'<span style="font-size:0.65rem;color:#9e9e9e">成交量表現　</span>'
+                f'<span style="font-size:0.68rem;color:#546e7a">{_vol_desc}</span>'
+                f'<span style="font-size:0.6rem;color:#bdbdbd;margin-left:4px">（時間比例估算，非同時段精確比較）</span>'
+                f"</div>"
+            )
+
         live_block_html = f"""
   <!-- Live Entry (Shadow) — main card -->
   <div style="background:#f5f7fa;border:1px solid #dfe6ee;border-radius:10px;padding:10px 12px;margin:8px 0">
@@ -980,8 +1003,13 @@ def render_rec_card(
       即時 {_lp_str}{_lt_str} {_diff}
       <span style="background:{_q_tag[0]};color:{_q_tag[1]};font-size:0.58rem;font-weight:700;padding:1px 6px;border-radius:8px;margin-left:5px">{_q_tag[2]}</span>
     </div>
-    <div style="font-size:0.72rem;color:#546e7a;margin-top:3px">{_nextkey}　{_rr}{_relvol}　·　{_plan_valid_str}</div>
-    {_unmet_inline}
+    <div style="font-size:0.72rem;color:#546e7a;margin-top:3px">{_nextkey}</div>
+    {_rr_net_html}
+    {_relvol_html}
+    <div style="margin-top:4px;font-size:0.65rem;color:#546e7a">
+      {_plan_valid_str}
+      <span style="color:#9e9e9e;font-size:0.63rem">· 不代表所有買進條件均已成立</span>
+    </div>
   </div>"""
 
     # ── Level 1: Main card ────────────────────────────────────────
@@ -1384,6 +1412,16 @@ def render_rec_card(
                 f"行情時間：{assessment.live_price_time or '—'}　｜　"
                 f"報價品質：{assessment.quote_quality}"
             )
+            if assessment.live_rr is not None or assessment.live_rr_net is not None:
+                _gross_str = (
+                    f"毛 {assessment.live_rr:.2f}x" if assessment.live_rr else "—"
+                )
+                _net_str = (
+                    f"淨 {assessment.live_rr_net:.2f}x"
+                    if assessment.live_rr_net
+                    else "—"
+                )
+                st.caption(f"R/R 原始值：{_gross_str}　／　{_net_str}（含交易成本）")
             if assessment.rel_volume is not None:
                 st.caption(
                     f"{RELATIVE_VOLUME_LABEL}：約 {assessment.rel_volume:.1f}x 20D 日均量。{RELATIVE_VOLUME_CAVEAT}"
@@ -1399,8 +1437,8 @@ def render_rec_card(
   {_cond_rows}
 </div>""")
 
-    # ── Level 3: 專業數據 / Raw Data ──────────────────────────────
-    with st.expander("🧪 專業數據 / Raw Data", expanded=False):
+    # ── Level 3: 為什麼推薦這檔？ ─────────────────────────────────
+    with st.expander("🧪 為什麼推薦這檔？", expanded=False):
         st.caption(card.tech_metrics)
 
         if card.pt_val >= 70:
