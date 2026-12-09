@@ -24,10 +24,11 @@ Scheduled via launchd plist at ~/Library/LaunchAgents/
 from __future__ import annotations
 
 import argparse
+import fcntl
 import logging
 import sqlite3
 import sys
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
@@ -48,7 +49,10 @@ logging.basicConfig(
 logger = logging.getLogger("live_collection")
 
 DB_PATH = Path(__file__).parent.parent / "data" / "platform.db"
+LOCK_FILE = Path(__file__).parent.parent / "data" / ".live_collection.lock"
 MODEL_VERSION = "v8.0"
+# 5-minute dedup window: skip a stock if it was already observed this many seconds ago
+_DEDUP_SECONDS = 290  # slightly under StartInterval=300 for safety
 
 
 def _load_active_signals(conn: sqlite3.Connection, trade_date: str) -> list[dict]:
@@ -97,11 +101,45 @@ def _load_market_map(conn: sqlite3.Connection, stock_ids: list[str]) -> dict[str
     return {sid: mmap.get(sid, "TWSE") for sid in stock_ids}
 
 
+def _already_observed_recently(
+    conn: sqlite3.Connection, stock_id: str, signal_date: str
+) -> bool:
+    """Return True if this stock was observed within the last _DEDUP_SECONDS seconds."""
+    cutoff = (datetime.utcnow() - timedelta(seconds=_DEDUP_SECONDS)).isoformat()
+    row = conn.execute(
+        "SELECT 1 FROM live_entry_observations "
+        "WHERE stock_id=? AND signal_date=? AND observed_at > ? LIMIT 1",
+        (stock_id, signal_date, cutoff),
+    ).fetchone()
+    return row is not None
+
+
 def run_collection(dry_run: bool = False) -> int:
     """
     Main collection loop for one invocation.
     Returns number of observations recorded (0 during dry-run or outside hours).
+
+    Single-process guarantee: acquires an exclusive file lock before proceeding.
+    StartInterval=300 in launchd means only one instance runs at a time, but the
+    file lock provides an explicit safety net for edge cases (hang recovery, manual
+    invocation).
     """
+    # ── Explicit single-process file lock ─────────────────────────────────────
+    try:
+        lock_fd = open(LOCK_FILE, "w")
+        fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        logger.warning("Another live_collection instance is running (lock held) — exiting")
+        return 0
+
+    try:
+        return _run_collection_locked(dry_run)
+    finally:
+        fcntl.flock(lock_fd, fcntl.LOCK_UN)
+        lock_fd.close()
+
+
+def _run_collection_locked(dry_run: bool = False) -> int:
     if not is_market_hours():
         phase = get_market_phase()
         logger.info("Outside market hours (phase=%s) — skipping collection", phase)
@@ -121,7 +159,6 @@ def run_collection(dry_run: bool = False) -> int:
 
         stock_ids = [s["stock_id"] for s in signals]
         market_map = _load_market_map(conn, stock_ids)
-        conn.close()
 
         logger.info("Fetching quotes for %d stocks", len(stock_ids))
         quotes = fetch_intraday(stock_ids, market_map=market_map, force=True)
@@ -134,8 +171,15 @@ def run_collection(dry_run: bool = False) -> int:
         observer.migrate()
 
         recorded = 0
+        dedup_skipped = 0
         for sig in signals:
             sid = sig["stock_id"]
+
+            # 5-minute sampling dedup: skip if already observed in last ~5 minutes
+            if not dry_run and _already_observed_recently(conn, sid, today):
+                dedup_skipped += 1
+                continue
+
             q = quotes.get(sid)
             if q is None:
                 logger.debug("No quote for %s", sid)
@@ -199,7 +243,11 @@ def run_collection(dry_run: bool = False) -> int:
                 else:
                     logger.debug("Throttled or skipped %s", sid)
 
-        logger.info("Collection complete: %d/%d observations recorded", recorded, len(signals))
+        conn.close()
+        logger.info(
+            "Collection complete: %d recorded / %d dedup-skipped / %d signals",
+            recorded, dedup_skipped, len(signals),
+        )
         return recorded
 
     except Exception as e:
