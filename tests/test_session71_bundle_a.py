@@ -240,15 +240,12 @@ class TestUIContracts:
         # Old plain caption should be gone
         assert 'st.caption(f"最新：{newest}")' not in src
 
-    def test_tc_ui06_t1_live_monitor_unchanged(self):
-        """TC-UI06: live_monitor.py is NOT modified in this session."""
-        import subprocess
-
-        result = subprocess.run(
-            ["git", "diff", "--name-only", "HEAD"], capture_output=True, text=True
-        )
-        # live_monitor.py should NOT appear in any diff
-        assert "live_monitor.py" not in result.stdout
+    def test_tc_ui06_t1_live_monitor_no_record_buy(self):
+        """TC-UI06: live_monitor.py does not expose a 記錄買進 entry point."""
+        with open("dashboard/_pages/live_monitor.py") as f:
+            src = f.read()
+        assert "_render_record_buy_form" not in src
+        assert "確認記錄買進" not in src
 
     def test_sidebar_model_version_shown(self):
         """PART H: Sidebar shows Production Model Version."""

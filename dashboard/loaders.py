@@ -1135,12 +1135,50 @@ def load_market_health(target_date) -> dict:
 def load_portfolio_exposure() -> dict:
     """Active PositionMonitor → 組合產業集中度分析。"""
     try:
-        from dashboard._pages.position import load_positions
+        import json as _json
+
+        from sqlalchemy import select
+
+        from src.database import PositionMonitor, get_session
         from src.services.portfolio_risk_service import compute_portfolio_exposure
 
-        positions = load_positions("active")
-        if not positions:
+        s = get_session()
+        rows = (
+            s.execute(
+                select(PositionMonitor)
+                .where(PositionMonitor.status == "active")
+                .order_by(PositionMonitor.date_entered.desc())
+            )
+            .scalars()
+            .all()
+        )
+        s.close()
+        if not rows:
             return {}
+        positions = [
+            {
+                "id": r.id,
+                "stock_id": r.stock_id,
+                "name": r.stock_name or r.stock_id,
+                "date_entered": str(r.date_entered),
+                "entry_price": r.entry_price,
+                "target_price": r.target_price,
+                "stop_loss_price": r.stop_loss_price,
+                "target_pct": r.target_pct,
+                "stop_loss_pct": r.stop_loss_pct,
+                "position_pct": r.position_pct,
+                "rec_level": r.rec_level,
+                "rec_score": r.rec_score,
+                "rationale": r.ai_price_rationale or "",
+                "status": r.status,
+                "exit_date": str(r.exit_date) if r.exit_date else None,
+                "exit_price": r.exit_price,
+                "exit_reason": r.exit_reason,
+                "pnl_pct": r.pnl_pct,
+                "mc_result": _json.loads(r.mc_result or "null"),
+            }
+            for r in rows
+        ]
         return compute_portfolio_exposure(positions)
     except Exception as e:
         logger.warning(f"load_portfolio_exposure: {e}")

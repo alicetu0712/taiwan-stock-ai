@@ -81,6 +81,10 @@ def _ok_neon_sync():
     return lambda trade_date: {"success": True, "inserted": 0, "error": None}
 
 
+def _ok_official_pipeline():
+    return lambda trade_date: {"exit_code": 0, "stdout": "ok", "stderr": ""}
+
+
 def _run_at(tmp_path, year, month, day, hour, minute=0, trading_day=True):
     """Run pipeline with fully specified datetime (year/month/day/hour/minute)."""
     now = _taipei(year, month, day, hour, minute)
@@ -101,6 +105,7 @@ def _run_at(tmp_path, year, month, day, hour, minute=0, trading_day=True):
             _shadow_runner=_ok_shadow(),
             _freshness_checker=_ok_freshness(),
             _neon_sync_runner=_ok_neon_sync(),
+            _official_pipeline_runner=_ok_official_pipeline(),
         )
 
 

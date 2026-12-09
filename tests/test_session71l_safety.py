@@ -91,6 +91,10 @@ def _neon_sync_ok_runner():
     return lambda trade_date: {"success": True, "inserted": 0, "error": None}
 
 
+def _official_pipeline_ok_runner():
+    return lambda trade_date: {"exit_code": 0, "stdout": "ok", "stderr": ""}
+
+
 def _run_pipeline(
     tmp_path,
     hour=17,
@@ -126,6 +130,7 @@ def _run_pipeline(
             _shadow_runner=sh,
             _freshness_checker=fr,
             _neon_sync_runner=_neon_sync_ok_runner(),
+            _official_pipeline_runner=_official_pipeline_ok_runner(),
         )
 
 
@@ -176,6 +181,7 @@ def _run_pipeline_today(
             _shadow_runner=sh,
             _freshness_checker=fr,
             _neon_sync_runner=_neon_sync_ok_runner(),
+            _official_pipeline_runner=_official_pipeline_ok_runner(),
         )
 
 

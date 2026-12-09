@@ -1,13 +1,11 @@
 """
-dashboard/app.py — Research Dashboard (thin router)
+dashboard/app.py — Research Dashboard (5-tab structure)
 
-頁面邏輯已拆分至 dashboard/pages/：
-  overview.py   — 今日分析
-  reports.py    — 個股查詢 + 歷史記錄
-  position.py   — 模型持倉追蹤
-  backtest.py   — 模型驗證
-  my_trades.py  — 我的實際交易紀錄
-  guide.py      — 評分說明 + 設定
+Tab 1  今日選股  overview.py          — 每日推薦 + 決策卡
+Tab 2  盤中觀察  live_monitor.py      — 盤中即時條件評估
+Tab 3  研究      research_backtest / evidence / entry_timing_research（未驗證）
+Tab 4  歷史      reports / scorecard
+Tab 5  設定      guide / data_health
 
 資料載入函數位於 dashboard/loaders.py
 DB 啟動邏輯位於 dashboard/db.py
@@ -212,12 +210,9 @@ section[data-testid="stSidebar"] span { color: #444 !important; }
 
 
 def main() -> None:
-    from dashboard._pages.backtest import page_backtest
     from dashboard._pages.data_health import page_data_health
     from dashboard._pages.guide import page_guide, page_settings
-    from dashboard._pages.my_trades import page_my_trades
     from dashboard._pages.overview import page_today
-    from dashboard._pages.position import page_positions
     from dashboard._pages.reports import page_history, page_search
     from dashboard._pages.research_backtest import page_research_backtest
 
@@ -396,22 +391,14 @@ def main() -> None:
             unsafe_allow_html=True,
         )
 
-    # ── Navigation: Level 1 (daily) + Level 2 (research) + Archive ──
+    # ── Navigation: 5 tabs ──────────────────────────────────────────────────────
     tabs = st.tabs(
         [
-            # Level 1 — 每日使用
-            "📊今日",
-            "📡盤中",
-            "📈看盤",
-            "💼持倉",
-            "🔒證據",
-            # Level 2 — Research
-            "🧪研究回測",
-            "⏱️進場時機",
-            "🔍個股",
-            "📋歷史",
-            # Level 3 — Archive / Tools
-            "📦 Archive",
+            "📊 今日選股",
+            "📡 盤中觀察",
+            "🔬 研究",
+            "📋 歷史",
+            "⚙️ 設定",
         ]
     )
 
@@ -422,64 +409,79 @@ def main() -> None:
             st.error(f"頁面載入失敗：{e}")
             logger.exception(f"tab render error in {fn.__name__}: {e}")
 
+    # ── Tab 0: 今日選股 ──────────────────────────────────────────────────────
     with tabs[0]:
         _render(page_today, sel_date)
+
+    # ── Tab 1: 盤中觀察 ──────────────────────────────────────────────────────
     with tabs[1]:
         from dashboard._pages.live_monitor import page_live_monitor
 
         _render(page_live_monitor, sel_date)
+
+    # ── Tab 2: 研究 ──────────────────────────────────────────────────────────
     with tabs[2]:
-        from dashboard._pages.market_watch import page_market_watch
-
-        _render(page_market_watch, sel_date)
-    with tabs[3]:
-        _render(page_positions)
-    with tabs[4]:
-        from dashboard._pages.evidence import page_evidence
-
-        _render(page_evidence)
-    with tabs[5]:
-        _render(page_research_backtest)
-    with tabs[6]:
-        from dashboard._pages.entry_timing_research import page_entry_timing_research
-
-        _render(page_entry_timing_research)
-    with tabs[7]:
-        _render(page_search)
-    with tabs[8]:
-        _render(page_history)
-    with tabs[9]:
-        # Archive: secondary selector for Level 3 pages
-        st.markdown(
-            '<div style="font-size:0.75rem;color:#888;margin-bottom:12px">'
-            "📦 Archive — 以下頁面已移出主導覽，仍可從這裡存取。</div>",
-            unsafe_allow_html=True,
-        )
-        archive_page = st.selectbox(
-            "選擇頁面",
+        research_page = st.selectbox(
+            "研究模組",
             [
-                "🔬 Legacy 驗證（歷史回測）",
+                "🧪 研究回測",
+                "🔒 前向驗證",
+                "⏱️ V2 進場時機（未驗證）",
+            ],
+            label_visibility="collapsed",
+            key="research_page_selector",
+        )
+        if research_page == "🧪 研究回測":
+            _render(page_research_backtest)
+        elif research_page == "🔒 前向驗證":
+            from dashboard._pages.evidence import page_evidence
+
+            _render(page_evidence)
+        elif research_page == "⏱️ V2 進場時機（未驗證）":
+            from dashboard._pages.entry_timing_research import (
+                page_entry_timing_research,
+            )
+
+            _render(page_entry_timing_research)
+
+    # ── Tab 3: 歷史 ──────────────────────────────────────────────────────────
+    with tabs[3]:
+        history_page = st.selectbox(
+            "歷史模組",
+            [
+                "📋 近期推薦",
+                "🔍 個股查詢",
                 "📋 成績單",
-                "🗂 交易記錄",
+            ],
+            label_visibility="collapsed",
+            key="history_page_selector",
+        )
+        if history_page == "📋 近期推薦":
+            _render(page_history)
+        elif history_page == "🔍 個股查詢":
+            _render(page_search)
+        elif history_page == "📋 成績單":
+            from dashboard._pages.scorecard import page_scorecard
+
+            _render(page_scorecard)
+
+    # ── Tab 4: 設定 ──────────────────────────────────────────────────────────
+    with tabs[4]:
+        settings_page = st.selectbox(
+            "設定模組",
+            [
                 "🩺 資料健康",
                 "📖 說明",
                 "⚙️ 設定",
             ],
             label_visibility="collapsed",
+            key="settings_page_selector",
         )
-        if archive_page == "🔬 Legacy 驗證（歷史回測）":
-            _render(page_backtest)
-        elif archive_page == "📋 成績單":
-            from dashboard._pages.scorecard import page_scorecard
-
-            _render(page_scorecard)
-        elif archive_page == "🗂 交易記錄":
-            _render(page_my_trades)
-        elif archive_page == "🩺 資料健康":
+        if settings_page == "🩺 資料健康":
             _render(page_data_health)
-        elif archive_page == "📖 說明":
+        elif settings_page == "📖 說明":
             _render(page_guide)
-        elif archive_page == "⚙️ 設定":
+        elif settings_page == "⚙️ 設定":
             _render(page_settings, sel_date)
 
     st.markdown(
