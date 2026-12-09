@@ -37,6 +37,7 @@ _ALL_MIGRATE_FNS = [
     "src.database._migrate_position_monitor",
     "src.database._migrate_position_monitor_nullable",
     "src.database._migrate_forward_signals_unique_constraint",
+    "src.database._migrate_recommendations_unique_constraint",
     "src.database._migrate_trade_lifecycle",
 ]
 
