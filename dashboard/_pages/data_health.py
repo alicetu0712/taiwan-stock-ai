@@ -454,7 +454,11 @@ def _render_plain_summary(m: dict) -> None:
     # 三大法人
     chip_latest = chip_m.get("latest")
     if chip_latest:
-        chip_date = chip_latest if hasattr(chip_latest, "year") else date.fromisoformat(str(chip_latest))
+        chip_date = (
+            chip_latest
+            if hasattr(chip_latest, "year")
+            else date.fromisoformat(str(chip_latest))
+        )
         chip_days = (today - chip_date).days
         if chip_days > 7:
             issues.append(
