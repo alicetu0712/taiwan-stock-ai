@@ -133,6 +133,7 @@ def _load_health_metrics() -> dict:
             "latest_year": fin_latest_year,
             "latest_q": fin_latest_q,
             "coverage_pct": fin_coverage,
+            "universe_size": _analysis_universe_size,
         }
 
         # ── 季報（FinMind，quarter!=0）──────────────────────────
@@ -191,10 +192,16 @@ def _load_health_metrics() -> dict:
             if rev_latest_year
             else None
         )
+        rev_coverage = (
+            round(rev_stocks / _analysis_universe_size * 100, 1)
+            if _analysis_universe_size > 0
+            else 0.0
+        )
         metrics["revenue"] = {
             "stocks": rev_stocks,
             "latest_year": rev_latest_year,
             "latest_month": rev_latest_month,
+            "coverage_pct": rev_coverage,
         }
 
         # ── 研究推薦 ──────────────────────────────────────────
@@ -277,16 +284,29 @@ def _load_health_metrics() -> dict:
 
         # compute_signal_outcomes 待處理：trade_date ≤ 30 天前且 outcomes_computed_at IS NULL
         outcomes_pending_cutoff = date.today() - _td(days=30)
+        _fs_base = s.query(ForwardSignal).filter(
+            ForwardSignal.trade_date <= outcomes_pending_cutoff,
+            ForwardSignal.outcomes_computed_at.is_(None),
+            ForwardSignal.decision_label.isnot(None),
+            ForwardSignal.is_valid.isnot(False),
+        )
         fs_outcomes_pending = (
-            s.query(func.count(ForwardSignal.id))
-            .filter(
-                ForwardSignal.trade_date <= outcomes_pending_cutoff,
-                ForwardSignal.outcomes_computed_at.is_(None),
-                ForwardSignal.decision_label.isnot(None),
-                ForwardSignal.is_valid.isnot(False),
-            )
+            _fs_base.with_entities(func.count(ForwardSignal.id)).scalar() or 0
+        )
+        # 其中已有 20D 資料、等待 60D 成熟的筆數（正常進行中）
+        fs_pending_has_20d = (
+            _fs_base.filter(ForwardSignal.fwd_return_20d.isnot(None))
+            .with_entities(func.count(ForwardSignal.id))
             .scalar()
-        ) or 0
+            or 0
+        )
+        # outcomes 已完成筆數
+        fs_outcomes_complete = (
+            s.query(func.count(ForwardSignal.id))
+            .filter(ForwardSignal.outcomes_computed_at.isnot(None))
+            .scalar()
+            or 0
+        )
 
         foe_total = s.query(func.count(ForwardOutcomeEvaluation.id)).scalar() or 0
         foe_latest_matured = s.query(
@@ -295,6 +315,8 @@ def _load_health_metrics() -> dict:
         metrics["pipeline_health"] = {
             "fs_unfilled_past": fs_unfilled_past,
             "fs_outcomes_pending": fs_outcomes_pending,
+            "fs_pending_has_20d": fs_pending_has_20d,
+            "fs_outcomes_complete": fs_outcomes_complete,
             "foe_total": foe_total,
             "foe_latest_matured": foe_latest_matured,
         }
@@ -646,17 +668,15 @@ def page_data_health() -> None:
         f"{chip_m.get('latest_cnt', 0):,} 檔 (最新交易日)",
     )
 
-    # 財務季報
+    # 財務年報（官方年報，quarter=0）
     fin_latest_str = (
-        f"{fin_m.get('latest_year')}Q{fin_m.get('latest_q')}"
-        if fin_m.get("latest_year")
-        else "—"
+        f"{fin_m.get('latest_year')} 年度" if fin_m.get("latest_year") else "—"
     )
     _render_source_row(
-        "財務季報",
+        "財務年報",
         "📈",
-        None,  # 財務資料無具體日期，用文字
-        f"{fin_m.get('stocks', 0):,} 檔有資料 (覆蓋 {fin_m.get('coverage_pct', 0):.1f}%)",
+        None,
+        f"{fin_m.get('stocks', 0):,} 檔有資料 (覆蓋 {fin_m.get('coverage_pct', 0):.1f}%，分母：{fin_m.get('universe_size', 0):,} 合格股)",
         f"最新：{fin_latest_str}",
     )
 
@@ -691,11 +711,12 @@ def page_data_health() -> None:
         if rev_m.get("latest_year")
         else "—"
     )
+    rev_cov = rev_m.get("coverage_pct", 0.0)
     _render_source_row(
         "月營收",
         "📉",
         None,
-        f"{rev_m.get('stocks', 0):,} 檔有資料",
+        f"{rev_m.get('stocks', 0):,} 檔有資料 (覆蓋 {rev_cov:.1f}%)",
         f"最新：{rev_str}",
     )
 
@@ -719,11 +740,16 @@ def page_data_health() -> None:
     # Forward Signals
     fs_m = m.get("forward_signal", {})
     fs_missing = fs_m.get("missing_dates", [])
-    fs_detail = f"總計 {fs_m.get('total', 0):,} 筆"
+    ph_local = m.get("pipeline_health", {})
+    fs_outcomes_pend = ph_local.get("fs_outcomes_pending", 0)
+    fs_complete = ph_local.get("fs_outcomes_complete", 0)
+    fs_detail = f"總計 {fs_m.get('total', 0):,} 筆（已鎖定 {fs_complete:,}，待 60D {fs_outcomes_pend:,}）"
     fs_extra = (
         f"🔴 {len(fs_missing)} 個缺失日期"
         if fs_missing
-        else ("✅ 無缺失" if fs_m.get("total", 0) > 0 else "尚未開始累積")
+        else (
+            "✅ 訊號完整（日期無缺失）" if fs_m.get("total", 0) > 0 else "尚未開始累積"
+        )
     )
     _render_source_row(
         "Forward Signals",
@@ -800,12 +826,19 @@ def page_data_health() -> None:
             "請手動補跑對應日期：`python scripts/run_daily.py --date YYYY-MM-DD`"
         )
     if ph.get("fs_outcomes_pending", 0) > 0:
-        st.info(
-            f"ℹ️  {ph['fs_outcomes_pending']} 筆訊號符合成熟條件（trade_date ≤ 30 天前）"
-            "但 outcomes_computed_at 仍為 NULL。"
-            "這通常表示 compute_signal_outcomes() 在執行時尚未有 DailyPrice 資料。"
-            "下次 pipeline 成功執行後應自動回填。"
-        )
+        has_20d = ph.get("fs_pending_has_20d", 0)
+        pend_total = ph["fs_outcomes_pending"]
+        no_20d = pend_total - has_20d
+        lines = [
+            f"ℹ️  {pend_total:,} 筆訊號（trade_date ≤ 30 天前）的 outcomes_computed_at 為 NULL，分類如下：",
+            f"- **{has_20d:,} 筆**：20D 報酬已計算，等待 60D 成熟（進場後約 3 個月）後鎖定最終績效 — 正常進行中",
+        ]
+        if no_20d > 0:
+            lines.append(
+                f"- **{no_20d:,} 筆**：20D 尚未計算，可能股價資料不足，下次 pipeline 自動重試"
+            )
+        lines.append("每日 pipeline 自動執行 compute_signal_outcomes()，無需手動介入。")
+        st.info("\n".join(lines))
 
     st.markdown("---")
 

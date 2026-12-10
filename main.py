@@ -56,9 +56,7 @@ def _persist_chip_data(session, inst_df, trade_date) -> int:
     from src.database import InstitutionalData
 
     try:
-        existing = (
-            session.query(InstitutionalData).filter_by(date=trade_date).count()
-        )
+        existing = session.query(InstitutionalData).filter_by(date=trade_date).count()
         if existing > 50:
             logger.debug(f"[chip_persist] {trade_date}: 已有 {existing} 筆，略過")
             return 0
@@ -92,8 +90,10 @@ def _persist_chip_data(session, inst_df, trade_date) -> int:
             from sqlalchemy.dialects.postgresql import insert as _pg_insert
 
             table = InstitutionalData.__table__
-            stmt = _pg_insert(table).values(recs).on_conflict_do_nothing(
-                index_elements=["stock_id", "date"]
+            stmt = (
+                _pg_insert(table)
+                .values(recs)
+                .on_conflict_do_nothing(index_elements=["stock_id", "date"])
             )
             session.execute(stmt)
 
@@ -149,7 +149,7 @@ def run_pipeline(trade_date: date = None, dry_run: bool = False, force: bool = F
             return None
 
     logger.info(f"{'='*60}")
-    logger.info(f"AI Taiwan Equity Research Platform v6.0")
+    logger.info("AI Taiwan Equity Research Platform v6.0")
     logger.info(f"分析日期：{trade_date} | Dry-run：{dry_run}")
     if not FINMIND_TOKEN:
         logger.warning(
@@ -173,7 +173,6 @@ def run_pipeline(trade_date: date = None, dry_run: bool = False, force: bool = F
     from src.analyzers.technical import TechnicalAnalyzer
     from src.collectors.chip_collector import (
         fetch_all_institutional,
-        fetch_margin_trading,
     )
     from src.collectors.financial_collector import build_financial_summary
     from src.collectors.news_collector import fetch_mops_announcements, fetch_rss_news
@@ -622,7 +621,6 @@ def run_pipeline(trade_date: date = None, dry_run: bool = False, force: bool = F
         hist_map = {}
         if not dry_run:
             try:
-                from sqlalchemy import desc as sqldesc
 
                 from src.database import DailyPrice
 
@@ -971,7 +969,6 @@ def run_pipeline(trade_date: date = None, dry_run: bool = False, force: bool = F
         try:
             from src.core.trading_calendar import next_trading_day as _next_td
             from src.engines import position_manager
-            from src.engines.monte_carlo import simulate
 
             # Step 9b-1: 本日推薦 → 建立 pending_open（無進場價）
             # 進場價將在次日 activate_pending_positions 時從 DailyPrice.open 取得
@@ -2016,7 +2013,6 @@ def _get_earnings_risk_events(trade_date: date) -> list:
       Q1 (1-3月) → 5/15；Q2 (4-6月) → 8/14；Q3 (7-9月) → 11/14；年報 → 3/31
     若距截止日 <= 10 個交易日（約 14 日曆天），發出財報季節風險警示。
     """
-    from datetime import timedelta
 
     year = trade_date.year
     deadlines = [
@@ -2103,42 +2099,53 @@ if __name__ == "__main__":
     run_pipeline(trade_date=trade_date, dry_run=args.dry_run)
 
     # 分析完成後自動同步至 Neon（讓手機版 Dashboard 即時更新）
+    # 若 DATABASE_URL 已指向 Neon（config.py 透過 load_dotenv 載入 USE_NEON=true），
+    # 則分析資料已在 run_pipeline() 內直接寫入 Neon，Step 11 重複同步為純額外開銷，
+    # 且會導致整體 pipeline 超出 cron 600s 限制（Step 11 本身約需 2 分鐘）。
+    # 只有在 DATABASE_URL 為 SQLite 時才需要同步。
     if not args.dry_run:
-        neon_url = os.environ.get("NEON_URL", "")
-        if not neon_url:
-            # 從 .env 讀取
-            env_file = Path(__file__).parent / ".env"
-            if env_file.exists():
-                for line in env_file.read_text().splitlines():
-                    if line.startswith("NEON_URL="):
-                        neon_url = line.split("=", 1)[1].strip()
-                        break
-        if neon_url:
-            sync_script = Path(__file__).parent / "scripts" / "sync_to_neon.py"
-            try:
-                import subprocess
+        from config import DATABASE_URL as _db_url
 
-                logger.info("[Step 11] 同步至 Neon...")
-                r = subprocess.run(
-                    [
-                        sys.executable,
-                        str(sync_script),
-                        "--db-url",
-                        neon_url,
-                        "--days",
-                        "1",
-                        "--skip-prices",
-                    ],
-                    capture_output=True,
-                    text=True,
-                    timeout=600,
-                    cwd=str(Path(__file__).parent),
-                )
-                if r.returncode == 0:
-                    logger.info("[Step 11] Neon 同步完成")
-                else:
-                    logger.warning(
-                        f"[Step 11] Neon 同步失敗：{(r.stderr or r.stdout)[-200:]}"
+        if _db_url.startswith("postgresql"):
+            logger.info(
+                "[Step 11] DATABASE_URL 已為 Neon（USE_NEON=true）"
+                "— 分析資料已直接寫入 Neon，略過額外同步步驟"
+            )
+        else:
+            neon_url = os.environ.get("NEON_URL", "")
+            if not neon_url:
+                env_file = Path(__file__).parent / ".env"
+                if env_file.exists():
+                    for line in env_file.read_text().splitlines():
+                        if line.startswith("NEON_URL="):
+                            neon_url = line.split("=", 1)[1].strip()
+                            break
+            if neon_url:
+                sync_script = Path(__file__).parent / "scripts" / "sync_to_neon.py"
+                try:
+                    import subprocess
+
+                    logger.info("[Step 11] 同步至 Neon（SQLite→Neon 模式）...")
+                    r = subprocess.run(
+                        [
+                            sys.executable,
+                            str(sync_script),
+                            "--db-url",
+                            neon_url,
+                            "--days",
+                            "1",
+                            "--skip-prices",
+                        ],
+                        capture_output=True,
+                        text=True,
+                        timeout=300,
+                        cwd=str(Path(__file__).parent),
                     )
-            except Exception as e:
-                logger.warning(f"[Step 11] Neon 同步例外：{e}")
+                    if r.returncode == 0:
+                        logger.info("[Step 11] Neon 同步完成")
+                    else:
+                        logger.warning(
+                            f"[Step 11] Neon 同步失敗：{(r.stderr or r.stdout)[-200:]}"
+                        )
+                except Exception as e:
+                    logger.warning(f"[Step 11] Neon 同步例外：{e}")
