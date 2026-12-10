@@ -1,0 +1,716 @@
+[
+  {
+    "stock_id": "0060",
+    "name": "新台灣",
+    "market": "TWSE",
+    "category": "etf",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "0080",
+    "name": "恒中國",
+    "market": "TWSE",
+    "category": "etf",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "0081",
+    "name": "恒香港",
+    "market": "TWSE",
+    "category": "etf",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "1107",
+    "name": "建台",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "1230",
+    "name": "聯成食",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "1311",
+    "name": "福聚",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "1520",
+    "name": "復盛",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "1523",
+    "name": "開億",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "1601",
+    "name": "台光",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "1606",
+    "name": "歌林",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "1613",
+    "name": "台一",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "1715",
+    "name": "萬洲",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "1716",
+    "name": "永信",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "1729",
+    "name": "必翔",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "2311",
+    "name": "日月光",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "2315",
+    "name": "神達",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "2336",
+    "name": "致伸",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "2341",
+    "name": "英群",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "2350",
+    "name": "環電",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "2361",
+    "name": "鴻友",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "2381",
+    "name": "華宇",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "2384",
+    "name": "勝華",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "2391",
+    "name": "合勤",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "2396",
+    "name": "精碟",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "2403",
+    "name": "友尚",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "2411",
+    "name": "飛瑞",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "2418",
+    "name": "雅新",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "2437",
+    "name": "旺詮",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "2446",
+    "name": "全懋",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "2447",
+    "name": "鼎新",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "2448",
+    "name": "晶電",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "2452",
+    "name": "乾坤",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "2463",
+    "name": "研揚",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "2469",
+    "name": "力信",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "2473",
+    "name": "思源",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "2475",
+    "name": "華映",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "2479",
+    "name": "和立",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "2494",
+    "name": "廣業科",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "2499",
+    "name": "東貝",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "2526",
+    "name": "大陸",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "2807",
+    "name": "竹商銀",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "2827",
+    "name": "中聯",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "2831",
+    "name": "中華銀",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "2833",
+    "name": "台壽保",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "2837",
+    "name": "萬泰銀",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "2847",
+    "name": "大眾銀",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "2854",
+    "name": "寶來證",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "2867",
+    "name": "三商壽",
+    "market": "TWSE",
+    "category": "recently_delisted",
+    "evidence": "last_price=2026-07-24"
+  },
+  {
+    "stock_id": "3007",
+    "name": "綠點",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "3009",
+    "name": "奇美電",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "3020",
+    "name": "奇普仕",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "3053",
+    "name": "鼎營",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "3061",
+    "name": "璨圓",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "3063",
+    "name": "飛信",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "3080",
+    "name": "威力盟",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "3142",
+    "name": "遠茂",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "3214",
+    "name": "元砷",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "3271",
+    "name": "其樂達",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "3315",
+    "name": "宣昶",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "3367",
+    "name": "英華達",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "3474",
+    "name": "華亞科",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "3514",
+    "name": "昱晶",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "3534",
+    "name": "雷凌",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "3559",
+    "name": "全智科",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "3573",
+    "name": "穎台",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "3584",
+    "name": "介面",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "3598",
+    "name": "奕力",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "3599",
+    "name": "旺能",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "3614",
+    "name": "誠致",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "3638",
+    "name": "F-IML",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "3682",
+    "name": "亞太電",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "3697",
+    "name": "F-晨星",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "3698",
+    "name": "隆達",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "4733",
+    "name": "上緯",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "4984",
+    "name": "科納-KY",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "5280",
+    "name": "F-敦泰",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "5854",
+    "name": "合庫",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "6004",
+    "name": "元京證",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "6012",
+    "name": "金鼎證",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "6119",
+    "name": "大傳",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "6131",
+    "name": "鈞泰",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "6145",
+    "name": "勁永",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "6255",
+    "name": "奈普",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "6280",
+    "name": "崇貿",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "6286",
+    "name": "立錡",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "6288",
+    "name": "聯嘉",
+    "market": "TWSE",
+    "category": "recently_delisted",
+    "evidence": "last_price=2025-08-04"
+  },
+  {
+    "stock_id": "6702",
+    "name": "興航",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "6806",
+    "name": "森崴能源",
+    "market": "TWSE",
+    "category": "recently_delisted",
+    "evidence": "last_price=2026-06-22"
+  },
+  {
+    "stock_id": "8008",
+    "name": "建興電",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "8078",
+    "name": "華寶",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "8199",
+    "name": "廣鎵",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "8497",
+    "name": "格威傳媒",
+    "market": "TWSE",
+    "category": "likely_delisted",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "9101",
+    "name": "福雷電",
+    "market": "TWSE",
+    "category": "depositary_receipt",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "9102",
+    "name": "東亞科",
+    "market": "TWSE",
+    "category": "depositary_receipt",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "9104",
+    "name": "萬宇科",
+    "market": "TWSE",
+    "category": "depositary_receipt",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "9106",
+    "name": "新焦點-DR",
+    "market": "TWSE",
+    "category": "depositary_receipt",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "9151",
+    "name": "旺旺",
+    "market": "TWSE",
+    "category": "depositary_receipt",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "9157",
+    "name": "陽光能源-DR",
+    "market": "TWSE",
+    "category": "depositary_receipt",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "9188",
+    "name": "精熙-DR",
+    "market": "TWSE",
+    "category": "depositary_receipt",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "9801",
+    "name": "力霸",
+    "market": "TWSE",
+    "category": "depositary_receipt",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "9915",
+    "name": "億豐",
+    "market": "TWSE",
+    "category": "depositary_receipt",
+    "evidence": "never_in_dailyprice"
+  },
+  {
+    "stock_id": "9922",
+    "name": "優美",
+    "market": "TWSE",
+    "category": "depositary_receipt",
+    "evidence": "never_in_dailyprice"
+  }
+]
