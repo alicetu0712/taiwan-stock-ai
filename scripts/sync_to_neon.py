@@ -114,6 +114,7 @@ def _reset_pg_sequences(engine) -> None:
         ("user_trades", "user_trades_id_seq"),
         ("daily_reports", "daily_reports_id_seq"),
         ("v2_shadow_signals", "v2_shadow_signals_id_seq"),
+        ("institutional_data", "institutional_data_id_seq"),
     ]
     failures: list[str] = []
     with engine.connect() as conn:
@@ -298,6 +299,7 @@ def main():
         DailyReport,
         ExecutionLog,
         ForwardSignal,
+        InstitutionalData,
         PositionMonitor,
         Recommendation,
         ResearchStatus,
@@ -354,6 +356,13 @@ def main():
         )
         total += sync_table(
             local_s, neon_s, ExecutionLog, key_fields=["date"], days=args.days
+        )
+        total += sync_table(
+            local_s,
+            neon_s,
+            InstitutionalData,
+            key_fields=["stock_id", "date"],
+            days=args.days,
         )
 
         # position_monitor（全量同步：持倉狀態隨時更新，不限日期）

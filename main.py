@@ -49,6 +49,63 @@ logging.basicConfig(
 logger = logging.getLogger("main")
 
 
+def _persist_chip_data(session, inst_df, trade_date) -> int:
+    """持久化當日法人資料至 institutional_data（冪等，不覆蓋既有有效資料）。"""
+    from sqlalchemy import text as _text
+
+    from src.database import InstitutionalData
+
+    try:
+        existing = (
+            session.query(InstitutionalData).filter_by(date=trade_date).count()
+        )
+        if existing > 50:
+            logger.debug(f"[chip_persist] {trade_date}: 已有 {existing} 筆，略過")
+            return 0
+
+        from config import DATABASE_URL
+
+        recs = [
+            {
+                "stock_id": str(row["stock_id"]),
+                "date": trade_date,
+                "foreign_net": row.get("foreign_net"),
+                "trust_net": row.get("trust_net"),
+                "dealer_net": row.get("dealer_net"),
+            }
+            for _, row in inst_df.iterrows()
+        ]
+        if not recs:
+            return 0
+
+        if DATABASE_URL.startswith("sqlite"):
+            for rec in recs:
+                session.execute(
+                    _text(
+                        "INSERT OR IGNORE INTO institutional_data"
+                        " (stock_id, date, foreign_net, trust_net, dealer_net)"
+                        " VALUES (:stock_id, :date, :foreign_net, :trust_net, :dealer_net)"
+                    ),
+                    rec,
+                )
+        else:
+            from sqlalchemy.dialects.postgresql import insert as _pg_insert
+
+            table = InstitutionalData.__table__
+            stmt = _pg_insert(table).values(recs).on_conflict_do_nothing(
+                index_elements=["stock_id", "date"]
+            )
+            session.execute(stmt)
+
+        session.commit()
+        logger.info(f"[chip_persist] {trade_date}: 持久化 {len(recs)} 筆法人資料")
+        return len(recs)
+    except Exception as exc:
+        session.rollback()
+        logger.warning(f"[chip_persist] 寫入失敗（pipeline 繼續）：{exc}")
+        return 0
+
+
 def run_pipeline(trade_date: date = None, dry_run: bool = False, force: bool = False):
     """執行完整每日分析流程。"""
     trade_date = trade_date or date.today()
@@ -477,6 +534,14 @@ def run_pipeline(trade_date: date = None, dry_run: bool = False, force: bool = F
                     f"[Step 2] CHIP_DATE_MISMATCH: 法人 API 實際日期 {inst_source_date}"
                     f" ≠ 請求日期 {trade_date}，已拒絕，fallback 至 DB 最近資料。"
                 )
+            # 安全持久化：僅在日期確認匹配時寫入 DB（防止過期資料覆蓋）
+            if (
+                inst_df is not None
+                and not inst_df.empty
+                and inst_source_date is not None
+                and inst_source_date == trade_date
+            ):
+                _persist_chip_data(session, inst_df, trade_date)
             # 當日 API 未更新（或日期不符被拒絕）時，fallback 至 DB 最近一日法人資料（T-1）
             if inst_df is None or inst_df.empty:
                 from src.database import InstitutionalData

@@ -33,6 +33,7 @@ class FundamentalResult:
     factors_minus: List[str] = field(default_factory=list)
     summary: str = ""
     has_sufficient_data: bool = False
+    data_as_of_year: int = 0  # 最新財務資料年度（0 表示未知）
     # 保留相容性（decision.py 讀取）
     roe_score: float = 0.0
     roa_score: float = 0.0
@@ -65,6 +66,7 @@ class FundamentalAnalyzer:
             return result
 
         result.has_sufficient_data = True
+        result.data_as_of_year = int(fin_summary.get("latest_fin_year") or 0)
         plus, minus = [], []
 
         # ── EPS YoY（40分）──────────────────────────────────
@@ -117,30 +119,33 @@ class FundamentalAnalyzer:
         eps_yoy = fin.get("eps_yoy")
         eps_5y = fin.get("eps_5y", [])  # noqa: F841
         eps_ttm = fin.get("eps_ttm")
+        yr = int(fin.get("latest_fin_year") or 0)
+        yr_tag = f"（{yr - 1}→{yr}年）" if yr else ""
 
         # 虧損直接給低分
         if eps_ttm is not None and eps_ttm <= 0:
-            minus.append(f"近期 EPS {eps_ttm:.2f}（虧損），基本面偏弱")
+            yr_note = f"（{yr}年）" if yr else ""
+            minus.append(f"近期 EPS {eps_ttm:.2f}{yr_note}（虧損），基本面偏弱")
             return 5.0, plus, minus
 
         if eps_yoy is not None:
             if eps_yoy >= 30:
                 score = 40.0
-                plus.append(f"EPS YoY +{eps_yoy:.0f}%，獲利明顯加速")
+                plus.append(f"EPS YoY +{eps_yoy:.0f}%{yr_tag}，獲利明顯加速")
             elif eps_yoy >= 15:
                 score = 32.0
-                plus.append(f"EPS YoY +{eps_yoy:.0f}%，獲利穩健成長")
+                plus.append(f"EPS YoY +{eps_yoy:.0f}%{yr_tag}，獲利穩健成長")
             elif eps_yoy >= 5:
                 score = 24.0
-                plus.append(f"EPS YoY +{eps_yoy:.0f}%，獲利小幅成長")
+                plus.append(f"EPS YoY +{eps_yoy:.0f}%{yr_tag}，獲利小幅成長")
             elif eps_yoy >= -5:
                 score = 18.0  # 持平，不扣也不加
             elif eps_yoy >= -20:
                 score = 10.0
-                minus.append(f"EPS YoY {eps_yoy:.0f}%，獲利衰退中，需留意")
+                minus.append(f"EPS YoY {eps_yoy:.0f}%{yr_tag}，獲利衰退中，需留意")
             else:
                 score = 4.0
-                minus.append(f"EPS YoY {eps_yoy:.0f}%，獲利大幅衰退")
+                minus.append(f"EPS YoY {eps_yoy:.0f}%{yr_tag}，獲利大幅衰退")
             return score, plus, minus
 
         # 備案：從 eps_5y 推估趨勢
@@ -194,22 +199,27 @@ class FundamentalAnalyzer:
         """毛利率趨勢（20分）"""
         plus, minus = [], []
         gm_avg = fin.get("gross_margin_avg")
+        gm_latest = fin.get("gross_margin_latest")
         gm_trend = fin.get("gross_margin_trend", "unknown")
+        yr = int(fin.get("latest_fin_year") or 0)
+        yr_tag = f"（{yr}年度）" if yr else ""
+        # 顯示最新年度值；評分仍用 5 年均值
+        gm_display = gm_latest if gm_latest is not None else gm_avg
 
         score = 10.0  # 中性基礎分
 
         if gm_avg is not None:
             if gm_avg >= 40:
                 score = 18.0
-                plus.append(f"毛利率 {gm_avg:.0f}%，競爭壁壘強")
+                plus.append(f"毛利率 {gm_display:.0f}%{yr_tag}，競爭壁壘強")
             elif gm_avg >= 25:
                 score = 14.0
-                plus.append(f"毛利率 {gm_avg:.0f}%，產品力良好")
+                plus.append(f"毛利率 {gm_display:.0f}%{yr_tag}，產品力良好")
             elif gm_avg >= 10:
                 score = 10.0
             else:
                 score = 5.0
-                minus.append(f"毛利率 {gm_avg:.0f}%，競爭壓力較大")
+                minus.append(f"毛利率 {gm_display:.0f}%{yr_tag}，競爭壓力較大")
 
         # 趨勢修正（±2-4分）
         if gm_trend == "up":
@@ -225,21 +235,25 @@ class FundamentalAnalyzer:
         """營益率趨勢（15分）"""
         plus, minus = [], []
         op_avg = fin.get("op_margin_avg")
+        op_latest = fin.get("op_margin_latest")
         op_trend = fin.get("op_margin_trend", "unknown")
+        yr = int(fin.get("latest_fin_year") or 0)
+        yr_tag = f"（{yr}年度）" if yr else ""
+        op_display = op_latest if op_latest is not None else op_avg
 
         score = 7.0  # 中性基礎分
 
         if op_avg is not None:
             if op_avg >= 15:
                 score = 13.0
-                plus.append(f"營益率 {op_avg:.0f}%，獲利能力強")
+                plus.append(f"營益率 {op_display:.0f}%{yr_tag}，獲利能力強")
             elif op_avg >= 8:
                 score = 10.0
             elif op_avg >= 3:
                 score = 7.0
             else:
                 score = 3.0
-                minus.append(f"營益率 {op_avg:.0f}%，本業獲利能力偏弱")
+                minus.append(f"營益率 {op_display:.0f}%{yr_tag}，本業獲利能力偏弱")
 
         if op_trend == "up":
             score = min(score + 3, 15)

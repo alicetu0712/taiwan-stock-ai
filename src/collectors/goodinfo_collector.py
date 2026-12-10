@@ -224,6 +224,8 @@ def build_financial_summary_from_db(stock_id: str, session, as_of_date=None) -> 
     gm_asc = [r.gross_margin for r in reversed(rows)]
     op_asc = [r.op_margin for r in reversed(rows) if hasattr(r, "op_margin")]
 
+    latest_fin_year = rows[0].year  # 最新可用年度（已套用 as_of_date 截止）
+
     # EPS YoY：最新年度 vs 前一年度（避免除零）
     eps_yoy = None
     if len(eps_asc) >= 2 and eps_asc[-2] and eps_asc[-1] is not None:
@@ -234,17 +236,20 @@ def build_financial_summary_from_db(stock_id: str, session, as_of_date=None) -> 
     return {
         "stock_id": stock_id,
         "has_data": True,
+        "latest_fin_year": latest_fin_year,
         "eps_ttm": rows[0].eps,
         "eps_5y": eps_asc[-5:],
         "eps_trend": _trend(eps_asc),
-        "eps_yoy": eps_yoy,  # 新增：最新年度 EPS YoY%
+        "eps_yoy": eps_yoy,
         "roe_avg": _avg([r.roe for r in rows[:5]]),
         "roe_5y": roe_asc[-5:],
         "roa_avg": _avg([r.roa for r in rows[:5]]),
         "gross_margin_avg": _avg([r.gross_margin for r in rows[:5]]),
-        "gross_margin_trend": _trend(gm_asc),  # 新增：毛利率趨勢
-        "op_margin_avg": _avg(op_asc[-5:]) if op_asc else None,  # 新增：營益率平均
-        "op_margin_trend": _trend(op_asc) if op_asc else "unknown",  # 新增：營益率趨勢
+        "gross_margin_latest": rows[0].gross_margin,
+        "gross_margin_trend": _trend(gm_asc),
+        "op_margin_avg": _avg(op_asc[-5:]) if op_asc else None,
+        "op_margin_latest": rows[0].op_margin if op_asc else None,
+        "op_margin_trend": _trend(op_asc) if op_asc else "unknown",
         "debt_ratio": rows[0].debt_ratio,
         "free_cash_flow": rows[0].free_cash_flow,
         "current_ratio": rows[0].current_ratio,
