@@ -115,6 +115,9 @@ def _reset_pg_sequences(engine) -> None:
         ("daily_reports", "daily_reports_id_seq"),
         ("v2_shadow_signals", "v2_shadow_signals_id_seq"),
         ("institutional_data", "institutional_data_id_seq"),
+        ("monthly_revenue", "monthly_revenue_id_seq"),
+        ("financial_quarters", "financial_quarters_id_seq"),
+        ("margin_trading", "margin_trading_id_seq"),
     ]
     failures: list[str] = []
     with engine.connect() as conn:
@@ -149,7 +152,9 @@ def _reset_pg_sequences(engine) -> None:
         )
 
 
-def _sync_v2_shadow_signals(local_s, neon_s, local_engine, neon_engine, days: int) -> int:
+def _sync_v2_shadow_signals(
+    local_s, neon_s, local_engine, neon_engine, days: int
+) -> int:
     """Sync v2_shadow_signals from local SQLite to Neon.
 
     Silently skips if the local table was never created (run migrate_entry_timing_v2.py
@@ -455,7 +460,9 @@ def main():
             logger.info(f"  forward_signals: 本機無近 {args.days} 天資料，略過")
 
         # v2_shadow_signals（研究用 Shadow 信號；本機表不存在時自動略過）
-        total += _sync_v2_shadow_signals(local_s, neon_s, local_engine, neon_engine, args.days)
+        total += _sync_v2_shadow_signals(
+            local_s, neon_s, local_engine, neon_engine, args.days
+        )
 
         # DailyPrice
         # --skip-prices: 略過（每日 Cron 用）
@@ -542,6 +549,86 @@ def main():
         logger.info(f"  user_trades: 新增 {ut_ins}，更新 {ut_upd}")
         total += ut_ins + ut_upd
 
+        # monthly_revenue（近 2 年；無 date 欄，用 year 篩選）
+        from src.database import FinancialQuarter, MarginTrading, MonthlyRevenue
+
+        mr_cutoff = date.today().year - 2
+        mr_rows = (
+            local_s.query(MonthlyRevenue).filter(MonthlyRevenue.year >= mr_cutoff).all()
+        )
+        mr_ins = mr_upd = 0
+        for row in mr_rows:
+            existing = (
+                neon_s.query(MonthlyRevenue)
+                .filter_by(stock_id=row.stock_id, year=row.year, month=row.month)
+                .first()
+            )
+            if existing:
+                existing.revenue = row.revenue
+                existing.yoy_growth = row.yoy_growth
+                mr_upd += 1
+            else:
+                neon_s.add(
+                    MonthlyRevenue(
+                        stock_id=row.stock_id,
+                        year=row.year,
+                        month=row.month,
+                        revenue=row.revenue,
+                        yoy_growth=row.yoy_growth,
+                    )
+                )
+                mr_ins += 1
+        neon_s.commit()
+        logger.info(f"  monthly_revenue: 新增 {mr_ins}，更新 {mr_upd}")
+        total += mr_ins + mr_upd
+
+        # financial_quarters quarterly（quarter!=0；近 3 年）
+        fq_cutoff = date.today().year - 3
+        fq_rows = (
+            local_s.query(FinancialQuarter)
+            .filter(
+                FinancialQuarter.quarter != 0,
+                FinancialQuarter.year >= fq_cutoff,
+            )
+            .all()
+        )
+        fq_ins = fq_upd = 0
+        for row in fq_rows:
+            existing = (
+                neon_s.query(FinancialQuarter)
+                .filter_by(stock_id=row.stock_id, year=row.year, quarter=row.quarter)
+                .first()
+            )
+            if existing:
+                for attr in ("eps", "gross_margin", "op_margin", "net_margin"):
+                    if getattr(row, attr) is not None:
+                        setattr(existing, attr, getattr(row, attr))
+                fq_upd += 1
+            else:
+                neon_s.add(
+                    FinancialQuarter(
+                        stock_id=row.stock_id,
+                        year=row.year,
+                        quarter=row.quarter,
+                        eps=row.eps,
+                        gross_margin=row.gross_margin,
+                        op_margin=row.op_margin,
+                        net_margin=row.net_margin,
+                    )
+                )
+                fq_ins += 1
+        neon_s.commit()
+        logger.info(f"  financial_quarters (quarterly): 新增 {fq_ins}，更新 {fq_upd}")
+        total += fq_ins + fq_upd
+
+        # margin_trading（近 90 天；有 date 欄）
+        total += sync_table(
+            local_s,
+            neon_s,
+            MarginTrading,
+            key_fields=["stock_id", "date"],
+            days=90,
+        )
         # ResearchStatus（無日期欄位，全量同步）
         rs_rows = local_s.query(ResearchStatus).all()
         rs_upd = 0

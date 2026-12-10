@@ -1530,6 +1530,222 @@ def render_rec_card(
         if card.dq_str:
             st.caption(card.dq_str)
 
+        # Extra reference data (monthly revenue, quarterly, margin) — display only
+        _extra_sid = r.get("sid") or r.get("stock_id", "")
+        if _extra_sid:
+            _render_extra_data_section(_extra_sid)
+
+
+@st.cache_data(ttl=1800, show_spinner=False)
+def _fetch_extra_data(stock_id: str) -> dict:
+    """Fetch monthly revenue, quarterly financials, and margin trading for display.
+    Data is display-only; does NOT affect official scoring.
+    Returns dict with keys: monthly, quarterly, margin, errors.
+    """
+    result: dict = {"monthly": None, "quarterly": None, "margin": None, "errors": []}
+    try:
+        from src.database import (
+            FinancialQuarter,
+            MarginTrading,
+            MonthlyRevenue,
+            get_session,
+        )
+
+        s = get_session()
+        try:
+            # Monthly revenue: latest 2 months
+            mr = (
+                s.query(MonthlyRevenue)
+                .filter_by(stock_id=stock_id)
+                .order_by(MonthlyRevenue.year.desc(), MonthlyRevenue.month.desc())
+                .limit(3)
+                .all()
+            )
+            if mr:
+                latest = mr[0]
+                prev = mr[1] if len(mr) > 1 else None
+                mom = None
+                if prev and prev.revenue and latest.revenue:
+                    mom = round((latest.revenue - prev.revenue) / prev.revenue * 100, 1)
+                yoy_display = latest.yoy_growth
+                # Cap extreme YoY for display
+                if yoy_display is not None and abs(yoy_display) > 999:
+                    yoy_display = None  # too extreme to show meaningfully
+                result["monthly"] = {
+                    "year": latest.year,
+                    "month": latest.month,
+                    "revenue_mn": latest.revenue,
+                    "yoy": yoy_display,
+                    "mom": mom,
+                    "pub_date": f"{latest.year}/{latest.month + 1 if latest.month < 12 else 1:02d}/10",
+                }
+
+            # Latest quarterly: most recent quarter
+            fq = (
+                s.query(FinancialQuarter)
+                .filter(
+                    FinancialQuarter.stock_id == stock_id,
+                    FinancialQuarter.quarter != 0,
+                )
+                .order_by(FinancialQuarter.year.desc(), FinancialQuarter.quarter.desc())
+                .limit(2)
+                .all()
+            )
+            if fq:
+                q = fq[0]
+                q_prev = fq[1] if len(fq) > 1 else None
+                eps_chg = None
+                if (
+                    q_prev
+                    and q_prev.eps is not None
+                    and q.eps is not None
+                    and q_prev.eps != 0
+                ):
+                    eps_chg = round((q.eps - q_prev.eps) / abs(q_prev.eps) * 100, 1)
+                # Filter out nonsensical margins (construction/early-stage)
+                gm = (
+                    q.gross_margin
+                    if q.gross_margin and 0 < q.gross_margin < 100
+                    else None
+                )
+                om = q.op_margin if q.op_margin and -50 < q.op_margin < 100 else None
+                result["quarterly"] = {
+                    "year": q.year,
+                    "quarter": q.quarter,
+                    "eps": q.eps,
+                    "eps_chg": eps_chg,
+                    "gross_margin": gm,
+                    "op_margin": om,
+                }
+
+            # Margin trading: latest date with balance
+            mt = (
+                s.query(MarginTrading)
+                .filter_by(stock_id=stock_id)
+                .order_by(MarginTrading.date.desc())
+                .first()
+            )
+            if mt and mt.margin_balance is not None:
+                # Get prev day for change
+                mt_prev = (
+                    s.query(MarginTrading)
+                    .filter(
+                        MarginTrading.stock_id == stock_id,
+                        MarginTrading.date < mt.date,
+                    )
+                    .order_by(MarginTrading.date.desc())
+                    .first()
+                )
+                mb_chg = None
+                sb_chg = None
+                if mt_prev:
+                    if mt.margin_balance and mt_prev.margin_balance:
+                        mb_chg = round(mt.margin_balance - mt_prev.margin_balance)
+                    if (
+                        mt.short_balance is not None
+                        and mt_prev.short_balance is not None
+                    ):
+                        sb_chg = round(mt.short_balance - mt_prev.short_balance)
+                result["margin"] = {
+                    "date": str(mt.date),
+                    "margin_balance": mt.margin_balance,
+                    "margin_change": mb_chg,
+                    "short_balance": mt.short_balance,
+                    "short_change": sb_chg,
+                }
+        finally:
+            s.close()
+    except Exception as e:
+        result["errors"].append(str(e))
+    return result
+
+
+def _render_extra_data_section(stock_id: str) -> None:
+    """Render monthly revenue, quarterly, margin trading display inside expander."""
+    data = _fetch_extra_data(stock_id)
+    if data.get("errors"):
+        return  # silent fail — extra data is non-critical
+
+    monthly = data.get("monthly")
+    quarterly = data.get("quarterly")
+    margin = data.get("margin")
+
+    if not any([monthly, quarterly, margin]):
+        st.caption("額外參考資料尚未收集（每日更新）")
+        return
+
+    sections = []
+
+    if monthly:
+        rev = monthly["revenue_mn"]
+        yoy = monthly["yoy"]
+        mom = monthly["mom"]
+        rev_str = f"{rev:.0f}M" if rev else "—"
+        yoy_str = f"{yoy:+.1f}%" if yoy is not None else "—"
+        mom_str = f"{mom:+.1f}%" if mom is not None else "—"
+        pub = monthly.get("pub_date", "")
+        sections.append(
+            f'<div style="margin-bottom:8px">'
+            f'<div style="font-size:0.68rem;font-weight:700;color:#90a4ae;letter-spacing:.06em;margin-bottom:2px">'
+            f'月營收（{monthly["year"]}/{monthly["month"]:02d}，發布≈{pub}）</div>'
+            f'<div style="font-size:0.76rem;line-height:1.65;padding-left:4px">'
+            f"{rev_str} ｜ YoY {yoy_str} ｜ MoM {mom_str}"
+            f"</div></div>"
+        )
+
+    if quarterly:
+        eps_str = f"{quarterly['eps']:+.2f}元" if quarterly["eps"] is not None else "—"
+        chg_str = (
+            f"（QoQ {quarterly['eps_chg']:+.1f}%）"
+            if quarterly["eps_chg"] is not None
+            else ""
+        )
+        gm_str = (
+            f"{quarterly['gross_margin']:.1f}%" if quarterly["gross_margin"] else "—"
+        )
+        om_str = f"{quarterly['op_margin']:.1f}%" if quarterly["op_margin"] else "—"
+        sections.append(
+            f'<div style="margin-bottom:8px">'
+            f'<div style="font-size:0.68rem;font-weight:700;color:#90a4ae;letter-spacing:.06em;margin-bottom:2px">'
+            f'最新季報（{quarterly["year"]} Q{quarterly["quarter"]}，額外參考）</div>'
+            f'<div style="font-size:0.76rem;line-height:1.65;padding-left:4px">'
+            f"EPS {eps_str}{chg_str} ｜ 毛利率 {gm_str} ｜ 營益率 {om_str}"
+            f"</div>"
+            f'<div style="font-size:0.63rem;color:#9e9e9e;padding-left:4px">單季數字；不影響正式評分（正式評分使用年報）</div>'
+            f"</div>"
+        )
+
+    if margin:
+        mb = margin["margin_balance"]
+        mb_str = f"{mb:,.0f}" if mb else "—"
+        mb_chg = margin.get("margin_change")
+        mb_chg_str = f" ({mb_chg:+,.0f})" if mb_chg is not None else ""
+        sb = margin.get("short_balance")
+        sb_str = f"{sb:,.0f}" if sb else "—"
+        sb_chg = margin.get("short_change")
+        sb_chg_str = f" ({sb_chg:+,.0f})" if sb_chg is not None else ""
+        sections.append(
+            f'<div style="margin-bottom:8px">'
+            f'<div style="font-size:0.68rem;font-weight:700;color:#90a4ae;letter-spacing:.06em;margin-bottom:2px">'
+            f'融資融券（{margin["date"]}，張數）</div>'
+            f'<div style="font-size:0.76rem;line-height:1.65;padding-left:4px">'
+            f"融資餘額 {mb_str}{mb_chg_str} ｜ 融券餘額 {sb_str}{sb_chg_str}"
+            f"</div></div>"
+        )
+
+    # News: DEFERRED
+    sections.append(
+        '<div style="font-size:0.63rem;color:#bdbdbd;padding-left:4px;margin-top:2px">'
+        "個股重大訊息（MOPS）：尚未接通 · 一般財經新聞非個股專屬，不顯示</div>"
+    )
+
+    if sections:
+        st.html(
+            '<div style="border-top:1px solid #e0e0e0;padding-top:8px;margin-top:8px">'
+            + "".join(sections)
+            + "</div>"
+        )
+
 
 def _is_market_hours_cst() -> bool:
     """True if now is within TWSE continuous-trading hours (09:00–13:30 CST, Mon–Fri)."""

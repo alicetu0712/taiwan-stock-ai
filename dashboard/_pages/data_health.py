@@ -135,6 +135,50 @@ def _load_health_metrics() -> dict:
             "coverage_pct": fin_coverage,
         }
 
+        # ── 季報（FinMind，quarter!=0）──────────────────────────
+        fq_stocks = (
+            s.query(func.count(func.distinct(FinancialQuarter.stock_id)))
+            .filter(FinancialQuarter.quarter != 0)
+            .scalar()
+            or 0
+        )
+        fq_latest_year = (
+            s.query(func.max(FinancialQuarter.year))
+            .filter(FinancialQuarter.quarter != 0)
+            .scalar()
+        )
+        fq_latest_q = (
+            s.query(func.max(FinancialQuarter.quarter))
+            .filter(
+                FinancialQuarter.year == fq_latest_year,
+                FinancialQuarter.quarter != 0,
+            )
+            .scalar()
+            if fq_latest_year
+            else None
+        )
+        metrics["quarterly_finmind"] = {
+            "stocks": fq_stocks,
+            "latest_year": fq_latest_year,
+            "latest_q": fq_latest_q,
+        }
+
+        # ── 融資融券 ──────────────────────────────────────────
+        from src.database import MarginTrading
+
+        mt_latest = s.query(func.max(MarginTrading.date)).scalar()
+        mt_stocks = (
+            s.query(func.count(func.distinct(MarginTrading.stock_id)))
+            .filter(MarginTrading.date == mt_latest)
+            .scalar()
+            if mt_latest
+            else 0
+        )
+        metrics["margin"] = {
+            "latest": mt_latest,
+            "latest_cnt": mt_stocks,
+        }
+
         # ── 月營收 ────────────────────────────────────────────
         rev_stocks = (
             s.query(func.count(func.distinct(MonthlyRevenue.stock_id))).scalar() or 0
@@ -614,6 +658,30 @@ def page_data_health() -> None:
         None,  # 財務資料無具體日期，用文字
         f"{fin_m.get('stocks', 0):,} 檔有資料 (覆蓋 {fin_m.get('coverage_pct', 0):.1f}%)",
         f"最新：{fin_latest_str}",
+    )
+
+    # 財務季報（FinMind，額外參考資料）
+    fq_m = m.get("quarterly_finmind", {})
+    fq_str = (
+        f"{fq_m.get('latest_year')}Q{fq_m.get('latest_q')}"
+        if fq_m.get("latest_year")
+        else "—"
+    )
+    _render_source_row(
+        "季報（FinMind）",
+        "📊",
+        None,
+        f"{fq_m.get('stocks', 0):,} 檔有資料（額外參考）",
+        f"最新：{fq_str}",
+    )
+
+    # 融資融券（FinMind）
+    mt_m = m.get("margin", {})
+    _render_source_row(
+        "融資融券",
+        "📉",
+        mt_m.get("latest"),
+        f"{mt_m.get('latest_cnt', 0):,} 檔 (最新交易日)",
     )
 
     # 月營收
