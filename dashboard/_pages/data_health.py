@@ -103,26 +103,27 @@ def _load_health_metrics() -> dict:
             "latest_cnt": chip_latest_cnt,
         }
 
-        # ── 財務資料（季報）──────────────────────────────────
-        fin_stocks = (
-            s.query(func.count(func.distinct(FinancialQuarter.stock_id))).scalar() or 0
-        )
-        fin_latest_year = s.query(func.max(FinancialQuarter.year)).scalar()
-        fin_latest_q = (
-            s.query(func.max(FinancialQuarter.quarter))
-            .filter(FinancialQuarter.year == fin_latest_year)
-            .scalar()
-            if fin_latest_year
-            else None
-        )
-        # Use analysis universe (Stock, is_excluded=False) as denominator.
-        # price_distinct spans ALL stocks ever in DailyPrice (TWSE+TPEx+ETFs),
-        # which would make fin_coverage falsely low.
+        # ── 財務資料（年報）──────────────────────────────────
         _analysis_universe_size = (
             s.query(func.count(Stock.stock_id))
             .filter(Stock.is_excluded.isnot(True))
             .scalar()
         ) or 0
+        # Count only active stocks (is_excluded IS NOT TRUE) with annual data (quarter=0).
+        # ETFs (0050 etc.) and DRs (91xx) have no financial reports — expected 12 exclusions.
+        fin_stocks = (
+            s.query(func.count(func.distinct(FinancialQuarter.stock_id)))
+            .join(Stock, FinancialQuarter.stock_id == Stock.stock_id)
+            .filter(Stock.is_excluded.isnot(True))
+            .filter(FinancialQuarter.quarter == 0)
+            .scalar()
+            or 0
+        )
+        fin_latest_year = (
+            s.query(func.max(FinancialQuarter.year))
+            .filter(FinancialQuarter.quarter == 0)
+            .scalar()
+        )
         fin_coverage = (
             round(fin_stocks / _analysis_universe_size * 100, 1)
             if _analysis_universe_size > 0
@@ -131,7 +132,6 @@ def _load_health_metrics() -> dict:
         metrics["financial"] = {
             "stocks": fin_stocks,
             "latest_year": fin_latest_year,
-            "latest_q": fin_latest_q,
             "coverage_pct": fin_coverage,
             "universe_size": _analysis_universe_size,
         }
