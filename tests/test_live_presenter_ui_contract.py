@@ -17,9 +17,9 @@ class TestOverviewImportContract:
     def test_volume_plain_description_accessible_on_class(self):
         """overview.py line 986: _LP.volume_plain_description(assessment.rel_volume)"""
         _LP = LivePresenter  # exactly as overview.py does it
-        assert hasattr(_LP, "volume_plain_description"), (
-            "volume_plain_description missing from LivePresenter class"
-        )
+        assert hasattr(
+            _LP, "volume_plain_description"
+        ), "volume_plain_description missing from LivePresenter class"
         result = _LP.volume_plain_description(1.5)
         assert isinstance(result, str)
         assert len(result) > 0
@@ -40,7 +40,11 @@ class TestOverviewImportContract:
 
     def test_staticmethods_callable_without_instance(self):
         """All three methods used in overview.py must be callable on the class."""
-        for method_name in ("volume_plain_description", "rr_plain_description", "rr_per_100_text"):
+        for method_name in (
+            "volume_plain_description",
+            "rr_plain_description",
+            "rr_per_100_text",
+        ):
             method = getattr(LivePresenter, method_name, None)
             assert method is not None, f"LivePresenter.{method_name} not found"
             assert callable(method), f"LivePresenter.{method_name} is not callable"
@@ -52,27 +56,40 @@ class TestLiveMonitorCardContract:
     def test_live_card_has_rr_plain_block_field(self):
         """live_monitor.py line 420: {card.rr_plain_block} — field must exist on dataclass."""
         field_names = {f.name for f in dataclasses.fields(LiveCard)}
-        assert "rr_plain_block" in field_names, (
-            "rr_plain_block field missing from LiveCard dataclass"
-        )
+        assert (
+            "rr_plain_block" in field_names
+        ), "rr_plain_block field missing from LiveCard dataclass"
 
     def test_live_card_rr_plain_block_is_str_type(self):
         """rr_plain_block must be a str field (HTML content)."""
-        field = next(f for f in dataclasses.fields(LiveCard) if f.name == "rr_plain_block")
-        assert field.type in (str, "str"), (
-            f"rr_plain_block expected str, got {field.type}"
+        field = next(
+            f for f in dataclasses.fields(LiveCard) if f.name == "rr_plain_block"
         )
+        assert field.type in (
+            str,
+            "str",
+        ), f"rr_plain_block expected str, got {field.type}"
 
     def test_live_card_all_expected_fields_present(self):
         """Verify the full LiveCard contract used by live_monitor.py."""
         field_names = {f.name for f in dataclasses.fields(LiveCard)}
         required = {
-            "signal_label", "signal_color", "border_color",
-            "price_display", "delta_html", "status_badge_html",
-            "reason", "overnight_l1_html", "plan_str",
-            "rr_display", "rr_plain_block",
-            "buy_note_html", "plain_html", "drop_html",
-            "overnight_full_html", "l2_expanded",
+            "signal_label",
+            "signal_color",
+            "border_color",
+            "price_display",
+            "delta_html",
+            "status_badge_html",
+            "reason",
+            "overnight_l1_html",
+            "plan_str",
+            "rr_display",
+            "rr_plain_block",
+            "buy_note_html",
+            "plain_html",
+            "drop_html",
+            "overnight_full_html",
+            "l2_expanded",
         }
         missing = required - field_names
         assert not missing, f"LiveCard missing fields: {missing}"
@@ -80,6 +97,7 @@ class TestLiveMonitorCardContract:
     def test_rr_plain_block_html_produces_str(self):
         """rr_plain_block_html classmethod must produce a str."""
         from unittest.mock import MagicMock
+
         ld = MagicMock()
         ld.rr_current = 2.5
         result = LivePresenter.rr_plain_block_html(ld)
@@ -87,8 +105,8 @@ class TestLiveMonitorCardContract:
 
     def test_present_produces_card_with_rr_plain_block(self):
         """Full present() call must produce a LiveCard with rr_plain_block accessible."""
-        from unittest.mock import MagicMock
         from datetime import date
+        from unittest.mock import MagicMock
 
         presenter = LivePresenter()
         rec = {
@@ -109,7 +127,9 @@ class TestLiveMonitorCardContract:
         ld.is_rapid_drop = False
         ld.is_entry_reconfirmed = False
         ld.overnight_risk = None
-        ld.current_price = None  # prevents format-string TypeError in price_display_html
+        ld.current_price = (
+            None  # prevents format-string TypeError in price_display_html
+        )
         ld.guidance = MagicMock()
         ld.guidance.action = "WAIT"
 

@@ -915,6 +915,7 @@ def _load_forward_signal_stats() -> dict:
     """載入 ForwardSignal A/B/C 統計（20D/60D/交易計畫）。"""
     try:
         from src.services.evidence_service import forward_signal_stats
+
         return forward_signal_stats()
     except Exception as e:
         logger.warning(f"_load_forward_signal_stats: {e}")
@@ -948,7 +949,10 @@ def _section_forward_signals_abc(stats: dict) -> None:
     sec_c = stats.get("section_c", {})
 
     # ── Section A: 20D ──────────────────────────────────────────────
-    with st.expander(f"**A. 20D 固定期間績效** （{sec_a.get('n', 0):,} 筆，含所有 decision_label）", expanded=True):
+    with st.expander(
+        f"**A. 20D 固定期間績效** （{sec_a.get('n', 0):,} 筆，含所有 decision_label）",
+        expanded=True,
+    ):
         a_n = sec_a.get("n", 0)
         if a_n == 0:
             st.caption("尚無 20D 成熟樣本")
@@ -977,26 +981,50 @@ def _section_forward_signals_abc(stats: dict) -> None:
             if by_label:
                 st.markdown("**各訊號類別明細**")
                 import pandas as _pd
+
                 rows_data = []
-                label_order = ["strong_buy", "buy", "wait_pullback", "reduce", "wait", "sell"]
+                label_order = [
+                    "strong_buy",
+                    "buy",
+                    "wait_pullback",
+                    "reduce",
+                    "wait",
+                    "sell",
+                ]
                 for lbl in label_order:
                     if lbl not in by_label:
                         continue
                     g = by_label[lbl]
                     s_data = g.get("stats", {})
-                    rows_data.append({
-                        "訊號": lbl,
-                        "樣本數": g.get("n", 0),
-                        "20D Alpha 均值": f"{s_data.get('mean', 0):+.2f}%" if s_data.get("mean") is not None else "—",
-                        "中位數": f"{s_data.get('median', 0):+.2f}%" if s_data.get("median") is not None else "—",
-                        "勝率": f"{s_data.get('winrate', 0):.1f}%" if s_data.get("winrate") is not None else "—",
-                    })
+                    rows_data.append(
+                        {
+                            "訊號": lbl,
+                            "樣本數": g.get("n", 0),
+                            "20D Alpha 均值": (
+                                f"{s_data.get('mean', 0):+.2f}%"
+                                if s_data.get("mean") is not None
+                                else "—"
+                            ),
+                            "中位數": (
+                                f"{s_data.get('median', 0):+.2f}%"
+                                if s_data.get("median") is not None
+                                else "—"
+                            ),
+                            "勝率": (
+                                f"{s_data.get('winrate', 0):.1f}%"
+                                if s_data.get("winrate") is not None
+                                else "—"
+                            ),
+                        }
+                    )
                 if rows_data:
                     st.dataframe(
                         _pd.DataFrame(rows_data).set_index("訊號"),
                         use_container_width=True,
                     )
-            st.caption("🔒 strong_buy 為唯一正 alpha 組別（+3.99%）；熊市期間（2026 Q4）市場整體下跌影響所有訊號。")
+            st.caption(
+                "🔒 strong_buy 為唯一正 alpha 組別（+3.99%）；熊市期間（2026 Q4）市場整體下跌影響所有訊號。"
+            )
 
     # ── Section B: 60D ──────────────────────────────────────────────
     with st.expander(f"**B. 60D 固定期間績效** （{sec_b.get('n', 0):,} 筆）"):

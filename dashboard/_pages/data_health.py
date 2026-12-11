@@ -936,7 +936,11 @@ def page_data_health() -> None:
             f"- **{has_20d:,} 筆**：20D 報酬已計算，等待 60D 成熟（進場後約 3 個月）後鎖定最終績效 — 正常進行中",
         ]
         if no_20d > 0:
-            _null_note = f"（其中 {null_exec} 筆 execution_date = NULL）" if null_exec > 0 else ""
+            _null_note = (
+                f"（其中 {null_exec} 筆 execution_date = NULL）"
+                if null_exec > 0
+                else ""
+            )
             lines.append(
                 f"- **{no_20d:,} 筆**{_null_note}：20D 尚未計算，可能股價資料不足或無進場日，下次 pipeline 自動重試"
             )
@@ -983,7 +987,9 @@ def page_data_health() -> None:
     chip_latest = chip_m.get("latest")
     if chip_latest and _trading_days_since(chip_latest) > 1:
         _chip_td_warn = _trading_days_since(chip_latest)
-        warnings.append(f"⚠️  法人資料已 {_chip_td_warn} 交易日未更新（最後：{chip_latest}）")
+        warnings.append(
+            f"⚠️  法人資料已 {_chip_td_warn} 交易日未更新（最後：{chip_latest}）"
+        )
     if fin_m.get("coverage_pct", 100) < 50:
         warnings.append(
             f"⚠️  財務資料覆蓋率僅 {fin_m.get('coverage_pct', 0):.0f}%，考慮執行 import_financials"
@@ -997,13 +1003,9 @@ def page_data_health() -> None:
     _first_fs = fs_m.get("first_date")
     if fs_missing:
         # 部署前：早於第一筆 FS 的日期，屬正常歷史缺口
-        pre_deploy = [
-            r for r in fs_missing if _first_fs and r["date"] < _first_fs
-        ]
+        pre_deploy = [r for r in fs_missing if _first_fs and r["date"] < _first_fs]
         # 部署後：FS 功能存在但缺失，屬 pipeline 錯誤
-        post_deploy = [
-            r for r in fs_missing if not _first_fs or r["date"] >= _first_fs
-        ]
+        post_deploy = [r for r in fs_missing if not _first_fs or r["date"] >= _first_fs]
 
         if post_deploy:
             st.markdown("#### 🔴 Forward Signal 缺失警告")
@@ -1014,11 +1016,18 @@ def page_data_health() -> None:
                 "請確認 `main.py` 的 `write_forward_signals()` 是否因例外而靜默失敗。"
             )
             import pandas as _pd
+
             st.dataframe(
-                _pd.DataFrame([
-                    {"日期": str(r["date"]), "analysis_results 筆數": r["ar_cnt"], "forward_signals": "❌ 缺失"}
-                    for r in post_deploy
-                ]).set_index("日期"),
+                _pd.DataFrame(
+                    [
+                        {
+                            "日期": str(r["date"]),
+                            "analysis_results 筆數": r["ar_cnt"],
+                            "forward_signals": "❌ 缺失",
+                        }
+                        for r in post_deploy
+                    ]
+                ).set_index("日期"),
                 use_container_width=True,
             )
             st.markdown("---")
@@ -1028,17 +1037,26 @@ def page_data_health() -> None:
                 f"ℹ️  {len(pre_deploy)} 個日期為 FS 功能部署前（{_first_fs} 前），無 FS 屬正常，非 pipeline 錯誤"
             ):
                 import pandas as _pd
+
                 st.dataframe(
-                    _pd.DataFrame([
-                        {"日期": str(r["date"]), "analysis_results 筆數": r["ar_cnt"], "說明": "部署前歷史缺口"}
-                        for r in pre_deploy
-                    ]).set_index("日期"),
+                    _pd.DataFrame(
+                        [
+                            {
+                                "日期": str(r["date"]),
+                                "analysis_results 筆數": r["ar_cnt"],
+                                "說明": "部署前歷史缺口",
+                            }
+                            for r in pre_deploy
+                        ]
+                    ).set_index("日期"),
                     use_container_width=True,
                 )
 
-    _post_deploy_missing = [
-        r for r in fs_missing if not _first_fs or r["date"] >= _first_fs
-    ] if fs_missing else []
+    _post_deploy_missing = (
+        [r for r in fs_missing if not _first_fs or r["date"] >= _first_fs]
+        if fs_missing
+        else []
+    )
 
     if warnings:
         st.markdown("#### ⚠️ 異常警示")

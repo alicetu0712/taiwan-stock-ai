@@ -2,9 +2,10 @@
 Tests for finmind_free_collector — offline (no network calls).
 """
 
-import pytest
 from datetime import date
 from unittest.mock import MagicMock, patch
+
+import pytest
 
 # ── Helpers ────────────────────────────────────────────────────────────────
 

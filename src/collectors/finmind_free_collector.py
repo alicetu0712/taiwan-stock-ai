@@ -69,7 +69,7 @@ def _get(dataset: str, stock_id: str, start_date: str) -> list:
         if d.get("status") not in (200, None) and d.get("status") is not None:
             if str(d.get("status")) != "200":
                 logger.debug(
-                    f"[finmind] {stock_id} {dataset}: status={d.get('status')} msg={d.get('msg','')}"
+                    f"[finmind] {stock_id} {dataset}: status={d.get('status')} msg={d.get('msg', '')}"
                 )
                 return []
         return d.get("data", [])

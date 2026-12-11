@@ -657,21 +657,15 @@ def forward_signal_stats(engine=None) -> dict:
             lbl = r.decision_label or "unknown"
             by_label.setdefault(lbl, []).append(r)
 
-        buy_strong = [
-            r for r in a_rows if r.decision_label in ("buy", "strong_buy")
-        ]
-        other = [
-            r for r in a_rows if r.decision_label not in ("buy", "strong_buy")
-        ]
+        buy_strong = [r for r in a_rows if r.decision_label in ("buy", "strong_buy")]
+        other = [r for r in a_rows if r.decision_label not in ("buy", "strong_buy")]
 
         section_a = {
             "n": len(a_rows),
             "by_label": {lbl: _group(recs) for lbl, recs in by_label.items()},
             "buy_strong": _group(buy_strong),
             "other": _group(other),
-            "note": (
-                "NEXT_OPEN，is_valid，Dec 9 排除，不因 alpha 正負排除任何樣本"
-            ),
+            "note": ("NEXT_OPEN，is_valid，Dec 9 排除，不因 alpha 正負排除任何樣本"),
         }
 
         # ── Section B: 60D fixed-period ───────────────────────────────
