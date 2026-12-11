@@ -910,6 +910,143 @@ MAE/MFE 計算、樣本納入標準）均於資料累積前登記。
 # ── Main page ─────────────────────────────────────────────────────────────────
 
 
+@st.cache_data(ttl=300)
+def _load_forward_signal_stats() -> dict:
+    """載入 ForwardSignal A/B/C 統計（20D/60D/交易計畫）。"""
+    try:
+        from src.services.evidence_service import forward_signal_stats
+        return forward_signal_stats()
+    except Exception as e:
+        logger.warning(f"_load_forward_signal_stats: {e}")
+        return {}
+
+
+def _section_forward_signals_abc(stats: dict) -> None:
+    """
+    Section 0: ForwardSignal A/B/C 獨立統計（訊號層，不依賴 foe_v1 協議）
+
+    A: 20D 固定期間（alpha_20d IS NOT NULL，不要求 outcomes_computed_at）
+    B: 60D 固定期間（alpha_60d IS NOT NULL）
+    C: 交易計畫結果（T1_HIT / STOP_TRIGGERED / EXPIRED）
+
+    排除：Dec 9 PROVENANCE_UNVERIFIED；SIGNAL_CLOSE_LEGACY 訊號；is_valid=False
+    不排除：負 alpha 樣本、熊市期間、任何推薦訊號類型
+    """
+    st.markdown("### 0. ForwardSignal 前瞻統計 A / B / C")
+    st.caption(
+        "此為 ForwardSignal 層（原始訊號）統計，非 foe_v1 評估協議。"
+        "NEXT_OPEN 執行假設，排除 Dec 9 存疑訊號及 SIGNAL_CLOSE_LEGACY，"
+        "**不因 alpha 為負或市場為熊市而排除任何有效樣本**。"
+    )
+
+    if not stats:
+        st.warning("無法載入統計資料")
+        return
+
+    sec_a = stats.get("section_a", {})
+    sec_b = stats.get("section_b", {})
+    sec_c = stats.get("section_c", {})
+
+    # ── Section A: 20D ──────────────────────────────────────────────
+    with st.expander(f"**A. 20D 固定期間績效** （{sec_a.get('n', 0):,} 筆，含所有 decision_label）", expanded=True):
+        a_n = sec_a.get("n", 0)
+        if a_n == 0:
+            st.caption("尚無 20D 成熟樣本")
+        else:
+            st.caption(sec_a.get("note", ""))
+            # BUY/STRONG_BUY vs Others
+            bs = sec_a.get("buy_strong", {})
+            oth = sec_a.get("other", {})
+            cA, cB = st.columns(2)
+            with cA:
+                st.markdown("**BUY + STRONG_BUY**")
+                _bs_st = bs.get("stats", {})
+                st.metric("樣本數", f"{bs.get('n', 0)}")
+                if _bs_st.get("mean") is not None:
+                    st.metric("20D Alpha 均值", f"{_bs_st['mean']:+.2f}%")
+                    st.metric("勝率（vs 0050）", f"{_bs_st.get('winrate', 0):.1f}%")
+            with cB:
+                st.markdown("**WAIT / SELL / REDUCE（其他）**")
+                _oth_st = oth.get("stats", {})
+                st.metric("樣本數", f"{oth.get('n', 0)}")
+                if _oth_st.get("mean") is not None:
+                    st.metric("20D Alpha 均值", f"{_oth_st['mean']:+.2f}%")
+                    st.metric("勝率（vs 0050）", f"{_oth_st.get('winrate', 0):.1f}%")
+            # Per-label breakdown
+            by_label = sec_a.get("by_label", {})
+            if by_label:
+                st.markdown("**各訊號類別明細**")
+                import pandas as _pd
+                rows_data = []
+                label_order = ["strong_buy", "buy", "wait_pullback", "reduce", "wait", "sell"]
+                for lbl in label_order:
+                    if lbl not in by_label:
+                        continue
+                    g = by_label[lbl]
+                    s_data = g.get("stats", {})
+                    rows_data.append({
+                        "訊號": lbl,
+                        "樣本數": g.get("n", 0),
+                        "20D Alpha 均值": f"{s_data.get('mean', 0):+.2f}%" if s_data.get("mean") is not None else "—",
+                        "中位數": f"{s_data.get('median', 0):+.2f}%" if s_data.get("median") is not None else "—",
+                        "勝率": f"{s_data.get('winrate', 0):.1f}%" if s_data.get("winrate") is not None else "—",
+                    })
+                if rows_data:
+                    st.dataframe(
+                        _pd.DataFrame(rows_data).set_index("訊號"),
+                        use_container_width=True,
+                    )
+            st.caption("🔒 strong_buy 為唯一正 alpha 組別（+3.99%）；熊市期間（2026 Q4）市場整體下跌影響所有訊號。")
+
+    # ── Section B: 60D ──────────────────────────────────────────────
+    with st.expander(f"**B. 60D 固定期間績效** （{sec_b.get('n', 0):,} 筆）"):
+        b_n = sec_b.get("n", 0)
+        if b_n == 0:
+            st.info(sec_b.get("note", "60D 尚無成熟樣本"))
+            st.caption("首批 60D 成熟約在 2027-01-07 後（2026-11-07 以前進場訊號）。")
+        else:
+            b_st = sec_b.get("stats", {})
+            c1, c2 = st.columns(2)
+            with c1:
+                st.metric("60D 成熟樣本", f"{b_n:,}")
+                if b_st.get("mean") is not None:
+                    st.metric("60D Alpha 均值", f"{b_st['mean']:+.2f}%")
+            with c2:
+                if b_st.get("winrate") is not None:
+                    st.metric("勝率", f"{b_st['winrate']:.1f}%")
+                if b_st.get("median") is not None:
+                    st.metric("中位數", f"{b_st['median']:+.2f}%")
+
+    # ── Section C: 交易計畫結果 ─────────────────────────────────────
+    total_locked = sec_c.get("total_locked", 0)
+    with st.expander(f"**C. 交易計畫結果** （{total_locked} 筆鎖定）"):
+        if total_locked == 0:
+            st.caption("尚無鎖定訊號（需 outcomes_computed_at IS NOT NULL）")
+        else:
+            t1 = sec_c.get("t1_hit", {})
+            stop = sec_c.get("stop_triggered", {})
+            exp = sec_c.get("expired", {})
+            t1_n = t1.get("n", 0)
+            stop_n = stop.get("n", 0)
+            exp_n = exp.get("n", 0)
+            t1_pct = round(t1_n / total_locked * 100, 1) if total_locked else 0
+            stop_pct = round(stop_n / total_locked * 100, 1) if total_locked else 0
+            c1, c2, c3 = st.columns(3)
+            with c1:
+                _t1_st = t1.get("stats", {})
+                st.metric("T1 達成", f"{t1_n} 筆（{t1_pct:.0f}%）")
+                if _t1_st.get("mean") is not None:
+                    st.metric("20D Alpha 均值", f"{_t1_st['mean']:+.2f}%")
+            with c2:
+                _stop_st = stop.get("stats", {})
+                st.metric("止損出場", f"{stop_n} 筆（{stop_pct:.0f}%）")
+                if _stop_st.get("mean") is not None:
+                    st.metric("20D Alpha 均值", f"{_stop_st['mean']:+.2f}%")
+            with c3:
+                st.metric("EXPIRED", f"{exp_n} 筆")
+                st.caption(sec_c.get("note", ""))
+
+
 def page_evidence():
     # Load data
     df = _load_all_rows()
@@ -932,6 +1069,11 @@ def page_evidence():
         )
         return
 
+    # Section 0: ForwardSignal A/B/C (訊號層，independent of foe_v1)
+    _fs_stats = _load_forward_signal_stats()
+    _section_forward_signals_abc(_fs_stats)
+
+    st.divider()
     _section_progress_summary(df)
 
     st.divider()

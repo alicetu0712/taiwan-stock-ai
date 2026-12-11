@@ -51,6 +51,20 @@ def _staleness(latest_date) -> tuple:
         return delta, _RED, f"{delta} 天前 ⚠️"
 
 
+def _trading_days_since(d: date) -> int:
+    """台股交易日（週一至週五）自 d 至今的天數，不計週末。不含公假日修正。"""
+    today = date.today()
+    if d >= today:
+        return 0
+    n = 0
+    cur = d + timedelta(days=1)
+    while cur <= today:
+        if cur.weekday() < 5:  # 0=Mon … 4=Fri
+            n += 1
+        cur += timedelta(days=1)
+    return n
+
+
 @st.cache_data(ttl=300)
 def _load_health_metrics() -> dict:
     """從 DB 蒐集各資料來源的健康指標，TTL=5 分鐘。"""
@@ -302,6 +316,13 @@ def _load_health_metrics() -> dict:
             .scalar()
             or 0
         )
+        # 其中 execution_date = NULL（無進場日，特殊情況）
+        fs_pending_null_exec = (
+            _fs_base.filter(ForwardSignal.execution_date.is_(None))
+            .with_entities(func.count(ForwardSignal.id))
+            .scalar()
+            or 0
+        )
         # outcomes 已完成筆數
         fs_outcomes_complete = (
             s.query(func.count(ForwardSignal.id))
@@ -318,6 +339,7 @@ def _load_health_metrics() -> dict:
             "fs_unfilled_past": fs_unfilled_past,
             "fs_outcomes_pending": fs_outcomes_pending,
             "fs_pending_has_20d": fs_pending_has_20d,
+            "fs_pending_null_exec": fs_pending_null_exec,
             "fs_outcomes_complete": fs_outcomes_complete,
             "foe_total": foe_total,
             "foe_latest_matured": foe_latest_matured,
@@ -531,10 +553,10 @@ def _render_plain_summary(m: dict) -> None:
             if hasattr(chip_latest, "year")
             else date.fromisoformat(str(chip_latest))
         )
-        chip_days = (today - chip_date).days
-        if chip_days > 1:
+        chip_td = _trading_days_since(chip_date)
+        if chip_td > 1:
             issues.append(
-                f"三大法人資料 {chip_days} 天未更新（最後：{chip_date}，籌碼分使用此舊資料）"
+                f"三大法人資料 {chip_td} 交易日未更新（最後：{chip_date}，籌碼分使用此舊資料）"
             )
         else:
             ok_items.append(f"三大法人資料正常（{chip_latest}）")
@@ -666,18 +688,18 @@ def page_data_health() -> None:
         f"{price_m.get('latest_cnt', 0):,} 檔 (今日) ／ 總計 {price_m.get('total', 0):,} 筆",
     )
 
-    # 三大法人 — 每個交易日都應更新，使用 1 天為 GREEN 閾值（2+ 天 = YELLOW）
+    # 三大法人 — 每個交易日都應更新，使用交易日天數（跳過週末）判斷新鮮度
     _chip_latest = chip_m.get("latest")
     if _chip_latest:
-        _chip_days = (date.today() - _chip_latest).days
-        if _chip_days == 0:
+        _chip_td = _trading_days_since(_chip_latest)
+        if _chip_td == 0:
             _chip_badge = (_GREEN, "今日")
-        elif _chip_days == 1:
-            _chip_badge = (_GREEN, "昨日")
-        elif _chip_days <= 5:
-            _chip_badge = (_YELLOW, f"{_chip_days} 天前")
+        elif _chip_td == 1:
+            _chip_badge = (_GREEN, "1 交易日前")
+        elif _chip_td <= 3:
+            _chip_badge = (_YELLOW, f"{_chip_td} 交易日前")
         else:
-            _chip_badge = (_RED, f"{_chip_days} 天前 ⚠️")
+            _chip_badge = (_RED, f"{_chip_td} 交易日前 ⚠️")
     else:
         _chip_badge = (_GRAY, "無資料")
     _render_source_row(
@@ -717,12 +739,13 @@ def page_data_health() -> None:
         else "—"
     )
     _fq_year = fq_m.get("latest_year") or 0
-    if _fq_year >= _this_year - 1:
+    _fq_stocks = fq_m.get("stocks", 0)
+    if _fq_stocks == 0 or _fq_year == 0:
+        _fq_badge = (_GRAY, "尚未取得")
+    elif _fq_year >= _this_year - 1:
         _fq_badge = (_GREEN, fq_str)
-    elif _fq_year > 0:
-        _fq_badge = (_YELLOW, fq_str)
     else:
-        _fq_badge = (_GRAY, "無資料")
+        _fq_badge = (_YELLOW, fq_str)
     _render_source_row(
         "季報（FinMind）",
         "📊",
@@ -811,10 +834,16 @@ def page_data_health() -> None:
     fs_outcomes_pend = ph_local.get("fs_outcomes_pending", 0)
     fs_complete = ph_local.get("fs_outcomes_complete", 0)
     _fs_has_20d = ph_local.get("fs_pending_has_20d", 0)
+    _fs_null_exec = ph_local.get("fs_pending_null_exec", 0)
     _fs_no_20d = max(0, fs_outcomes_pend - _fs_has_20d)
+    _fs_no_20d_detail = (
+        f"{_fs_no_20d:,}（其中 {_fs_null_exec} 筆無進場日）"
+        if _fs_null_exec > 0
+        else f"{_fs_no_20d:,}"
+    )
     fs_detail = (
         f"總計 {fs_m.get('total', 0):,} 筆（已鎖定 {fs_complete:,}，"
-        f"20D已計算 {_fs_has_20d:,}，待計算 {_fs_no_20d:,}）"
+        f"20D已計算 {_fs_has_20d:,}，待計算 {_fs_no_20d_detail}）"
     )
     fs_extra = (
         f"🔴 {len(fs_missing)} 個缺失日期"
@@ -899,6 +928,7 @@ def page_data_health() -> None:
         )
     if ph.get("fs_outcomes_pending", 0) > 0:
         has_20d = ph.get("fs_pending_has_20d", 0)
+        null_exec = ph.get("fs_pending_null_exec", 0)
         pend_total = ph["fs_outcomes_pending"]
         no_20d = pend_total - has_20d
         lines = [
@@ -906,8 +936,9 @@ def page_data_health() -> None:
             f"- **{has_20d:,} 筆**：20D 報酬已計算，等待 60D 成熟（進場後約 3 個月）後鎖定最終績效 — 正常進行中",
         ]
         if no_20d > 0:
+            _null_note = f"（其中 {null_exec} 筆 execution_date = NULL）" if null_exec > 0 else ""
             lines.append(
-                f"- **{no_20d:,} 筆**：20D 尚未計算，可能股價資料不足，下次 pipeline 自動重試"
+                f"- **{no_20d:,} 筆**{_null_note}：20D 尚未計算，可能股價資料不足或無進場日，下次 pipeline 自動重試"
             )
         lines.append("每日 pipeline 自動執行 compute_signal_outcomes()，無需手動介入。")
         st.info("\n".join(lines))
@@ -950,8 +981,9 @@ def page_data_health() -> None:
     if price_latest and (date.today() - price_latest).days > 3:
         warnings.append(f"⚠️  股價資料已 {(date.today() - price_latest).days} 天未更新")
     chip_latest = chip_m.get("latest")
-    if chip_latest and (date.today() - chip_latest).days > 1:
-        warnings.append(f"⚠️  法人資料已 {(date.today() - chip_latest).days} 天未更新")
+    if chip_latest and _trading_days_since(chip_latest) > 1:
+        _chip_td_warn = _trading_days_since(chip_latest)
+        warnings.append(f"⚠️  法人資料已 {_chip_td_warn} 交易日未更新（最後：{chip_latest}）")
     if fin_m.get("coverage_pct", 100) < 50:
         warnings.append(
             f"⚠️  財務資料覆蓋率僅 {fin_m.get('coverage_pct', 0):.0f}%，考慮執行 import_financials"

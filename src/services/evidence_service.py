@@ -571,3 +571,147 @@ def monte_carlo_dist(
     except Exception as e:
         logger.warning(f"monte_carlo_dist({stock_id}): {e}")
         return empty
+
+
+def forward_signal_stats(engine=None) -> dict:
+    """
+    Forward Signal A/B/C statistics for the Evidence research page.
+
+    Section A: 20D fixed-period (alpha_20d IS NOT NULL, no outcomes_computed_at gate)
+    Section B: 60D fixed-period (alpha_60d IS NOT NULL)
+    Section C: Trade plan results (outcome_note IN T1_HIT/STOP_TRIGGERED)
+
+    Filters applied to ALL sections:
+    - is_valid IS NOT FALSE
+    - execution_price_type = NEXT_OPEN (excludes SIGNAL_CLOSE_LEGACY)
+    - trade_date < 2026-12-09 (Dec 9 PROVENANCE_UNVERIFIED permanently excluded)
+    - decision_label IS NOT NULL
+
+    Does NOT mix NEXT_OPEN and SIGNAL_CLOSE_LEGACY.
+    Does NOT exclude samples based on alpha sign or market regime.
+    """
+    from datetime import date as _date
+
+    _PROVENANCE_CUTOFF = _date(2026, 12, 9)
+
+    empty_stats = {"mean": None, "median": None, "winrate": None, "n": 0}
+    empty_group = {"n": 0, "stats": empty_stats}
+
+    empty = {
+        "section_a": {
+            "n": 0,
+            "by_label": {},
+            "buy_strong": empty_group,
+            "other": empty_group,
+            "note": "尚無 20D 成熟訊號",
+        },
+        "section_b": {"n": 0, "note": "60D 尚無成熟樣本"},
+        "section_c": {
+            "total_locked": 0,
+            "t1_hit": empty_group,
+            "stop_triggered": empty_group,
+            "expired": empty_group,
+            "note": "尚無鎖定訊號",
+        },
+        "filters": "NEXT_OPEN only; is_valid; Dec 9 excluded",
+    }
+
+    try:
+        from src.database import ForwardSignal, get_session
+
+        s = get_session(engine)
+        rows = (
+            s.query(ForwardSignal)
+            .filter(
+                ForwardSignal.execution_price_type == "NEXT_OPEN",
+                ForwardSignal.is_valid.isnot(False),
+                ForwardSignal.decision_label.isnot(None),
+                ForwardSignal.trade_date < _PROVENANCE_CUTOFF,
+            )
+            .all()
+        )
+        s.close()
+
+        if not rows:
+            return empty
+
+        def _stats(alphas_pct: list) -> dict:
+            if not alphas_pct:
+                return empty_stats
+            arr = np.array(alphas_pct, dtype=float)
+            return {
+                "mean": round(float(np.mean(arr)), 2),
+                "median": round(float(np.median(arr)), 2),
+                "winrate": round(float(np.mean(arr > 0) * 100), 1),
+                "n": len(arr),
+            }
+
+        def _group(recs) -> dict:
+            alphas = [r.alpha_20d for r in recs if r.alpha_20d is not None]
+            return {"n": len(recs), "stats": _stats(alphas)}
+
+        # ── Section A: 20D fixed-period ───────────────────────────────
+        a_rows = [r for r in rows if r.alpha_20d is not None]
+        by_label: dict = {}
+        for r in a_rows:
+            lbl = r.decision_label or "unknown"
+            by_label.setdefault(lbl, []).append(r)
+
+        buy_strong = [
+            r for r in a_rows if r.decision_label in ("buy", "strong_buy")
+        ]
+        other = [
+            r for r in a_rows if r.decision_label not in ("buy", "strong_buy")
+        ]
+
+        section_a = {
+            "n": len(a_rows),
+            "by_label": {lbl: _group(recs) for lbl, recs in by_label.items()},
+            "buy_strong": _group(buy_strong),
+            "other": _group(other),
+            "note": (
+                "NEXT_OPEN，is_valid，Dec 9 排除，不因 alpha 正負排除任何樣本"
+            ),
+        }
+
+        # ── Section B: 60D fixed-period ───────────────────────────────
+        b_rows = [r for r in rows if r.alpha_60d is not None]
+        section_b: dict
+        if b_rows:
+            b_alphas = [r.alpha_60d for r in b_rows]
+            section_b = {
+                "n": len(b_rows),
+                "stats": _stats(b_alphas),
+                "note": "NEXT_OPEN，已成熟 60D 樣本",
+            }
+        else:
+            section_b = {
+                "n": 0,
+                "stats": empty_stats,
+                "note": "60D 尚無成熟樣本（約需進場後 3 個月）",
+            }
+
+        # ── Section C: Trade plan results ────────────────────────────
+        locked = [r for r in rows if r.outcomes_computed_at is not None]
+        t1_rows = [r for r in locked if r.outcome_note == "T1_HIT"]
+        stop_rows = [r for r in locked if r.outcome_note == "STOP_TRIGGERED"]
+        expired_rows = [r for r in locked if r.outcome_note == "EXPIRED"]
+
+        section_c = {
+            "total_locked": len(locked),
+            "t1_hit": _group(t1_rows),
+            "stop_triggered": _group(stop_rows),
+            "expired": _group(expired_rows),
+            "note": "outcomes_computed_at IS NOT NULL；含 T1_HIT／STOP_TRIGGERED",
+        }
+
+        return {
+            "section_a": section_a,
+            "section_b": section_b,
+            "section_c": section_c,
+            "filters": "NEXT_OPEN only; is_valid IS NOT FALSE; Dec 9 PROVENANCE_UNVERIFIED excluded",
+        }
+
+    except Exception as e:
+        logger.warning(f"forward_signal_stats: {e}")
+        return empty
