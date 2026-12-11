@@ -767,6 +767,60 @@ def parse_market_summary(report: str) -> dict:
     return result
 
 
+@st.cache_data(ttl=300)
+def load_market_breadth(target_date) -> dict:
+    """
+    Advance/decline from daily_prices.change_pct for target_date.
+    Falls back to latest available date if target_date has no data.
+    sign(change_pct): >0=up, <0=down, =0=flat, NULL=no_comparison.
+    Returns {} on error or when no data exists.
+    """
+    try:
+        from sqlalchemy import text
+
+        from src.database import get_session
+
+        s = get_session()
+        r = s.execute(
+            text("""
+                WITH chosen AS (
+                    SELECT COALESCE(
+                        (SELECT date FROM daily_prices WHERE date = :dt LIMIT 1),
+                        (SELECT MAX(date) FROM daily_prices)
+                    ) AS d
+                )
+                SELECT
+                    c.d,
+                    COUNT(*) FILTER (WHERE dp.change_pct > 0),
+                    COUNT(*) FILTER (WHERE dp.change_pct < 0),
+                    COUNT(*) FILTER (WHERE dp.change_pct = 0),
+                    COUNT(*) FILTER (WHERE dp.change_pct IS NULL),
+                    COUNT(*)
+                FROM daily_prices dp, chosen c
+                WHERE dp.date = c.d
+                GROUP BY c.d
+            """),
+            {"dt": str(target_date)},
+        ).fetchone()
+        s.close()
+        if not r or r[5] == 0:
+            return {}
+        up, down, flat = int(r[1]), int(r[2]), int(r[3])
+        return {
+            "up": up,
+            "down": down,
+            "flat": flat,
+            "no_data": int(r[4]),
+            "total": int(r[5]),
+            "analyzed": up + down + flat,
+            "data_date": str(r[0]),
+            "source": "daily_prices",
+        }
+    except Exception as e:
+        logger.warning(f"load_market_breadth failed: {e}")
+        return {}
+
+
 def parse_recs_from_report(report: str) -> list:
     results = []
     sections = re.split(r"(?=### \d+\.)", report)

@@ -295,6 +295,7 @@ def _live_cards(
     Live 卡片內容，由外部 fragment 包裝以支援動態刷新頻率。
     狀態轉換（State Transition）透過 live_execution_service 寫入 DB。
     """
+    from dashboard.loaders import load_avg_volumes
     from src.collectors.intraday_collector import (
         best_price,
         fetch_intraday,
@@ -311,6 +312,7 @@ def _live_cards(
 
     stock_ids = [r["sid"] for r in recs]
     quotes = fetch_intraday(stock_ids, market_map=market_map)
+    avg_vols = load_avg_volumes(tuple(stock_ids))
 
     # 每個 (stock_id, signal_date) 的最後記錄狀態，跨 fragment 刷新保留
     if "lm_status_map" not in st.session_state:
@@ -377,9 +379,23 @@ def _live_cards(
             status_map[map_key] = new_st
 
         sig_price = rec.get("price")
-        card = _presenter.present(rec, ld, quote, date_status, overnight_ctx)
+        avg_vol_20d = avg_vols.get(sid)
+        rel_vol = (
+            round(quote.volume / avg_vol_20d, 2)
+            if quote and quote.volume and avg_vol_20d and avg_vol_20d > 0
+            else None
+        )
+        card = _presenter.present(
+            rec,
+            ld,
+            quote,
+            date_status,
+            overnight_ctx,
+            rel_vol=rel_vol,
+            is_live=is_live,
+        )
 
-        # ── Level 1：精簡卡片（即時狀態 + 計劃）──────────────────────────
+        # ── Level 1：精簡卡片（新順序：狀態 → 價格 → 計劃 → 量 → 條件 → 觀察）
         html = f"""
 <div style="border:1px solid {card.border_color}33;border-left:4px solid {card.border_color};
             border-radius:10px;padding:14px 16px;background:#fff;margin-bottom:4px">
@@ -393,35 +409,46 @@ def _live_cards(
     <div style="text-align:right">
       <div style="font-size:1.1rem;font-weight:900;color:{card.signal_color}">
         {card.signal_label}
-        <span style="font-size:0.65rem;color:#aaa;font-weight:400">模型訊號（昨日）</span>
+        <span style="font-size:0.65rem;color:#aaa;font-weight:400">研究觀察訊號</span>
       </div>
     </div>
   </div>
 
-  <!-- 即時價格 -->
-  <div style="display:flex;align-items:baseline;gap:10px;margin-bottom:8px">
-    <div style="font-size:1.5rem;font-weight:800">{card.price_display}</div>
-    {card.delta_html}
+  <!-- 1. 目前進場狀態 + 2. 白話判斷原因 -->
+  <div style="margin-bottom:8px">
+    {card.status_badge_html}
+    <div style="font-size:0.72rem;color:#555;margin-top:4px;line-height:1.5">{card.reason}</div>
   </div>
 
-  <!-- 即時決策狀態 -->
-  <div style="margin-bottom:6px">
-    {card.status_badge_html}
-    <div style="font-size:0.72rem;color:#666;margin-top:4px">{card.reason}</div>
+  <!-- 3. 最新報價 -->
+  <div style="display:flex;align-items:baseline;gap:10px;margin-bottom:4px">
+    <div>
+      <div style="font-size:0.65rem;color:#aaa;margin-bottom:1px">{card.price_label}</div>
+      <div style="font-size:1.5rem;font-weight:800">{card.price_display}</div>
+    </div>
+    <div style="margin-top:12px">{card.delta_html}</div>
   </div>
 
   <!-- 隔夜市場（精簡：風險燈號 + 建議標籤） -->
   {card.overnight_l1_html}
 
-  <!-- 交易計劃摘要 -->
+  <!-- 4. 理想進場區間 + 5. 預期R/R + 6. 成交量 -->
   <div style="font-size:0.68rem;color:#888;background:#f8f9fa;
               border-radius:6px;padding:5px 8px;margin-top:6px">
     {card.plan_str}
     {card.rr_plain_block}
-    <div style="margin-top:5px;font-size:0.65rem;color:#78909c">
-      原交易計畫仍有效
-      <span style="color:#bdbdbd">· 不代表所有買進條件均已成立</span>
-    </div>
+    {card.volume_html}
+  </div>
+
+  <!-- 7. 已滿足/未滿足進場條件 -->
+  {card.conditions_html}
+
+  <!-- 8. 接下來需要觀察什麼 -->
+  {card.next_watch_html}
+
+  <!-- 底部注意 -->
+  <div style="margin-top:6px;font-size:0.63rem;color:#bdbdbd">
+    研究觀察訊號，不代表所有買進條件均已成立，非正式操作指令
   </div>
 </div>"""
 
@@ -429,16 +456,16 @@ def _live_cards(
         with cols[idx % 2]:
             st.html(html)
 
-            with st.expander("🔍 盤中細節", expanded=card.l2_expanded):
+            with st.expander("📊 情境說明", expanded=card.l2_expanded):
                 if card.buy_note_html:
                     st.html(card.buy_note_html)
-                if card.plain_html:
-                    st.html(card.plain_html)
                 if card.drop_html:
                     st.html(card.drop_html)
                 st.html(card.overnight_full_html)
 
-            with st.expander("🧪 原始數值", expanded=False):
+            with st.expander("🔬 進階技術說明", expanded=False):
+                if card.plain_html:
+                    st.html(card.plain_html)
                 col_a, col_b = st.columns(2)
                 with col_a:
                     if sig_price:
@@ -446,13 +473,17 @@ def _live_cards(
                     if ld.intraday_low:
                         st.caption(f"盤中觀察低點：{ld.intraday_low:.1f}")
                     if ld.rr_current is not None and ld.rr_current > 0:
-                        st.caption(f"R/R（以現價計）：{ld.rr_current:.2f}x")
+                        st.caption(f"毛 R/R（現價計）：{ld.rr_current:.2f}x")
                 with col_b:
                     if date_status != "valid":
                         st.caption(f"報價狀態：{date_status}")
                     if cur_price and sig_price:
                         diff_pct = (cur_price - sig_price) / sig_price * 100
                         st.caption(f"vs 訊號價：{diff_pct:+.1f}%")
+                    if rel_vol is not None and avg_vol_20d:
+                        st.caption(
+                            f"量比計算：{rel_vol:.2f}x（當日量/20D日均量 {avg_vol_20d:,.0f}千股）"
+                        )
 
 
 def page_live_monitor(sel_date: date) -> None:

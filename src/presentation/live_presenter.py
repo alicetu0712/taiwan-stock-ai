@@ -34,6 +34,12 @@ class LiveCard:
         str  # HTML: "現在進場划算嗎？" block with net R/R + plain description
     )
 
+    # ── Level 1 extensions ──────────────────────────────────────────────
+    volume_html: str  # HTML: 成交量活躍程度（量比 vs 20D均量）
+    conditions_html: str  # HTML: 已滿足/未滿足進場條件清單
+    next_watch_html: str  # HTML: 接下來需要觀察什麼（依狀態動態）
+    price_label: str  # 盤中即時 / 今日收盤 / 最新報價
+
     # ── Level 2: expander content ───────────────────────────────────────
     buy_note_html: str  # HTML: BUY ≠ good-entry note
     plain_html: str  # HTML: wrapped ld.plain_text
@@ -75,6 +81,8 @@ class LivePresenter:
         quote: object | None,
         date_status: str,
         overnight_ctx: object | None,
+        rel_vol: float | None = None,
+        is_live: bool = False,
     ) -> LiveCard:
         from src.engines.live_decision import LiveStatus
 
@@ -91,6 +99,15 @@ class LivePresenter:
             LiveStatus.WATCHING_LOW,
             LiveStatus.ENTRY_RECONFIRMED,
         )
+
+        if is_live and date_status == "valid":
+            _price_label = "盤中即時"
+        elif date_status == "valid":
+            _price_label = "今日收盤"
+        elif date_status == "stale":
+            _price_label = "上一交易日收盤"
+        else:
+            _price_label = "最新報價"
 
         return LiveCard(
             signal_label=("BUY ★" if trade_signal == "strong_buy" else "BUY"),
@@ -110,6 +127,10 @@ class LivePresenter:
             plan_str=self.plan_str_from_rec(entry_low, entry_high, stop_p, t1),
             rr_display=self.rr_html(ld),
             rr_plain_block=self.rr_plain_block_html(ld),
+            volume_html=self.volume_detail_html(rel_vol),
+            conditions_html=self.entry_conditions_html(ld, entry_low, entry_high),
+            next_watch_html=self.next_watch_html(ld, entry_low, entry_high, stop_p),
+            price_label=_price_label,
             buy_note_html=self.buy_note_html(ld),
             plain_html=self.plain_text_html(ld.plain_text),
             drop_html=(self.drop_scenario_html(ld, sig_price) if sig_price else ""),
@@ -198,6 +219,177 @@ class LivePresenter:
         if pct > 0:
             return f"成交量較預期正常水準多約 {pct}%"
         return f"成交量較預期正常水準少約 {abs(pct)}%"
+
+    @staticmethod
+    def volume_detail_html(rel_vol: float | None) -> str:
+        """成交量活躍程度：量比 + 白話說明。量比=當日成交量/20D日均量。"""
+        if rel_vol is None:
+            return (
+                '<div style="font-size:0.70rem;color:#bbb;margin-top:3px">'
+                "📊 成交量：無 20D 均量資料</div>"
+            )
+        pct = round((rel_vol - 1.0) * 100)
+        if rel_vol >= 1.5:
+            color, word = "#00897b", "成交活躍"
+        elif rel_vol >= 0.8:
+            color, word = "#555", "成交正常"
+        elif rel_vol >= 0.5:
+            color, word = "#f57f17", "成交偏低"
+        else:
+            color, word = "#e53935", "成交清淡"
+        sign = "+" if pct >= 0 else ""
+        return (
+            f'<div style="font-size:0.70rem;margin-top:3px">'
+            f'<span style="color:#888">📊 成交量：</span>'
+            f'<span style="color:{color};font-weight:600">{rel_vol:.1f}x 均量</span>'
+            f'<span style="font-size:0.65rem;color:#aaa;margin-left:5px">'
+            f"{word}（{sign}{pct}%）</span>"
+            f"</div>"
+        )
+
+    @staticmethod
+    def entry_conditions_html(
+        ld: object,
+        entry_low: float | None,
+        entry_high: float | None,
+    ) -> str:
+        """已滿足/未滿足進場條件清單（依狀態動態）。"""
+        from src.engines.live_decision import LiveStatus
+
+        status = getattr(ld, "status", None)
+        cur = getattr(ld, "current_price", None)
+        rr = getattr(ld, "rr_current", None)
+        items: list[tuple[str, str, str]] = []  # (icon, text, color)
+
+        if cur and entry_low and entry_high:
+            mid = (entry_low + entry_high) / 2
+            if entry_low <= cur <= entry_high:
+                items.append(
+                    (
+                        "✅",
+                        f"現價 {cur:.1f} 在進場區間 {entry_low:.1f}–{entry_high:.1f}",
+                        "#2e7d32",
+                    )
+                )
+            elif cur < entry_low:
+                diff_pct = (entry_low - cur) / mid * 100
+                items.append(
+                    (
+                        "⬇️",
+                        f"現價 {cur:.1f} 低於進場區間（差 {diff_pct:.1f}%）",
+                        "#1565c0",
+                    )
+                )
+            else:
+                diff_pct = (cur - entry_high) / mid * 100
+                items.append(
+                    (
+                        "⬆️",
+                        f"現價 {cur:.1f} 高於進場區間（超 {diff_pct:.1f}%）",
+                        "#f57f17",
+                    )
+                )
+
+        if rr is not None and rr > 0:
+            if rr >= 1.0:
+                items.append(("✅", f"R/R {rr:.1f}x（報酬 > 風險）", "#2e7d32"))
+            else:
+                items.append(
+                    ("❌", f"R/R {rr:.1f}x（報酬 < 風險，不建議進場）", "#e53935")
+                )
+
+        if status == LiveStatus.RAPID_DROP:
+            items.append(("⚠️", "今日急跌中，暫緩進場", "#f57f17"))
+        elif status == LiveStatus.WATCHING_LOW:
+            items.append(("🔵", "急跌後觀察低點，等待止穩", "#1565c0"))
+        elif status == LiveStatus.ENTRY_RECONFIRMED:
+            items.append(("🔄", "急跌後技術轉強，條件改善", "#558b2f"))
+        elif status == LiveStatus.CANCEL:
+            items.append(("❌", "已跌破停損，訊號失效", "#e53935"))
+        elif status == LiveStatus.STOP_WARNING:
+            items.append(("🔴", "接近停損，需特別留意", "#c62828"))
+
+        if not items:
+            return ""
+        rows = "".join(
+            f'<div style="font-size:0.70rem;color:{c};margin-top:2px">{icon} {txt}</div>'
+            for icon, txt, c in items
+        )
+        return (
+            '<div style="margin-top:5px;padding:6px 8px;background:#f8f9fa;'
+            'border-radius:6px">' + rows + "</div>"
+        )
+
+    @staticmethod
+    def next_watch_html(
+        ld: object,
+        entry_low: float | None,
+        entry_high: float | None,
+        stop_p: float | None,
+    ) -> str:
+        """接下來需要觀察什麼（依狀態動態，不套用相同文字）。"""
+        from src.engines.live_decision import LiveStatus
+
+        status = getattr(ld, "status", None)
+        cur = getattr(ld, "current_price", None)
+        ilow = getattr(ld, "intraday_low", None)
+
+        if status == LiveStatus.IN_RANGE:
+            txt = (
+                "現價在理想進場區間內。"
+                + (
+                    ""
+                    if entry_low is None
+                    else f"觀察是否維持在 {entry_low:.1f}–{entry_high:.1f}，"
+                )
+                + "確認成交量配合（建議 ≥ 1x 均量）後可考慮進場。"
+            )
+        elif status == LiveStatus.ABOVE_RANGE:
+            if entry_high and cur:
+                diff = cur - entry_high
+                txt = f"現價高出進場上限 {diff:.1f} 元。等待回踩至 {entry_high:.1f} 以下，不追高。"
+            else:
+                txt = "現價高於理想進場區間。等待回踩再評估，不追高。"
+        elif status == LiveStatus.CHASING:
+            txt = "現價明顯高於訊號價，追高風險大。等待較大幅度回踩後再評估。"
+        elif status == LiveStatus.BELOW_RANGE:
+            if stop_p and cur and cur < stop_p:
+                txt = f"現價 {cur:.1f} 已低於停損 {stop_p:.1f}。訊號可能即將失效，建議放棄本次進場。"
+            elif entry_low:
+                txt = f"現價低於進場區間下限 {entry_low:.1f}。若跌破停損則放棄；等待反彈回區間再評估。"
+            else:
+                txt = "現價低於理想進場區間。若跌破停損則放棄進場。"
+        elif status == LiveStatus.RAPID_DROP:
+            if ilow:
+                txt = f"今日急跌，盤中低點 {ilow:.1f}。暫緩進場，等待今日收盤確認方向不再加速下行。"
+            else:
+                txt = "今日急跌中。暫緩進場，等待今日收盤確認方向。"
+        elif status == LiveStatus.WATCHING_LOW:
+            if ilow:
+                txt = f"盤中低點 {ilow:.1f} 守穩中。若現價反彈超過低點 1%，轉為「急跌後轉強」訊號。"
+            else:
+                txt = "觀察低點能否守穩，等待反彈確認方向再決定。"
+        elif status == LiveStatus.ENTRY_RECONFIRMED:
+            txt = "急跌後已轉強，可小心嘗試進場。量能需配合，不追高，停損維持原設定。"
+        elif status == LiveStatus.STOP_WARNING:
+            if stop_p:
+                txt = f"接近停損 {stop_p:.1f}，僅剩極小緩衝空間。若繼續下跌則訊號失效，不建議新倉。"
+            else:
+                txt = "接近停損，風險極高，不建議進場。"
+        elif status == LiveStatus.CANCEL:
+            txt = "已跌破停損，本訊號失效。等待下一個新訊號。"
+        elif status == LiveStatus.DATE_UNKNOWN:
+            txt = "報價日期未確認，無法判斷進場時機。等待盤中確認。"
+        else:
+            return ""
+
+        return (
+            '<div style="margin-top:6px;padding:6px 8px;background:#fffde7;'
+            'border-left:3px solid #f9a825;border-radius:0 6px 6px 0">'
+            '<div style="font-size:0.65rem;color:#9e9e9e;margin-bottom:2px">👀 接下來觀察</div>'
+            f'<div style="font-size:0.70rem;color:#555;line-height:1.5">{txt}</div>'
+            "</div>"
+        )
 
     @classmethod
     def rr_html(cls, ld: object) -> str:

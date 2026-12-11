@@ -863,89 +863,131 @@ def page_data_health() -> None:
     st.markdown("---")
 
     # ── Pipeline 健康度 ─────────────────────────────────────
+    st.markdown(
+        '<div style="margin-top:8px"></div>',
+        unsafe_allow_html=True,
+    )
     st.markdown("#### 🔧 Pipeline 健康度")
+    st.markdown(
+        '<div style="margin-top:16px"></div>',
+        unsafe_allow_html=True,
+    )
+
     ph = m.get("pipeline_health", {})
-    ph_cols = st.columns(4)
-    with ph_cols[0]:
-        unfilled = ph.get("fs_unfilled_past", 0)
-        c = _RED if unfilled > 0 else _GREEN
-        st.markdown(
-            f'<div style="text-align:center;padding:10px;border-radius:8px;'
-            f'border:2px solid {c}20;background:{c}10">'
-            f'<div style="font-size:1.4rem;font-weight:800;color:{c}">{unfilled}</div>'
-            f'<div style="font-size:0.72rem;color:#666">未填入執行價<br>'
-            f"<small>(過去 NEXT_OPEN 訊號缺 execution_price)</small></div>"
-            f"</div>",
-            unsafe_allow_html=True,
-        )
-    with ph_cols[1]:
-        outcomes_pend = ph.get("fs_outcomes_pending", 0)
-        c = _YELLOW if outcomes_pend > 0 else _GREEN
-        st.markdown(
-            f'<div style="text-align:center;padding:10px;border-radius:8px;'
-            f'border:2px solid {c}20;background:{c}10">'
-            f'<div style="font-size:1.4rem;font-weight:800;color:{c}">{outcomes_pend}</div>'
-            f'<div style="font-size:0.72rem;color:#666">績效待計算<br>'
-            f"<small>(trade_date ≤ 30d 前但 outcomes_computed_at IS NULL)</small></div>"
-            f"</div>",
-            unsafe_allow_html=True,
-        )
-    with ph_cols[2]:
-        foe_total = ph.get("foe_total", 0)
-        c = _GREEN if foe_total > 0 else _GRAY
-        st.markdown(
-            f'<div style="text-align:center;padding:10px;border-radius:8px;'
-            f'border:2px solid {c}20;background:{c}10">'
-            f'<div style="font-size:1.4rem;font-weight:800;color:{c}">{foe_total:,}</div>'
-            f'<div style="font-size:0.72rem;color:#666">foe_v1 已計算結果<br>'
-            f"<small>(Forward Outcome Evaluation 總筆數)</small></div>"
-            f"</div>",
-            unsafe_allow_html=True,
-        )
-    with ph_cols[3]:
-        last_mat = ph.get("foe_latest_matured")
-        if last_mat is None:
-            mat_label = "尚無成熟訊號"
-            c = _GRAY
-        else:
-            mat_date = last_mat.date() if hasattr(last_mat, "date") else last_mat
-            mat_label = str(mat_date)
-            c = _GREEN
-        st.markdown(
-            f'<div style="text-align:center;padding:10px;border-radius:8px;'
-            f'border:2px solid {c}20;background:{c}10">'
-            f'<div style="font-size:1.1rem;font-weight:800;color:{c}">{mat_label}</div>'
-            f'<div style="font-size:0.72rem;color:#666">最新 foe_v1 成熟日<br>'
-            f"<small>(horizon_20d_matured_at)</small></div>"
-            f"</div>",
-            unsafe_allow_html=True,
-        )
-    if ph.get("fs_unfilled_past", 0) > 0:
+    unfilled = ph.get("fs_unfilled_past", 0)
+    outcomes_pend = ph.get("fs_outcomes_pending", 0)
+    foe_total = ph.get("foe_total", 0)
+    last_mat = ph.get("foe_latest_matured")
+
+    _c_unfilled = _RED if unfilled > 0 else _GREEN
+    _c_pend = _YELLOW if outcomes_pend > 0 else _GREEN
+    _c_foe = _GREEN if foe_total > 0 else _GRAY
+    if last_mat is None:
+        _mat_label, _c_mat = "尚無成熟訊號", _GRAY
+    else:
+        _mat_d = last_mat.date() if hasattr(last_mat, "date") else last_mat
+        _mat_label, _c_mat = str(_mat_d), _GREEN
+
+    # 四欄 KPI：中性卡片，僅數值著色；CSS grid 在窄螢幕自動折為兩欄
+    _kpi_card = (
+        "padding:20px 24px;border-radius:10px;border:1px solid #e8e8e8;"
+        "background:#fff;text-align:center;"
+        "display:flex;flex-direction:column;align-items:center;justify-content:center;"
+        "min-height:88px;"
+    )
+    st.markdown(
+        '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:20px">'
+        f'<div style="{_kpi_card}">'
+        f'<div style="font-size:1.6rem;font-weight:800;color:{_c_unfilled};line-height:1.2">{unfilled}</div>'
+        '<div style="font-size:0.78rem;color:#555;margin-top:6px;line-height:1.6">執行價格缺漏</div>'
+        "</div>"
+        f'<div style="{_kpi_card}">'
+        f'<div style="font-size:1.6rem;font-weight:800;color:{_c_pend};line-height:1.2">{outcomes_pend:,}</div>'
+        '<div style="font-size:0.78rem;color:#555;margin-top:6px;line-height:1.6">尚未完成績效統計</div>'
+        "</div>"
+        f'<div style="{_kpi_card}">'
+        f'<div style="font-size:1.6rem;font-weight:800;color:{_c_foe};line-height:1.2">{foe_total:,}</div>'
+        '<div style="font-size:0.78rem;color:#555;margin-top:6px;line-height:1.6">前向評估紀錄</div>'
+        "</div>"
+        f'<div style="{_kpi_card}">'
+        f'<div style="font-size:1.1rem;font-weight:800;color:{_c_mat};line-height:1.2">{_mat_label}</div>'
+        '<div style="font-size:0.78rem;color:#555;margin-top:6px;line-height:1.6">最新評估成熟日</div>'
+        "</div>"
+        "</div>",
+        unsafe_allow_html=True,
+    )
+
+    st.markdown(
+        '<div style="margin-top:32px"></div>',
+        unsafe_allow_html=True,
+    )
+
+    # 執行價格缺漏警示（簡明敘述，不提內部函式名稱）
+    if unfilled > 0:
         st.warning(
-            f"⚠️  {ph['fs_unfilled_past']} 筆 NEXT_OPEN 訊號的 execution_date ≤ 昨日但 execution_price 仍為 NULL。"
-            "表示至少有一個交易日的 pipeline 未成功執行 `fill_execution_prices()`。"
-            "請手動補跑對應日期：`python scripts/run_daily.py --date YYYY-MM-DD`"
+            f"⚠️ {unfilled} 筆訊號的執行價格缺漏：進場日已過，但執行價格尚未填入。"
+            "請確認對應日期的 pipeline 是否正常執行。"
         )
-    if ph.get("fs_outcomes_pending", 0) > 0:
-        has_20d = ph.get("fs_pending_has_20d", 0)
-        null_exec = ph.get("fs_pending_null_exec", 0)
-        pend_total = ph["fs_outcomes_pending"]
-        no_20d = pend_total - has_20d
-        lines = [
-            f"ℹ️  {pend_total:,} 筆訊號（trade_date ≤ 30 天前）的 outcomes_computed_at 為 NULL，分類如下：",
-            f"- **{has_20d:,} 筆**：20D 報酬已計算，等待 60D 成熟（進場後約 3 個月）後鎖定最終績效 — 正常進行中",
-        ]
-        if no_20d > 0:
-            _null_note = (
-                f"（其中 {null_exec} 筆 execution_date = NULL）"
-                if null_exec > 0
-                else ""
+
+    # 績效計算進度（三組互斥，合計 = outcomes_pend）
+    if outcomes_pend > 0:
+        _has_20d = ph.get("fs_pending_has_20d", 0)
+        _null_exec = ph.get("fs_pending_null_exec", 0)
+        # 無 20D 且有進場日 = 其餘（三組互斥）
+        _no_20d_exec = max(0, outcomes_pend - _has_20d - _null_exec)
+        _prog_pct = _has_20d / outcomes_pend if outcomes_pend > 0 else 0.0
+
+        st.markdown(
+            '<div style="font-size:0.9rem;font-weight:600;color:#333;margin-bottom:8px">'
+            "績效計算進度"
+            "</div>",
+            unsafe_allow_html=True,
+        )
+        st.progress(
+            _prog_pct,
+            text=f"20D 完成率 {_prog_pct * 100:.0f}%（{_has_20d:,} / {outcomes_pend:,} 筆）",
+        )
+
+        _sub_card = (
+            "padding:16px 20px;border-radius:8px;border:1px solid #e8e8e8;"
+            "background:#fafafa;text-align:center;"
+        )
+        _c_b = _YELLOW if _no_20d_exec > 0 else _GRAY
+        _c_c = _RED if _null_exec > 0 else _GRAY
+        st.markdown(
+            '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:16px;margin-top:16px">'
+            f'<div style="{_sub_card}">'
+            f'<div style="font-size:1.3rem;font-weight:700;color:{_GREEN};line-height:1.2">{_has_20d:,}</div>'
+            '<div style="font-size:0.78rem;color:#555;margin-top:6px;line-height:1.6">'
+            "20D 已完成<br>"
+            '<span style="color:#888;font-size:0.72rem">正常等待 60D 成熟</span></div>'
+            "</div>"
+            f'<div style="{_sub_card}">'
+            f'<div style="font-size:1.3rem;font-weight:700;color:{_c_b};line-height:1.2">{_no_20d_exec:,}</div>'
+            '<div style="font-size:0.78rem;color:#555;margin-top:6px;line-height:1.6">'
+            "20D 尚未完成<br>"
+            '<span style="color:#888;font-size:0.72rem">有進場日期，等待計算</span></div>'
+            "</div>"
+            f'<div style="{_sub_card}">'
+            f'<div style="font-size:1.3rem;font-weight:700;color:{_c_c};line-height:1.2">{_null_exec:,}</div>'
+            '<div style="font-size:0.78rem;color:#555;margin-top:6px;line-height:1.6">'
+            "缺少進場日期<br>"
+            '<span style="color:#888;font-size:0.72rem">無法自動計算</span></div>'
+            "</div>"
+            "</div>",
+            unsafe_allow_html=True,
+        )
+
+        with st.expander("技術細節"):
+            _total_check = _has_20d + _no_20d_exec + _null_exec
+            st.caption(
+                f"篩選條件：trade_date ≤ 30 天前、outcomes_computed_at IS NULL、"
+                f"decision_label IS NOT NULL、is_valid IS NOT FALSE。\n\n"
+                f"三組互斥，合計 {_total_check:,} 筆（= 尚未完成 {outcomes_pend:,} 筆）：\n"
+                f"- 20D 已完成（fwd_return_20d IS NOT NULL）：{_has_20d:,} 筆\n"
+                f"- 20D 未完成且有進場日（execution_date IS NOT NULL）：{_no_20d_exec:,} 筆\n"
+                f"- 無進場日（execution_date IS NULL）：{_null_exec:,} 筆"
             )
-            lines.append(
-                f"- **{no_20d:,} 筆**{_null_note}：20D 尚未計算，可能股價資料不足或無進場日，下次 pipeline 自動重試"
-            )
-        lines.append("每日 pipeline 自動執行 compute_signal_outcomes()，無需手動介入。")
-        st.info("\n".join(lines))
 
     st.markdown("---")
 

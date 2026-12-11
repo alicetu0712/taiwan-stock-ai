@@ -16,6 +16,7 @@ from dashboard.loaders import (
     load_evidence_stats,
     load_exec_logs,
     load_latest_completed_date,
+    load_market_breadth,
     load_market_health,
     load_pipeline_funnel,
     load_report,
@@ -1869,26 +1870,45 @@ def page_today(selected_date: date) -> None:
     except Exception:
         recs_cnt = int(today_log.iloc[0]["recs"]) if not today_log.empty else 0
 
-    # 漲跌家數顯示邏輯：
-    # - mkt 無 'up'/'down' key (N/A in report) → '—'（資料缺失）
-    # - up==down=='0' 時舊報告可能是資料缺失，顯示警告
+    # 漲跌家數：優先從 DailyReport 取，N/A 時計算自 daily_prices.change_pct
     _up_raw = mkt.get("up")
     _down_raw = mkt.get("down")
     _breadth_suspect = _up_raw == "0" and _down_raw == "0"
-    up_display = _up_raw if _up_raw is not None else "—"
-    down_display = _down_raw if _down_raw is not None else "—"
-    if _breadth_suspect:
+
+    _computed_breadth: dict = {}
+    if _up_raw is None or _breadth_suspect:
+        _computed_breadth = load_market_breadth(selected_date) or {}
+
+    if _computed_breadth:
+        _cb_up = _computed_breadth["up"]
+        _cb_down = _computed_breadth["down"]
+        _cb_flat = _computed_breadth.get("flat", 0)
+        _cb_analyzed = _computed_breadth.get("analyzed", 0)
+        _cb_total = _computed_breadth.get("total", 0)
+        _cb_date = _computed_breadth.get("data_date", str(selected_date))
+        up_display = f"{_cb_up:,}"
+        down_display = f"{_cb_down:,}"
+        _breadth_ok = True
+        _bdth_extra = (
+            f"平 {_cb_flat:,}　涵蓋 {_cb_analyzed:,}/{_cb_total:,} 檔　計算自股價資料庫"
+            + (f"（{_cb_date}，非即日）" if _cb_date != str(selected_date) else "")
+        )
+    elif not _breadth_suspect and _up_raw is not None:
+        up_display = _up_raw
+        down_display = _down_raw
+        _breadth_ok = True
+        _bdth_extra = ""
+    else:
         up_display = "—"
         down_display = "—"
+        _breadth_ok = False
+        _bdth_extra = ""
 
     # 情緒標籤（含資料來源標示）
-    # _breadth_ok: 漲跌家數可信；_has_index: 有指數漲跌幅可作為回落依據
-    _breadth_ok = not _breadth_suspect and _up_raw is not None
     _has_index = idx_chg not in ("—", None, "")
     _sentiment_known = sentiment in ("Bullish", "Bearish", "Neutral")
 
     if not _sentiment_known:
-        # 報告沒有情緒欄位
         sentiment_html = "⚪ 資料不足，暫不判斷"
         breadth_note = ""
     else:
@@ -1899,7 +1919,6 @@ def page_today(selected_date: date) -> None:
         else:
             sentiment_html = "⚪ 中性"
 
-        # 當漲跌家數不可信時，標示情緒依指數趨勢判斷
         if not _breadth_ok:
             if _has_index:
                 sentiment_html += (
@@ -1907,11 +1926,15 @@ def page_today(selected_date: date) -> None:
                     "依指數趨勢</div>"
                 )
             else:
-                # 指數資料也不完整
                 sentiment_html = "⚪ 資料不足，暫不判斷"
 
         breadth_note = ""
-        if not _breadth_ok:
+        if _bdth_extra:
+            breadth_note = (
+                f'<div style="font-size:0.62rem;color:#78909c;margin-top:2px">'
+                f"{_bdth_extra}</div>"
+            )
+        elif not _breadth_ok:
             breadth_note = (
                 '<div style="font-size:0.65rem; color:#f39c12; margin-top:2px">'
                 "漲跌家數資料不足</div>"

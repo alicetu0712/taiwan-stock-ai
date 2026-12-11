@@ -300,9 +300,10 @@ def _section_progress_summary(df: pd.DataFrame):
             "已有初步數據，但樣本尚不足以得出穩健結論，請謹慎解讀。"
         )
     else:
-        st.success(
-            f"✅ **已有 {n_matured_20d} 筆完成 20D 觀察，{n_matured_60d} 筆完成 60D 觀察。**  \n"
-            "可開始進行初步統計評估，詳見下方 B 節績效摘要。"
+        st.info(
+            f"📊 **已有 {n_matured_20d} 筆完成 20D 觀察，{n_matured_60d} 筆完成 60D 觀察。**  \n"
+            "詳見下方 B 節績效摘要（包含實際獲利勝率、打敗大盤比例及 Profit Factor）。  \n"
+            "樣本數持續累積中；資料不足時結論需謹慎。"
         )
 
 
@@ -340,29 +341,42 @@ def _section_performance(df: pd.DataFrame):
     )
 
     def _perf_card(label_period: str, valid: pd.DataFrame, n: int):
+        _empty = {
+            "label": label_period,
+            "n": 0,
+            "avg_return": None,
+            "median_return": None,
+            "avg_alpha": None,
+            "beat_market_rate": None,
+            "actual_win_rate": None,
+            "avg_profit": None,
+            "avg_loss": None,
+            "profit_factor": None,
+            "avg_mae": None,
+            "avg_mfe": None,
+        }
         if n == 0:
-            return {
-                "label": label_period,
-                "n": 0,
-                "avg_return": None,
-                "avg_alpha": None,
-                "win_rate": None,
-                "avg_mae": None,
-                "avg_mfe": None,
-            }
-        win_rate = (
-            valid["alpha_20d" if "20" in label_period else "alpha_60d"] > 0
-        ).mean() * 100
+            return _empty
         ret_col = "return_20d" if "20" in label_period else "return_60d"
         alp_col = "alpha_20d" if "20" in label_period else "alpha_60d"
         mae_col = "mae_20d" if "20" in label_period else "mae_60d"
         mfe_col = "mfe_20d" if "20" in label_period else "mfe_60d"
+        pos_rets = valid.loc[valid[ret_col] > 0, ret_col]
+        neg_rets = valid.loc[valid[ret_col] < 0, ret_col]
+        pf = None
+        if not pos_rets.empty and not neg_rets.empty:
+            pf = round(pos_rets.sum() / abs(neg_rets.sum()), 2)
         return {
             "label": label_period,
             "n": n,
             "avg_return": valid[ret_col].mean(),
+            "median_return": valid[ret_col].median(),
             "avg_alpha": valid[alp_col].mean(),
-            "win_rate": win_rate,
+            "beat_market_rate": (valid[alp_col] > 0).mean() * 100,
+            "actual_win_rate": (valid[ret_col] > 0).mean() * 100,
+            "avg_profit": pos_rets.mean() if not pos_rets.empty else None,
+            "avg_loss": neg_rets.mean() if not neg_rets.empty else None,
+            "profit_factor": pf,
             "avg_mae": valid[mae_col].mean(),
             "avg_mfe": valid[mfe_col].mean(),
         }
@@ -397,6 +411,34 @@ def _section_performance(df: pd.DataFrame):
         "尚無完成 60D 觀察的記錄。</div>"
     )
 
+    def _pf_fmt(v):
+        return f"{v:.2f}" if v is not None else "—"
+
+    def _win_fmt(v):
+        return f"{v:.1f}%" if v is not None else "—"
+
+    def _alpha_conclusion(avg_alpha, n):
+        if avg_alpha is None or n < 10:
+            return ""
+        if avg_alpha < -0.5:
+            return (
+                f'<div style="font-size:0.72rem;color:#c62828;margin-top:6px;'
+                f'padding:5px 8px;background:#ffebee;border-radius:6px">'
+                f"⚠️ 平均落後大盤 {abs(avg_alpha):.2f}%。p 值顯著但方向為負，"
+                f"不代表策略有效。需繼續觀察。</div>"
+            )
+        if avg_alpha > 0.5:
+            return (
+                f'<div style="font-size:0.72rem;color:#2e7d32;margin-top:6px;'
+                f'padding:5px 8px;background:#e8f5e9;border-radius:6px">'
+                f"📊 平均超越大盤 {avg_alpha:.2f}%。樣本仍在累積，需繼續觀察。</div>"
+            )
+        return (
+            '<div style="font-size:0.72rem;color:#78909c;margin-top:6px;'
+            'padding:5px 8px;background:#f5f5f5;border-radius:6px">'
+            "📊 目前 Alpha ≈ 0，績效接近大盤。</div>"
+        )
+
     st.html(f"""
 <style>
 @media (max-width: 640px) {{
@@ -416,20 +458,34 @@ def _section_performance(df: pd.DataFrame):
       <div style="text-align:center;padding:8px">
         <div style="font-size:0.68rem;color:#888;margin-bottom:3px">平均報酬</div>
         <div style="font-size:1.1rem;font-weight:800;color:{_color_val(p20['avg_return'])}">{_fmt(p20['avg_return'])}</div>
+        <div style="font-size:0.65rem;color:#aaa">中位 {_fmt(p20['median_return'])}</div>
+      </div>
+      <div style="text-align:center;padding:8px">
+        <div style="font-size:0.68rem;color:#888;margin-bottom:3px">實際獲利勝率</div>
+        <div style="font-size:1.1rem;font-weight:800;color:#1a1a2e">{_win_fmt(p20['actual_win_rate'])}</div>
+        <div style="font-size:0.65rem;color:#aaa">報酬 &gt; 0</div>
       </div>
       <div style="text-align:center;padding:8px">
         <div style="font-size:0.68rem;color:#888;margin-bottom:3px">超額報酬（Alpha）</div>
         <div style="font-size:1.1rem;font-weight:800;color:{_color_val(p20['avg_alpha'])}">{_fmt(p20['avg_alpha'])}</div>
+        <div style="font-size:0.65rem;color:#aaa">vs 0050</div>
       </div>
       <div style="text-align:center;padding:8px">
-        <div style="font-size:0.68rem;color:#888;margin-bottom:3px">勝率（Alpha &gt; 0）</div>
-        <div style="font-size:1.1rem;font-weight:800;color:#1a1a2e">{f"{p20['win_rate']:.1f}%" if p20['win_rate'] is not None else "—"}</div>
+        <div style="font-size:0.68rem;color:#888;margin-bottom:3px">打敗大盤比例</div>
+        <div style="font-size:1.1rem;font-weight:800;color:#1a1a2e">{_win_fmt(p20['beat_market_rate'])}</div>
+        <div style="font-size:0.65rem;color:#aaa">Alpha &gt; 0</div>
+      </div>
+      <div style="text-align:center;padding:8px">
+        <div style="font-size:0.68rem;color:#888;margin-bottom:3px">Profit Factor</div>
+        <div style="font-size:1.1rem;font-weight:800;color:#1a1a2e">{_pf_fmt(p20['profit_factor'])}</div>
+        <div style="font-size:0.65rem;color:#aaa">獲利/虧損</div>
       </div>
       <div style="text-align:center;padding:8px">
         <div style="font-size:0.68rem;color:#888;margin-bottom:3px">平均最大回撤（MAE）</div>
         <div style="font-size:1.1rem;font-weight:800;color:#c62828">{_fmt(p20['avg_mae'])}</div>
       </div>
     </div>
+    {_alpha_conclusion(p20['avg_alpha'], n20)}
     {('<div style="font-size:0.72rem;color:#78909c;margin-top:8px;padding-top:8px;border-top:1px solid #e0e0e0">'
       + _EVIDENCE_PRESENTER.sample_strength(n20).label + '：' +
       ('初步數字供參考，尚不具統計意義。' if n20 < 30 else '已有一定樣本，但仍需繼續累積。')
@@ -446,20 +502,34 @@ def _section_performance(df: pd.DataFrame):
       <div style="text-align:center;padding:8px">
         <div style="font-size:0.68rem;color:#888;margin-bottom:3px">平均報酬</div>
         <div style="font-size:1.1rem;font-weight:800;color:{_color_val(p60['avg_return'])}">{_fmt(p60['avg_return'])}</div>
+        <div style="font-size:0.65rem;color:#aaa">中位 {_fmt(p60['median_return'])}</div>
+      </div>
+      <div style="text-align:center;padding:8px">
+        <div style="font-size:0.68rem;color:#888;margin-bottom:3px">實際獲利勝率</div>
+        <div style="font-size:1.1rem;font-weight:800;color:#1a1a2e">{_win_fmt(p60['actual_win_rate'])}</div>
+        <div style="font-size:0.65rem;color:#aaa">報酬 &gt; 0</div>
       </div>
       <div style="text-align:center;padding:8px">
         <div style="font-size:0.68rem;color:#888;margin-bottom:3px">超額報酬（Alpha）</div>
         <div style="font-size:1.1rem;font-weight:800;color:{_color_val(p60['avg_alpha'])}">{_fmt(p60['avg_alpha'])}</div>
+        <div style="font-size:0.65rem;color:#aaa">vs 0050</div>
       </div>
       <div style="text-align:center;padding:8px">
-        <div style="font-size:0.68rem;color:#888;margin-bottom:3px">勝率（Alpha &gt; 0）</div>
-        <div style="font-size:1.1rem;font-weight:800;color:#1a1a2e">{f"{p60['win_rate']:.1f}%" if p60['win_rate'] is not None else "—"}</div>
+        <div style="font-size:0.68rem;color:#888;margin-bottom:3px">打敗大盤比例</div>
+        <div style="font-size:1.1rem;font-weight:800;color:#1a1a2e">{_win_fmt(p60['beat_market_rate'])}</div>
+        <div style="font-size:0.65rem;color:#aaa">Alpha &gt; 0</div>
+      </div>
+      <div style="text-align:center;padding:8px">
+        <div style="font-size:0.68rem;color:#888;margin-bottom:3px">Profit Factor</div>
+        <div style="font-size:1.1rem;font-weight:800;color:#1a1a2e">{_pf_fmt(p60['profit_factor'])}</div>
+        <div style="font-size:0.65rem;color:#aaa">獲利/虧損</div>
       </div>
       <div style="text-align:center;padding:8px">
         <div style="font-size:0.68rem;color:#888;margin-bottom:3px">平均最大回撤（MAE）</div>
         <div style="font-size:1.1rem;font-weight:800;color:#c62828">{_fmt(p60['avg_mae'])}</div>
       </div>
     </div>
+    {_alpha_conclusion(p60['avg_alpha'], n60)}
     {_note60}
   </div>
 </div>""")
