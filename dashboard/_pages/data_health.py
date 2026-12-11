@@ -258,10 +258,12 @@ def _load_health_metrics() -> dict:
             for d, cnt in ar_cutoff_rows
             if d not in fs_dates_set
         ]
+        first_fs_date = s.query(func.min(ForwardSignal.trade_date)).scalar()
         metrics["forward_signal"] = {
             "latest": fs_latest,
             "total": fs_total,
             "cutoff": RESEARCH_CUTOFF_DATE,
+            "first_date": first_fs_date,
             "missing_dates": missing_fs_dates,
         }
 
@@ -351,9 +353,13 @@ def _render_source_row(
     latest_date,
     detail: str,
     extra: str = "",
+    badge_override: tuple | None = None,
 ) -> None:
-    """渲染一行資料來源狀態。"""
-    days_old, color, freshness_label = _staleness(latest_date)
+    """渲染一行資料來源狀態。badge_override=(color, label) 可覆蓋自動計算的新鮮度標示。"""
+    if badge_override:
+        color, freshness_label = badge_override
+    else:
+        _, color, freshness_label = _staleness(latest_date)
     cols = st.columns([2, 2, 2, 3])
     with cols[0]:
         st.markdown(f"**{icon} {label}**")
@@ -526,7 +532,7 @@ def _render_plain_summary(m: dict) -> None:
             else date.fromisoformat(str(chip_latest))
         )
         chip_days = (today - chip_date).days
-        if chip_days > 7:
+        if chip_days > 1:
             issues.append(
                 f"三大法人資料 {chip_days} 天未更新（最後：{chip_date}，籌碼分使用此舊資料）"
             )
@@ -660,24 +666,47 @@ def page_data_health() -> None:
         f"{price_m.get('latest_cnt', 0):,} 檔 (今日) ／ 總計 {price_m.get('total', 0):,} 筆",
     )
 
-    # 三大法人
+    # 三大法人 — 每個交易日都應更新，使用 1 天為 GREEN 閾值（2+ 天 = YELLOW）
+    _chip_latest = chip_m.get("latest")
+    if _chip_latest:
+        _chip_days = (date.today() - _chip_latest).days
+        if _chip_days == 0:
+            _chip_badge = (_GREEN, "今日")
+        elif _chip_days == 1:
+            _chip_badge = (_GREEN, "昨日")
+        elif _chip_days <= 5:
+            _chip_badge = (_YELLOW, f"{_chip_days} 天前")
+        else:
+            _chip_badge = (_RED, f"{_chip_days} 天前 ⚠️")
+    else:
+        _chip_badge = (_GRAY, "無資料")
     _render_source_row(
         "三大法人",
         "📊",
-        chip_m.get("latest"),
+        _chip_latest,
         f"{chip_m.get('latest_cnt', 0):,} 檔 (最新交易日)",
+        badge_override=_chip_badge,
     )
 
-    # 財務年報（官方年報，quarter=0）
-    fin_latest_str = (
-        f"{fin_m.get('latest_year')} 年度" if fin_m.get("latest_year") else "—"
-    )
+    # 財務年報（官方年報，quarter=0）— 以年度顯示，不用每日日期新鮮度
+    _fin_year = fin_m.get("latest_year") or 0
+    _this_year = date.today().year
+    if _fin_year >= _this_year - 1:
+        _fin_badge = (_GREEN, f"{_fin_year} 年度")
+    elif _fin_year >= _this_year - 2:
+        _fin_badge = (_YELLOW, f"{_fin_year} 年度")
+    elif _fin_year > 0:
+        _fin_badge = (_RED, f"{_fin_year} 年度 ⚠️")
+    else:
+        _fin_badge = (_GRAY, "無資料")
+    fin_latest_str = f"{_fin_year} 年度" if _fin_year else "—"
     _render_source_row(
         "財務年報",
         "📈",
         None,
         f"{fin_m.get('stocks', 0):,} 檔有資料 (覆蓋 {fin_m.get('coverage_pct', 0):.1f}%，分母：{fin_m.get('universe_size', 0):,} 合格股)",
         f"最新：{fin_latest_str}",
+        badge_override=_fin_badge,
     )
 
     # 財務季報（FinMind，額外參考資料）
@@ -687,24 +716,42 @@ def page_data_health() -> None:
         if fq_m.get("latest_year")
         else "—"
     )
+    _fq_year = fq_m.get("latest_year") or 0
+    if _fq_year >= _this_year - 1:
+        _fq_badge = (_GREEN, fq_str)
+    elif _fq_year > 0:
+        _fq_badge = (_YELLOW, fq_str)
+    else:
+        _fq_badge = (_GRAY, "無資料")
     _render_source_row(
         "季報（FinMind）",
         "📊",
         None,
         f"{fq_m.get('stocks', 0):,} 檔有資料（額外參考）",
         f"最新：{fq_str}",
+        badge_override=_fq_badge,
     )
 
-    # 融資融券（FinMind）
+    # 融資融券（FinMind）— 只有 FinMind 免費版限制的 3 檔，明確標示覆蓋率
     mt_m = m.get("margin", {})
+    _mt_cnt = mt_m.get("latest_cnt", 0)
+    _analysis_size = fin_m.get("universe_size", 724)
+    _mt_cov_pct = round(_mt_cnt / _analysis_size * 100, 1) if _analysis_size > 0 else 0
+    _mt_cov_note = (
+        f"（覆蓋率 {_mt_cov_pct:.1f}%，FinMind 免費版限制）"
+        if _mt_cnt < 100
+        else f"（覆蓋率 {_mt_cov_pct:.1f}%）"
+    )
+    _mt_badge = None if _mt_cnt >= 100 else (_YELLOW, f"{_mt_cnt} 檔")
     _render_source_row(
         "融資融券",
         "📉",
         mt_m.get("latest"),
-        f"{mt_m.get('latest_cnt', 0):,} 檔 (最新交易日)",
+        f"{_mt_cnt:,} 檔 (最新交易日){_mt_cov_note}",
+        badge_override=_mt_badge,
     )
 
-    # 月營收
+    # 月營收 — 以年/月顯示，月報在次月 10 日前發布
     rev_m = m.get("revenue", {})
     rev_str = (
         f"{rev_m.get('latest_year')}/{rev_m.get('latest_month'):02d}"
@@ -712,12 +759,32 @@ def page_data_health() -> None:
         else "—"
     )
     rev_cov = rev_m.get("coverage_pct", 0.0)
+    _rev_year = rev_m.get("latest_year") or 0
+    _rev_month = rev_m.get("latest_month") or 0
+    if _rev_year and _rev_month:
+        # 月營收在次月 10 日前發布，計算以發布日為基準的天數
+        _pub_month = _rev_month % 12 + 1
+        _pub_year = _rev_year if _rev_month < 12 else _rev_year + 1
+        try:
+            _pub_date = date(_pub_year, _pub_month, 10)
+            _rev_days = (date.today() - _pub_date).days
+            if _rev_days <= 7:
+                _rev_badge = (_GREEN, rev_str)
+            elif _rev_days <= 45:
+                _rev_badge = (_YELLOW, rev_str)
+            else:
+                _rev_badge = (_RED, f"{rev_str} ⚠️")
+        except Exception:
+            _rev_badge = (_GRAY, rev_str)
+    else:
+        _rev_badge = (_GRAY, "無資料")
     _render_source_row(
         "月營收",
         "📉",
         None,
         f"{rev_m.get('stocks', 0):,} 檔有資料 (覆蓋 {rev_cov:.1f}%)",
         f"最新：{rev_str}",
+        badge_override=_rev_badge,
     )
 
     # 研究推薦
@@ -743,7 +810,12 @@ def page_data_health() -> None:
     ph_local = m.get("pipeline_health", {})
     fs_outcomes_pend = ph_local.get("fs_outcomes_pending", 0)
     fs_complete = ph_local.get("fs_outcomes_complete", 0)
-    fs_detail = f"總計 {fs_m.get('total', 0):,} 筆（已鎖定 {fs_complete:,}，待 60D {fs_outcomes_pend:,}）"
+    _fs_has_20d = ph_local.get("fs_pending_has_20d", 0)
+    _fs_no_20d = max(0, fs_outcomes_pend - _fs_has_20d)
+    fs_detail = (
+        f"總計 {fs_m.get('total', 0):,} 筆（已鎖定 {fs_complete:,}，"
+        f"20D已計算 {_fs_has_20d:,}，待計算 {_fs_no_20d:,}）"
+    )
     fs_extra = (
         f"🔴 {len(fs_missing)} 個缺失日期"
         if fs_missing
@@ -878,7 +950,7 @@ def page_data_health() -> None:
     if price_latest and (date.today() - price_latest).days > 3:
         warnings.append(f"⚠️  股價資料已 {(date.today() - price_latest).days} 天未更新")
     chip_latest = chip_m.get("latest")
-    if chip_latest and (date.today() - chip_latest).days > 3:
+    if chip_latest and (date.today() - chip_latest).days > 1:
         warnings.append(f"⚠️  法人資料已 {(date.today() - chip_latest).days} 天未更新")
     if fin_m.get("coverage_pct", 100) < 50:
         warnings.append(
@@ -887,37 +959,60 @@ def page_data_health() -> None:
     if rec_m.get("last_30d", 0) == 0:
         warnings.append("⚠️  近 30 天無任何推薦記錄，請確認分析流程是否正常運行")
 
-    # Forward Signal 缺失日期（最嚴重，獨立顯示在最前面）
+    # Forward Signal 缺失日期 — 區分「部署前歷史缺口」與「部署後 pipeline 錯誤」
     fs_m = m.get("forward_signal", {})
     fs_missing = fs_m.get("missing_dates", [])
+    _first_fs = fs_m.get("first_date")
     if fs_missing:
-        st.markdown("#### 🔴 Forward Signal 缺失警告")
-        st.error(
-            f"**偵測到 {len(fs_missing)} 個缺失日期** — "
-            "這些天有 `analysis_results` 但 `forward_signals` 未寫入。\n\n"
-            "該日的預測記錄**永遠無法補回**（補寫即不再是真正的 append-only OOS）。\n\n"
-            "請確認 `main.py` 的 `write_forward_signals()` 是否因例外而靜默失敗。"
-        )
-        missing_rows = [
-            {
-                "日期": str(row["date"]),
-                "analysis_results 筆數": row["ar_cnt"],
-                "forward_signals": "❌ 缺失",
-            }
-            for row in fs_missing
+        # 部署前：早於第一筆 FS 的日期，屬正常歷史缺口
+        pre_deploy = [
+            r for r in fs_missing if _first_fs and r["date"] < _first_fs
         ]
-        import pandas as _pd
+        # 部署後：FS 功能存在但缺失，屬 pipeline 錯誤
+        post_deploy = [
+            r for r in fs_missing if not _first_fs or r["date"] >= _first_fs
+        ]
 
-        st.dataframe(
-            _pd.DataFrame(missing_rows).set_index("日期"), use_container_width=True
-        )
-        st.markdown("---")
+        if post_deploy:
+            st.markdown("#### 🔴 Forward Signal 缺失警告")
+            st.error(
+                f"**偵測到 {len(post_deploy)} 個部署後缺失日期** — "
+                "這些天有 `analysis_results` 但 `forward_signals` 未寫入。\n\n"
+                "該日的預測記錄**永遠無法補回**（補寫即不再是真正的 append-only OOS）。\n\n"
+                "請確認 `main.py` 的 `write_forward_signals()` 是否因例外而靜默失敗。"
+            )
+            import pandas as _pd
+            st.dataframe(
+                _pd.DataFrame([
+                    {"日期": str(r["date"]), "analysis_results 筆數": r["ar_cnt"], "forward_signals": "❌ 缺失"}
+                    for r in post_deploy
+                ]).set_index("日期"),
+                use_container_width=True,
+            )
+            st.markdown("---")
+
+        if pre_deploy:
+            with st.expander(
+                f"ℹ️  {len(pre_deploy)} 個日期為 FS 功能部署前（{_first_fs} 前），無 FS 屬正常，非 pipeline 錯誤"
+            ):
+                import pandas as _pd
+                st.dataframe(
+                    _pd.DataFrame([
+                        {"日期": str(r["date"]), "analysis_results 筆數": r["ar_cnt"], "說明": "部署前歷史缺口"}
+                        for r in pre_deploy
+                    ]).set_index("日期"),
+                    use_container_width=True,
+                )
+
+    _post_deploy_missing = [
+        r for r in fs_missing if not _first_fs or r["date"] >= _first_fs
+    ] if fs_missing else []
 
     if warnings:
         st.markdown("#### ⚠️ 異常警示")
         for w in warnings:
             st.warning(w)
-    elif not fs_missing:
+    elif not _post_deploy_missing:
         st.success("✅ 所有資料來源狀態正常")
 
     st.markdown("---")
