@@ -1536,6 +1536,27 @@ def render_rec_card(
         if _extra_sid:
             _render_extra_data_section(_extra_sid)
 
+    # AI research card — display only, never affects official scoring
+    _extra_sid = r.get("sid") or r.get("stock_id", "")
+    if _extra_sid:
+        try:
+            from datetime import date as _date_cls
+            from dashboard._ai_components.ai_research_card import render_ai_research_card
+            _extra_name = r.get("name") or r.get("stock_name") or _extra_sid
+            _as_of_raw = r.get("trade_date") or r.get("signal_date")
+            _as_of = (
+                _date_cls.fromisoformat(str(_as_of_raw))
+                if _as_of_raw
+                else _date_cls.today()
+            )
+            render_ai_research_card(
+                stock_id=_extra_sid,
+                stock_name=_extra_name,
+                as_of=_as_of,
+            )
+        except Exception as _ai_err:
+            logger.debug("AI research card skipped for %s: %s", _extra_sid, _ai_err)
+
 
 @st.cache_data(ttl=1800, show_spinner=False)
 def _fetch_extra_data(stock_id: str) -> dict:

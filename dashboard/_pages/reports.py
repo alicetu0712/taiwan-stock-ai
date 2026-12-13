@@ -117,6 +117,17 @@ def page_search() -> None:
                 """,
                     unsafe_allow_html=True,
                 )
+        # AI research card — display-only, never affects V8 scoring
+        try:
+            from datetime import date as _date_cls
+            from dashboard._ai_components.ai_research_card import render_ai_research_card
+            _stock_names_map = load_stock_names()
+            _sname = _stock_names_map.get(sid, sid)
+            render_ai_research_card(stock_id=sid, stock_name=_sname, as_of=_date_cls.today())
+        except Exception as _ai_err:
+            import logging
+            logging.getLogger(__name__).debug("AI research card skipped for %s: %s", sid, _ai_err)
+
     except Exception as e:
         st.error(f"查詢失敗：{e}")
 

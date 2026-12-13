@@ -1174,6 +1174,32 @@ def run_pipeline(trade_date: date = None, dry_run: bool = False, force: bool = F
             logger.error(f"[Step 9e] candidate_pool failed: {e}")
             raise  # 候選池失敗必須顯式拋出，不靜默忽略
 
+        # ── Step 9f: Research collector — C1/C2/C3 candidate strategies ──────
+        # Non-blocking: failure must not stop official pipeline.
+        # Logs execution even when 0 signals (normal when no strong_buy day).
+        try:
+            from src.research.candidate_strategies import (
+                collect_new_signals,
+                ensure_table_exists,
+            )
+
+            ensure_table_exists(session)
+            css = collect_new_signals(session, as_of=trade_date)
+            logger.info(
+                f"[Step 9f] candidate_strategy_signals: "
+                f"inserted={css['inserted']} "
+                f"skipped_existing={css['skipped_existing']} "
+                f"skipped_no_rs60={css['skipped_no_rs60']} "
+                f"errors={len(css['errors'])}"
+            )
+            if css["errors"]:
+                for _ce in css["errors"][:3]:
+                    logger.warning(f"[Step 9f] CSS collection error: {_ce}")
+        except Exception as _css_err:
+            logger.error(
+                f"[Step 9f] candidate_strategy_signals failed (non-blocking): {_css_err}"
+            )
+
         # ── Step 10: 產生報告 ────────────────────────────────
         logger.info("[Step 10] Generating daily report...")
         watch_list_data = [

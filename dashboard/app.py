@@ -426,6 +426,7 @@ def main() -> None:
             [
                 "🧪 研究回測",
                 "🔒 前向驗證",
+                "🔬 下一代策略驗證",
                 "⏱️ V2 進場時機（未驗證）",
             ],
             label_visibility="collapsed",
@@ -437,6 +438,12 @@ def main() -> None:
             from dashboard._pages.evidence import page_evidence
 
             _render(page_evidence)
+        elif research_page == "🔬 下一代策略驗證":
+            from dashboard._pages.candidate_strategy_validation import (
+                page_candidate_strategy_validation,
+            )
+
+            _render(page_candidate_strategy_validation)
         elif research_page == "⏱️ V2 進場時機（未驗證）":
             from dashboard._pages.entry_timing_research import (
                 page_entry_timing_research,
