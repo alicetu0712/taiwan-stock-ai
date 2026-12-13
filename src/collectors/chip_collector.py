@@ -50,133 +50,167 @@ def _parse_roc_date(roc_str: str) -> Optional[date]:
         return None
 
 
-def fetch_twse_institutional() -> Tuple[pd.DataFrame, Optional[date]]:
-    """TWSE 三大法人每日買賣超（上市）。回傳 (DataFrame, api_date)。"""
-    records = []
-    api_date: Optional[date] = None  # 從第一筆 Date 欄位取得 API 實際交易日
-
-    # 外資
-    data = _get(TWSE_API["foreign_net"])
-    if data:
-        for row in data:
-            sid = str(row.get("Code", "")).strip()
-            if not sid:
-                continue
-            if api_date is None:
-                api_date = _parse_roc_date(row.get("Date", ""))
-            records.append(
-                {
-                    "stock_id": sid,
-                    "foreign_net": _to_float(row.get("Foreign_Investor_Diff")),
-                }
-            )
-
-    df_foreign = (
-        pd.DataFrame(records).set_index("stock_id") if records else pd.DataFrame()
-    )
-
-    # 投信
-    records_trust = []
-    data_trust = _get(TWSE_API["trust_net"])
-    if data_trust:
-        for row in data_trust:
-            sid = str(row.get("Code", "")).strip()
-            if not sid:
-                continue
-            if api_date is None:
-                api_date = _parse_roc_date(row.get("Date", ""))
-            records_trust.append(
-                {
-                    "stock_id": sid,
-                    "trust_net": _to_float(row.get("Diff")),
-                }
-            )
-    df_trust = (
-        pd.DataFrame(records_trust).set_index("stock_id")
-        if records_trust
-        else pd.DataFrame()
-    )
-
-    # 自營商
-    records_dealer = []
-    data_dealer = _get(TWSE_API["dealer_net"])
-    if data_dealer:
-        for row in data_dealer:
-            sid = str(row.get("Code", "")).strip()
-            if not sid:
-                continue
-            if api_date is None:
-                api_date = _parse_roc_date(row.get("Date", ""))
-            records_dealer.append(
-                {
-                    "stock_id": sid,
-                    "dealer_net": _to_float(row.get("Diff")),
-                }
-            )
-    df_dealer = (
-        pd.DataFrame(records_dealer).set_index("stock_id")
-        if records_dealer
-        else pd.DataFrame()
-    )
-
-    # 合併
-    df = pd.DataFrame(
-        index=list(
-            set(list(df_foreign.index) + list(df_trust.index) + list(df_dealer.index))
-        )
-    )
-    if not df_foreign.empty:
-        df = df.join(df_foreign, how="left")
-    if not df_trust.empty:
-        df = df.join(df_trust, how="left")
-    if not df_dealer.empty:
-        df = df.join(df_dealer, how="left")
-
-    df = df.reset_index().rename(columns={"index": "stock_id"})
-    df["market"] = "TWSE"
-    df["date"] = api_date or date.today()
-
-    for col in ["foreign_net", "trust_net", "dealer_net"]:
-        if col not in df.columns:
-            df[col] = 0.0
-        df[col] = df[col].fillna(0)
-
-    df["total_net"] = df["foreign_net"] + df["trust_net"] + df["dealer_net"]
-    logger.info(f"TWSE institutional: {len(df)} stocks (api_date={api_date})")
-    return df, api_date
+def _parse_t86_date(date_str: str) -> Optional[date]:
+    """Parse T86 Gregorian date string '20261211' → date."""
+    try:
+        s = str(date_str).strip()
+        if len(s) != 8:
+            return None
+        return date(int(s[:4]), int(s[4:6]), int(s[6:8]))
+    except Exception:
+        return None
 
 
-def fetch_tpex_institutional() -> Tuple[pd.DataFrame, Optional[date]]:
-    """TPEx 三大法人每日買賣超（上櫃）。回傳 (DataFrame, api_date)。"""
-    data = _get(TPEX_API["institutional"])
-    if not data:
+def _parse_tpex_result_date(date_str: str) -> Optional[date]:
+    """Parse TPEx result date string '115/12/11' → date."""
+    try:
+        parts = str(date_str).strip().split("/")
+        if len(parts) != 3:
+            return None
+        return date(int(parts[0]) + 1911, int(parts[1]), int(parts[2]))
+    except Exception:
+        return None
+
+
+def fetch_twse_institutional(for_date: Optional[date] = None) -> Tuple[pd.DataFrame, Optional[date]]:
+    """
+    TWSE 三大法人每日買賣超（上市）。回傳 (DataFrame, api_date)。
+
+    Uses T86 endpoint which returns all three investors in a single call.
+    for_date: fetch data for a specific date (default: latest available).
+    """
+    base_url = TWSE_API["institutional_t86"]
+    params = "?response=json&selectType=ALL"
+    if for_date is not None:
+        params += f"&date={for_date.strftime('%Y%m%d')}"
+    url = base_url + params
+
+    for attempt in range(HTTP_RETRY):
+        try:
+            resp = requests.get(url, headers=HTTP_HEADERS, timeout=HTTP_TIMEOUT)
+            resp.raise_for_status()
+            payload = resp.json()
+            break
+        except Exception as e:
+            logger.warning(f"[Attempt {attempt+1}] TWSE T86 GET failed: {e}")
+            if attempt < HTTP_RETRY - 1:
+                time.sleep(2**attempt)
+            payload = None
+
+    if not payload or payload.get("stat") != "OK":
+        logger.warning(f"TWSE T86 returned no data (stat={payload.get('stat') if payload else 'None'})")
         return pd.DataFrame(), None
 
+    api_date = _parse_t86_date(payload.get("date", ""))
+    rows = payload.get("data", [])
+
+    # T86 field indices (0-indexed):
+    # 0=code, 1=name, 4=外陸資買賣超, 10=投信買賣超, 11=自營商買賣超, 18=三大法人買賣超
     records = []
-    api_date: Optional[date] = None  # 從第一筆 Date 欄位取得 API 實際交易日
-    for row in data:
-        sid = str(row.get("SecuritiesCompanyCode", "")).strip()
+    for row in rows:
+        if not isinstance(row, list) or len(row) < 19:
+            continue
+        sid = str(row[0]).strip()
         if not sid:
             continue
-        if api_date is None:
-            api_date = _parse_roc_date(row.get("Date", ""))
         records.append(
             {
                 "stock_id": sid,
-                "market": "TPEx",
+                "market": "TWSE",
                 "date": api_date or date.today(),
-                "foreign_net": _to_float(row.get("ForeignInvestorBuySellDifference")),
-                "trust_net": _to_float(row.get("InvestmentTrustBuySellDifference")),
-                "dealer_net": _to_float(row.get("DealerBuySellDifference")),
+                "foreign_net": _to_float(row[4]),
+                "trust_net": _to_float(row[10]),
+                "dealer_net": _to_float(row[11]),
+                "total_net": _to_float(row[18]),
             }
         )
 
     df = pd.DataFrame(records)
     if df.empty:
         return df, api_date
-    for col in ["foreign_net", "trust_net", "dealer_net"]:
+    for col in ["foreign_net", "trust_net", "dealer_net", "total_net"]:
         df[col] = df[col].fillna(0)
-    df["total_net"] = df["foreign_net"] + df["trust_net"] + df["dealer_net"]
+    logger.info(f"TWSE institutional: {len(df)} stocks (api_date={api_date})")
+    return df, api_date
+
+
+def fetch_tpex_institutional(for_date: Optional[date] = None) -> Tuple[pd.DataFrame, Optional[date]]:
+    """
+    TPEx 三大法人每日買賣超（上櫃）。回傳 (DataFrame, api_date)。
+
+    Uses 3itrade_hedge_result.php which returns JSON with ROC date param.
+    for_date: fetch data for a specific date (default: today).
+    """
+    target = for_date or date.today()
+    roc_year = target.year - 1911
+    roc_date_str = f"{roc_year}/{target.month:02d}/{target.day:02d}"
+
+    base_url = TPEX_API["institutional_result"]
+    url = f"{base_url}?l=zh-tw&o=json&d={roc_date_str}"
+
+    for attempt in range(HTTP_RETRY):
+        try:
+            resp = requests.get(url, headers=HTTP_HEADERS, timeout=HTTP_TIMEOUT)
+            resp.raise_for_status()
+            # Guard against HTML error response
+            if resp.content[:1] not in (b"{", b"["):
+                logger.warning(f"TPEx result returned non-JSON (attempt {attempt+1})")
+                if attempt < HTTP_RETRY - 1:
+                    time.sleep(2**attempt)
+                payload = None
+                continue
+            payload = resp.json()
+            break
+        except Exception as e:
+            logger.warning(f"[Attempt {attempt+1}] TPEx result GET failed: {e}")
+            if attempt < HTTP_RETRY - 1:
+                time.sleep(2**attempt)
+            payload = None
+
+    if not payload or payload.get("stat") != "OK":
+        logger.warning(f"TPEx result returned no data for {roc_date_str}")
+        return pd.DataFrame(), None
+
+    tables = payload.get("tables", [])
+    if not tables:
+        return pd.DataFrame(), None
+
+    table = tables[0]
+    api_date = _parse_tpex_result_date(table.get("date", ""))
+    rows = table.get("data", [])
+
+    # TPEx result field indices (0-indexed, 25 columns total):
+    # 0=code, 1=name
+    # Foreign: 2=buy, 3=sell, 4=net
+    # Trust:   5=buy, 6=sell, 7=net
+    # Dealer:  8=buy, 9=sell, 10=net (total dealer)
+    # Dealer self: 11=buy, 12=sell, 13=net
+    # Dealer hedge: 14=buy, 15=sell, 16=net
+    # Total three investors: 17=net
+    records = []
+    for row in rows:
+        if not isinstance(row, list) or len(row) < 18:
+            continue
+        sid = str(row[0]).strip()
+        if not sid:
+            continue
+        records.append(
+            {
+                "stock_id": sid,
+                "market": "TPEx",
+                "date": api_date or target,
+                "foreign_net": _to_float(row[4]),
+                "trust_net": _to_float(row[7]),
+                "dealer_net": _to_float(row[10]),
+                "total_net": _to_float(row[17]),
+            }
+        )
+
+    df = pd.DataFrame(records)
+    if df.empty:
+        return df, api_date
+    for col in ["foreign_net", "trust_net", "dealer_net", "total_net"]:
+        df[col] = df[col].fillna(0)
     logger.info(f"TPEx institutional: {len(df)} stocks (api_date={api_date})")
     return df, api_date
 
@@ -190,8 +224,8 @@ def fetch_all_institutional(
     若 trade_date 與 actual_source_date 不符 → 拒絕入庫並回傳空 DataFrame，
     呼叫方應 fallback 至 DB 最近一日資料，勿強制覆蓋日期。
     """
-    twse_df, twse_api_date = fetch_twse_institutional()
-    tpex_df, tpex_api_date = fetch_tpex_institutional()
+    twse_df, twse_api_date = fetch_twse_institutional(for_date=trade_date)
+    tpex_df, tpex_api_date = fetch_tpex_institutional(for_date=trade_date)
     df = pd.concat([twse_df, tpex_df], ignore_index=True)
 
     # TWSE 資料量更大，以其日期為主；TPEx 為備選

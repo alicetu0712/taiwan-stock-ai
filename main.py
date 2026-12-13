@@ -1200,6 +1200,20 @@ def run_pipeline(trade_date: date = None, dry_run: bool = False, force: bool = F
                 f"[Step 9f] candidate_strategy_signals failed (non-blocking): {_css_err}"
             )
 
+        # ── Step 9g: Events collector — TWSE announcements ──────────────────
+        # Non-blocking: failure must not stop official pipeline.
+        try:
+            from src.collectors.events_collector import collect_and_save
+
+            ev = collect_and_save(session)
+            logger.info(
+                f"[Step 9g] company_events: fetched={ev['fetched']} inserted={ev['inserted']}"
+            )
+        except Exception as _ev_err:
+            logger.error(
+                f"[Step 9g] company_events failed (non-blocking): {_ev_err}"
+            )
+
         # ── Step 10: 產生報告 ────────────────────────────────
         logger.info("[Step 10] Generating daily report...")
         watch_list_data = [

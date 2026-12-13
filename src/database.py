@@ -1008,6 +1008,68 @@ class PositionPlanChange(Base):
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
 
 
+class CompanyEvent(Base):
+    """公司事件（重訊公告）。"""
+
+    __tablename__ = "company_events"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    stock_id = Column(
+        String(10),
+        ForeignKey("stocks.stock_id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    event_id = Column(String(80), nullable=True, index=True)
+    event_type = Column(String(30), nullable=False, index=True)
+    title = Column(Text, nullable=False)
+    source = Column(String(20), nullable=False)
+    source_quality = Column(String(10), nullable=False, default="official")
+    published_at = Column(DateTime, nullable=True)
+    effective_date = Column(Date, nullable=True)
+    fetched_at = Column(
+        DateTime, nullable=False, default=lambda: datetime.now(timezone.utc)
+    )
+    __table_args__ = (
+        UniqueConstraint("stock_id", "event_id", "source", name="uq_company_events_id"),
+    )
+
+
+class FactorSnapshot(Base):
+    """
+    前瞻因子快照（Forward-safe）。
+
+    每個交易日為每個股票計算一次因子值。
+    factor_date 是因子使用日（進場日），不是計算日。
+    禁止事後回填歷史快照（prevent lookahead bias）。
+    """
+
+    __tablename__ = "factor_snapshots"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    stock_id = Column(
+        String(10),
+        ForeignKey("stocks.stock_id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    factor_id = Column(String(20), nullable=False, index=True)
+    factor_version = Column(String(10), nullable=False, default="v1")
+    factor_date = Column(Date, nullable=False, index=True)
+    value = Column(Float, nullable=True)
+    is_missing = Column(Boolean, nullable=False, default=False)
+    missing_treatment = Column(String(20), nullable=True)
+    computed_at = Column(
+        DateTime, nullable=False, default=lambda: datetime.now(timezone.utc)
+    )
+    __table_args__ = (
+        UniqueConstraint(
+            "stock_id", "factor_id", "factor_version", "factor_date",
+            name="uq_factor_snapshots",
+        ),
+    )
+
+
 # ── 引擎與 Session ───────────────────────────────────────────
 
 

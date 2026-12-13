@@ -68,17 +68,25 @@ TWSE_API = {
     "listed_stocks": "https://openapi.twse.com.tw/v1/opendata/t187ap03_L",
     "market_index": "https://openapi.twse.com.tw/v1/exchangeReport/FMTQIK",
     "market_summary": "https://openapi.twse.com.tw/v1/exchangeReport/MI_INDEX",
+    # Deprecated OpenAPI endpoints (return HTML error page as of 2026-12):
     "foreign_net": "https://openapi.twse.com.tw/v1/exchangeReport/MI_QFIIS",
     "trust_net": "https://openapi.twse.com.tw/v1/exchangeReport/MI_SITC",
     "dealer_net": "https://openapi.twse.com.tw/v1/exchangeReport/MI_PROP",
     "margin": "https://openapi.twse.com.tw/v1/exchangeReport/MI_MARGN",
+    # Working institutional endpoint (T86): returns all 3 investors in one call
+    "institutional_t86": "https://www.twse.com.tw/rwd/zh/fund/T86",
+    # Working TWSE announcements endpoint
+    "announcements": "https://openapi.twse.com.tw/v1/opendata/t187ap04_L",
 }
 
 TPEX_API = {
     "daily_all": "https://www.tpex.org.tw/openapi/v1/tpex_mainboard_daily_close_quotes",
     "listed_stocks": "https://www.tpex.org.tw/openapi/v1/tpex_mainboard_stocks_information",
+    # Deprecated OpenAPI endpoint (returns HTML error page as of 2026-12):
     "institutional": "https://www.tpex.org.tw/openapi/v1/tpex_mainboard_institution_trading_summary",
     "margin": "https://www.tpex.org.tw/openapi/v1/tpex_mainboard_margin_transactions",
+    # Working institutional endpoint (result.php): returns JSON with ROC date param
+    "institutional_result": "https://www.tpex.org.tw/web/stock/3insti/daily_trade/3itrade_hedge_result.php",
 }
 
 # ── 新聞 RSS ──────────────────────────────────────────────────
