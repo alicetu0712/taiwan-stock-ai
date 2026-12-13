@@ -180,8 +180,9 @@ def build_context(stock_id: str, as_of: Optional[date] = None) -> StockDataConte
     as_of_str = str(as_of)
 
     try:
-        from src.database import get_session
         from sqlalchemy import text
+
+        from src.database import get_session
 
         s = get_session()
         try:

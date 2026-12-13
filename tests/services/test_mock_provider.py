@@ -3,7 +3,11 @@
 import pytest
 
 from src.services.ai_providers.base import StockDataContext
-from src.services.ai_providers.mock_provider import PROMPT_VERSION, MockProvider, _period_label
+from src.services.ai_providers.mock_provider import (
+    PROMPT_VERSION,
+    MockProvider,
+    _period_label,
+)
 
 
 def _make_ctx(**kwargs) -> StockDataContext:

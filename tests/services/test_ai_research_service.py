@@ -15,7 +15,6 @@ import pytest
 from src.services.ai_providers.base import AIResearchResult, FactItem, StockDataContext
 from src.services.ai_providers.mock_provider import MockProvider
 
-
 # ── StockDataContext construction ─────────────────────────────────────────────
 
 class TestStockDataContext:
@@ -242,7 +241,11 @@ class TestAIResearchCache:
         assert cached is None
 
     def test_invalidate_removes_entry(self, tmp_cache):
-        from src.services.ai_research_service import get_cached, invalidate_cache, set_cache
+        from src.services.ai_research_service import (
+            get_cached,
+            invalidate_cache,
+            set_cache,
+        )
         result = AIResearchResult(
             stock_id="2603", stock_name="長榮", as_of_date="2026-12-14", is_mock=True
         )
@@ -318,6 +321,7 @@ class TestClaudeProviderGuard:
     def test_api_key_not_logged(self, caplog):
         """API key must never appear in logs."""
         import logging
+
         from src.services.ai_providers.claude_provider import ClaudeProvider
         with patch.dict(os.environ, {"ANTHROPIC_API_KEY": "sk-ant-SECRET12345"}):
             with caplog.at_level(logging.DEBUG):
@@ -346,6 +350,7 @@ class TestAnalyzeIntegration:
     def test_analyze_returns_result_without_db(self, tmp_cache, monkeypatch):
         """analyze() must not raise even without DB connection."""
         import src.services.ai_research_service as svc
+
         # Patch build_context to return minimal context
         ctx = StockDataContext(stock_id="2603", stock_name="長榮", as_of_date="2026-12-14")
         monkeypatch.setattr(svc, "build_context", lambda *a, **kw: ctx)

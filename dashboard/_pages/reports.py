@@ -120,7 +120,10 @@ def page_search() -> None:
         # AI research card — display-only, never affects V8 scoring
         try:
             from datetime import date as _date_cls
-            from dashboard._ai_components.ai_research_card import render_ai_research_card
+
+            from dashboard._ai_components.ai_research_card import (
+                render_ai_research_card,
+            )
             _stock_names_map = load_stock_names()
             _sname = _stock_names_map.get(sid, sid)
             render_ai_research_card(stock_id=sid, stock_name=_sname, as_of=_date_cls.today())

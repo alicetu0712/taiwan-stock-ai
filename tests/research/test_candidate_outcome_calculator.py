@@ -257,8 +257,8 @@ class TestLoadOutcomesFromDb:
     def _make_session(self, rows=None):
         """Create minimal in-memory SQLite session with candidate_strategy_signals."""
         from sqlalchemy import create_engine
-        from sqlalchemy.orm import sessionmaker
         from sqlalchemy import text as sa_text
+        from sqlalchemy.orm import sessionmaker
 
         engine = create_engine("sqlite:///:memory:")
         with engine.connect() as conn:

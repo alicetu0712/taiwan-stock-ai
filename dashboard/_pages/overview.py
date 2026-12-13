@@ -1541,7 +1541,10 @@ def render_rec_card(
     if _extra_sid:
         try:
             from datetime import date as _date_cls
-            from dashboard._ai_components.ai_research_card import render_ai_research_card
+
+            from dashboard._ai_components.ai_research_card import (
+                render_ai_research_card,
+            )
             _extra_name = r.get("name") or r.get("stock_name") or _extra_sid
             _as_of_raw = r.get("trade_date") or r.get("signal_date")
             _as_of = (

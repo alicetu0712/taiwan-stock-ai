@@ -229,8 +229,9 @@ def page_candidate_strategy_validation() -> None:
             "作為各策略的分母比較基準。配對比較（Paired Comparison）需等候更多成熟樣本。"
         )
         try:
-            from src.database import get_session
             from sqlalchemy import text
+
+            from src.database import get_session
 
             with get_session() as session:
                 opp_row = session.execute(text("""
