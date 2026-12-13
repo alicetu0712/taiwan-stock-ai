@@ -3,7 +3,6 @@
 from datetime import date
 from unittest.mock import MagicMock, patch
 
-import pytest
 
 from src.collectors.chip_collector import (
     _parse_t86_date,
@@ -11,7 +10,6 @@ from src.collectors.chip_collector import (
     fetch_tpex_institutional,
     fetch_twse_institutional,
 )
-
 
 # ── Date parsers ──────────────────────────────────────────────────────────────
 

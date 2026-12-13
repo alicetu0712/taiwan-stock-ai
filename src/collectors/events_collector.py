@@ -7,7 +7,7 @@ events_collector.py — 公司事件蒐集（TWSE 重訊公告）
 
 import logging
 import time
-from datetime import date, datetime, timezone
+from datetime import datetime, timezone
 from typing import List, Optional
 
 import requests

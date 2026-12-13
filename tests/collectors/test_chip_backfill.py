@@ -1,9 +1,7 @@
 """Tests for chip_backfill.py — missing date detection and dry-run."""
 
-from datetime import date, timedelta
+from datetime import date
 from unittest.mock import MagicMock, patch
-
-import pytest
 
 
 # ── _get_missing_dates ────────────────────────────────────────────────────────

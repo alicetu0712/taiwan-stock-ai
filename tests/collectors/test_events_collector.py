@@ -3,7 +3,6 @@
 from datetime import date, datetime, timezone
 from unittest.mock import MagicMock, patch
 
-import pytest
 
 from src.collectors.events_collector import (
     _classify_event_type,
@@ -11,7 +10,6 @@ from src.collectors.events_collector import (
     fetch_twse_announcements,
     save_events,
 )
-
 
 # ── Event type classification ─────────────────────────────────────────────────
 

@@ -1,17 +1,14 @@
 """Tests for factor_framework.py — factor definitions and comparison spec."""
 
-import pytest
 
 from src.research.factor_framework import (
     FACTOR_CATALOG,
     ComparisonSpec,
     FactorDefinition,
-    ModelSpec,
     build_default_comparison,
     get_factor,
     list_factors_by_category,
 )
-
 
 # ── FACTOR_CATALOG structure ──────────────────────────────────────────────────
 

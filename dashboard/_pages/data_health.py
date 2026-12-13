@@ -345,6 +345,51 @@ def _load_health_metrics() -> dict:
             "foe_latest_matured": foe_latest_matured,
         }
 
+        # ── 候選策略訊號（研究用途，非 V8）────────────────────
+        try:
+            from sqlalchemy import text as _sa_text
+
+            _css_latest = s.execute(
+                _sa_text(
+                    "SELECT MAX(registered_at) FROM candidate_strategy_signals"
+                )
+            ).scalar()
+            _css_total = (
+                s.execute(
+                    _sa_text(
+                        "SELECT COUNT(*) FROM candidate_strategy_signals"
+                        " WHERE strategy_id != 'OPP'"
+                    )
+                ).scalar()
+                or 0
+            )
+            _css_opp = (
+                s.execute(
+                    _sa_text(
+                        "SELECT COUNT(*) FROM candidate_strategy_signals"
+                        " WHERE strategy_id = 'OPP'"
+                    )
+                ).scalar()
+                or 0
+            )
+            _css_by_strat = {}
+            for _sid_row in s.execute(
+                _sa_text(
+                    "SELECT strategy_id, COUNT(*) FROM candidate_strategy_signals"
+                    " WHERE strategy_id != 'OPP'"
+                    " GROUP BY strategy_id"
+                )
+            ).fetchall():
+                _css_by_strat[_sid_row[0]] = _sid_row[1]
+            metrics["candidate_strategy"] = {
+                "latest": _css_latest,
+                "total": _css_total,
+                "opp": _css_opp,
+                "by_strategy": _css_by_strat,
+            }
+        except Exception:
+            metrics["candidate_strategy"] = {}
+
         # ── 最近執行記錄（最新 5 筆）────────────────────────
         exec_logs = (
             s.query(ExecutionLog).order_by(ExecutionLog.date.desc()).limit(5).all()
@@ -555,8 +600,13 @@ def _render_plain_summary(m: dict) -> None:
         )
         chip_td = _trading_days_since(chip_date)
         if chip_td > 1:
+            _root_note = (
+                " — 根因：TWSE OpenAPI 端點損壞，T86 修復部署中"
+                if chip_td > 10
+                else ""
+            )
             issues.append(
-                f"三大法人資料 {chip_td} 交易日未更新（最後：{chip_date}，籌碼分使用此舊資料）"
+                f"三大法人資料 {chip_td} 交易日未更新（最後：{chip_date}，籌碼分使用此舊資料{_root_note}）"
             )
         else:
             ok_items.append(f"三大法人資料正常（{chip_latest}）")
@@ -709,6 +759,19 @@ def page_data_health() -> None:
         f"{chip_m.get('latest_cnt', 0):,} 檔 (最新交易日)",
         badge_override=_chip_badge,
     )
+    if _chip_latest and _chip_td > 10:
+        with st.expander(
+            f"🔴 三大法人資料缺口說明（已缺 {_chip_td} 交易日）", expanded=False
+        ):
+            st.markdown(
+                "**根因：TWSE OpenAPI 端點回傳 HTML 錯誤頁**\n\n"
+                "原先使用的端點（MI_QFIIS / MI_SITC / MI_PROP）"
+                "在 2026-10-07 後改回傳 HTML，不再是 JSON。\n\n"
+                "**修復方案：** 改用 T86 端點（全市場一次性，每日 ~12,955 筆）。"
+                "修復程式已完成，等待部署授權。\n\n"
+                "**影響：** 籌碼分（chip_score）使用最後一次有效資料（Oct 07）。"
+                "評分不受此影響的程度視個股籌碼穩定性而定。",
+            )
 
     # 財務年報（官方年報，quarter=0）— 以年度顯示，不用每日日期新鮮度
     _fin_year = fin_m.get("latest_year") or 0
@@ -858,6 +921,29 @@ def page_data_health() -> None:
         fs_m.get("latest"),
         fs_detail,
         fs_extra,
+    )
+
+    # 候選策略訊號（研究用途，非 V8）
+    css_m = m.get("candidate_strategy", {})
+    _css_total = css_m.get("total", 0)
+    _css_opp = css_m.get("opp", 0)
+    _css_latest = css_m.get("latest")
+    _css_by_strat = css_m.get("by_strategy", {})
+    if _css_latest:
+        _css_detail = (
+            f"C1={_css_by_strat.get('C1', 0)} / C2={_css_by_strat.get('C2', 0)} / "
+            f"C3={_css_by_strat.get('C3', 0)}（OPP={_css_opp}）"
+        )
+        _css_badge = None
+    else:
+        _css_detail = "尚未收集（需執行一次 cron 後才會出現資料）"
+        _css_badge = (_GRAY, "待首次收集")
+    _render_source_row(
+        "候選策略訊號",
+        "🔬",
+        _css_latest,
+        _css_detail,
+        badge_override=_css_badge,
     )
 
     st.markdown("---")
@@ -1029,8 +1115,13 @@ def page_data_health() -> None:
     chip_latest = chip_m.get("latest")
     if chip_latest and _trading_days_since(chip_latest) > 1:
         _chip_td_warn = _trading_days_since(chip_latest)
+        _chip_root = (
+            "；根因：TWSE OpenAPI 端點已損壞，T86 修復等待部署"
+            if _chip_td_warn > 10
+            else ""
+        )
         warnings.append(
-            f"⚠️  法人資料已 {_chip_td_warn} 交易日未更新（最後：{chip_latest}）"
+            f"⚠️  法人資料已 {_chip_td_warn} 交易日未更新（最後：{chip_latest}{_chip_root}）"
         )
     if fin_m.get("coverage_pct", 100) < 50:
         warnings.append(
