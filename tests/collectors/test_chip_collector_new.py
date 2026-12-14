@@ -163,13 +163,25 @@ class TestFetchTwseInstitutional:
 # ── TPEx result endpoint ──────────────────────────────────────────────────────
 
 def _make_tpex_row(code="6505", f_net="500", t_net="100", d_net="-50", total="550"):
-    """Build a minimal TPEx data row (18 fields)."""
-    row = [""] * 18
+    """Build a minimal TPEx data row (24 fields).
+
+    Field mapping (verified against actual API Dec11):
+      [4] = foreign_net, [7] = trust_net, [23] = three-investor total
+      dealer_net is derived as total[23] - foreign[4] - trust[7].
+    """
+    row = ["0"] * 24
     row[0] = code
     row[4] = f_net
     row[7] = t_net
-    row[10] = d_net
-    row[17] = total
+    # [23] = total (外資+投信+自營合計)
+    # For test: set total such that dealer = d_net (i.e. total = f+t+d)
+    def _int(s):
+        try:
+            return int(str(s).replace(",", "").strip())
+        except Exception:
+            return 0
+    total_val = _int(f_net) + _int(t_net) + _int(d_net)
+    row[23] = str(total_val)
     return row
 
 

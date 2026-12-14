@@ -83,13 +83,29 @@ def fetch_twse_announcements() -> List[dict]:
         pub_time_str = str(row.get("發言時間", row.get("Time", ""))).strip()
         published_at = _parse_twse_datetime(pub_str, pub_time_str)
 
+        # Summary: TWSE 說明 field (plain text body), may be absent
+        summary_raw = str(row.get("說明", row.get("Description", ""))).strip()
+        summary = summary_raw[:2000] if summary_raw else None
+
+        # Source URL: TWSE announcement deep-link by serial number
+        seq = str(row.get("序號", row.get("SerialNumber", ""))).strip()
+        source_url = (
+            f"https://mops.twse.com.tw/mops/web/t05sr01_1?inpuType=stype&CO_ID={stock_id}"
+            f"&YEAR={published_at.year if published_at else ''}"
+            f"&SEQ_NO={seq}"
+            if seq
+            else None
+        )
+
         results.append(
             {
                 "stock_id": stock_id,
                 "event_id": event_id,
                 "event_type": _classify_event_type(title),
                 "title": title,
+                "summary": summary,
                 "source": "TWSE",
+                "source_url": source_url,
                 "source_quality": "official",
                 "published_at": published_at,
                 "effective_date": published_at.date() if published_at else None,
@@ -153,7 +169,9 @@ def save_events(events: List[dict], session) -> int:
                 event_id=ev["event_id"],
                 event_type=ev["event_type"],
                 title=ev["title"],
+                summary=ev.get("summary"),
                 source=ev["source"],
+                source_url=ev.get("source_url"),
                 source_quality=ev["source_quality"],
                 published_at=ev.get("published_at"),
                 effective_date=ev.get("effective_date"),

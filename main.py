@@ -1214,6 +1214,38 @@ def run_pipeline(trade_date: date = None, dry_run: bool = False, force: bool = F
                 f"[Step 9g] company_events failed (non-blocking): {_ev_err}"
             )
 
+        # ── Step 9h: TWSE monthly revenue bulk collector ──────────────────────
+        # Non-blocking. Publishes on the 10th of next month; runs daily to auto-detect.
+        try:
+            from src.collectors.twse_revenue_collector import (
+                collect_and_save as _rev_collect,
+            )
+
+            _rev = _rev_collect(session)
+            logger.info(
+                f"[Step 9h] twse_revenue: fetched={_rev['fetched']} upserted={_rev['upserted']}"
+            )
+        except Exception as _rev_err:
+            logger.error(
+                f"[Step 9h] twse_revenue failed (non-blocking): {_rev_err}"
+            )
+
+        # ── Step 9i: TWSE margin trading bulk collector ────────────────────────
+        # Non-blocking. Replaces FinMind per-stock approach (~1,320 stocks).
+        try:
+            from src.collectors.twse_margin_collector import (
+                collect_and_save as _margin_collect,
+            )
+
+            _mg = _margin_collect(session)
+            logger.info(
+                f"[Step 9i] twse_margin: fetched={_mg['fetched']} upserted={_mg['upserted']}"
+            )
+        except Exception as _mg_err:
+            logger.error(
+                f"[Step 9i] twse_margin failed (non-blocking): {_mg_err}"
+            )
+
         # ── Step 10: 產生報告 ────────────────────────────────
         logger.info("[Step 10] Generating daily report...")
         watch_list_data = [

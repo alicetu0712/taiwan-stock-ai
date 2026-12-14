@@ -179,30 +179,36 @@ def fetch_tpex_institutional(for_date: Optional[date] = None) -> Tuple[pd.DataFr
     api_date = _parse_tpex_result_date(table.get("date", ""))
     rows = table.get("data", [])
 
-    # TPEx result field indices (0-indexed, 25 columns total):
-    # 0=code, 1=name
-    # Foreign: 2=buy, 3=sell, 4=net
-    # Trust:   5=buy, 6=sell, 7=net
-    # Dealer:  8=buy, 9=sell, 10=net (total dealer)
-    # Dealer self: 11=buy, 12=sell, 13=net
-    # Dealer hedge: 14=buy, 15=sell, 16=net
-    # Total three investors: 17=net
+    # TPEx result field indices (0-indexed, 24 columns):
+    # [0]=code, [1]=name
+    # [2-4]  外資: buy, sell, net
+    # [5-7]  投信: buy, sell, net
+    # [8-10] 外資+投信合計: buy, sell, net  (subtotal — NOT dealer)
+    # [11-13] 自營商(自行): buy, sell, net
+    # [14-16] 自營商(避險): buy, sell, net
+    # [17-19] 自營商合計: buy, sell, net
+    # [20-22] unknown subtotal
+    # [23]  三大法人買賣超合計 (true total = foreign + trust + all_dealer)
+    # NOTE: dealer_net is derived as total[23] - foreign[4] - trust[7]
     records = []
     for row in rows:
-        if not isinstance(row, list) or len(row) < 18:
+        if not isinstance(row, list) or len(row) < 24:
             continue
         sid = str(row[0]).strip()
         if not sid:
             continue
+        f_net = _to_float(row[4]) or 0.0
+        t_net = _to_float(row[7]) or 0.0
+        total = _to_float(row[23]) or 0.0
         records.append(
             {
                 "stock_id": sid,
                 "market": "TPEx",
                 "date": api_date or target,
-                "foreign_net": _to_float(row[4]),
-                "trust_net": _to_float(row[7]),
-                "dealer_net": _to_float(row[10]),
-                "total_net": _to_float(row[17]),
+                "foreign_net": f_net,
+                "trust_net": t_net,
+                "dealer_net": total - f_net - t_net,
+                "total_net": total,
             }
         )
 
