@@ -84,6 +84,8 @@ def _context_hash(ctx: StockDataContext) -> str:
         "rev_year": ctx.rev_year, "rev_month": ctx.rev_month, "rev_amount": ctx.rev_amount,
         "chip_date": ctx.chip_date, "chip_foreign_net": ctx.chip_foreign_net,
         "total_score": ctx.total_score, "setup_type": ctx.setup_type,
+        "events_count": len(ctx.recent_events),
+        "events_latest": ctx.recent_events[0].get("published_at") if ctx.recent_events else None,
     }
     return hashlib.md5(json.dumps(fields, sort_keys=True, default=str).encode()).hexdigest()[:8]
 
@@ -285,6 +287,32 @@ def build_context(stock_id: str, as_of: Optional[date] = None) -> StockDataConte
                 ctx.rev_yoy = float(mr[0][3]) if mr[0][3] else None
                 if len(mr) > 1:
                     ctx.rev_prev_month_amount = float(mr[1][2]) if mr[1][2] else None
+
+            # Company events (most recent 5, PIT: published_at <= as_of)
+            ev_rows = s.execute(
+                text("""
+                    SELECT event_type, title, summary, source, source_url,
+                           source_quality, published_at
+                    FROM company_events
+                    WHERE stock_id = :sid AND (published_at IS NULL OR published_at <= :as_of)
+                    ORDER BY published_at DESC NULLS LAST LIMIT 5
+                """),
+                {"sid": stock_id, "as_of": as_of},
+            ).fetchall()
+            if ev_rows:
+                ctx.has_events = True
+                ctx.recent_events = [
+                    {
+                        "event_type": r[0],
+                        "title": r[1],
+                        "summary": r[2],
+                        "source": r[3],
+                        "source_url": r[4],
+                        "source_quality": r[5],
+                        "published_at": str(r[6])[:10] if r[6] else None,
+                    }
+                    for r in ev_rows
+                ]
 
             # Institutional (latest date)
             chip = s.execute(

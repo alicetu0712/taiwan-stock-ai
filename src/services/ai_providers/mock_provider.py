@@ -192,10 +192,27 @@ class MockProvider(BaseAIProvider):
             summary = f"{ctx.stock_name}（{ctx.stock_id}）資料暫不完整，以下為現有資料摘要。"
 
         # ── 重大消息 ──────────────────────────────────────────────
-        events_text = (
-            "DATA_INSUFFICIENT：MOPS 重大訊息目前尚未接通。"
-            "如需查詢，請至公開資訊觀測站 mops.twse.com.tw 輸入股票代號。"
-        )
+        if ctx.has_events and ctx.recent_events:
+            ev_lines = []
+            for ev in ctx.recent_events[:3]:
+                title = (ev.get("title") or "")[:80]
+                pub = (ev.get("published_at") or "")[:10]
+                q = ev.get("source_quality") or "unknown"
+                q_label = "官方" if q == "official" else q
+                date_str = pub if pub else "日期不明"
+                title_safe = title.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+                ev_lines.append(f"• [{date_str}][{q_label}] {title_safe}")
+            events_text = "<br>".join(ev_lines)
+            events_text += "<br><small style='color:#9e9e9e'>來源：TWSE MOPS；TPEx 未涵蓋。</small>"
+            facts.append(FactItem(
+                f"{len(ctx.recent_events)} 筆公司事件（最新：{ctx.recent_events[0].get('published_at', '')}）",
+                "company_events", ctx.as_of_date,
+            ))
+        else:
+            events_text = (
+                "DATA_INSUFFICIENT：本股尚無 MOPS 重大事件記錄。"
+                "如需查詢，請至公開資訊觀測站 mops.twse.com.tw 輸入股票代號。"
+            )
 
         # ── 接下來需要觀察什麼（Section 8） ──────────────────────
         watch = []
@@ -229,7 +246,10 @@ class MockProvider(BaseAIProvider):
             sources.append(f"三大法人（{ctx.chip_date}，institutional_data）")
         if ctx.has_technical:
             sources.append(f"技術面/評分（{ctx.as_of_date}，daily_prices + analysis_results）")
-        sources.append("MOPS 重大訊息：未接通")
+        if ctx.has_events:
+            sources.append(f"MOPS 重大事件（最新：{ctx.recent_events[0].get('published_at', '?')}，company_events；僅 TWSE）")
+        else:
+            sources.append("MOPS 重大事件：無資料")
         sources_text = (
             "分析時間：" + now[:19] + "Z。"
             "資料來源：" + "；".join(sources) + "。"

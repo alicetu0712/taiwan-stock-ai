@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 from abc import ABC, abstractmethod
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field  # noqa: F401
 from typing import Optional
 
 
@@ -114,6 +114,10 @@ class StockDataContext:
     chip_trust_net: Optional[float] = None
     chip_dealer_net: Optional[float] = None
     chip_7d_foreign: Optional[float] = None  # 7-day cumulative
+
+    # Company events (recent MOPS announcements)
+    recent_events: list = field(default_factory=list)  # list of dicts
+    has_events: bool = False
 
     # Data quality flags
     has_financials: bool = False

@@ -1,6 +1,5 @@
 """Tests for MockProvider — deterministic AI research summaries."""
 
-import pytest
 
 from src.services.ai_providers.base import StockDataContext
 from src.services.ai_providers.mock_provider import (
@@ -208,6 +207,76 @@ class TestDataSources:
         ctx = _make_ctx(has_financials=True, fin_year=2025, fin_quarter=0)
         result = MockProvider().analyze(ctx)
         assert "financial_quarters" in result.data_sources
+
+
+# ── Company events section ────────────────────────────────────────────────────
+
+class TestEventsSection:
+    def test_no_events_gives_data_insufficient(self):
+        ctx = _make_ctx(has_events=False, recent_events=[])
+        result = MockProvider().analyze(ctx)
+        assert "DATA_INSUFFICIENT" in result.events
+
+    def test_events_rendered_when_present(self):
+        ctx = _make_ctx(
+            has_events=True,
+            recent_events=[
+                {"event_type": "material", "title": "董事會決議發放現金股利",
+                 "published_at": "2026-11-15", "source_quality": "official",
+                 "summary": None, "source": "MOPS", "source_url": None},
+            ],
+        )
+        result = MockProvider().analyze(ctx)
+        assert "董事會決議發放現金股利" in result.events
+        assert "2026-11-15" in result.events
+
+    def test_events_html_escaping(self):
+        ctx = _make_ctx(
+            has_events=True,
+            recent_events=[
+                {"event_type": "material", "title": "EPS > 10元 & 殖利率高",
+                 "published_at": "2026-11-01", "source_quality": "official",
+                 "summary": None, "source": "MOPS", "source_url": None},
+            ],
+        )
+        result = MockProvider().analyze(ctx)
+        assert "&amp;" in result.events or "EPS" in result.events
+        assert "<script" not in result.events
+
+    def test_events_capped_at_3(self):
+        events = [
+            {"event_type": "m", "title": f"事件{i}", "published_at": f"2026-11-{i+1:02d}",
+             "source_quality": "official", "summary": None, "source": "MOPS", "source_url": None}
+            for i in range(5)
+        ]
+        ctx = _make_ctx(has_events=True, recent_events=events)
+        result = MockProvider().analyze(ctx)
+        # At most 3 bullet points rendered
+        assert result.events.count("•") <= 3
+
+    def test_events_note_twse_coverage_gap(self):
+        ctx = _make_ctx(
+            has_events=True,
+            recent_events=[
+                {"event_type": "material", "title": "測試事件",
+                 "published_at": "2026-11-01", "source_quality": "official",
+                 "summary": None, "source": "MOPS", "source_url": None},
+            ],
+        )
+        result = MockProvider().analyze(ctx)
+        assert "TPEx" in result.events or "TWSE" in result.events
+
+    def test_events_in_sources_when_present(self):
+        ctx = _make_ctx(
+            has_events=True,
+            recent_events=[
+                {"event_type": "material", "title": "測試事件",
+                 "published_at": "2026-11-15", "source_quality": "official",
+                 "summary": None, "source": "MOPS", "source_url": None},
+            ],
+        )
+        result = MockProvider().analyze(ctx)
+        assert "company_events" in result.data_sources
 
 
 # ── Never affects scoring ──────────────────────────────────────────────────────

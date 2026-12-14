@@ -1044,6 +1044,15 @@ class FactorSnapshot(Base):
     每個交易日為每個股票計算一次因子值。
     factor_date 是因子使用日（進場日），不是計算日。
     禁止事後回填歷史快照（prevent lookahead bias）。
+
+    PIT 稽核欄位說明：
+    - decision_cutoff：計算時使用的 PIT 截止日（必須等於 factor_date，否則有前瞻偏差）
+    - published_at：來源資料的官方公布日期（若 published_at > decision_cutoff → 前瞻污染）
+    - source_table：資料來源資料表（如 monthly_revenue, financial_quarters）
+    - source_period：資料覆蓋期間（如 "2026-11", "2025-Q4"）
+    - computed_at：快照計算時間（即 snapshot_at / fetched_at）
+    write-once UQ 保證同一(股票, 因子, 版本, 日期)只存在一筆，
+    但 PIT 正確性須額外確認 published_at <= decision_cutoff。
     """
 
     __tablename__ = "factor_snapshots"
@@ -1061,7 +1070,12 @@ class FactorSnapshot(Base):
     value = Column(Float, nullable=True)
     is_missing = Column(Boolean, nullable=False, default=False)
     missing_treatment = Column(String(20), nullable=True)
-    computed_at = Column(
+    # PIT audit fields
+    decision_cutoff = Column(Date, nullable=True)       # must equal factor_date for valid PIT
+    published_at = Column(Date, nullable=True)          # official publish date of source data
+    source_table = Column(String(50), nullable=True)    # e.g. "monthly_revenue"
+    source_period = Column(String(20), nullable=True)   # e.g. "2026-11", "2025-Q4"
+    computed_at = Column(                               # snapshot_at / fetched_at
         DateTime, nullable=False, default=lambda: datetime.now(timezone.utc)
     )
     __table_args__ = (
