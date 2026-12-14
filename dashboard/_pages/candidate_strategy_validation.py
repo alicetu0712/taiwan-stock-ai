@@ -221,6 +221,9 @@ def page_candidate_strategy_validation() -> None:
             m = StrategyMetrics(strategy_id=sid)
         _render_strategy_block(sid, m, today)
 
+    # M0/M1/M2/M3 comparison framework
+    _render_m_comparison(all_metrics)
+
     # Opportunity set comparison section
     st.divider()
     with st.expander("📊 機會母體（Opportunity Universe）", expanded=False):
@@ -260,4 +263,131 @@ def _render_empty_strategies() -> None:
             f'登記日：{REGISTRATION_DATE} · 距今 {days_since} 天 · 尚無前向樣本'
             f'</div>'
             f'</div>'
+        )
+
+
+# ── M0/M1/M2/M3 比較框架狀態 ───────────────────────────────────────────────────
+
+_M_STATUS_COLORS = {
+    "COLLECTING": ("#e3f2fd", "#1565c0"),
+    "RESEARCH_NOT_READY": ("#fff3e0", "#e65100"),
+    "RESEARCH_READY": ("#e8f5e9", "#2e7d32"),
+    "INSUFFICIENT_DATA": ("#f3f4f6", "#9e9e9e"),
+}
+
+_M_MODELS = [
+    {
+        "id": "M0",
+        "name": "機會母體基準",
+        "signal_source": "OPP",
+        "desc": "所有 V8.0 strong_buy 等權買入，無篩選。作為所有模型的分母比較基準。",
+        "factors": [],
+        "status": "COLLECTING",
+        "blocker": None,
+    },
+    {
+        "id": "M1",
+        "name": "V8.0 規則篩選（現行）",
+        "signal_source": "C1,C2,C3",
+        "desc": "breakout + near_breakout 型態 + score ≥ 65（V8.0 生產訊號）。",
+        "factors": ["F09 MA20乖離", "F10 量比", "F11 RSI14"],
+        "status": "COLLECTING",
+        "blocker": None,
+    },
+    {
+        "id": "M2",
+        "name": "基本面強化篩選",
+        "signal_source": "C1,C2,C3",
+        "desc": "M1 + F01 TTM EPS > 0 + F02 ROE > 10% + F03 月營收 YoY > 0。",
+        "factors": ["F01 TTM EPS", "F02 ROE", "F03 月營收YoY", "F09", "F10", "F11"],
+        "status": "RESEARCH_NOT_READY",
+        "blocker": "因子閾值尚未預先登記（pre-registration）。實施前必須先鎖定 F01/F02/F03 門檻，否則存在事後調整偏差。",
+    },
+    {
+        "id": "M3",
+        "name": "籌碼強化篩選",
+        "signal_source": "C1,C2,C3",
+        "desc": "M1 + F06 外資5日買超 > 0 + F08 當日三大法人 > 0。",
+        "factors": ["F06 外資5日", "F07 投信5日", "F08 三大法人1日", "F09", "F10", "F11"],
+        "status": "RESEARCH_NOT_READY",
+        "blocker": "因子閾值尚未預先登記。實施前必須先鎖定 F06/F08 門檻（整數、日期、方向），否則存在事後調整偏差。",
+    },
+]
+
+
+def _render_m_comparison(all_metrics: dict) -> None:
+    """Render M0/M1/M2/M3 comparison framework status."""
+    st.divider()
+    with st.expander("🧪 M0/M1/M2/M3 因子比較框架（研究規劃）", expanded=False):
+        st.html(
+            '<div style="background:#e8eaf6;border-left:3px solid #3949ab;'
+            'padding:8px 12px;border-radius:0 6px 6px 0;margin-bottom:12px">'
+            '<span style="font-size:0.65rem;color:#283593">'
+            '此為研究規劃框架，非生產訊號。M2/M3 標記 RESEARCH_NOT_READY，'
+            '因子門檻預先登記完成前不得啟動。'
+            '</span></div>'
+        )
+
+        # Fetch signal counts from DB
+        signal_counts: dict = {}
+        try:
+            from sqlalchemy import text
+
+            from src.database import get_session
+
+            with get_session() as _s:
+                opp_n = _s.execute(text(
+                    "SELECT COUNT(*) FROM candidate_strategy_signals WHERE strategy_id='OPP'"
+                )).scalar() or 0
+                c_n = _s.execute(text(
+                    "SELECT COUNT(*) FROM candidate_strategy_signals WHERE strategy_id!='OPP'"
+                )).scalar() or 0
+            signal_counts = {"OPP": opp_n, "C1,C2,C3": c_n}
+        except Exception:
+            pass
+
+        for m in _M_MODELS:
+            bg, fg = _M_STATUS_COLORS.get(m["status"], ("#f3f4f6", "#9e9e9e"))
+            n_raw = signal_counts.get(m["signal_source"], 0)
+
+            # Aggregate C1+C2+C3 counts for M1; use raw signal count for others
+            if m["id"] == "M1":
+                c1 = all_metrics.get("C1")
+                c2 = all_metrics.get("C2")
+                c3 = all_metrics.get("C3")
+                n_total = sum(x.n_total for x in [c1, c2, c3] if x)
+            else:
+                n_total = n_raw
+
+            status_badge = (
+                f'<span style="background:{bg};color:{fg};font-size:0.6rem;'
+                f'font-weight:700;padding:2px 8px;border-radius:4px">'
+                f'{m["status"]}</span>'
+            )
+
+            st.html(
+                f'<div style="border:1px solid #e0e0e0;border-radius:8px;'
+                f'padding:10px 14px;margin-bottom:10px">'
+                f'<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">'
+                f'<span style="font-size:0.85rem;font-weight:800;color:#1a1a2e">'
+                f'{m["id"]} — {m["name"]}</span>'
+                f'{status_badge}</div>'
+                f'<div style="font-size:0.70rem;color:#555;margin-bottom:4px">'
+                f'{m["desc"]}</div>'
+                f'<div style="font-size:0.63rem;color:#888;margin-bottom:4px">'
+                f'因子：{", ".join(m["factors"]) if m["factors"] else "無（純機會宇宙）"}</div>'
+                f'<div style="font-size:0.63rem;color:#888">'
+                f'訊號來源：{m["signal_source"]} · 收集筆數：{n_total}</div>'
+                + (
+                    f'<div style="font-size:0.63rem;color:#e65100;margin-top:4px">'
+                    f'⛔ 阻塞原因：{m["blocker"]}</div>'
+                    if m["blocker"] else ""
+                )
+                + '</div>'
+            )
+
+        st.caption(
+            "解鎖 M2/M3 的步驟：(1) 以書面鎖定每個因子的進入門檻與方向（例如 F01 > 0, F02 > 10%）；"
+            "(2) 記錄預先登記日期；(3) 重新執行評估。"
+            "預先登記後收集的前向樣本才視為 OOS（Out-of-Sample）。"
         )
