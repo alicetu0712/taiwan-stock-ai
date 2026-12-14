@@ -3,7 +3,6 @@
 from datetime import date, datetime, timezone
 from unittest.mock import MagicMock, patch
 
-
 from src.collectors.events_collector import (
     _classify_event_type,
     _parse_twse_datetime,
