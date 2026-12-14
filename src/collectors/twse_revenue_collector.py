@@ -109,46 +109,43 @@ def save_revenue(records: list, session) -> dict:
     Upsert records into monthly_revenue table.
     Returns {"upserted": N, "skipped": M}.
     Does NOT overwrite existing valid revenue with None.
+    Uses batch raw SQL to avoid autoflush conflicts with PostgreSQL.
     """
-    from src.database import MonthlyRevenue
+    from sqlalchemy import text
 
     upserted = 0
     skipped = 0
     for rec in records:
+        if rec.get("revenue") is None:
+            skipped += 1
+            continue
         try:
-            existing = (
-                session.query(MonthlyRevenue)
-                .filter_by(
-                    stock_id=rec["stock_id"],
-                    year=rec["year"],
-                    month=rec["month"],
-                )
-                .first()
-            )
-            if existing:
-                # Only update if incoming revenue is non-null and existing is null
-                if rec.get("revenue") is not None and existing.revenue is None:
-                    existing.revenue = rec["revenue"]
-                    if rec.get("yoy_growth") is not None:
-                        existing.yoy_growth = rec["yoy_growth"]
-                    upserted += 1
-                else:
-                    skipped += 1
-            else:
-                session.add(
-                    MonthlyRevenue(
-                        stock_id=rec["stock_id"],
-                        year=rec["year"],
-                        month=rec["month"],
-                        revenue=rec["revenue"],
-                        yoy_growth=rec["yoy_growth"],
-                    )
-                )
+            # Use INSERT ... ON CONFLICT DO NOTHING for new rows,
+            # then UPDATE only if existing revenue is NULL
+            result = session.execute(text("""
+                INSERT INTO monthly_revenue (stock_id, year, month, revenue, yoy_growth)
+                VALUES (:sid, :yr, :mo, :rev, :yoy)
+                ON CONFLICT (stock_id, year, month) DO UPDATE
+                  SET revenue   = EXCLUDED.revenue,
+                      yoy_growth = EXCLUDED.yoy_growth
+                  WHERE monthly_revenue.revenue IS NULL
+            """), {
+                "sid": rec["stock_id"],
+                "yr": rec["year"],
+                "mo": rec["month"],
+                "rev": rec["revenue"],
+                "yoy": rec.get("yoy_growth"),
+            })
+            # rowcount > 0 means INSERT or UPDATE happened
+            if result.rowcount and result.rowcount > 0:
                 upserted += 1
+            else:
+                skipped += 1
         except Exception as e:
             logger.warning(f"[revenue] skip {rec.get('stock_id')}: {e}")
             session.rollback()
             skipped += 1
+            continue
 
     try:
         session.commit()

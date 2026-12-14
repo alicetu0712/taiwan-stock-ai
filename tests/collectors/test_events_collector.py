@@ -69,6 +69,30 @@ class TestParseTwseDateTime:
         dt = _parse_twse_datetime("115/12/14")
         assert dt.tzinfo == timezone.utc
 
+    def test_roc_compact_7digit(self):
+        # API returns '1151213' (7 digits: ROC 115, month 12, day 13)
+        dt = _parse_twse_datetime("1151213")
+        assert dt is not None
+        assert dt.year == 2026
+        assert dt.month == 12
+        assert dt.day == 13
+
+    def test_hhmmss_compact_time(self):
+        # API returns time as '214018' (no colons)
+        dt = _parse_twse_datetime("115/12/13", "214018")
+        assert dt is not None
+        assert dt.hour == 21
+        assert dt.minute == 40
+        assert dt.second == 18
+
+    def test_roc_compact_with_hhmmss_time(self):
+        dt = _parse_twse_datetime("1151213", "214018")
+        assert dt is not None
+        assert dt.year == 2026
+        assert dt.month == 12
+        assert dt.day == 13
+        assert dt.hour == 21
+
 
 # ── fetch_twse_announcements ──────────────────────────────────────────────────
 
@@ -166,6 +190,33 @@ class TestFetchTwseAnnouncements:
         )
         results = fetch_twse_announcements()
         assert results[0]["event_id"]  # should have some non-empty ID
+
+    @patch("src.collectors.events_collector.requests.get")
+    def test_title_field_with_trailing_space(self, mock_get):
+        # API actually returns "主旨 " (with trailing space) as the key
+        row = {"公司代號": "2330", "主旨 ": "重大訊息公告", "序號": "999",
+               "發言日期": "1151213", "發言時間": "214018"}
+        mock_get.return_value = MagicMock(
+            status_code=200,
+            json=lambda: [row],
+            raise_for_status=lambda: None,
+        )
+        results = fetch_twse_announcements()
+        assert len(results) == 1
+        assert results[0]["title"] == "重大訊息公告"
+
+    @patch("src.collectors.events_collector.requests.get")
+    def test_compact_roc_date_parsed_in_full_row(self, mock_get):
+        row = {"公司代號": "2330", "主旨 ": "公告", "序號": "111",
+               "發言日期": "1151213", "發言時間": "214018"}
+        mock_get.return_value = MagicMock(
+            status_code=200,
+            json=lambda: [row],
+            raise_for_status=lambda: None,
+        )
+        results = fetch_twse_announcements()
+        assert results[0]["published_at"] is not None
+        assert results[0]["published_at"].year == 2026
 
 
 # ── save_events ───────────────────────────────────────────────────────────────

@@ -104,8 +104,9 @@ def save_margin(records: list, session) -> dict:
     Upsert into margin_trading. Skip if same (stock_id, date) already exists with valid data.
     Does NOT overwrite valid values with None.
     Returns {"upserted": N, "skipped": M}.
+    Uses raw SQL to avoid autoflush conflicts with PostgreSQL.
     """
-    from src.database import MarginTrading
+    from sqlalchemy import text
 
     upserted = 0
     skipped = 0
@@ -114,41 +115,39 @@ def save_margin(records: list, session) -> dict:
             skipped += 1
             continue
         try:
-            existing = (
-                session.query(MarginTrading)
-                .filter_by(stock_id=rec["stock_id"], date=rec["date"])
-                .first()
-            )
-            if existing:
-                # Only update if balance fields are null
-                if existing.margin_balance is None and rec.get("margin_balance") is not None:
-                    existing.margin_balance = rec["margin_balance"]
-                    existing.margin_buy = rec.get("margin_buy")
-                    existing.margin_sell = rec.get("margin_sell")
-                    existing.short_balance = rec.get("short_balance")
-                    existing.short_buy = rec.get("short_buy")
-                    existing.short_sell = rec.get("short_sell")
-                    upserted += 1
-                else:
-                    skipped += 1
-            else:
-                session.add(
-                    MarginTrading(
-                        stock_id=rec["stock_id"],
-                        date=rec["date"],
-                        margin_buy=rec.get("margin_buy"),
-                        margin_sell=rec.get("margin_sell"),
-                        margin_balance=rec.get("margin_balance"),
-                        short_buy=rec.get("short_buy"),
-                        short_sell=rec.get("short_sell"),
-                        short_balance=rec.get("short_balance"),
-                    )
-                )
+            result = session.execute(text("""
+                INSERT INTO margin_trading
+                    (stock_id, date, margin_buy, margin_sell, margin_balance,
+                     short_buy, short_sell, short_balance)
+                VALUES
+                    (:sid, :dt, :mb, :ms, :mbal, :sb, :ss, :sbal)
+                ON CONFLICT (stock_id, date) DO UPDATE
+                  SET margin_buy     = EXCLUDED.margin_buy,
+                      margin_sell    = EXCLUDED.margin_sell,
+                      margin_balance = EXCLUDED.margin_balance,
+                      short_buy      = EXCLUDED.short_buy,
+                      short_sell     = EXCLUDED.short_sell,
+                      short_balance  = EXCLUDED.short_balance
+                  WHERE margin_trading.margin_balance IS NULL
+            """), {
+                "sid": rec["stock_id"],
+                "dt": rec["date"],
+                "mb": rec.get("margin_buy"),
+                "ms": rec.get("margin_sell"),
+                "mbal": rec.get("margin_balance"),
+                "sb": rec.get("short_buy"),
+                "ss": rec.get("short_sell"),
+                "sbal": rec.get("short_balance"),
+            })
+            if result.rowcount and result.rowcount > 0:
                 upserted += 1
+            else:
+                skipped += 1
         except Exception as e:
             logger.warning(f"[margin] skip {rec.get('stock_id')}: {e}")
             session.rollback()
             skipped += 1
+            continue
 
     try:
         session.commit()

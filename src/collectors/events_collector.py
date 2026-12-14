@@ -69,7 +69,8 @@ def fetch_twse_announcements() -> List[dict]:
         stock_id = str(row.get("公司代號", row.get("Code", ""))).strip()
         if not stock_id:
             continue
-        title = str(row.get("主旨", row.get("Subject", ""))).strip()
+        # API field has a trailing space: "主旨 " — strip all keys first
+        title = str(row.get("主旨 ", row.get("主旨", row.get("Subject", "")))).strip()
         if not title:
             continue
         # Unique key from TWSE: use 序號 or fallback to hash of stock+title
@@ -126,15 +127,28 @@ def _parse_twse_datetime(date_str: str, time_str: str = "") -> Optional[datetime
             month = int(parts[1])
             day = int(parts[2])
         elif len(date_str) == 8 and date_str.isdigit():
+            # Gregorian: '20261213'
             year, month, day = int(date_str[:4]), int(date_str[4:6]), int(date_str[6:8])
+        elif len(date_str) == 7 and date_str.isdigit():
+            # ROC compact: '1151213' → ROC 115, month 12, day 13
+            year = int(date_str[:3]) + 1911
+            month = int(date_str[3:5])
+            day = int(date_str[5:7])
         else:
             return None
 
         if time_str:
-            t_parts = time_str.strip().split(":")
-            hour = int(t_parts[0]) if len(t_parts) > 0 else 0
-            minute = int(t_parts[1]) if len(t_parts) > 1 else 0
-            second = int(t_parts[2]) if len(t_parts) > 2 else 0
+            ts = time_str.strip()
+            if ":" in ts:
+                t_parts = ts.split(":")
+                hour = int(t_parts[0]) if len(t_parts) > 0 else 0
+                minute = int(t_parts[1]) if len(t_parts) > 1 else 0
+                second = int(t_parts[2]) if len(t_parts) > 2 else 0
+            elif len(ts) == 6 and ts.isdigit():
+                # HHMMSS compact: '214018'
+                hour, minute, second = int(ts[:2]), int(ts[2:4]), int(ts[4:6])
+            else:
+                hour = minute = second = 0
         else:
             hour = minute = second = 0
 
@@ -146,42 +160,50 @@ def _parse_twse_datetime(date_str: str, time_str: str = "") -> Optional[datetime
 def save_events(events: List[dict], session) -> int:
     """
     Upsert events into company_events table.
-    Returns count of newly inserted rows (skips duplicates by event_id+source).
+    Skips stocks not in our universe (FK guard).
+    Uses raw SQL to avoid autoflush conflicts.
+    Returns count of inserted rows.
     """
-    from src.database import CompanyEvent
+    from sqlalchemy import text
 
     inserted = 0
+    skipped_fk = 0
     for ev in events:
-        exists = (
-            session.query(CompanyEvent)
-            .filter_by(
-                stock_id=ev["stock_id"],
-                event_id=ev["event_id"],
-                source=ev["source"],
-            )
-            .first()
-        )
-        if exists:
+        try:
+            result = session.execute(text("""
+                INSERT INTO company_events
+                    (stock_id, event_id, event_type, title, summary,
+                     source, source_url, source_quality,
+                     published_at, effective_date, fetched_at)
+                SELECT :sid, :eid, :etype, :title, :summary,
+                       :source, :source_url, :source_quality,
+                       :published_at, :effective_date, :fetched_at
+                WHERE EXISTS (SELECT 1 FROM stocks WHERE stock_id = :sid)
+                ON CONFLICT (stock_id, event_id, source) DO NOTHING
+            """), {
+                "sid": ev["stock_id"],
+                "eid": ev["event_id"],
+                "etype": ev["event_type"],
+                "title": ev["title"],
+                "summary": ev.get("summary"),
+                "source": ev["source"],
+                "source_url": ev.get("source_url"),
+                "source_quality": ev["source_quality"],
+                "published_at": ev.get("published_at"),
+                "effective_date": ev.get("effective_date"),
+                "fetched_at": ev.get("fetched_at", datetime.now(timezone.utc)),
+            })
+            if result.rowcount and result.rowcount > 0:
+                inserted += 1
+            else:
+                skipped_fk += 1
+        except Exception as e:
+            logger.warning(f"[events] skip {ev.get('stock_id')}: {e}")
+            session.rollback()
             continue
-        session.add(
-            CompanyEvent(
-                stock_id=ev["stock_id"],
-                event_id=ev["event_id"],
-                event_type=ev["event_type"],
-                title=ev["title"],
-                summary=ev.get("summary"),
-                source=ev["source"],
-                source_url=ev.get("source_url"),
-                source_quality=ev["source_quality"],
-                published_at=ev.get("published_at"),
-                effective_date=ev.get("effective_date"),
-                fetched_at=ev.get("fetched_at", datetime.now(timezone.utc)),
-            )
-        )
-        inserted += 1
 
     session.commit()
-    logger.info(f"company_events: {inserted} new events saved")
+    logger.info(f"company_events: {inserted} inserted, {skipped_fk} skipped (not in universe / duplicate)")
     return inserted
 
 
