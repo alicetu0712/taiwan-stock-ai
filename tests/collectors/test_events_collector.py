@@ -12,6 +12,7 @@ from src.collectors.events_collector import (
 
 # ── Event type classification ─────────────────────────────────────────────────
 
+
 class TestClassifyEventType:
     def test_dividend_keyword(self):
         assert _classify_event_type("發放現金股利公告") == "dividend"
@@ -39,6 +40,7 @@ class TestClassifyEventType:
 
 
 # ── Date parsing ──────────────────────────────────────────────────────────────
+
 
 class TestParseTwseDateTime:
     def test_roc_date_no_time(self):
@@ -95,8 +97,11 @@ class TestParseTwseDateTime:
 
 # ── fetch_twse_announcements ──────────────────────────────────────────────────
 
+
 class TestFetchTwseAnnouncements:
-    def _make_row(self, code="2330", subject="發放現金股利", serial="12345", pub_date="115/12/14"):
+    def _make_row(
+        self, code="2330", subject="發放現金股利", serial="12345", pub_date="115/12/14"
+    ):
         return {
             "公司代號": code,
             "主旨": subject,
@@ -193,8 +198,13 @@ class TestFetchTwseAnnouncements:
     @patch("src.collectors.events_collector.requests.get")
     def test_title_field_with_trailing_space(self, mock_get):
         # API actually returns "主旨 " (with trailing space) as the key
-        row = {"公司代號": "2330", "主旨 ": "重大訊息公告", "序號": "999",
-               "發言日期": "1151213", "發言時間": "214018"}
+        row = {
+            "公司代號": "2330",
+            "主旨 ": "重大訊息公告",
+            "序號": "999",
+            "發言日期": "1151213",
+            "發言時間": "214018",
+        }
         mock_get.return_value = MagicMock(
             status_code=200,
             json=lambda: [row],
@@ -206,8 +216,13 @@ class TestFetchTwseAnnouncements:
 
     @patch("src.collectors.events_collector.requests.get")
     def test_compact_roc_date_parsed_in_full_row(self, mock_get):
-        row = {"公司代號": "2330", "主旨 ": "公告", "序號": "111",
-               "發言日期": "1151213", "發言時間": "214018"}
+        row = {
+            "公司代號": "2330",
+            "主旨 ": "公告",
+            "序號": "111",
+            "發言日期": "1151213",
+            "發言時間": "214018",
+        }
         mock_get.return_value = MagicMock(
             status_code=200,
             json=lambda: [row],
@@ -219,6 +234,7 @@ class TestFetchTwseAnnouncements:
 
 
 # ── save_events ───────────────────────────────────────────────────────────────
+
 
 class TestSaveEvents:
     def _make_session_with_stock(self):

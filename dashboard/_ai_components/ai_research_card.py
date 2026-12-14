@@ -24,7 +24,9 @@ _SK = "ai_research"
 
 def _section_html(title: str, body: str, color: str = "#546e7a") -> str:
     if not body:
-        body_html = '<span style="color:#bdbdbd;font-size:0.7rem">DATA_INSUFFICIENT</span>'
+        body_html = (
+            '<span style="color:#bdbdbd;font-size:0.7rem">DATA_INSUFFICIENT</span>'
+        )
     elif body.startswith("DATA_INSUFFICIENT"):
         body_html = f'<span style="color:#bdbdbd;font-size:0.7rem">{body}</span>'
     else:
@@ -34,7 +36,7 @@ def _section_html(title: str, body: str, color: str = "#546e7a") -> str:
         f'<div style="font-size:0.65rem;font-weight:700;color:{color};'
         f'letter-spacing:.05em;margin-bottom:3px;text-transform:uppercase">{title}</div>'
         f'<div style="line-height:1.6">{body_html}</div>'
-        f'</div>'
+        f"</div>"
     )
 
 
@@ -42,7 +44,7 @@ def _mock_badge() -> str:
     return (
         '<span style="background:#e8eaf6;color:#3949ab;font-size:0.6rem;'
         'font-weight:700;padding:2px 7px;border-radius:4px;margin-left:6px">'
-        '免費規則摘要 · 無 LLM 呼叫</span>'
+        "免費規則摘要 · 無 LLM 呼叫</span>"
     )
 
 
@@ -50,7 +52,7 @@ def _claude_badge() -> str:
     return (
         '<span style="background:#e8f5e9;color:#2e7d32;font-size:0.6rem;'
         'font-weight:700;padding:2px 7px;border-radius:4px;margin-left:6px">'
-        'Claude API · 付費</span>'
+        "Claude API · 付費</span>"
     )
 
 
@@ -58,7 +60,7 @@ def _error_badge(msg: str) -> str:
     return (
         f'<span style="background:#ffebee;color:#c62828;font-size:0.6rem;'
         f'font-weight:700;padding:2px 7px;border-radius:4px;margin-left:6px">'
-        f'ERROR: {msg[:60]}</span>'
+        f"ERROR: {msg[:60]}</span>"
     )
 
 
@@ -107,9 +109,9 @@ def render_ai_research_card(
             '<div style="background:#f3f4f6;border-left:3px solid #90a4ae;'
             'padding:6px 10px;border-radius:0 6px 6px 0;margin-bottom:10px">'
             '<span style="font-size:0.65rem;color:#78909c">'
-            '此為輔助研究資訊，不影響正式 V8.0 訊號或評分。'
-            '所有分析限於已有資料，DATA_INSUFFICIENT 表示資料不足。'
-            '</span></div>'
+            "此為輔助研究資訊，不影響正式 V8.0 訊號或評分。"
+            "所有分析限於已有資料，DATA_INSUFFICIENT 表示資料不足。"
+            "</span></div>"
         )
 
         result_key = f"{_SK}:{stock_id}:{as_of}"
@@ -139,6 +141,7 @@ def render_ai_research_card(
         with col_cost:
             try:
                 from src.services.ai_research_service import get_monthly_usage
+
                 usage = get_monthly_usage()
                 if usage["calls"] > 0:
                     st.caption(
@@ -147,7 +150,9 @@ def render_ai_research_card(
                 else:
                     # Show if Claude is enabled
                     has_key = bool(os.environ.get("ANTHROPIC_API_KEY"))
-                    is_enabled = os.environ.get("AI_RESEARCH_ENABLED", "false").lower() == "true"
+                    is_enabled = (
+                        os.environ.get("AI_RESEARCH_ENABLED", "false").lower() == "true"
+                    )
                     if not (has_key and is_enabled):
                         st.caption("免費模式")
             except Exception:
@@ -158,6 +163,7 @@ def render_ai_research_card(
                 del st.session_state[result_key]
             try:
                 from src.services.ai_research_service import invalidate_cache
+
                 invalidate_cache(stock_id)
             except Exception:
                 pass
@@ -169,6 +175,7 @@ def render_ai_research_card(
             with st.spinner("分析中…"):
                 try:
                     from src.services.ai_research_service import analyze
+
                     result = analyze(stock_id, as_of)
                     st.session_state[result_key] = result
                 except Exception as e:
@@ -180,7 +187,9 @@ def render_ai_research_card(
             st.caption("點擊「產生分析摘要」以開始。預設為免費規則摘要，無 API 費用。")
             # Show enable instructions if Claude not configured
             has_key = bool(os.environ.get("ANTHROPIC_API_KEY"))
-            is_enabled = os.environ.get("AI_RESEARCH_ENABLED", "false").lower() == "true"
+            is_enabled = (
+                os.environ.get("AI_RESEARCH_ENABLED", "false").lower() == "true"
+            )
             if not (has_key and is_enabled):
                 _claude_enable_instructions()
             return
@@ -195,8 +204,8 @@ def render_ai_research_card(
 
         provider_line = (
             f'<div style="font-size:0.62rem;color:#9e9e9e;margin-bottom:8px">'
-            f'基準日：{result.as_of_date}{badge}'
-            f'</div>'
+            f"基準日：{result.as_of_date}{badge}"
+            f"</div>"
         )
 
         sections_html = provider_line
@@ -208,16 +217,24 @@ def render_ai_research_card(
             sections_html += _section_html("📊 公司營運", result.financials)
             # Tech + chip merged in display
             tech_chip = result.technicals
-            if result.chip_data and not result.chip_data.startswith("DATA_INSUFFICIENT"):
+            if result.chip_data and not result.chip_data.startswith(
+                "DATA_INSUFFICIENT"
+            ):
                 tech_chip += " " + result.chip_data
             elif result.chip_data.startswith("DATA_INSUFFICIENT") and result.technicals:
                 tech_chip += f" 籌碼：{result.chip_data}"
             sections_html += _section_html("📈 技術面及籌碼", tech_chip)
-            sections_html += _section_html("⬆️ 上漲因素", result.upside_factors, "#2e7d32")
-            sections_html += _section_html("⬇️ 下跌風險", result.downside_risks, "#c62828")
+            sections_html += _section_html(
+                "⬆️ 上漲因素", result.upside_factors, "#2e7d32"
+            )
+            sections_html += _section_html(
+                "⬇️ 下跌風險", result.downside_risks, "#c62828"
+            )
             sections_html += _section_html("📢 重大事件", result.events)
             if result.watch_next:
-                sections_html += _section_html("👁️ 接下來觀察", result.watch_next, "#6a1b9a")
+                sections_html += _section_html(
+                    "👁️ 接下來觀察", result.watch_next, "#6a1b9a"
+                )
             sections_html += (
                 f'<div style="font-size:0.6rem;color:#9e9e9e;border-top:1px solid #eee;'
                 f'padding-top:6px;margin-top:4px">{result.data_sources}</div>'
@@ -225,6 +242,5 @@ def render_ai_research_card(
 
         st.html(
             '<div style="background:#fafafa;border:1px solid #e8ecf0;'
-            'border-radius:8px;padding:12px 14px">'
-            + sections_html + '</div>'
+            'border-radius:8px;padding:12px 14px">' + sections_html + "</div>"
         )

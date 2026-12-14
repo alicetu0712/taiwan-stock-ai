@@ -102,6 +102,13 @@ def _load_health_metrics() -> dict:
             "distinct_stocks": price_distinct,
         }
 
+        # ── 正式股票池大小（後續覆蓋率計算共用）────────────────
+        _analysis_universe_size = (
+            s.query(func.count(Stock.stock_id))
+            .filter(Stock.is_excluded.isnot(True))
+            .scalar()
+        ) or 0
+
         # ── 三大法人 ──────────────────────────────────────────
         chip_latest = s.query(func.max(InstitutionalData.date)).scalar()
         chip_latest_cnt = (
@@ -112,17 +119,29 @@ def _load_health_metrics() -> dict:
             if chip_latest
             else 0
         )
+        # 正式池交集：排除 is_excluded 標的
+        chip_pool_cnt = (
+            s.query(func.count(func.distinct(InstitutionalData.stock_id)))
+            .join(Stock, InstitutionalData.stock_id == Stock.stock_id)
+            .filter(InstitutionalData.date == chip_latest)
+            .filter(Stock.is_excluded.isnot(True))
+            .scalar()
+            if chip_latest
+            else 0
+        ) or 0
+        chip_coverage_pct = (
+            round(chip_pool_cnt / _analysis_universe_size * 100, 1)
+            if _analysis_universe_size > 0
+            else 0.0
+        )
         metrics["chip"] = {
             "latest": chip_latest,
             "latest_cnt": chip_latest_cnt,
+            "pool_cnt": chip_pool_cnt,
+            "coverage_pct": chip_coverage_pct,
         }
 
         # ── 財務資料（年報）──────────────────────────────────
-        _analysis_universe_size = (
-            s.query(func.count(Stock.stock_id))
-            .filter(Stock.is_excluded.isnot(True))
-            .scalar()
-        ) or 0
         # Count only active stocks (is_excluded IS NOT TRUE) with annual data (quarter=0).
         # ETFs (0050 etc.) and DRs (91xx) have no financial reports — expected 12 exclusions.
         fin_stocks = (
@@ -182,21 +201,44 @@ def _load_health_metrics() -> dict:
         from src.database import MarginTrading
 
         mt_latest = s.query(func.max(MarginTrading.date)).scalar()
-        mt_stocks = (
+        mt_total_cnt = (
             s.query(func.count(func.distinct(MarginTrading.stock_id)))
             .filter(MarginTrading.date == mt_latest)
             .scalar()
             if mt_latest
             else 0
+        ) or 0
+        mt_pool_cnt = (
+            s.query(func.count(func.distinct(MarginTrading.stock_id)))
+            .join(Stock, MarginTrading.stock_id == Stock.stock_id)
+            .filter(MarginTrading.date == mt_latest)
+            .filter(Stock.is_excluded.isnot(True))
+            .scalar()
+            if mt_latest
+            else 0
+        ) or 0
+        mt_coverage_pct = (
+            round(mt_pool_cnt / _analysis_universe_size * 100, 1)
+            if _analysis_universe_size > 0
+            else 0.0
         )
         metrics["margin"] = {
             "latest": mt_latest,
-            "latest_cnt": mt_stocks,
+            "latest_cnt": mt_pool_cnt,
+            "total_cnt": mt_total_cnt,
+            "coverage_pct": mt_coverage_pct,
         }
 
         # ── 月營收 ────────────────────────────────────────────
-        rev_stocks = (
+        rev_total_stocks = (
             s.query(func.count(func.distinct(MonthlyRevenue.stock_id))).scalar() or 0
+        )
+        rev_pool_stocks = (
+            s.query(func.count(func.distinct(MonthlyRevenue.stock_id)))
+            .join(Stock, MonthlyRevenue.stock_id == Stock.stock_id)
+            .filter(Stock.is_excluded.isnot(True))
+            .scalar()
+            or 0
         )
         rev_latest_year = s.query(func.max(MonthlyRevenue.year)).scalar()
         rev_latest_month = (
@@ -207,12 +249,13 @@ def _load_health_metrics() -> dict:
             else None
         )
         rev_coverage = (
-            round(rev_stocks / _analysis_universe_size * 100, 1)
+            round(rev_pool_stocks / _analysis_universe_size * 100, 1)
             if _analysis_universe_size > 0
             else 0.0
         )
         metrics["revenue"] = {
-            "stocks": rev_stocks,
+            "stocks": rev_pool_stocks,
+            "total_stocks": rev_total_stocks,
             "latest_year": rev_latest_year,
             "latest_month": rev_latest_month,
             "coverage_pct": rev_coverage,
@@ -350,9 +393,7 @@ def _load_health_metrics() -> dict:
             from sqlalchemy import text as _sa_text
 
             _css_latest = s.execute(
-                _sa_text(
-                    "SELECT MAX(registered_at) FROM candidate_strategy_signals"
-                )
+                _sa_text("SELECT MAX(registered_at) FROM candidate_strategy_signals")
             ).scalar()
             _css_total = (
                 s.execute(
@@ -601,9 +642,7 @@ def _render_plain_summary(m: dict) -> None:
         chip_td = _trading_days_since(chip_date)
         if chip_td > 1:
             _root_note = (
-                " — 根因：TWSE OpenAPI 端點損壞，T86 修復部署中"
-                if chip_td > 10
-                else ""
+                " — 根因：TWSE OpenAPI 端點損壞，T86 修復部署中" if chip_td > 10 else ""
             )
             issues.append(
                 f"三大法人資料 {chip_td} 交易日未更新（最後：{chip_date}，籌碼分使用此舊資料{_root_note}）"
@@ -756,7 +795,7 @@ def page_data_health() -> None:
         "三大法人",
         "📊",
         _chip_latest,
-        f"{chip_m.get('latest_cnt', 0):,} 檔 (最新交易日)",
+        f"{chip_m.get('pool_cnt', 0):,}/{fin_m.get('universe_size', 724):,} 檔 (池覆蓋率 {chip_m.get('coverage_pct', 0.0):.1f}%，全市場 {chip_m.get('latest_cnt', 0):,} 筆)",
         badge_override=_chip_badge,
     )
     if _chip_latest and _chip_td > 10:
@@ -820,20 +859,16 @@ def page_data_health() -> None:
 
     # 融資融券（FinMind）— 只有 FinMind 免費版限制的 3 檔，明確標示覆蓋率
     mt_m = m.get("margin", {})
-    _mt_cnt = mt_m.get("latest_cnt", 0)
+    _mt_cnt = mt_m.get("latest_cnt", 0)  # pool intersection count
+    _mt_total = mt_m.get("total_cnt", 0)
+    _mt_cov_pct = mt_m.get("coverage_pct", 0.0)
     _analysis_size = fin_m.get("universe_size", 724)
-    _mt_cov_pct = round(_mt_cnt / _analysis_size * 100, 1) if _analysis_size > 0 else 0
-    _mt_cov_note = (
-        f"（覆蓋率 {_mt_cov_pct:.1f}%，FinMind 免費版限制）"
-        if _mt_cnt < 100
-        else f"（覆蓋率 {_mt_cov_pct:.1f}%）"
-    )
     _mt_badge = None if _mt_cnt >= 100 else (_YELLOW, f"{_mt_cnt} 檔")
     _render_source_row(
         "融資融券",
         "📉",
         mt_m.get("latest"),
-        f"{_mt_cnt:,} 檔 (最新交易日){_mt_cov_note}",
+        f"{_mt_cnt:,}/{_analysis_size:,} 檔 (池覆蓋率 {_mt_cov_pct:.1f}%，全市場 {_mt_total:,} 筆)",
         badge_override=_mt_badge,
     )
 
@@ -868,7 +903,7 @@ def page_data_health() -> None:
         "月營收",
         "📉",
         None,
-        f"{rev_m.get('stocks', 0):,} 檔有資料 (覆蓋 {rev_cov:.1f}%)",
+        f"{rev_m.get('stocks', 0):,}/{_analysis_size:,} 檔 (池覆蓋率 {rev_cov:.1f}%，全市場 {rev_m.get('total_stocks', 0):,} 檔)",
         f"最新：{rev_str}",
         badge_override=_rev_badge,
     )
@@ -925,7 +960,6 @@ def page_data_health() -> None:
 
     # 候選策略訊號（研究用途，非 V8）
     css_m = m.get("candidate_strategy", {})
-    _css_total = css_m.get("total", 0)
     _css_opp = css_m.get("opp", 0)
     _css_latest = css_m.get("latest")
     _css_by_strat = css_m.get("by_strategy", {})

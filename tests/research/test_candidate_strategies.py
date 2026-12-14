@@ -18,6 +18,7 @@ from src.research.candidate_strategies import (
 
 # ── Registration constants ─────────────────────────────────────────────────────
 
+
 class TestRegistrationConstants:
     def test_registration_date_set(self):
         assert REGISTRATION_DATE == date(2026, 12, 14)
@@ -49,113 +50,159 @@ class TestRegistrationConstants:
 
 # ── Eligibility: buy signal always rejected ───────────────────────────────────
 
+
 class TestEligibilityBuyRejected:
     def test_buy_signal_rejected_regardless_of_rs60(self):
-        result = check_eligibility("2603", date(2026, 12, 15), "buy", "pullback_buy", 70.0, -10.0)
+        result = check_eligibility(
+            "2603", date(2026, 12, 15), "buy", "pullback_buy", 70.0, -10.0
+        )
         assert result == {"C1": False, "C2": False, "C3": False}
 
     def test_buy_signal_rejected_regardless_of_score(self):
-        result = check_eligibility("2603", date(2026, 12, 15), "buy", "breakout", 70.0, 3.0)
+        result = check_eligibility(
+            "2603", date(2026, 12, 15), "buy", "breakout", 70.0, 3.0
+        )
         assert result == {"C1": False, "C2": False, "C3": False}
 
 
 # ── C2: strong_buy + RS60 Q1 ──────────────────────────────────────────────────
 
+
 class TestC2Eligibility:
     def test_sb_rs60_below_threshold_qualifies(self):
-        result = check_eligibility("2603", date(2026, 12, 15), "strong_buy", "breakout", 65.0, 4.0)
+        result = check_eligibility(
+            "2603", date(2026, 12, 15), "strong_buy", "breakout", 65.0, 4.0
+        )
         assert result["C2"] is True
 
     def test_sb_rs60_exactly_at_threshold_qualifies(self):
-        result = check_eligibility("2603", date(2026, 12, 15), "strong_buy", "breakout", 65.0, 5.0)
+        result = check_eligibility(
+            "2603", date(2026, 12, 15), "strong_buy", "breakout", 65.0, 5.0
+        )
         assert result["C2"] is True
 
     def test_sb_rs60_above_threshold_disqualifies(self):
-        result = check_eligibility("2603", date(2026, 12, 15), "strong_buy", "breakout", 65.0, 5.1)
+        result = check_eligibility(
+            "2603", date(2026, 12, 15), "strong_buy", "breakout", 65.0, 5.1
+        )
         assert result["C2"] is False
 
     def test_sb_rs60_missing_disqualifies(self):
-        result = check_eligibility("2603", date(2026, 12, 15), "strong_buy", "breakout", 65.0, None)
+        result = check_eligibility(
+            "2603", date(2026, 12, 15), "strong_buy", "breakout", 65.0, None
+        )
         assert result["C2"] is False
 
     def test_sb_rs60_strongly_negative_qualifies(self):
-        result = check_eligibility("2603", date(2026, 12, 15), "strong_buy", "trending", 70.0, -18.5)
+        result = check_eligibility(
+            "2603", date(2026, 12, 15), "strong_buy", "trending", 70.0, -18.5
+        )
         assert result["C2"] is True
 
 
 # ── C1: strong_buy + pullback_buy + RS60 Q1 ──────────────────────────────────
 
+
 class TestC1Eligibility:
     def test_triple_match_qualifies(self):
-        result = check_eligibility("2603", date(2026, 12, 15), "strong_buy", "pullback_buy", 70.0, -5.0)
+        result = check_eligibility(
+            "2603", date(2026, 12, 15), "strong_buy", "pullback_buy", 70.0, -5.0
+        )
         assert result["C1"] is True
         assert result["C2"] is True  # C1 is subset of C2
 
     def test_sb_rs60q1_but_not_pullback_buy(self):
-        result = check_eligibility("2603", date(2026, 12, 15), "strong_buy", "breakout", 70.0, -5.0)
+        result = check_eligibility(
+            "2603", date(2026, 12, 15), "strong_buy", "breakout", 70.0, -5.0
+        )
         assert result["C1"] is False
         assert result["C2"] is True
 
     def test_sb_pullback_buy_but_rs60_above_threshold(self):
-        result = check_eligibility("2603", date(2026, 12, 15), "strong_buy", "pullback_buy", 70.0, 10.0)
+        result = check_eligibility(
+            "2603", date(2026, 12, 15), "strong_buy", "pullback_buy", 70.0, 10.0
+        )
         assert result["C1"] is False
 
     def test_c1_requires_rs60_not_missing(self):
-        result = check_eligibility("2603", date(2026, 12, 15), "strong_buy", "pullback_buy", 70.0, None)
+        result = check_eligibility(
+            "2603", date(2026, 12, 15), "strong_buy", "pullback_buy", 70.0, None
+        )
         assert result["C1"] is False
 
 
 # ── C3: strong_buy + score 68-72 ─────────────────────────────────────────────
 
+
 class TestC3Eligibility:
     def test_score_in_range_qualifies(self):
         for score in [68.0, 70.0, 72.0]:
-            result = check_eligibility("2603", date(2026, 12, 15), "strong_buy", "breakout", score, 20.0)
+            result = check_eligibility(
+                "2603", date(2026, 12, 15), "strong_buy", "breakout", score, 20.0
+            )
             assert result["C3"] is True, f"score {score} should qualify"
 
     def test_score_below_range_disqualifies(self):
-        result = check_eligibility("2603", date(2026, 12, 15), "strong_buy", "breakout", 67.9, 20.0)
+        result = check_eligibility(
+            "2603", date(2026, 12, 15), "strong_buy", "breakout", 67.9, 20.0
+        )
         assert result["C3"] is False
 
     def test_score_above_range_disqualifies(self):
-        result = check_eligibility("2603", date(2026, 12, 15), "strong_buy", "breakout", 72.1, 20.0)
+        result = check_eligibility(
+            "2603", date(2026, 12, 15), "strong_buy", "breakout", 72.1, 20.0
+        )
         assert result["C3"] is False
 
     def test_score_missing_disqualifies(self):
-        result = check_eligibility("2603", date(2026, 12, 15), "strong_buy", "breakout", None, 20.0)
+        result = check_eligibility(
+            "2603", date(2026, 12, 15), "strong_buy", "breakout", None, 20.0
+        )
         assert result["C3"] is False
 
     def test_c3_independent_of_rs60(self):
         # C3 does not require RS60 Q1
-        result = check_eligibility("2603", date(2026, 12, 15), "strong_buy", "trending", 70.0, 50.0)
+        result = check_eligibility(
+            "2603", date(2026, 12, 15), "strong_buy", "trending", 70.0, 50.0
+        )
         assert result["C3"] is True
         assert result["C2"] is False  # RS60 too high
 
 
 # ── Independence: C1/C2/C3 can fire independently ────────────────────────────
 
+
 class TestStrategyIndependence:
     def test_c3_only(self):
         # score in Q3, RS60 too high for C2
-        result = check_eligibility("1234", date(2026, 12, 15), "strong_buy", "trending", 70.0, 30.0)
+        result = check_eligibility(
+            "1234", date(2026, 12, 15), "strong_buy", "trending", 70.0, 30.0
+        )
         assert result == {"C1": False, "C2": False, "C3": True}
 
     def test_c2_only(self):
         # RS60 Q1, score NOT in 68-72
-        result = check_eligibility("1234", date(2026, 12, 15), "strong_buy", "trending", 65.0, -5.0)
+        result = check_eligibility(
+            "1234", date(2026, 12, 15), "strong_buy", "trending", 65.0, -5.0
+        )
         assert result == {"C1": False, "C2": True, "C3": False}
 
     def test_all_three_simultaneously(self):
         # pullback_buy + SB + RS60 Q1 + score in Q3
-        result = check_eligibility("1234", date(2026, 12, 15), "strong_buy", "pullback_buy", 70.0, -5.0)
+        result = check_eligibility(
+            "1234", date(2026, 12, 15), "strong_buy", "pullback_buy", 70.0, -5.0
+        )
         assert result == {"C1": True, "C2": True, "C3": True}
 
     def test_none_qualify(self):
-        result = check_eligibility("1234", date(2026, 12, 15), "strong_buy", "breakout", 65.0, 20.0)
+        result = check_eligibility(
+            "1234", date(2026, 12, 15), "strong_buy", "breakout", 65.0, 20.0
+        )
         assert result == {"C1": False, "C2": False, "C3": False}
 
 
 # ── PriceHistory: RS computation ──────────────────────────────────────────────
+
 
 class TestPriceHistory:
     def _make_ph(self, sid_data: dict) -> PriceHistory:
@@ -169,6 +216,7 @@ class TestPriceHistory:
     def _make_dates(self, n: int, start="2026-01-01"):
         """Generate n sequential dates."""
         from datetime import date, timedelta
+
         d = date.fromisoformat(start)
         result = {}
         for i in range(n):
@@ -178,6 +226,7 @@ class TestPriceHistory:
     def _seq_prices(self, n: int, base_price: float = 100.0, step: float = 0.1) -> dict:
         """Generate n sequential dates starting from 2026-07-01."""
         from datetime import timedelta
+
         start = date(2026, 7, 1)
         return {start + timedelta(days=i): base_price + i * step for i in range(n)}
 
@@ -190,6 +239,7 @@ class TestPriceHistory:
 
     def test_rs_negative_when_stock_underperforms(self):
         from datetime import timedelta
+
         start = date(2026, 7, 1)
         stock_prices = {start + timedelta(days=i): 100.0 for i in range(70)}
         bench_prices = {start + timedelta(days=i): 100.0 + i * 0.5 for i in range(70)}
@@ -200,6 +250,7 @@ class TestPriceHistory:
 
     def test_rs_none_when_insufficient_history(self):
         from datetime import timedelta
+
         start = date(2026, 10, 1)
         prices = {start + timedelta(days=i): 100.0 + i for i in range(30)}
         ph = self._make_ph({"2603": prices, "0050": dict(prices)})
@@ -216,6 +267,7 @@ class TestPriceHistory:
 
     def test_rs_point_in_time_uses_signal_date_only(self):
         from datetime import timedelta
+
         prices = self._seq_prices(70, 100.0, 0.0)  # flat
         sig = sorted(prices.keys())[69]
         # Inject a future date spike (after sig_date)

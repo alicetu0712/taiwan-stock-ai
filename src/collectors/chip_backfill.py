@@ -38,7 +38,11 @@ def _get_missing_dates(session, start: date, end: date) -> List[date]:
     existing = {row[0] for row in result}
     if existing and isinstance(next(iter(existing)), str):
         from datetime import datetime
-        existing = {datetime.fromisoformat(d).date() if isinstance(d, str) else d for d in existing}
+
+        existing = {
+            datetime.fromisoformat(d).date() if isinstance(d, str) else d
+            for d in existing
+        }
 
     all_dates = []
     cur = start
@@ -60,7 +64,7 @@ def _fetch_via_finmind(for_date: date, session) -> Tuple[int, str]:
     try:
         from FinMind.data import DataLoader
 
-        from src.database import InstitutionalData, Stock
+        from src.database import InstitutionalData
 
         dl = DataLoader()
         dl.login_by_token(api_token=FINMIND_TOKEN)
@@ -75,6 +79,7 @@ def _fetch_via_finmind(for_date: date, session) -> Tuple[int, str]:
 
         # Pivot: each stock should have 3 rows (foreign/trust/dealer), aggregate
         import pandas as pd
+
         df["date"] = pd.to_datetime(df["date"]).dt.date
         df_filtered = df[df["date"] == for_date]
         if df_filtered.empty:
@@ -155,7 +160,9 @@ def run_backfill(
         end = date.today() - timedelta(days=1)
 
     missing = _get_missing_dates(session, start, end)
-    logger.info(f"Chip backfill: {len(missing)} missing dates between {start} and {end}")
+    logger.info(
+        f"Chip backfill: {len(missing)} missing dates between {start} and {end}"
+    )
 
     if dry_run:
         return {
@@ -196,7 +203,6 @@ def run_backfill(
 
 
 if __name__ == "__main__":
-    import sys
 
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s"
@@ -225,7 +231,7 @@ if __name__ == "__main__":
             dry_run=args.dry_run,
             delay_seconds=args.delay,
         )
-        print(f"\nBackfill complete:")
+        print("\nBackfill complete:")
         print(f"  Missing dates: {len(result['missing_dates'])}")
         if not args.dry_run:
             print(f"  Attempted: {result['attempted']}")

@@ -53,11 +53,11 @@ SCORE_Q3_LOW = 68.0
 SCORE_Q3_HIGH = 72.0
 
 # Entry/exit rules (same as V8.0 formal strategy)
-ENTRY_TYPE = "NEXT_OPEN"          # next trading day open
-EXIT_HORIZON_TRADING_DAYS = 20    # 20 trading days from entry
+ENTRY_TYPE = "NEXT_OPEN"  # next trading day open
+EXIT_HORIZON_TRADING_DAYS = 20  # 20 trading days from entry
 BENCHMARK = "0050"
-TRANSACTION_COST = 0.00585        # 0.585% round-trip (same as formal FOE)
-REQUIRED_SIGNAL = "strong_buy"    # only STRONG_BUY signals qualify
+TRANSACTION_COST = 0.00585  # 0.585% round-trip (same as formal FOE)
+REQUIRED_SIGNAL = "strong_buy"  # only STRONG_BUY signals qualify
 
 # Deduplication: one entry per (strategy_id, stock_id, signal_date)
 # Missing data: if RS60 cannot be computed (< 60 TD of price history), signal excluded
@@ -90,7 +90,7 @@ STRATEGIES = {
         "in_sample_alpha_pct": 15.28,
         "cluster_robust_ci": [8.16, 22.4],
         "warning": "EXTREME CONCENTRATION: only 4 unique stocks and 4 unique dates in-sample. "
-                   "CI based on 4 date clusters — unreliable. Treat with extreme caution.",
+        "CI based on 4 date clusters — unreliable. Treat with extreme caution.",
     },
 }
 
@@ -114,11 +114,13 @@ class CandidateStrategySignal(Base):
 
     __tablename__ = "candidate_strategy_signals"
     __table_args__ = (
-        UniqueConstraint("strategy_id", "stock_id", "signal_date", name="uq_css_strategy_stock_date"),
+        UniqueConstraint(
+            "strategy_id", "stock_id", "signal_date", name="uq_css_strategy_stock_date"
+        ),
     )
 
     id = Column(Integer, primary_key=True, autoincrement=True)
-    strategy_id = Column(String(10), nullable=False)       # C1/C2/C3
+    strategy_id = Column(String(10), nullable=False)  # C1/C2/C3
     strategy_version = Column(String(20), nullable=False)  # v1.0
     stock_id = Column(String(10), nullable=False)
     signal_date = Column(Date, nullable=False)
@@ -154,7 +156,9 @@ class CandidateStrategySignal(Base):
     matured_at = Column(DateTime, nullable=True)
 
     # Metadata
-    registered_at = Column(DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
+    registered_at = Column(
+        DateTime, nullable=False, default=lambda: datetime.now(timezone.utc)
+    )
     as_of_date = Column(Date, nullable=False)
     notes = Column(Text, nullable=True)
 
@@ -164,9 +168,11 @@ class CandidateStrategySignal(Base):
 
 # ── RS60 Computation ──────────────────────────────────────────────────────────
 
+
 @dataclass
 class PriceHistory:
     """Point-in-time price lookup for RS computation."""
+
     _sid_dates: dict = field(default_factory=dict)
     _sid_prices: dict = field(default_factory=dict)
 
@@ -213,6 +219,7 @@ class PriceHistory:
 
 # ── Eligibility Check ─────────────────────────────────────────────────────────
 
+
 def check_eligibility(
     stock_id: str,
     signal_date: date,
@@ -241,6 +248,7 @@ def check_eligibility(
 
 
 # ── Collector ─────────────────────────────────────────────────────────────────
+
 
 def _nth_trading_day_after(session: Session, start: date, n: int) -> Optional[date]:
     """Return the Nth trading day after start using daily_prices of 0050 as proxy."""
@@ -307,8 +315,12 @@ def collect_new_signals(session: Session, as_of: Optional[date] = None) -> dict:
         # Compute RS60 point-in-time
         rs60 = ph.compute_rs(stock_id, signal_date, n=60)
         eligibility = check_eligibility(
-            stock_id, signal_date, trade_signal, setup_type or "",
-            total_score, rs60,
+            stock_id,
+            signal_date,
+            trade_signal,
+            setup_type or "",
+            total_score,
+            rs60,
         )
 
         # Compute maturity dates using 0050 trading-day proxy
@@ -351,19 +363,32 @@ def collect_new_signals(session: Session, as_of: Optional[date] = None) -> dict:
                              :as_of, :now)
                     """),
                     {
-                        "sid": strategy_id, "ver": STRATEGY_VERSION,
-                        "stock": stock_id, "dt": signal_date,
-                        "fs_id": fs_id, "rs60": rs60,
+                        "sid": strategy_id,
+                        "ver": STRATEGY_VERSION,
+                        "stock": stock_id,
+                        "dt": signal_date,
+                        "fs_id": fs_id,
+                        "rs60": rs60,
                         "rs60_bnd": RS60_Q1_THRESHOLD,
                         "in_q1": rs60 is not None and rs60 <= RS60_Q1_THRESHOLD,
-                        "score": total_score, "setup": setup_type, "signal": trade_signal,
-                        "mat20": mat20, "mat60": mat60,
-                        "as_of": as_of, "now": now_ts,
+                        "score": total_score,
+                        "setup": setup_type,
+                        "signal": trade_signal,
+                        "mat20": mat20,
+                        "mat60": mat60,
+                        "as_of": as_of,
+                        "now": now_ts,
                     },
                 )
                 result["inserted"] += 1
             except Exception as e:
-                logger.error("CSS insert failed for %s %s %s: %s", strategy_id, stock_id, signal_date, e)
+                logger.error(
+                    "CSS insert failed for %s %s %s: %s",
+                    strategy_id,
+                    stock_id,
+                    signal_date,
+                    e,
+                )
                 result["errors"].append(str(e))
                 session.rollback()
 
@@ -394,18 +419,27 @@ def collect_new_signals(session: Session, as_of: Optional[date] = None) -> dict:
                              :as_of, :now)
                     """),
                     {
-                        "ver": STRATEGY_VERSION, "stock": stock_id, "dt": signal_date,
-                        "fs_id": fs_id, "rs60": rs60,
+                        "ver": STRATEGY_VERSION,
+                        "stock": stock_id,
+                        "dt": signal_date,
+                        "fs_id": fs_id,
+                        "rs60": rs60,
                         "rs60_bnd": RS60_Q1_THRESHOLD,
                         "in_q1": rs60 is not None and rs60 <= RS60_Q1_THRESHOLD,
-                        "score": total_score, "setup": setup_type, "signal": trade_signal,
-                        "mat20": mat20, "mat60": mat60,
-                        "as_of": as_of, "now": now_ts,
+                        "score": total_score,
+                        "setup": setup_type,
+                        "signal": trade_signal,
+                        "mat20": mat20,
+                        "mat60": mat60,
+                        "as_of": as_of,
+                        "now": now_ts,
                     },
                 )
                 result["inserted"] += 1
             except Exception as e:
-                logger.error("OPP insert failed for %s %s: %s", stock_id, signal_date, e)
+                logger.error(
+                    "OPP insert failed for %s %s: %s", stock_id, signal_date, e
+                )
                 result["errors"].append(str(e))
                 session.rollback()
 
@@ -421,6 +455,7 @@ def ensure_table_exists(session: Session) -> None:
     """
     try:
         from src.database import Base as AppBase
+
         AppBase.metadata.create_all(
             session.get_bind(),
             tables=[CandidateStrategySignal.__table__],
@@ -439,7 +474,9 @@ def ensure_table_exists(session: Session) -> None:
     for col_name, col_def in _new_columns:
         try:
             session.execute(
-                text(f"ALTER TABLE candidate_strategy_signals ADD COLUMN IF NOT EXISTS {col_name} {col_def}")
+                text(
+                    f"ALTER TABLE candidate_strategy_signals ADD COLUMN IF NOT EXISTS {col_name} {col_def}"
+                )
             )
             session.commit()
         except Exception:
@@ -448,8 +485,7 @@ def ensure_table_exists(session: Session) -> None:
 
 def get_collection_summary(session: Session) -> dict:
     """Return summary of collected signals per strategy."""
-    rows = session.execute(
-        text("""
+    rows = session.execute(text("""
             SELECT strategy_id,
                    COUNT(*) as n_total,
                    COUNT(return_20d) as n_matured,
@@ -461,8 +497,7 @@ def get_collection_summary(session: Session) -> dict:
             FROM candidate_strategy_signals
             GROUP BY strategy_id
             ORDER BY strategy_id
-        """)
-    ).fetchall()
+        """)).fetchall()
     return {
         r[0]: {
             "strategy_id": r[0],

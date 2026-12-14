@@ -19,24 +19,25 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Optional
 
-TRADING_COST_BUY_PCT = 0.001425   # 買進手續費
+TRADING_COST_BUY_PCT = 0.001425  # 買進手續費
 TRADING_COST_SELL_PCT = 0.001425 + 0.003  # 賣出手續費 + 交易稅
-MIN_SAMPLE_FOR_CI = 5              # 最低樣本數才計算 CI
+MIN_SAMPLE_FOR_CI = 5  # 最低樣本數才計算 CI
 
 
 @dataclass
 class SignalOutcome:
     """Single signal's outcome record."""
+
     signal_id: int
     stock_id: str
-    strategy_ids: list[str]        # C1/C2/C3 membership
+    strategy_ids: list[str]  # C1/C2/C3 membership
     signal_date: date
-    execution_price: Optional[float]   # NEXT_OPEN entry
-    close_20td: Optional[float]        # close price at 20 trading days
-    close_60td: Optional[float]        # close price at 60 trading days
+    execution_price: Optional[float]  # NEXT_OPEN entry
+    close_20td: Optional[float]  # close price at 20 trading days
+    close_60td: Optional[float]  # close price at 60 trading days
     bench_close_20td: Optional[float]  # 0050 close at 20TD
     bench_close_60td: Optional[float]  # 0050 close at 60TD
-    bench_entry: Optional[float]       # 0050 entry price (same date as signal)
+    bench_entry: Optional[float]  # 0050 entry price (same date as signal)
 
     @property
     def status_20td(self) -> str:
@@ -92,11 +93,12 @@ class SignalOutcome:
 @dataclass
 class StrategyMetrics:
     """Computed metrics for one strategy."""
+
     strategy_id: str
-    n_total: int = 0            # total signals collected
+    n_total: int = 0  # total signals collected
     n_mature_20td: int = 0
     n_mature_60td: int = 0
-    n_no_entry: int = 0         # signals without execution price
+    n_no_entry: int = 0  # signals without execution price
 
     # 20TD
     avg_net_return_20td: Optional[float] = None
@@ -123,7 +125,9 @@ class StrategyMetrics:
     ci_alpha_20td_hi: Optional[float] = None
 
     # Status
-    data_status: str = "INSUFFICIENT_DATA"   # INSUFFICIENT_DATA | PRELIMINARY | SUFFICIENT
+    data_status: str = (
+        "INSUFFICIENT_DATA"  # INSUFFICIENT_DATA | PRELIMINARY | SUFFICIENT
+    )
     last_collection: Optional[str] = None
 
     def to_dict(self) -> dict:
@@ -183,7 +187,10 @@ def _jackknife_ci(values: list[float], alpha: float = 0.05) -> tuple[float, floa
     if n < MIN_SAMPLE_FOR_CI:
         return (float("nan"), float("nan"))
     grand_mean = statistics.mean(values)
-    pseudo_values = [n * grand_mean - (n - 1) * statistics.mean(values[:i] + values[i + 1:]) for i in range(n)]
+    pseudo_values = [
+        n * grand_mean - (n - 1) * statistics.mean(values[:i] + values[i + 1 :])
+        for i in range(n)
+    ]
     jack_se = statistics.stdev(pseudo_values) / math.sqrt(n)
     # t-distribution approx for small n
     # Using 2.0 as conservative t-multiplier (actual t_{n-1, 0.025} ≈ 2 for n≥10)
@@ -191,7 +198,9 @@ def _jackknife_ci(values: list[float], alpha: float = 0.05) -> tuple[float, floa
     return (grand_mean - t_mult * jack_se, grand_mean + t_mult * jack_se)
 
 
-def compute_strategy_metrics(outcomes: list[SignalOutcome], strategy_id: str) -> StrategyMetrics:
+def compute_strategy_metrics(
+    outcomes: list[SignalOutcome], strategy_id: str
+) -> StrategyMetrics:
     """Compute StrategyMetrics from a list of SignalOutcome for one strategy."""
     relevant = [o for o in outcomes if strategy_id in o.strategy_ids]
     m = StrategyMetrics(strategy_id=strategy_id, n_total=len(relevant))
@@ -210,10 +219,18 @@ def compute_strategy_metrics(outcomes: list[SignalOutcome], strategy_id: str) ->
         s20 = _compute_metrics_for_returns(r20)
         m.avg_net_return_20td = round(s20["avg"], 3)
         m.win_rate_20td = round(s20["win_rate"], 1)
-        m.avg_win_20td = round(s20["avg_win"], 3) if s20["avg_win"] is not None else None
-        m.avg_loss_20td = round(s20["avg_loss"], 3) if s20["avg_loss"] is not None else None
-        m.expectancy_20td = round(s20["expectancy"], 3) if s20["expectancy"] is not None else None
-        m.profit_factor_20td = round(s20["profit_factor"], 3) if s20["profit_factor"] is not None else None
+        m.avg_win_20td = (
+            round(s20["avg_win"], 3) if s20["avg_win"] is not None else None
+        )
+        m.avg_loss_20td = (
+            round(s20["avg_loss"], 3) if s20["avg_loss"] is not None else None
+        )
+        m.expectancy_20td = (
+            round(s20["expectancy"], 3) if s20["expectancy"] is not None else None
+        )
+        m.profit_factor_20td = (
+            round(s20["profit_factor"], 3) if s20["profit_factor"] is not None else None
+        )
         m.max_drawdown_20td = round(s20["max_drawdown"], 2)
 
     if a20:
@@ -232,10 +249,18 @@ def compute_strategy_metrics(outcomes: list[SignalOutcome], strategy_id: str) ->
         s60 = _compute_metrics_for_returns(r60)
         m.avg_net_return_60td = round(s60["avg"], 3)
         m.win_rate_60td = round(s60["win_rate"], 1)
-        m.avg_win_60td = round(s60["avg_win"], 3) if s60["avg_win"] is not None else None
-        m.avg_loss_60td = round(s60["avg_loss"], 3) if s60["avg_loss"] is not None else None
-        m.expectancy_60td = round(s60["expectancy"], 3) if s60["expectancy"] is not None else None
-        m.profit_factor_60td = round(s60["profit_factor"], 3) if s60["profit_factor"] is not None else None
+        m.avg_win_60td = (
+            round(s60["avg_win"], 3) if s60["avg_win"] is not None else None
+        )
+        m.avg_loss_60td = (
+            round(s60["avg_loss"], 3) if s60["avg_loss"] is not None else None
+        )
+        m.expectancy_60td = (
+            round(s60["expectancy"], 3) if s60["expectancy"] is not None else None
+        )
+        m.profit_factor_60td = (
+            round(s60["profit_factor"], 3) if s60["profit_factor"] is not None else None
+        )
         m.max_drawdown_60td = round(s60["max_drawdown"], 2)
 
     if a60:
@@ -311,18 +336,31 @@ def load_outcomes_from_db(session) -> list[SignalOutcome]:
         # Group rows by (stock_id, signal_date) in Python — DB-agnostic
         grouped: dict[tuple, dict] = {}
         for row in rows:
-            (rid, stock_id, sig_date, strat_id,
-             entry, c20, c60, b0, b20, b60) = (
-                row[0], row[1], row[2], row[3],
-                row[6], row[7], row[8], row[9], row[10], row[11],
+            rid, stock_id, sig_date, strat_id, entry, c20, c60, b0, b20, b60 = (
+                row[0],
+                row[1],
+                row[2],
+                row[3],
+                row[6],
+                row[7],
+                row[8],
+                row[9],
+                row[10],
+                row[11],
             )
             key = (stock_id, str(sig_date))
             if key not in grouped:
                 grouped[key] = {
-                    "id": rid, "stock_id": stock_id, "sig_date": sig_date,
+                    "id": rid,
+                    "stock_id": stock_id,
+                    "sig_date": sig_date,
                     "strategy_ids": [],
-                    "entry": entry, "c20": c20, "c60": c60,
-                    "b0": b0, "b20": b20, "b60": b60,
+                    "entry": entry,
+                    "c20": c20,
+                    "c60": c60,
+                    "b0": b0,
+                    "b20": b20,
+                    "b60": b60,
                 }
             if strat_id != "OPP":
                 if strat_id not in grouped[key]["strategy_ids"]:
@@ -345,21 +383,26 @@ def load_outcomes_from_db(session) -> list[SignalOutcome]:
         outcomes = []
         for g in grouped.values():
             sig_date = g["sig_date"]
-            outcomes.append(SignalOutcome(
-                signal_id=g["id"],
-                stock_id=g["stock_id"],
-                strategy_ids=g["strategy_ids"],
-                signal_date=(
-                    sig_date if isinstance(sig_date, date)
-                    else date.fromisoformat(str(sig_date))
-                ),
-                execution_price=float(g["entry"]) if g["entry"] is not None else None,
-                close_20td=float(g["c20"]) if g["c20"] is not None else None,
-                close_60td=float(g["c60"]) if g["c60"] is not None else None,
-                bench_entry=float(g["b0"]) if g["b0"] is not None else None,
-                bench_close_20td=float(g["b20"]) if g["b20"] is not None else None,
-                bench_close_60td=float(g["b60"]) if g["b60"] is not None else None,
-            ))
+            outcomes.append(
+                SignalOutcome(
+                    signal_id=g["id"],
+                    stock_id=g["stock_id"],
+                    strategy_ids=g["strategy_ids"],
+                    signal_date=(
+                        sig_date
+                        if isinstance(sig_date, date)
+                        else date.fromisoformat(str(sig_date))
+                    ),
+                    execution_price=(
+                        float(g["entry"]) if g["entry"] is not None else None
+                    ),
+                    close_20td=float(g["c20"]) if g["c20"] is not None else None,
+                    close_60td=float(g["c60"]) if g["c60"] is not None else None,
+                    bench_entry=float(g["b0"]) if g["b0"] is not None else None,
+                    bench_close_20td=float(g["b20"]) if g["b20"] is not None else None,
+                    bench_close_60td=float(g["b60"]) if g["b60"] is not None else None,
+                )
+            )
         return outcomes
 
     except Exception:
@@ -369,19 +412,19 @@ def load_outcomes_from_db(session) -> list[SignalOutcome]:
 def get_all_strategy_metrics(session) -> dict[str, StrategyMetrics]:
     """Return metrics for C1, C2, C3 from DB."""
     outcomes = load_outcomes_from_db(session)
-    return {
-        sid: compute_strategy_metrics(outcomes, sid)
-        for sid in ["C1", "C2", "C3"]
-    }
+    return {sid: compute_strategy_metrics(outcomes, sid) for sid in ["C1", "C2", "C3"]}
 
 
-def compute_maturity_dates(session, signal_date: date, n_td_20: int = 20, n_td_60: int = 60) -> dict:
+def compute_maturity_dates(
+    session, signal_date: date, n_td_20: int = 20, n_td_60: int = 60
+) -> dict:
     """
     Compute actual maturity dates using TradingCalendar.
     Returns {"maturity_20td": date|None, "maturity_60td": date|None}.
     """
     try:
         from src.core.trading_calendar import _calendar
+
         dates_20 = _calendar.nth_trading_day_after(signal_date, n_td_20)
         dates_60 = _calendar.nth_trading_day_after(signal_date, n_td_60)
         return {"maturity_20td": dates_20, "maturity_60td": dates_60}

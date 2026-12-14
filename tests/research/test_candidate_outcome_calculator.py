@@ -3,14 +3,11 @@
 import math
 from datetime import date
 
-import pytest
-
 from src.research.candidate_outcome_calculator import (
     MIN_SAMPLE_FOR_CI,
     TRADING_COST_BUY_PCT,
     TRADING_COST_SELL_PCT,
     SignalOutcome,
-    StrategyMetrics,
     _compute_metrics_for_returns,
     _jackknife_ci,
     compute_strategy_metrics,
@@ -21,6 +18,7 @@ TOTAL_COST = TRADING_COST_BUY_PCT + TRADING_COST_SELL_PCT
 
 
 # ── Trading cost constants ─────────────────────────────────────────────────────
+
 
 class TestTradingCosts:
     def test_buy_cost_is_1425bps(self):
@@ -36,14 +34,20 @@ class TestTradingCosts:
 
 # ── SignalOutcome properties ───────────────────────────────────────────────────
 
+
 class TestSignalOutcomeStatus:
     def _make(self, entry=100.0, c20=None, c60=None, bench=None, b20=None, b60=None):
         return SignalOutcome(
-            signal_id=1, stock_id="2330", strategy_ids=["C2"],
+            signal_id=1,
+            stock_id="2330",
+            strategy_ids=["C2"],
             signal_date=date(2026, 12, 15),
             execution_price=entry,
-            close_20td=c20, close_60td=c60,
-            bench_entry=bench, bench_close_20td=b20, bench_close_60td=b60,
+            close_20td=c20,
+            close_60td=c60,
+            bench_entry=bench,
+            bench_close_20td=b20,
+            bench_close_60td=b60,
         )
 
     def test_no_entry_price_gives_no_entry_status(self):
@@ -63,11 +67,16 @@ class TestSignalOutcomeStatus:
 class TestSignalOutcomeNetReturn:
     def _make(self, entry, c20=None, c60=None, bench=None, b20=None, b60=None):
         return SignalOutcome(
-            signal_id=1, stock_id="2330", strategy_ids=["C2"],
+            signal_id=1,
+            stock_id="2330",
+            strategy_ids=["C2"],
             signal_date=date(2026, 12, 15),
             execution_price=entry,
-            close_20td=c20, close_60td=c60,
-            bench_entry=bench, bench_close_20td=b20, bench_close_60td=b60,
+            close_20td=c20,
+            close_60td=c60,
+            bench_entry=bench,
+            bench_close_20td=b20,
+            bench_close_60td=b60,
         )
 
     def test_net_return_zero_gain(self):
@@ -109,6 +118,7 @@ class TestSignalOutcomeNetReturn:
 
 
 # ── _compute_metrics_for_returns ──────────────────────────────────────────────
+
 
 class TestComputeMetrics:
     def test_empty_returns_empty_dict(self):
@@ -155,6 +165,7 @@ class TestComputeMetrics:
 
 # ── _jackknife_ci ──────────────────────────────────────────────────────────────
 
+
 class TestJackknifeCi:
     def test_below_min_sample_returns_nan(self):
         lo, hi = _jackknife_ci([1.0, 2.0])  # < MIN_SAMPLE_FOR_CI
@@ -182,12 +193,19 @@ class TestJackknifeCi:
 
 # ── compute_strategy_metrics ───────────────────────────────────────────────────
 
+
 def _make_outcome(strategy_ids, entry, c20, bench=200.0, b20=200.0):
     return SignalOutcome(
-        signal_id=1, stock_id="2330", strategy_ids=strategy_ids,
+        signal_id=1,
+        stock_id="2330",
+        strategy_ids=strategy_ids,
         signal_date=date(2026, 12, 15),
-        execution_price=entry, close_20td=c20, close_60td=None,
-        bench_entry=bench, bench_close_20td=b20, bench_close_60td=None,
+        execution_price=entry,
+        close_20td=c20,
+        close_60td=None,
+        bench_entry=bench,
+        bench_close_20td=b20,
+        bench_close_60td=None,
     )
 
 
@@ -227,7 +245,7 @@ class TestComputeStrategyMetrics:
     def test_not_mature_excluded_from_stats(self):
         outcomes = [
             _make_outcome(["C2"], 100.0, 110.0),  # mature
-            _make_outcome(["C2"], 100.0, None),    # not mature
+            _make_outcome(["C2"], 100.0, None),  # not mature
         ]
         m = compute_strategy_metrics(outcomes, "C2")
         assert m.n_mature_20td == 1
@@ -240,18 +258,23 @@ class TestComputeStrategyMetrics:
         assert m.n_mature_20td == 0
 
     def test_ci_populated_above_min_sample(self):
-        outcomes = [_make_outcome(["C2"], 100.0, 110.0) for _ in range(MIN_SAMPLE_FOR_CI)]
+        outcomes = [
+            _make_outcome(["C2"], 100.0, 110.0) for _ in range(MIN_SAMPLE_FOR_CI)
+        ]
         m = compute_strategy_metrics(outcomes, "C2")
         assert m.ci_alpha_20td_lo is not None
         assert m.ci_alpha_20td_hi is not None
 
     def test_ci_not_populated_below_min_sample(self):
-        outcomes = [_make_outcome(["C2"], 100.0, 110.0) for _ in range(MIN_SAMPLE_FOR_CI - 1)]
+        outcomes = [
+            _make_outcome(["C2"], 100.0, 110.0) for _ in range(MIN_SAMPLE_FOR_CI - 1)
+        ]
         m = compute_strategy_metrics(outcomes, "C2")
         assert m.ci_alpha_20td_lo is None
 
 
 # ── load_outcomes_from_db with SQLite ─────────────────────────────────────────
+
 
 class TestLoadOutcomesFromDb:
     def _make_session(self, rows=None):
@@ -293,11 +316,14 @@ class TestLoadOutcomesFromDb:
             """))
             if rows:
                 for r in rows:
-                    conn.execute(sa_text("""
+                    conn.execute(
+                        sa_text("""
                         INSERT INTO candidate_strategy_signals
                             (strategy_id, stock_id, signal_date, maturity_20td, maturity_60td)
                         VALUES (:sid, :stock, :dt, :m20, :m60)
-                    """), r)
+                    """),
+                        r,
+                    )
             conn.commit()
 
         Session = sessionmaker(bind=engine)
@@ -319,7 +345,13 @@ class TestLoadOutcomesFromDb:
 
     def test_one_row_returns_one_outcome(self):
         rows = [
-            {"sid": "C2", "stock": "2330", "dt": "2026-12-15", "m20": "2027-01-14", "m60": None},
+            {
+                "sid": "C2",
+                "stock": "2330",
+                "dt": "2026-12-15",
+                "m20": "2027-01-14",
+                "m60": None,
+            },
         ]
         session = self._make_session(rows)
         result = load_outcomes_from_db(session)
@@ -329,7 +361,13 @@ class TestLoadOutcomesFromDb:
 
     def test_opp_row_gives_empty_strategy_ids(self):
         rows = [
-            {"sid": "OPP", "stock": "2330", "dt": "2026-12-15", "m20": None, "m60": None},
+            {
+                "sid": "OPP",
+                "stock": "2330",
+                "dt": "2026-12-15",
+                "m20": None,
+                "m60": None,
+            },
         ]
         session = self._make_session(rows)
         result = load_outcomes_from_db(session)
@@ -338,9 +376,27 @@ class TestLoadOutcomesFromDb:
 
     def test_multiple_strategies_same_signal_grouped(self):
         rows = [
-            {"sid": "C1", "stock": "2330", "dt": "2026-12-15", "m20": None, "m60": None},
-            {"sid": "C2", "stock": "2330", "dt": "2026-12-15", "m20": None, "m60": None},
-            {"sid": "OPP", "stock": "2330", "dt": "2026-12-15", "m20": None, "m60": None},
+            {
+                "sid": "C1",
+                "stock": "2330",
+                "dt": "2026-12-15",
+                "m20": None,
+                "m60": None,
+            },
+            {
+                "sid": "C2",
+                "stock": "2330",
+                "dt": "2026-12-15",
+                "m20": None,
+                "m60": None,
+            },
+            {
+                "sid": "OPP",
+                "stock": "2330",
+                "dt": "2026-12-15",
+                "m20": None,
+                "m60": None,
+            },
         ]
         session = self._make_session(rows)
         result = load_outcomes_from_db(session)

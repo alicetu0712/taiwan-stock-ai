@@ -12,6 +12,7 @@ from src.collectors.chip_collector import (
 
 # ── Date parsers ──────────────────────────────────────────────────────────────
 
+
 class TestParseT86Date:
     def test_valid_8digit(self):
         assert _parse_t86_date("20261211") == date(2026, 12, 11)
@@ -51,7 +52,14 @@ class TestParseTpexResultDate:
 
 # ── TWSE T86 endpoint ─────────────────────────────────────────────────────────
 
-def _make_t86_row(code="2330", foreign_net="1,000", trust_net="500", dealer_net="-200", total_net="1,300"):
+
+def _make_t86_row(
+    code="2330",
+    foreign_net="1,000",
+    trust_net="500",
+    dealer_net="-200",
+    total_net="1,300",
+):
     """Build a minimal T86 data row (19 fields)."""
     row = [""] * 19
     row[0] = code
@@ -161,6 +169,7 @@ class TestFetchTwseInstitutional:
 
 # ── TPEx result endpoint ──────────────────────────────────────────────────────
 
+
 def _make_tpex_row(code="6505", f_net="500", t_net="100", d_net="-50", total="550"):
     """Build a minimal TPEx data row (24 fields).
 
@@ -172,6 +181,7 @@ def _make_tpex_row(code="6505", f_net="500", t_net="100", d_net="-50", total="55
     row[0] = code
     row[4] = f_net
     row[7] = t_net
+
     # [23] = total (外資+投信+自營合計)
     # For test: set total such that dealer = d_net (i.e. total = f+t+d)
     def _int(s):
@@ -179,6 +189,7 @@ def _make_tpex_row(code="6505", f_net="500", t_net="100", d_net="-50", total="55
             return int(str(s).replace(",", "").strip())
         except Exception:
             return 0
+
     total_val = _int(f_net) + _int(t_net) + _int(d_net)
     row[23] = str(total_val)
     return row
@@ -214,7 +225,7 @@ class TestFetchTpexInstitutional:
         row = _make_tpex_row(f_net="2,500")
         mock_get.return_value = MagicMock(
             status_code=200,
-            content=b'{',
+            content=b"{",
             json=lambda: self._mock_payload(rows=[row]),
             raise_for_status=lambda: None,
         )
@@ -236,7 +247,7 @@ class TestFetchTpexInstitutional:
     def test_stat_not_ok_returns_empty(self, mock_get):
         mock_get.return_value = MagicMock(
             status_code=200,
-            content=b'{',
+            content=b"{",
             json=lambda: {"stat": "FAIL"},
             raise_for_status=lambda: None,
         )
@@ -248,7 +259,7 @@ class TestFetchTpexInstitutional:
     def test_market_column_is_tpex(self, mock_get):
         mock_get.return_value = MagicMock(
             status_code=200,
-            content=b'{',
+            content=b"{",
             json=lambda: self._mock_payload(),
             raise_for_status=lambda: None,
         )
@@ -259,7 +270,7 @@ class TestFetchTpexInstitutional:
     def test_short_rows_skipped(self, mock_get):
         mock_get.return_value = MagicMock(
             status_code=200,
-            content=b'{',
+            content=b"{",
             json=lambda: {
                 "stat": "OK",
                 "tables": [{"date": "115/12/11", "data": [["6505", "短行"]]}],
@@ -273,7 +284,7 @@ class TestFetchTpexInstitutional:
     def test_roc_date_in_request_url(self, mock_get):
         mock_get.return_value = MagicMock(
             status_code=200,
-            content=b'{',
+            content=b"{",
             json=lambda: self._mock_payload(),
             raise_for_status=lambda: None,
         )

@@ -39,6 +39,7 @@ _CACHE_DB = Path(__file__).parent.parent.parent / "data" / "ai_research_cache.db
 
 # ── Cache ─────────────────────────────────────────────────────────────────────
 
+
 def _get_cache_conn() -> sqlite3.Connection:
     _CACHE_DB.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(str(_CACHE_DB))
@@ -72,7 +73,14 @@ def _get_cache_conn() -> sqlite3.Connection:
 
 MODEL_VERSION = "mock-v1"  # bumped when provider logic changes materially
 
-def _make_cache_key(stock_id: str, as_of_date: str, data_hash: str, prompt_version: str, provider: str = "mock") -> str:
+
+def _make_cache_key(
+    stock_id: str,
+    as_of_date: str,
+    data_hash: str,
+    prompt_version: str,
+    provider: str = "mock",
+) -> str:
     raw = f"{stock_id}:{as_of_date}:{data_hash}:{prompt_version}:{provider}:{MODEL_VERSION}"
     return hashlib.md5(raw.encode()).hexdigest()
 
@@ -80,17 +88,28 @@ def _make_cache_key(stock_id: str, as_of_date: str, data_hash: str, prompt_versi
 def _context_hash(ctx: StockDataContext) -> str:
     """Hash of data context fields that affect analysis."""
     fields = {
-        "fin_year": ctx.fin_year, "fin_eps": ctx.fin_eps,
-        "rev_year": ctx.rev_year, "rev_month": ctx.rev_month, "rev_amount": ctx.rev_amount,
-        "chip_date": ctx.chip_date, "chip_foreign_net": ctx.chip_foreign_net,
-        "total_score": ctx.total_score, "setup_type": ctx.setup_type,
+        "fin_year": ctx.fin_year,
+        "fin_eps": ctx.fin_eps,
+        "rev_year": ctx.rev_year,
+        "rev_month": ctx.rev_month,
+        "rev_amount": ctx.rev_amount,
+        "chip_date": ctx.chip_date,
+        "chip_foreign_net": ctx.chip_foreign_net,
+        "total_score": ctx.total_score,
+        "setup_type": ctx.setup_type,
         "events_count": len(ctx.recent_events),
-        "events_latest": ctx.recent_events[0].get("published_at") if ctx.recent_events else None,
+        "events_latest": (
+            ctx.recent_events[0].get("published_at") if ctx.recent_events else None
+        ),
     }
-    return hashlib.md5(json.dumps(fields, sort_keys=True, default=str).encode()).hexdigest()[:8]
+    return hashlib.md5(
+        json.dumps(fields, sort_keys=True, default=str).encode()
+    ).hexdigest()[:8]
 
 
-def get_cached(stock_id: str, as_of_date: str, data_hash: str, provider: str = "mock") -> Optional[AIResearchResult]:
+def get_cached(
+    stock_id: str, as_of_date: str, data_hash: str, provider: str = "mock"
+) -> Optional[AIResearchResult]:
     """Return cached result if not expired."""
     try:
         conn = _get_cache_conn()
@@ -114,22 +133,43 @@ def set_cache(result: AIResearchResult, data_hash: str) -> None:
         conn = _get_cache_conn()
         now = datetime.now(timezone.utc)
         expires = (now + timedelta(hours=CACHE_TTL_HOURS)).isoformat()
-        key = _make_cache_key(result.stock_id, result.as_of_date, data_hash, PROMPT_VERSION, result.provider)
+        key = _make_cache_key(
+            result.stock_id,
+            result.as_of_date,
+            data_hash,
+            PROMPT_VERSION,
+            result.provider,
+        )
         conn.execute(
             """INSERT OR REPLACE INTO ai_research_cache
                (cache_key, stock_id, as_of_date, provider, prompt_version,
                 result_json, created_at, expires_at, cost_usd)
                VALUES (?,?,?,?,?,?,?,?,?)""",
-            (key, result.stock_id, result.as_of_date, result.provider,
-             PROMPT_VERSION, json.dumps(result.to_dict()), now.isoformat(), expires, result.cost_usd),
+            (
+                key,
+                result.stock_id,
+                result.as_of_date,
+                result.provider,
+                PROMPT_VERSION,
+                json.dumps(result.to_dict()),
+                now.isoformat(),
+                expires,
+                result.cost_usd,
+            ),
         )
         if result.input_tokens > 0:
             conn.execute(
                 """INSERT INTO ai_research_usage
                    (stock_id, provider, input_tokens, output_tokens, cost_usd, called_at)
                    VALUES (?,?,?,?,?,?)""",
-                (result.stock_id, result.provider, result.input_tokens,
-                 result.output_tokens, result.cost_usd, now.isoformat()),
+                (
+                    result.stock_id,
+                    result.provider,
+                    result.input_tokens,
+                    result.output_tokens,
+                    result.cost_usd,
+                    now.isoformat(),
+                ),
             )
         conn.commit()
         conn.close()
@@ -139,11 +179,16 @@ def set_cache(result: AIResearchResult, data_hash: str) -> None:
 
 # ── Cost Tracking ─────────────────────────────────────────────────────────────
 
+
 def get_monthly_usage() -> dict:
     """Return current month's API usage stats."""
     try:
         conn = _get_cache_conn()
-        month_start = datetime.now(timezone.utc).replace(day=1, hour=0, minute=0, second=0, microsecond=0).isoformat()
+        month_start = (
+            datetime.now(timezone.utc)
+            .replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+            .isoformat()
+        )
         row = conn.execute(
             """SELECT COUNT(*), COALESCE(SUM(input_tokens),0),
                       COALESCE(SUM(output_tokens),0), COALESCE(SUM(cost_usd),0)
@@ -161,8 +206,12 @@ def get_monthly_usage() -> dict:
         }
     except Exception as e:
         logger.warning("Usage query error: %s", e)
-        return {"calls": 0, "cost_usd": 0.0, "budget_usd": MONTHLY_BUDGET_USD,
-                "budget_remaining_usd": MONTHLY_BUDGET_USD}
+        return {
+            "calls": 0,
+            "cost_usd": 0.0,
+            "budget_usd": MONTHLY_BUDGET_USD,
+            "budget_remaining_usd": MONTHLY_BUDGET_USD,
+        }
 
 
 def _budget_exceeded() -> bool:
@@ -171,6 +220,7 @@ def _budget_exceeded() -> bool:
 
 
 # ── Data Context Builder ───────────────────────────────────────────────────────
+
 
 def build_context(stock_id: str, as_of: Optional[date] = None) -> StockDataContext:
     """
@@ -247,7 +297,11 @@ def build_context(stock_id: str, as_of: Optional[date] = None) -> StockDataConte
                     closes = [float(r[1]) for r in ma60_row if r[1] is not None]
                     if len(closes) >= 60:
                         ma60 = sum(closes[:60]) / 60
-                        ctx.ma60_gap_pct = round((closes[0] - ma60) / ma60 * 100, 2) if ma60 > 0 else None
+                        ctx.ma60_gap_pct = (
+                            round((closes[0] - ma60) / ma60 * 100, 2)
+                            if ma60 > 0
+                            else None
+                        )
 
             # Financials: prefer quarterly if available, else annual (Q0)
             fq = s.execute(
@@ -335,7 +389,11 @@ def build_context(stock_id: str, as_of: Optional[date] = None) -> StockDataConte
                         SELECT COALESCE(SUM(foreign_net), 0) FROM institutional_data
                         WHERE stock_id = :sid AND date <= :as_of AND date > :d7
                     """),
-                    {"sid": stock_id, "as_of": as_of, "d7": str(date.fromordinal(as_of.toordinal() - 10))},
+                    {
+                        "sid": stock_id,
+                        "as_of": as_of,
+                        "d7": str(date.fromordinal(as_of.toordinal() - 10)),
+                    },
                 ).fetchone()
                 if chip7 and chip7[0]:
                     ctx.chip_7d_foreign = float(chip7[0])
@@ -346,12 +404,15 @@ def build_context(stock_id: str, as_of: Optional[date] = None) -> StockDataConte
     except Exception as e:
         logger.error("build_context error for %s: %s", stock_id, e)
         # Return minimal context — service will produce DATA_INSUFFICIENT output
-        ctx = StockDataContext(stock_id=stock_id, stock_name=stock_id, as_of_date=as_of_str)
+        ctx = StockDataContext(
+            stock_id=stock_id, stock_name=stock_id, as_of_date=as_of_str
+        )
 
     return ctx
 
 
 # ── Main Service ──────────────────────────────────────────────────────────────
+
 
 def analyze(
     stock_id: str,
@@ -389,12 +450,14 @@ def analyze(
             provider_name = "mock"
         else:
             from src.services.ai_providers.claude_provider import ClaudeProvider
+
             provider = ClaudeProvider()
             if not provider.is_available():
                 provider_name = "mock"
 
     if provider_name == "mock" or provider_name != "claude":
         from src.services.ai_providers.mock_provider import MockProvider
+
         provider = MockProvider()
 
     result = provider.analyze(ctx)

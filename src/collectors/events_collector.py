@@ -77,6 +77,7 @@ def fetch_twse_announcements() -> List[dict]:
         event_id = str(row.get("序號", row.get("SerialNumber", ""))).strip()
         if not event_id:
             import hashlib
+
             event_id = hashlib.md5(f"{stock_id}:{title}".encode()).hexdigest()[:16]
 
         # Date: TWSE returns ROC date like '115/12/14' or plain string
@@ -170,7 +171,8 @@ def save_events(events: List[dict], session) -> int:
     skipped_fk = 0
     for ev in events:
         try:
-            result = session.execute(text("""
+            result = session.execute(
+                text("""
                 INSERT INTO company_events
                     (stock_id, event_id, event_type, title, summary,
                      source, source_url, source_quality,
@@ -180,19 +182,21 @@ def save_events(events: List[dict], session) -> int:
                        :published_at, :effective_date, :fetched_at
                 WHERE EXISTS (SELECT 1 FROM stocks WHERE stock_id = :sid)
                 ON CONFLICT (stock_id, event_id, source) DO NOTHING
-            """), {
-                "sid": ev["stock_id"],
-                "eid": ev["event_id"],
-                "etype": ev["event_type"],
-                "title": ev["title"],
-                "summary": ev.get("summary"),
-                "source": ev["source"],
-                "source_url": ev.get("source_url"),
-                "source_quality": ev["source_quality"],
-                "published_at": ev.get("published_at"),
-                "effective_date": ev.get("effective_date"),
-                "fetched_at": ev.get("fetched_at", datetime.now(timezone.utc)),
-            })
+            """),
+                {
+                    "sid": ev["stock_id"],
+                    "eid": ev["event_id"],
+                    "etype": ev["event_type"],
+                    "title": ev["title"],
+                    "summary": ev.get("summary"),
+                    "source": ev["source"],
+                    "source_url": ev.get("source_url"),
+                    "source_quality": ev["source_quality"],
+                    "published_at": ev.get("published_at"),
+                    "effective_date": ev.get("effective_date"),
+                    "fetched_at": ev.get("fetched_at", datetime.now(timezone.utc)),
+                },
+            )
             if result.rowcount and result.rowcount > 0:
                 inserted += 1
             else:
@@ -203,7 +207,9 @@ def save_events(events: List[dict], session) -> int:
             continue
 
     session.commit()
-    logger.info(f"company_events: {inserted} inserted, {skipped_fk} skipped (not in universe / duplicate)")
+    logger.info(
+        f"company_events: {inserted} inserted, {skipped_fk} skipped (not in universe / duplicate)"
+    )
     return inserted
 
 

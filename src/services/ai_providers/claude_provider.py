@@ -10,12 +10,10 @@ import json
 import logging
 import os
 from datetime import datetime, timezone
-from typing import Optional
 
 from src.services.ai_providers.base import (
     AIResearchResult,
     BaseAIProvider,
-    FactItem,
     StockDataContext,
 )
 
@@ -25,7 +23,7 @@ PROMPT_VERSION = "v1"
 MODEL_ID = "claude-sonnet-4-6"
 
 # Approximate token costs for claude-sonnet-4-6
-INPUT_COST_PER_TOKEN = 3.0 / 1_000_000   # $3/M
+INPUT_COST_PER_TOKEN = 3.0 / 1_000_000  # $3/M
 OUTPUT_COST_PER_TOKEN = 15.0 / 1_000_000  # $15/M
 
 SYSTEM_PROMPT = """你是一位台灣股市研究助理，專門分析台灣上市櫃公司。
@@ -47,36 +45,52 @@ def _build_prompt(ctx: StockDataContext) -> str:
         "公司名稱": ctx.stock_name,
         "產業": ctx.industry or "DATA_INSUFFICIENT",
         "分析基準日": ctx.as_of_date,
-        "技術面": {
-            "收盤價": ctx.latest_close,
-            "MA20乖離率": ctx.ma20_gap_pct,
-            "MA60乖離率": ctx.ma60_gap_pct,
-            "相對量能": ctx.volume_ratio,
-            "評分": ctx.total_score,
-            "型態": ctx.setup_type,
-            "訊號": ctx.trade_signal,
-        } if ctx.has_technical else "DATA_INSUFFICIENT",
-        "年度財務（最新完整年度）": {
-            "年度": ctx.fin_year,
-            "EPS_元": ctx.fin_eps,
-            "ROE_pct": ctx.fin_roe,
-            "毛利率_pct": ctx.fin_gross_margin,
-            "營業利益率_pct": ctx.fin_op_margin,
-            "淨利率_pct": ctx.fin_net_margin,
-            "負債比率_pct": ctx.fin_debt_ratio,
-        } if ctx.has_financials else "DATA_INSUFFICIENT",
-        "月營收（最新）": {
-            "年月": f"{ctx.rev_year}/{ctx.rev_month:02d}" if ctx.rev_year else None,
-            "金額_百萬": ctx.rev_amount,
-            "YoY_pct": ctx.rev_yoy,
-        } if ctx.has_revenue else "DATA_INSUFFICIENT",
-        "三大法人（最近交易日）": {
-            "日期": ctx.chip_date,
-            "外資淨買超_張": ctx.chip_foreign_net,
-            "投信淨買超_張": ctx.chip_trust_net,
-            "自營商淨買超_張": ctx.chip_dealer_net,
-            "外資7日累計_張": ctx.chip_7d_foreign,
-        } if ctx.has_chip else "DATA_INSUFFICIENT",
+        "技術面": (
+            {
+                "收盤價": ctx.latest_close,
+                "MA20乖離率": ctx.ma20_gap_pct,
+                "MA60乖離率": ctx.ma60_gap_pct,
+                "相對量能": ctx.volume_ratio,
+                "評分": ctx.total_score,
+                "型態": ctx.setup_type,
+                "訊號": ctx.trade_signal,
+            }
+            if ctx.has_technical
+            else "DATA_INSUFFICIENT"
+        ),
+        "年度財務（最新完整年度）": (
+            {
+                "年度": ctx.fin_year,
+                "EPS_元": ctx.fin_eps,
+                "ROE_pct": ctx.fin_roe,
+                "毛利率_pct": ctx.fin_gross_margin,
+                "營業利益率_pct": ctx.fin_op_margin,
+                "淨利率_pct": ctx.fin_net_margin,
+                "負債比率_pct": ctx.fin_debt_ratio,
+            }
+            if ctx.has_financials
+            else "DATA_INSUFFICIENT"
+        ),
+        "月營收（最新）": (
+            {
+                "年月": f"{ctx.rev_year}/{ctx.rev_month:02d}" if ctx.rev_year else None,
+                "金額_百萬": ctx.rev_amount,
+                "YoY_pct": ctx.rev_yoy,
+            }
+            if ctx.has_revenue
+            else "DATA_INSUFFICIENT"
+        ),
+        "三大法人（最近交易日）": (
+            {
+                "日期": ctx.chip_date,
+                "外資淨買超_張": ctx.chip_foreign_net,
+                "投信淨買超_張": ctx.chip_trust_net,
+                "自營商淨買超_張": ctx.chip_dealer_net,
+                "外資7日累計_張": ctx.chip_7d_foreign,
+            }
+            if ctx.has_chip
+            else "DATA_INSUFFICIENT"
+        ),
         "重大訊息": "DATA_INSUFFICIENT（MOPS尚未接通）",
     }
 

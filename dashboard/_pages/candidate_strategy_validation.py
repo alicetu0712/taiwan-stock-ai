@@ -84,7 +84,7 @@ def _metric_row(label: str, val: str, is_key: bool = False) -> str:
         f'padding:3px 0;border-bottom:1px solid #f0f0f0">'
         f'<span style="font-size:0.72rem;color:#555">{label}</span>'
         f'<span style="font-size:0.72rem;font-weight:{weight};color:#333">{val}</span>'
-        f'</div>'
+        f"</div>"
     )
 
 
@@ -98,14 +98,14 @@ def _render_strategy_block(strategy_id: str, metrics, today: date) -> None:
             f'<div style="border:1px solid #e0e0e0;border-radius:8px;padding:12px 14px;margin-bottom:12px">'
             f'<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">'
             f'<span style="font-size:0.9rem;font-weight:800;color:#1a1a2e">{meta["label"]}</span>'
-            f'{_status_badge(metrics.data_status)}'
-            f'</div>'
+            f"{_status_badge(metrics.data_status)}"
+            f"</div>"
             f'<div style="font-size:0.72rem;color:#666;margin-bottom:8px">{meta["desc"]}</div>'
             f'<div style="font-size:0.65rem;color:#9e9e9e">'
-            f'登記日：{REGISTRATION_DATE} · 距今 {days_since} 天 · '
-            f'收集筆數：{_fmt_n(metrics.n_total)}'
-            f'</div>'
-            f'</div>'
+            f"登記日：{REGISTRATION_DATE} · 距今 {days_since} 天 · "
+            f"收集筆數：{_fmt_n(metrics.n_total)}"
+            f"</div>"
+            f"</div>"
         )
 
         col_20, col_60 = st.columns(2)
@@ -113,19 +113,32 @@ def _render_strategy_block(strategy_id: str, metrics, today: date) -> None:
             st.markdown("**20 交易日**")
             if metrics.n_mature_20td > 0:
                 rows_html = ""
-                rows_html += _metric_row("成熟樣本", _fmt_n(metrics.n_mature_20td), True)
-                rows_html += _metric_row("平均淨報酬", _fmt_pct(metrics.avg_net_return_20td))
+                rows_html += _metric_row(
+                    "成熟樣本", _fmt_n(metrics.n_mature_20td), True
+                )
+                rows_html += _metric_row(
+                    "平均淨報酬", _fmt_pct(metrics.avg_net_return_20td)
+                )
                 rows_html += _metric_row("平均 Alpha", _fmt_pct(metrics.avg_alpha_20td))
                 if metrics.ci_alpha_20td_lo is not None:
                     ci_str = f"[{_fmt_pct(metrics.ci_alpha_20td_lo)}, {_fmt_pct(metrics.ci_alpha_20td_hi)}]"
                     rows_html += _metric_row("Alpha 95% CI", ci_str)
                 rows_html += _metric_row("勝率", _fmt_pct(metrics.win_rate_20td))
                 rows_html += _metric_row("期望值", _fmt_pct(metrics.expectancy_20td))
-                rows_html += _metric_row("盈虧比", (
-                    f"{metrics.profit_factor_20td:.2f}" if metrics.profit_factor_20td else "—"
-                ))
-                rows_html += _metric_row("最大回撤", _fmt_pct(metrics.max_drawdown_20td))
-                st.html(f'<div style="background:#fafafa;border-radius:6px;padding:8px">{rows_html}</div>')
+                rows_html += _metric_row(
+                    "盈虧比",
+                    (
+                        f"{metrics.profit_factor_20td:.2f}"
+                        if metrics.profit_factor_20td
+                        else "—"
+                    ),
+                )
+                rows_html += _metric_row(
+                    "最大回撤", _fmt_pct(metrics.max_drawdown_20td)
+                )
+                st.html(
+                    f'<div style="background:#fafafa;border-radius:6px;padding:8px">{rows_html}</div>'
+                )
             else:
                 st.caption("樣本未達成熟（INSUFFICIENT_DATA）")
 
@@ -133,16 +146,29 @@ def _render_strategy_block(strategy_id: str, metrics, today: date) -> None:
             st.markdown("**60 交易日**")
             if metrics.n_mature_60td > 0:
                 rows_html = ""
-                rows_html += _metric_row("成熟樣本", _fmt_n(metrics.n_mature_60td), True)
-                rows_html += _metric_row("平均淨報酬", _fmt_pct(metrics.avg_net_return_60td))
+                rows_html += _metric_row(
+                    "成熟樣本", _fmt_n(metrics.n_mature_60td), True
+                )
+                rows_html += _metric_row(
+                    "平均淨報酬", _fmt_pct(metrics.avg_net_return_60td)
+                )
                 rows_html += _metric_row("平均 Alpha", _fmt_pct(metrics.avg_alpha_60td))
                 rows_html += _metric_row("勝率", _fmt_pct(metrics.win_rate_60td))
                 rows_html += _metric_row("期望值", _fmt_pct(metrics.expectancy_60td))
-                rows_html += _metric_row("盈虧比", (
-                    f"{metrics.profit_factor_60td:.2f}" if metrics.profit_factor_60td else "—"
-                ))
-                rows_html += _metric_row("最大回撤", _fmt_pct(metrics.max_drawdown_60td))
-                st.html(f'<div style="background:#fafafa;border-radius:6px;padding:8px">{rows_html}</div>')
+                rows_html += _metric_row(
+                    "盈虧比",
+                    (
+                        f"{metrics.profit_factor_60td:.2f}"
+                        if metrics.profit_factor_60td
+                        else "—"
+                    ),
+                )
+                rows_html += _metric_row(
+                    "最大回撤", _fmt_pct(metrics.max_drawdown_60td)
+                )
+                st.html(
+                    f'<div style="background:#fafafa;border-radius:6px;padding:8px">{rows_html}</div>'
+                )
             else:
                 st.caption("樣本未達成熟（INSUFFICIENT_DATA）")
 
@@ -164,8 +190,8 @@ def page_candidate_strategy_validation() -> None:
         '<div style="background:#fff3e0;border-left:3px solid #ef6c00;'
         'padding:8px 12px;border-radius:0 6px 6px 0;margin-bottom:16px">'
         '<span style="font-size:0.68rem;color:#bf360c;font-weight:600">'
-        '實驗性追蹤｜前向窗口開放中 · 未達驗證結論前不可視為有效優勢'
-        '</span></div>'
+        "實驗性追蹤｜前向窗口開放中 · 未達驗證結論前不可視為有效優勢"
+        "</span></div>"
     )
 
     today = date.today()
@@ -218,6 +244,7 @@ def page_candidate_strategy_validation() -> None:
         m = all_metrics.get(sid)
         if m is None:
             from src.research.candidate_outcome_calculator import StrategyMetrics
+
             m = StrategyMetrics(strategy_id=sid)
         _render_strategy_block(sid, m, today)
 
@@ -257,12 +284,12 @@ def _render_empty_strategies() -> None:
             f'<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">'
             f'<span style="font-size:0.9rem;font-weight:800;color:#1a1a2e">{meta["label"]}</span>'
             f'{_status_badge("INSUFFICIENT_DATA")}'
-            f'</div>'
+            f"</div>"
             f'<div style="font-size:0.72rem;color:#666;margin-bottom:8px">{meta["desc"]}</div>'
             f'<div style="font-size:0.65rem;color:#9e9e9e">'
-            f'登記日：{REGISTRATION_DATE} · 距今 {days_since} 天 · 尚無前向樣本'
-            f'</div>'
-            f'</div>'
+            f"登記日：{REGISTRATION_DATE} · 距今 {days_since} 天 · 尚無前向樣本"
+            f"</div>"
+            f"</div>"
         )
 
 
@@ -308,7 +335,14 @@ _M_MODELS = [
         "name": "籌碼強化篩選",
         "signal_source": "C1,C2,C3",
         "desc": "M1 + F06 外資5日買超 > 0 + F08 當日三大法人 > 0。",
-        "factors": ["F06 外資5日", "F07 投信5日", "F08 三大法人1日", "F09", "F10", "F11"],
+        "factors": [
+            "F06 外資5日",
+            "F07 投信5日",
+            "F08 三大法人1日",
+            "F09",
+            "F10",
+            "F11",
+        ],
         "status": "RESEARCH_NOT_READY",
         "blocker": "因子閾值尚未預先登記。實施前必須先鎖定 F06/F08 門檻（整數、日期、方向），否則存在事後調整偏差。",
     },
@@ -323,9 +357,9 @@ def _render_m_comparison(all_metrics: dict) -> None:
             '<div style="background:#e8eaf6;border-left:3px solid #3949ab;'
             'padding:8px 12px;border-radius:0 6px 6px 0;margin-bottom:12px">'
             '<span style="font-size:0.65rem;color:#283593">'
-            '此為研究規劃框架，非生產訊號。M2/M3 標記 RESEARCH_NOT_READY，'
-            '因子門檻預先登記完成前不得啟動。'
-            '</span></div>'
+            "此為研究規劃框架，非生產訊號。M2/M3 標記 RESEARCH_NOT_READY，"
+            "因子門檻預先登記完成前不得啟動。"
+            "</span></div>"
         )
 
         # Fetch signal counts from DB
@@ -336,12 +370,22 @@ def _render_m_comparison(all_metrics: dict) -> None:
             from src.database import get_session
 
             with get_session() as _s:
-                opp_n = _s.execute(text(
-                    "SELECT COUNT(*) FROM candidate_strategy_signals WHERE strategy_id='OPP'"
-                )).scalar() or 0
-                c_n = _s.execute(text(
-                    "SELECT COUNT(*) FROM candidate_strategy_signals WHERE strategy_id!='OPP'"
-                )).scalar() or 0
+                opp_n = (
+                    _s.execute(
+                        text(
+                            "SELECT COUNT(*) FROM candidate_strategy_signals WHERE strategy_id='OPP'"
+                        )
+                    ).scalar()
+                    or 0
+                )
+                c_n = (
+                    _s.execute(
+                        text(
+                            "SELECT COUNT(*) FROM candidate_strategy_signals WHERE strategy_id!='OPP'"
+                        )
+                    ).scalar()
+                    or 0
+                )
             signal_counts = {"OPP": opp_n, "C1,C2,C3": c_n}
         except Exception:
             pass
@@ -371,7 +415,7 @@ def _render_m_comparison(all_metrics: dict) -> None:
                 f'<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">'
                 f'<span style="font-size:0.85rem;font-weight:800;color:#1a1a2e">'
                 f'{m["id"]} — {m["name"]}</span>'
-                f'{status_badge}</div>'
+                f"{status_badge}</div>"
                 f'<div style="font-size:0.70rem;color:#555;margin-bottom:4px">'
                 f'{m["desc"]}</div>'
                 f'<div style="font-size:0.63rem;color:#888;margin-bottom:4px">'
@@ -381,9 +425,10 @@ def _render_m_comparison(all_metrics: dict) -> None:
                 + (
                     f'<div style="font-size:0.63rem;color:#e65100;margin-top:4px">'
                     f'⛔ 阻塞原因：{m["blocker"]}</div>'
-                    if m["blocker"] else ""
+                    if m["blocker"]
+                    else ""
                 )
-                + '</div>'
+                + "</div>"
             )
 
         st.caption(

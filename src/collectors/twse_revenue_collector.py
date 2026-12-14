@@ -98,7 +98,9 @@ def fetch_twse_revenue() -> list:
 
     n = len(results)
     if n > 0:
-        logger.info(f"TWSE revenue: {n} records (year={results[0]['year']}, month={results[0]['month']})")
+        logger.info(
+            f"TWSE revenue: {n} records (year={results[0]['year']}, month={results[0]['month']})"
+        )
     else:
         logger.info("TWSE revenue: 0 records (possibly before publication date)")
     return results
@@ -122,20 +124,23 @@ def save_revenue(records: list, session) -> dict:
         try:
             # Use INSERT ... ON CONFLICT DO NOTHING for new rows,
             # then UPDATE only if existing revenue is NULL
-            result = session.execute(text("""
+            result = session.execute(
+                text("""
                 INSERT INTO monthly_revenue (stock_id, year, month, revenue, yoy_growth)
                 VALUES (:sid, :yr, :mo, :rev, :yoy)
                 ON CONFLICT (stock_id, year, month) DO UPDATE
                   SET revenue   = EXCLUDED.revenue,
                       yoy_growth = EXCLUDED.yoy_growth
                   WHERE monthly_revenue.revenue IS NULL
-            """), {
-                "sid": rec["stock_id"],
-                "yr": rec["year"],
-                "mo": rec["month"],
-                "rev": rec["revenue"],
-                "yoy": rec.get("yoy_growth"),
-            })
+            """),
+                {
+                    "sid": rec["stock_id"],
+                    "yr": rec["year"],
+                    "mo": rec["month"],
+                    "rev": rec["revenue"],
+                    "yoy": rec.get("yoy_growth"),
+                },
+            )
             # rowcount > 0 means INSERT or UPDATE happened
             if result.rowcount and result.rowcount > 0:
                 upserted += 1

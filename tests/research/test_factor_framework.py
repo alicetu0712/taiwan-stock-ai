@@ -13,6 +13,7 @@ from src.research.factor_framework import (
 
 # ── FACTOR_CATALOG structure ──────────────────────────────────────────────────
 
+
 class TestFactorCatalog:
     def test_has_12_factors(self):
         assert len(FACTOR_CATALOG) == 12
@@ -77,6 +78,7 @@ class TestFactorCatalog:
 
 # ── get_factor / list_factors_by_category ────────────────────────────────────
 
+
 class TestGetFactor:
     def test_valid_id_returns_definition(self):
         f = get_factor("F01")
@@ -111,6 +113,7 @@ class TestListFactorsByCategory:
 
 # ── ComparisonSpec ────────────────────────────────────────────────────────────
 
+
 class TestComparisonSpec:
     def test_default_spec_has_correct_costs(self):
         spec = ComparisonSpec()
@@ -136,6 +139,7 @@ class TestComparisonSpec:
 
 
 # ── build_default_comparison ──────────────────────────────────────────────────
+
 
 class TestBuildDefaultComparison:
     def setup_method(self):
@@ -186,12 +190,14 @@ class TestBuildDefaultComparison:
             TRADING_COST_BUY_PCT,
             TRADING_COST_SELL_PCT,
         )
+
         spec = build_default_comparison()
         assert abs(spec.trading_cost_buy_pct - TRADING_COST_BUY_PCT) < 1e-9
         assert abs(spec.trading_cost_sell_pct - TRADING_COST_SELL_PCT) < 1e-9
 
 
 # ── FactorSnapshot PIT audit fields ──────────────────────────────────────────
+
 
 class TestFactorSnapshotPITSchema:
     """
@@ -206,17 +212,25 @@ class TestFactorSnapshotPITSchema:
         from src.database import Base
 
         engine = create_engine("sqlite:///:memory:")
-        Base.metadata.create_all(engine, tables=[
-            Base.metadata.tables["stocks"],
-            Base.metadata.tables["factor_snapshots"],
-        ])
+        Base.metadata.create_all(
+            engine,
+            tables=[
+                Base.metadata.tables["stocks"],
+                Base.metadata.tables["factor_snapshots"],
+            ],
+        )
         with engine.connect() as conn:
-            conn.execute(text("INSERT INTO stocks (stock_id, name, market) VALUES ('2330', '台積電', 'TWSE')"))
+            conn.execute(
+                text(
+                    "INSERT INTO stocks (stock_id, name, market) VALUES ('2330', '台積電', 'TWSE')"
+                )
+            )
             conn.commit()
         return sessionmaker(bind=engine)()
 
     def test_pit_audit_fields_exist(self):
         from src.database import FactorSnapshot
+
         col_names = {c.key for c in FactorSnapshot.__table__.columns}
         assert "decision_cutoff" in col_names
         assert "published_at" in col_names
@@ -226,18 +240,26 @@ class TestFactorSnapshotPITSchema:
 
     def test_valid_pit_snapshot_stored(self):
         from src.database import FactorSnapshot
+
         session = self._make_session()
         snap = FactorSnapshot(
-            stock_id="2330", factor_id="F03", factor_version="v1",
-            factor_date=date(2026, 12, 14), value=12.5,
+            stock_id="2330",
+            factor_id="F03",
+            factor_version="v1",
+            factor_date=date(2026, 12, 14),
+            value=12.5,
             decision_cutoff=date(2026, 12, 14),
-            published_at=date(2026, 12, 10),   # published before decision_cutoff ✓
+            published_at=date(2026, 12, 10),  # published before decision_cutoff ✓
             source_table="monthly_revenue",
             source_period="2026-11",
         )
         session.add(snap)
         session.commit()
-        q = session.query(FactorSnapshot).filter_by(stock_id="2330", factor_id="F03").first()
+        q = (
+            session.query(FactorSnapshot)
+            .filter_by(stock_id="2330", factor_id="F03")
+            .first()
+        )
         assert q is not None
         assert q.decision_cutoff == date(2026, 12, 14)
         assert q.published_at == date(2026, 12, 10)
@@ -246,13 +268,16 @@ class TestFactorSnapshotPITSchema:
 
     def test_pit_violation_detected_at_query_time(self):
         from src.database import FactorSnapshot
+
         session = self._make_session()
         # Simulate lookahead: published AFTER the factor_date
         snap = FactorSnapshot(
-            stock_id="2330", factor_id="F01", factor_version="v1",
+            stock_id="2330",
+            factor_id="F01",
+            factor_version="v1",
             factor_date=date(2026, 11, 1),
             decision_cutoff=date(2026, 11, 1),
-            published_at=date(2026, 12, 15),   # LOOKAHEAD: published after entry date
+            published_at=date(2026, 12, 15),  # LOOKAHEAD: published after entry date
             source_table="financial_quarters",
             source_period="2026-Q3",
             value=8.5,
@@ -261,6 +286,7 @@ class TestFactorSnapshotPITSchema:
         session.commit()
         # Detect PIT violations by comparing published_at > decision_cutoff
         from sqlalchemy import text
+
         violations = session.execute(text("""
             SELECT COUNT(*) FROM factor_snapshots
             WHERE published_at > decision_cutoff
@@ -271,10 +297,14 @@ class TestFactorSnapshotPITSchema:
 
     def test_missing_published_at_allowed_but_flags_uncertainty(self):
         from src.database import FactorSnapshot
+
         session = self._make_session()
         snap = FactorSnapshot(
-            stock_id="2330", factor_id="F06", factor_version="v1",
-            factor_date=date(2026, 12, 14), value=500.0,
+            stock_id="2330",
+            factor_id="F06",
+            factor_version="v1",
+            factor_date=date(2026, 12, 14),
+            value=500.0,
             decision_cutoff=date(2026, 12, 14),
             published_at=None,  # technical factors: same-day, no publish delay
             source_table="institutional_data",
@@ -283,26 +313,38 @@ class TestFactorSnapshotPITSchema:
         )
         session.add(snap)
         session.commit()
-        q = session.query(FactorSnapshot).filter_by(stock_id="2330", factor_id="F06").first()
-        assert q.published_at is None   # allowed for real-time data
+        q = (
+            session.query(FactorSnapshot)
+            .filter_by(stock_id="2330", factor_id="F06")
+            .first()
+        )
+        assert q.published_at is None  # allowed for real-time data
         assert q.source_table == "institutional_data"
 
     def test_write_once_constraint_enforced(self):
         from sqlalchemy.exc import IntegrityError
 
         from src.database import FactorSnapshot
+
         session = self._make_session()
         snap1 = FactorSnapshot(
-            stock_id="2330", factor_id="F09", factor_version="v1",
-            factor_date=date(2026, 12, 14), value=3.5,
+            stock_id="2330",
+            factor_id="F09",
+            factor_version="v1",
+            factor_date=date(2026, 12, 14),
+            value=3.5,
         )
         session.add(snap1)
         session.commit()
         snap2 = FactorSnapshot(
-            stock_id="2330", factor_id="F09", factor_version="v1",
-            factor_date=date(2026, 12, 14), value=4.0,  # duplicate key
+            stock_id="2330",
+            factor_id="F09",
+            factor_version="v1",
+            factor_date=date(2026, 12, 14),
+            value=4.0,  # duplicate key
         )
         session.add(snap2)
         import pytest
+
         with pytest.raises(IntegrityError):
             session.commit()

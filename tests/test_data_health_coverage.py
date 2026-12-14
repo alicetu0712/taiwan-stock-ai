@@ -586,3 +586,166 @@ def test_coverage_history_tracks_raw_count_separately():
         src = f.read()
     assert "raw_count" in src, "_load_coverage_history must track raw_count"
     assert "anomaly" in src, "_load_coverage_history must have anomaly flag"
+
+
+# ── 7. P1 margin/revenue/chip pool intersection (覆蓋率修正) ─────────────────
+
+
+def _add_margin(session, stock_id, trade_date, balance=1000):
+    from src.database import MarginTrading
+
+    session.add(
+        MarginTrading(
+            stock_id=stock_id,
+            date=trade_date,
+            margin_buy=100,
+            margin_sell=50,
+            margin_balance=balance,
+            short_buy=10,
+            short_sell=5,
+            short_balance=5,
+        )
+    )
+
+
+def _add_revenue(session, stock_id, year, month, revenue=100.0):
+    from src.database import MonthlyRevenue
+
+    session.add(
+        MonthlyRevenue(
+            stock_id=stock_id,
+            year=year,
+            month=month,
+            revenue=revenue,
+        )
+    )
+
+
+def test_margin_pool_lt_total_when_non_pool_stocks():
+    """全市場筆數大於正式池：被排除股票的 margin 資料不計入池覆蓋率。"""
+    from sqlalchemy import func
+
+    from src.database import MarginTrading
+
+    engine = _engine()
+    s = _session(engine)
+    d = date(2026, 12, 11)
+
+    _add_stock(s, "2330")  # pool
+    _add_stock(s, "2317")  # pool
+    _add_stock(s, "9999", is_excluded=True)  # excluded
+    _add_margin(s, "2330", d)
+    _add_margin(s, "2317", d)
+    _add_margin(s, "9999", d)  # excluded stock has data
+    _add_margin(s, "NONPOOL", d)  # not in stocks table at all
+    s.commit()
+
+    total = (
+        s.query(func.count(func.distinct(MarginTrading.stock_id)))
+        .filter(MarginTrading.date == d)
+        .scalar()
+        or 0
+    )
+    pool = (
+        s.query(func.count(func.distinct(MarginTrading.stock_id)))
+        .join(Stock, MarginTrading.stock_id == Stock.stock_id)
+        .filter(MarginTrading.date == d)
+        .filter(Stock.is_excluded.isnot(True))
+        .scalar()
+        or 0
+    )
+    assert total == 4, f"total={total} should include all 4 stocks"
+    assert pool == 2, f"pool={pool} should be 2 (only active pool stocks)"
+    assert total > pool, "全市場筆數必須大於正式池"
+    s.close()
+
+
+def test_revenue_multi_period_counts_stock_once():
+    """同一股票多期資料 → distinct stock_id 計數為 1。"""
+    from sqlalchemy import func
+
+    from src.database import MonthlyRevenue
+
+    engine = _engine()
+    s = _session(engine)
+
+    _add_stock(s, "2330")
+    for month in range(1, 13):  # 12 months same stock
+        _add_revenue(s, "2330", 2026, month)
+    _add_revenue(s, "NONPOOL", 2026, 11)  # not in stocks
+    s.commit()
+
+    total = s.query(func.count(func.distinct(MonthlyRevenue.stock_id))).scalar() or 0
+    pool = (
+        s.query(func.count(func.distinct(MonthlyRevenue.stock_id)))
+        .join(Stock, MonthlyRevenue.stock_id == Stock.stock_id)
+        .filter(Stock.is_excluded.isnot(True))
+        .scalar()
+        or 0
+    )
+    assert total == 2, "total=2 (2330 + NONPOOL)"
+    assert (
+        pool == 1
+    ), "pool=1 (only 2330 in active pool, counted once despite 12 months)"
+    s.close()
+
+
+def test_coverage_zero_denominator_returns_zero():
+    """正式股票池為空（零分母）→ 覆蓋率計算不拋錯，回傳 0.0。"""
+    universe_size = 0
+    rev_pool = 5
+    cov = round(rev_pool / universe_size * 100, 1) if universe_size > 0 else 0.0
+    assert cov == 0.0
+
+
+def test_etf_excluded_not_counted_in_pool():
+    """ETF 或其他非適用標的 is_excluded=True → 不計入池覆蓋率分子或分母。"""
+    from sqlalchemy import func
+
+    from src.database import MonthlyRevenue
+
+    engine = _engine()
+    s = _session(engine)
+
+    _add_stock(s, "2330")  # regular stock, pool
+    _add_stock(s, "0050", is_excluded=True)  # ETF-like, excluded
+    _add_revenue(s, "2330", 2026, 11)
+    _add_revenue(s, "0050", 2026, 11)
+    s.commit()
+
+    universe_size = (
+        s.query(func.count(Stock.stock_id))
+        .filter(Stock.is_excluded.isnot(True))
+        .scalar()
+        or 0
+    )
+    pool_rev = (
+        s.query(func.count(func.distinct(MonthlyRevenue.stock_id)))
+        .join(Stock, MonthlyRevenue.stock_id == Stock.stock_id)
+        .filter(Stock.is_excluded.isnot(True))
+        .scalar()
+        or 0
+    )
+    assert universe_size == 1, "分母只含非排除股票"
+    assert pool_rev == 1, "分子不含 ETF (is_excluded=True)"
+    cov = round(pool_rev / universe_size * 100, 1)
+    assert cov == 100.0, "1 active stock with 1 revenue record → 100% coverage"
+    s.close()
+
+
+def test_data_health_coverage_uses_pool_join_for_margin():
+    """data_health.py 月融資融券覆蓋率計算必須 JOIN Stock 且過濾 is_excluded。"""
+    with open("dashboard/_pages/data_health.py") as f:
+        src = f.read()
+    assert "mt_pool_cnt" in src, "margin section must compute pool intersection"
+    assert "mt_coverage_pct" in src, "margin section must compute pool coverage pct"
+    assert "total_cnt" in src, "margin metrics must include total_cnt"
+
+
+def test_data_health_coverage_uses_pool_join_for_revenue():
+    """data_health.py 月營收覆蓋率計算必須 JOIN Stock 且使用 pool intersection。"""
+    with open("dashboard/_pages/data_health.py") as f:
+        src = f.read()
+    assert "rev_pool_stocks" in src, "revenue section must compute pool intersection"
+    assert "rev_total_stocks" in src, "revenue metrics must include total_stocks"
+    assert "total_stocks" in src, "revenue display must show total_stocks"

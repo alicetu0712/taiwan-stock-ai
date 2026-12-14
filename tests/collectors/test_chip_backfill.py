@@ -5,6 +5,7 @@ from unittest.mock import MagicMock, patch
 
 # ── _get_missing_dates ────────────────────────────────────────────────────────
 
+
 class TestGetMissingDates:
     def _make_session(self, existing_dates=None):
         """Mock session that returns existing dates from institutional_data."""
@@ -21,7 +22,7 @@ class TestGetMissingDates:
         session = self._make_session()
         # Mon-Fri of a single week
         start = date(2026, 12, 7)  # Monday
-        end = date(2026, 12, 11)   # Friday
+        end = date(2026, 12, 11)  # Friday
         missing = _get_missing_dates(session, start, end)
         assert len(missing) == 5
         for d in missing:
@@ -32,7 +33,7 @@ class TestGetMissingDates:
 
         session = self._make_session()
         start = date(2026, 12, 12)  # Saturday
-        end = date(2026, 12, 13)    # Sunday
+        end = date(2026, 12, 13)  # Sunday
         missing = _get_missing_dates(session, start, end)
         assert len(missing) == 0
 
@@ -52,8 +53,11 @@ class TestGetMissingDates:
         from src.collectors.chip_backfill import _get_missing_dates
 
         existing = [
-            date(2026, 12, 7), date(2026, 12, 8), date(2026, 12, 9),
-            date(2026, 12, 10), date(2026, 12, 11),
+            date(2026, 12, 7),
+            date(2026, 12, 8),
+            date(2026, 12, 9),
+            date(2026, 12, 10),
+            date(2026, 12, 11),
         ]
         session = self._make_session(existing)
         start = date(2026, 12, 7)
@@ -63,6 +67,7 @@ class TestGetMissingDates:
 
 
 # ── run_backfill dry_run ──────────────────────────────────────────────────────
+
 
 class TestRunBackfillDryRun:
     def _make_session(self, existing_dates=None):

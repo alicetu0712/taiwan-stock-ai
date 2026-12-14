@@ -12,6 +12,7 @@ from src.collectors.twse_margin_collector import (
 
 # ── _parse_twse_date ──────────────────────────────────────────────────────────
 
+
 class TestParseTwseDate:
     def test_valid_8digit(self):
         assert _parse_twse_date("20261211") == date(2026, 12, 11)
@@ -24,6 +25,7 @@ class TestParseTwseDate:
 
 
 # ── _safe_int ─────────────────────────────────────────────────────────────────
+
 
 class TestSafeInt:
     def test_comma_formatted(self):
@@ -41,22 +43,30 @@ class TestSafeInt:
 
 # ── fetch_twse_margin ─────────────────────────────────────────────────────────
 
-def _make_margin_row(code="2330", m_buy="1000", m_sell="500", m_balance="50000",
-                     s_buy="200", s_sell="100", s_balance="1000"):
+
+def _make_margin_row(
+    code="2330",
+    m_buy="1000",
+    m_sell="500",
+    m_balance="50000",
+    s_buy="200",
+    s_sell="100",
+    s_balance="1000",
+):
     row = [""] * 16
     row[0] = code
     row[1] = "台積電"
-    row[2] = m_buy     # 融資買進
-    row[3] = m_sell    # 融資賣出
-    row[4] = "0"       # 現金償還
-    row[5] = "49000"   # 前日餘額
-    row[6] = m_balance # 今日餘額
-    row[7] = "5000000" # 次一限額
-    row[8] = s_buy     # 融券買進
-    row[9] = s_sell    # 融券賣出
-    row[10] = "0"      # 現券償還
-    row[11] = "900"    # 前日餘額
-    row[12] = s_balance # 今日餘額
+    row[2] = m_buy  # 融資買進
+    row[3] = m_sell  # 融資賣出
+    row[4] = "0"  # 現金償還
+    row[5] = "49000"  # 前日餘額
+    row[6] = m_balance  # 今日餘額
+    row[7] = "5000000"  # 次一限額
+    row[8] = s_buy  # 融券買進
+    row[9] = s_sell  # 融券賣出
+    row[10] = "0"  # 現券償還
+    row[11] = "900"  # 前日餘額
+    row[12] = s_balance  # 今日餘額
     row[13] = "5000000"
     row[14] = "0"
     row[15] = " "
@@ -150,6 +160,7 @@ class TestFetchTwseMargin:
 
 # ── save_margin ───────────────────────────────────────────────────────────────
 
+
 class TestSaveMargin:
     def _make_session(self):
         from sqlalchemy import create_engine
@@ -177,9 +188,14 @@ class TestSaveMargin:
 
     def _make_rec(self, code="2330", d=date(2026, 12, 11)):
         return {
-            "stock_id": code, "date": d,
-            "margin_buy": 1000.0, "margin_sell": 500.0, "margin_balance": 50000.0,
-            "short_buy": 200.0, "short_sell": 100.0, "short_balance": 1000.0,
+            "stock_id": code,
+            "date": d,
+            "margin_buy": 1000.0,
+            "margin_sell": 500.0,
+            "margin_balance": 50000.0,
+            "short_buy": 200.0,
+            "short_sell": 100.0,
+            "short_balance": 1000.0,
         }
 
     def test_new_record_inserted(self):
@@ -205,9 +221,12 @@ class TestSaveMargin:
     def test_null_existing_updated(self):
         session = self._make_session()
         from sqlalchemy import text
-        session.execute(text(
-            "INSERT INTO margin_trading (stock_id, date, margin_balance) VALUES ('2330', '2026-12-11', NULL)"
-        ))
+
+        session.execute(
+            text(
+                "INSERT INTO margin_trading (stock_id, date, margin_balance) VALUES ('2330', '2026-12-11', NULL)"
+            )
+        )
         session.commit()
         result = save_margin([self._make_rec()], session)
         assert result["upserted"] == 1

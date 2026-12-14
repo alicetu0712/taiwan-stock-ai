@@ -5,10 +5,8 @@ No paid API calls. No connection to Neon DB.
 
 import json
 import os
-import tempfile
-from datetime import date, datetime
-from pathlib import Path
-from unittest.mock import MagicMock, patch
+from datetime import date
+from unittest.mock import patch
 
 import pytest
 
@@ -16,6 +14,7 @@ from src.services.ai_providers.base import AIResearchResult, FactItem, StockData
 from src.services.ai_providers.mock_provider import MockProvider
 
 # ── StockDataContext construction ─────────────────────────────────────────────
+
 
 class TestStockDataContext:
     def _full_ctx(self) -> StockDataContext:
@@ -62,7 +61,9 @@ class TestStockDataContext:
         assert ctx.has_chip
 
     def test_minimal_context_all_flags_false(self):
-        ctx = StockDataContext(stock_id="1234", stock_name="測試", as_of_date="2026-12-14")
+        ctx = StockDataContext(
+            stock_id="1234", stock_name="測試", as_of_date="2026-12-14"
+        )
         assert not ctx.has_technical
         assert not ctx.has_financials
         assert not ctx.has_revenue
@@ -71,22 +72,45 @@ class TestStockDataContext:
 
 # ── MockProvider ──────────────────────────────────────────────────────────────
 
+
 class TestMockProvider:
     def _full_ctx(self) -> StockDataContext:
         return StockDataContext(
-            stock_id="2603", stock_name="長榮", as_of_date="2026-12-14",
-            has_technical=True, total_score=70.0, setup_type="pullback_buy",
-            trade_signal="strong_buy", latest_close=180.0,
-            ma20_gap_pct=3.5, ma60_gap_pct=-2.1, volume_ratio=1.8,
-            has_financials=True, fin_year=2025, fin_eps=12.3, fin_roe=15.0,
-            fin_gross_margin=35.0, fin_op_margin=20.0, fin_net_margin=18.0, fin_debt_ratio=45.0,
-            has_revenue=True, rev_year=2026, rev_month=10, rev_amount=5200.0, rev_yoy=8.5,
-            has_chip=True, chip_date="2026-12-11",
-            chip_foreign_net=1200.0, chip_trust_net=300.0, chip_dealer_net=-50.0,
+            stock_id="2603",
+            stock_name="長榮",
+            as_of_date="2026-12-14",
+            has_technical=True,
+            total_score=70.0,
+            setup_type="pullback_buy",
+            trade_signal="strong_buy",
+            latest_close=180.0,
+            ma20_gap_pct=3.5,
+            ma60_gap_pct=-2.1,
+            volume_ratio=1.8,
+            has_financials=True,
+            fin_year=2025,
+            fin_eps=12.3,
+            fin_roe=15.0,
+            fin_gross_margin=35.0,
+            fin_op_margin=20.0,
+            fin_net_margin=18.0,
+            fin_debt_ratio=45.0,
+            has_revenue=True,
+            rev_year=2026,
+            rev_month=10,
+            rev_amount=5200.0,
+            rev_yoy=8.5,
+            has_chip=True,
+            chip_date="2026-12-11",
+            chip_foreign_net=1200.0,
+            chip_trust_net=300.0,
+            chip_dealer_net=-50.0,
         )
 
     def _empty_ctx(self) -> StockDataContext:
-        return StockDataContext(stock_id="9999", stock_name="空資料", as_of_date="2026-12-14")
+        return StockDataContext(
+            stock_id="9999", stock_name="空資料", as_of_date="2026-12-14"
+        )
 
     def test_returns_result_not_raises(self):
         result = MockProvider().analyze(self._full_ctx())
@@ -118,7 +142,10 @@ class TestMockProvider:
 
     def test_upside_includes_strong_buy(self):
         result = MockProvider().analyze(self._full_ctx())
-        assert "強力買進" in result.upside_factors or "strong_buy" in result.upside_factors.lower()
+        assert (
+            "強力買進" in result.upside_factors
+            or "strong_buy" in result.upside_factors.lower()
+        )
 
     def test_downside_includes_risk_warning(self):
         result = MockProvider().analyze(self._full_ctx())
@@ -161,7 +188,9 @@ class TestMockProvider:
         ctx.rev_yoy = -15.0
         result = MockProvider().analyze(ctx)
         # Should mention downside
-        assert "下滑" in result.financials or "DATA_INSUFFICIENT" not in result.financials
+        assert (
+            "下滑" in result.financials or "DATA_INSUFFICIENT" not in result.financials
+        )
 
     def test_high_debt_ratio_in_downside(self):
         ctx = self._full_ctx()
@@ -177,6 +206,7 @@ class TestMockProvider:
 
 
 # ── AIResearchResult serialization ───────────────────────────────────────────
+
 
 class TestAIResearchResultSerialization:
     def _make_result(self) -> AIResearchResult:
@@ -206,25 +236,33 @@ class TestAIResearchResultSerialization:
 
 # ── Cache ─────────────────────────────────────────────────────────────────────
 
+
 class TestAIResearchCache:
     @pytest.fixture
     def tmp_cache(self, tmp_path, monkeypatch):
         """Redirect cache DB to temp dir."""
         cache_path = tmp_path / "ai_research_cache.db"
         import src.services.ai_research_service as svc
+
         monkeypatch.setattr(svc, "_CACHE_DB", cache_path)
         return cache_path
 
     def test_cache_miss_returns_none(self, tmp_cache):
         from src.services.ai_research_service import get_cached
+
         result = get_cached("2603", "2026-12-14", "abc123")
         assert result is None
 
     def test_set_and_get_cache(self, tmp_cache):
         from src.services.ai_research_service import get_cached, set_cache
+
         result = AIResearchResult(
-            stock_id="2603", stock_name="長榮", as_of_date="2026-12-14",
-            summary="cached summary", is_mock=True, provider="mock",
+            stock_id="2603",
+            stock_name="長榮",
+            as_of_date="2026-12-14",
+            summary="cached summary",
+            is_mock=True,
+            provider="mock",
         )
         set_cache(result, "abc123")
         cached = get_cached("2603", "2026-12-14", "abc123", provider="mock")
@@ -233,6 +271,7 @@ class TestAIResearchCache:
 
     def test_different_stock_different_cache(self, tmp_cache):
         from src.services.ai_research_service import get_cached, set_cache
+
         result = AIResearchResult(
             stock_id="2603", stock_name="長榮", as_of_date="2026-12-14", is_mock=True
         )
@@ -246,6 +285,7 @@ class TestAIResearchCache:
             invalidate_cache,
             set_cache,
         )
+
         result = AIResearchResult(
             stock_id="2603", stock_name="長榮", as_of_date="2026-12-14", is_mock=True
         )
@@ -257,22 +297,26 @@ class TestAIResearchCache:
 
 # ── Cost tracking ─────────────────────────────────────────────────────────────
 
+
 class TestCostTracking:
     @pytest.fixture
     def tmp_cache(self, tmp_path, monkeypatch):
         cache_path = tmp_path / "ai_research_cache.db"
         import src.services.ai_research_service as svc
+
         monkeypatch.setattr(svc, "_CACHE_DB", cache_path)
         return cache_path
 
     def test_monthly_usage_zero_initially(self, tmp_cache):
         from src.services.ai_research_service import get_monthly_usage
+
         usage = get_monthly_usage()
         assert usage["calls"] == 0
         assert usage["cost_usd"] == 0.0
 
     def test_monthly_usage_has_budget_field(self, tmp_cache):
         from src.services.ai_research_service import get_monthly_usage
+
         usage = get_monthly_usage()
         assert "budget_usd" in usage
         assert "budget_remaining_usd" in usage
@@ -280,9 +324,11 @@ class TestCostTracking:
 
 # ── Provider selection ────────────────────────────────────────────────────────
 
+
 class TestProviderSelection:
     def test_no_key_selects_mock(self):
         import src.services.ai_research_service as svc
+
         with patch.dict(os.environ, {}, clear=False):
             os.environ.pop("ANTHROPIC_API_KEY", None)
             os.environ.pop("AI_RESEARCH_ENABLED", None)
@@ -290,20 +336,28 @@ class TestProviderSelection:
 
     def test_key_set_but_not_enabled_selects_mock(self):
         import src.services.ai_research_service as svc
-        with patch.dict(os.environ, {"ANTHROPIC_API_KEY": "sk-test", "AI_RESEARCH_ENABLED": "false"}):
+
+        with patch.dict(
+            os.environ, {"ANTHROPIC_API_KEY": "sk-test", "AI_RESEARCH_ENABLED": "false"}
+        ):
             assert svc._select_provider() == "mock"
 
     def test_key_set_and_enabled_selects_claude(self):
         import src.services.ai_research_service as svc
-        with patch.dict(os.environ, {"ANTHROPIC_API_KEY": "sk-test", "AI_RESEARCH_ENABLED": "true"}):
+
+        with patch.dict(
+            os.environ, {"ANTHROPIC_API_KEY": "sk-test", "AI_RESEARCH_ENABLED": "true"}
+        ):
             assert svc._select_provider() == "claude"
 
 
 # ── Claude provider: no-key guard ────────────────────────────────────────────
 
+
 class TestClaudeProviderGuard:
     def test_unavailable_without_key(self):
         from src.services.ai_providers.claude_provider import ClaudeProvider
+
         with patch.dict(os.environ, {}, clear=False):
             os.environ.pop("ANTHROPIC_API_KEY", None)
             provider = ClaudeProvider()
@@ -311,9 +365,12 @@ class TestClaudeProviderGuard:
 
     def test_analyze_returns_error_without_key(self):
         from src.services.ai_providers.claude_provider import ClaudeProvider
+
         with patch.dict(os.environ, {}, clear=False):
             os.environ.pop("ANTHROPIC_API_KEY", None)
-            ctx = StockDataContext(stock_id="2603", stock_name="長榮", as_of_date="2026-12-14")
+            ctx = StockDataContext(
+                stock_id="2603", stock_name="長榮", as_of_date="2026-12-14"
+            )
             result = ClaudeProvider().analyze(ctx)
             assert result.error is not None
             assert "ANTHROPIC_API_KEY" in result.error
@@ -323,11 +380,14 @@ class TestClaudeProviderGuard:
         import logging
 
         from src.services.ai_providers.claude_provider import ClaudeProvider
+
         with patch.dict(os.environ, {"ANTHROPIC_API_KEY": "sk-ant-SECRET12345"}):
             with caplog.at_level(logging.DEBUG):
                 provider = ClaudeProvider()
                 # Trigger a call attempt (will fail on import or network — that's fine)
-                ctx = StockDataContext(stock_id="2603", stock_name="長榮", as_of_date="2026-12-14")
+                ctx = StockDataContext(
+                    stock_id="2603", stock_name="長榮", as_of_date="2026-12-14"
+                )
                 try:
                     provider.analyze(ctx)
                 except Exception:
@@ -339,11 +399,13 @@ class TestClaudeProviderGuard:
 
 # ── analyze() integration: mock only ─────────────────────────────────────────
 
+
 class TestAnalyzeIntegration:
     @pytest.fixture
     def tmp_cache(self, tmp_path, monkeypatch):
         cache_path = tmp_path / "ai_research_cache.db"
         import src.services.ai_research_service as svc
+
         monkeypatch.setattr(svc, "_CACHE_DB", cache_path)
         return cache_path
 
@@ -352,7 +414,9 @@ class TestAnalyzeIntegration:
         import src.services.ai_research_service as svc
 
         # Patch build_context to return minimal context
-        ctx = StockDataContext(stock_id="2603", stock_name="長榮", as_of_date="2026-12-14")
+        ctx = StockDataContext(
+            stock_id="2603", stock_name="長榮", as_of_date="2026-12-14"
+        )
         monkeypatch.setattr(svc, "build_context", lambda *a, **kw: ctx)
         with patch.dict(os.environ, {}, clear=False):
             os.environ.pop("ANTHROPIC_API_KEY", None)
@@ -362,13 +426,18 @@ class TestAnalyzeIntegration:
 
     def test_analyze_caches_result(self, tmp_cache, monkeypatch):
         import src.services.ai_research_service as svc
-        ctx = StockDataContext(stock_id="2603", stock_name="長榮", as_of_date="2026-12-14")
+
+        ctx = StockDataContext(
+            stock_id="2603", stock_name="長榮", as_of_date="2026-12-14"
+        )
         monkeypatch.setattr(svc, "build_context", lambda *a, **kw: ctx)
         call_count = {"n": 0}
         orig_mock = MockProvider.analyze
+
         def counting_analyze(self, ctx):
             call_count["n"] += 1
             return orig_mock(self, ctx)
+
         with patch.dict(os.environ, {}, clear=False):
             os.environ.pop("ANTHROPIC_API_KEY", None)
             with patch.object(MockProvider, "analyze", counting_analyze):

@@ -1071,16 +1071,21 @@ class FactorSnapshot(Base):
     is_missing = Column(Boolean, nullable=False, default=False)
     missing_treatment = Column(String(20), nullable=True)
     # PIT audit fields
-    decision_cutoff = Column(Date, nullable=True)       # must equal factor_date for valid PIT
-    published_at = Column(Date, nullable=True)          # official publish date of source data
-    source_table = Column(String(50), nullable=True)    # e.g. "monthly_revenue"
-    source_period = Column(String(20), nullable=True)   # e.g. "2026-11", "2025-Q4"
-    computed_at = Column(                               # snapshot_at / fetched_at
+    decision_cutoff = Column(
+        Date, nullable=True
+    )  # must equal factor_date for valid PIT
+    published_at = Column(Date, nullable=True)  # official publish date of source data
+    source_table = Column(String(50), nullable=True)  # e.g. "monthly_revenue"
+    source_period = Column(String(20), nullable=True)  # e.g. "2026-11", "2025-Q4"
+    computed_at = Column(  # snapshot_at / fetched_at
         DateTime, nullable=False, default=lambda: datetime.now(timezone.utc)
     )
     __table_args__ = (
         UniqueConstraint(
-            "stock_id", "factor_id", "factor_version", "factor_date",
+            "stock_id",
+            "factor_id",
+            "factor_version",
+            "factor_date",
             name="uq_factor_snapshots",
         ),
     )

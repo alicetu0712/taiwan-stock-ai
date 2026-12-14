@@ -76,7 +76,11 @@ class MockProvider(BaseAIProvider):
                 fin_parts.append(f"營業利益率 {ctx.fin_op_margin:.1f}%")
             if ctx.fin_debt_ratio is not None:
                 fin_parts.append(f"負債比率 {ctx.fin_debt_ratio:.1f}%")
-            fin_text = period + "：" + "，".join(fin_parts) + "。" if fin_parts else f"{period}：財務欄位暫缺。"
+            fin_text = (
+                period + "：" + "，".join(fin_parts) + "。"
+                if fin_parts
+                else f"{period}：財務欄位暫缺。"
+            )
             facts.append(FactItem(fin_text, "financial_quarters", period))
         else:
             fin_text = "DATA_INSUFFICIENT：無財務年報/季報資料。"
@@ -88,12 +92,28 @@ class MockProvider(BaseAIProvider):
             if ctx.rev_amount is not None:
                 rev_parts.append(f"月營收 {ctx.rev_amount:,.0f}百萬")
             if ctx.rev_yoy is not None:
-                rev_parts.append(f"YoY {_fmt_pct(ctx.rev_yoy)}（{_trend(ctx.rev_yoy)}）")
+                rev_parts.append(
+                    f"YoY {_fmt_pct(ctx.rev_yoy)}（{_trend(ctx.rev_yoy)}）"
+                )
             if ctx.rev_prev_month_amount and ctx.rev_amount:
-                mom = (ctx.rev_amount - ctx.rev_prev_month_amount) / ctx.rev_prev_month_amount * 100
+                mom = (
+                    (ctx.rev_amount - ctx.rev_prev_month_amount)
+                    / ctx.rev_prev_month_amount
+                    * 100
+                )
                 rev_parts.append(f"MoM {_fmt_pct(mom)}")
-            rev_text = f" {ctx.rev_year}/{ctx.rev_month:02d}：" + "，".join(rev_parts) + "。" if rev_parts else ""
-            facts.append(FactItem(rev_text.strip(), "monthly_revenue", f"{ctx.rev_year}-{ctx.rev_month:02d}"))
+            rev_text = (
+                f" {ctx.rev_year}/{ctx.rev_month:02d}：" + "，".join(rev_parts) + "。"
+                if rev_parts
+                else ""
+            )
+            facts.append(
+                FactItem(
+                    rev_text.strip(),
+                    "monthly_revenue",
+                    f"{ctx.rev_year}-{ctx.rev_month:02d}",
+                )
+            )
         else:
             rev_text = " DATA_INSUFFICIENT：無月營收資料。"
 
@@ -112,7 +132,9 @@ class MockProvider(BaseAIProvider):
                 f"收盤 {close_str}，MA20 乖離 {ma20_str}，MA60 乖離 {ma60_str}。"
                 f"型態：{setup_str}，訊號：{sig_str}，評分 {score_str}，相對量能 {vol_str}。"
             )
-            facts.append(FactItem(tech_text, "daily_prices + analysis_results", ctx.as_of_date))
+            facts.append(
+                FactItem(tech_text, "daily_prices + analysis_results", ctx.as_of_date)
+            )
         else:
             tech_text = "DATA_INSUFFICIENT：無技術面/評分資料。"
 
@@ -136,24 +158,54 @@ class MockProvider(BaseAIProvider):
         upside = []
         if ctx.has_revenue and ctx.rev_yoy is not None and ctx.rev_yoy > 5:
             upside.append(f"月營收年增 {ctx.rev_yoy:+.1f}%，營收動能正面。")
-        if ctx.has_chip and ctx.chip_foreign_net is not None and ctx.chip_foreign_net > 0:
+        if (
+            ctx.has_chip
+            and ctx.chip_foreign_net is not None
+            and ctx.chip_foreign_net > 0
+        ):
             upside.append(f"外資當日買超 {ctx.chip_foreign_net:+,.0f}張，籌碼有支撐。")
-        if ctx.has_technical and ctx.ma20_gap_pct is not None and 0 < ctx.ma20_gap_pct < 10:
+        if (
+            ctx.has_technical
+            and ctx.ma20_gap_pct is not None
+            and 0 < ctx.ma20_gap_pct < 10
+        ):
             upside.append("股價在月線上方，短期趨勢偏多。")
         if ctx.trade_signal == "strong_buy":
             upside.append("V8.0 訊號達強力買進門檻，多項條件同步符合。")
-        upside_text = " ".join(upside) if upside else "DATA_INSUFFICIENT：無足夠資料分析上漲因素。"
+        upside_text = (
+            " ".join(upside)
+            if upside
+            else "DATA_INSUFFICIENT：無足夠資料分析上漲因素。"
+        )
 
         # ── 下跌風險 ────────────────────────────────────────────
         downside = []
         if ctx.has_revenue and ctx.rev_yoy is not None and ctx.rev_yoy < -10:
             downside.append(f"月營收年減 {abs(ctx.rev_yoy):.1f}%，基本面走弱。")
-        if ctx.has_financials and ctx.fin_debt_ratio is not None and ctx.fin_debt_ratio > 70:
-            downside.append(f"負債比率 {ctx.fin_debt_ratio:.1f}%，財務槓桿較高，注意利率風險。")
-        if ctx.has_technical and ctx.ma60_gap_pct is not None and ctx.ma60_gap_pct < -15:
-            downside.append(f"股價低於季線 {abs(ctx.ma60_gap_pct):.1f}%，中期趨勢偏空。")
-        if ctx.has_chip and ctx.chip_7d_foreign is not None and ctx.chip_7d_foreign < -1000:
-            downside.append(f"外資7日合計賣超 {abs(ctx.chip_7d_foreign):,.0f}張，主力籌碼流出。")
+        if (
+            ctx.has_financials
+            and ctx.fin_debt_ratio is not None
+            and ctx.fin_debt_ratio > 70
+        ):
+            downside.append(
+                f"負債比率 {ctx.fin_debt_ratio:.1f}%，財務槓桿較高，注意利率風險。"
+            )
+        if (
+            ctx.has_technical
+            and ctx.ma60_gap_pct is not None
+            and ctx.ma60_gap_pct < -15
+        ):
+            downside.append(
+                f"股價低於季線 {abs(ctx.ma60_gap_pct):.1f}%，中期趨勢偏空。"
+            )
+        if (
+            ctx.has_chip
+            and ctx.chip_7d_foreign is not None
+            and ctx.chip_7d_foreign < -1000
+        ):
+            downside.append(
+                f"外資7日合計賣超 {abs(ctx.chip_7d_foreign):,.0f}張，主力籌碼流出。"
+            )
         # Always include base stop-loss reminder
         downside.append("過去134筆同類型信號研究：約75%最大回撤超過-7%，停損紀律重要。")
         downside_text = " ".join(downside)
@@ -180,16 +232,21 @@ class MockProvider(BaseAIProvider):
         if ctx.has_technical and ctx.total_score:
             status_parts.append(f"評分 {ctx.total_score:.0f}分")
         if ctx.has_revenue and ctx.rev_yoy is not None:
-            status_parts.append(f"營收{'成長' if ctx.rev_yoy > 2 else '下滑' if ctx.rev_yoy < -2 else '持平'}")
+            status_parts.append(
+                f"營收{'成長' if ctx.rev_yoy > 2 else '下滑' if ctx.rev_yoy < -2 else '持平'}"
+            )
         if ctx.has_chip and ctx.chip_foreign_net is not None:
             status_parts.append("外資買超" if ctx.chip_foreign_net > 0 else "外資賣超")
         if status_parts:
             summary = (
                 f"{ctx.stock_name}（{ctx.stock_id}）目前 "
-                + "、".join(status_parts) + f"。{why_text}"
+                + "、".join(status_parts)
+                + f"。{why_text}"
             )
         else:
-            summary = f"{ctx.stock_name}（{ctx.stock_id}）資料暫不完整，以下為現有資料摘要。"
+            summary = (
+                f"{ctx.stock_name}（{ctx.stock_id}）資料暫不完整，以下為現有資料摘要。"
+            )
 
         # ── 重大消息 ──────────────────────────────────────────────
         if ctx.has_events and ctx.recent_events:
@@ -200,14 +257,21 @@ class MockProvider(BaseAIProvider):
                 q = ev.get("source_quality") or "unknown"
                 q_label = "官方" if q == "official" else q
                 date_str = pub if pub else "日期不明"
-                title_safe = title.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+                title_safe = (
+                    title.replace("&", "&amp;")
+                    .replace("<", "&lt;")
+                    .replace(">", "&gt;")
+                )
                 ev_lines.append(f"• [{date_str}][{q_label}] {title_safe}")
             events_text = "<br>".join(ev_lines)
             events_text += "<br><small style='color:#9e9e9e'>來源：TWSE MOPS；TPEx 未涵蓋。</small>"
-            facts.append(FactItem(
-                f"{len(ctx.recent_events)} 筆公司事件（最新：{ctx.recent_events[0].get('published_at', '')}）",
-                "company_events", ctx.as_of_date,
-            ))
+            facts.append(
+                FactItem(
+                    f"{len(ctx.recent_events)} 筆公司事件（最新：{ctx.recent_events[0].get('published_at', '')}）",
+                    "company_events",
+                    ctx.as_of_date,
+                )
+            )
         else:
             events_text = (
                 "DATA_INSUFFICIENT：本股尚無 MOPS 重大事件記錄。"
@@ -241,13 +305,19 @@ class MockProvider(BaseAIProvider):
         if ctx.has_financials:
             sources.append(f"財務資料（{_period_label(ctx)}，financial_quarters）")
         if ctx.has_revenue:
-            sources.append(f"月營收（{ctx.rev_year}/{ctx.rev_month:02d}，monthly_revenue）")
+            sources.append(
+                f"月營收（{ctx.rev_year}/{ctx.rev_month:02d}，monthly_revenue）"
+            )
         if ctx.has_chip:
             sources.append(f"三大法人（{ctx.chip_date}，institutional_data）")
         if ctx.has_technical:
-            sources.append(f"技術面/評分（{ctx.as_of_date}，daily_prices + analysis_results）")
+            sources.append(
+                f"技術面/評分（{ctx.as_of_date}，daily_prices + analysis_results）"
+            )
         if ctx.has_events:
-            sources.append(f"MOPS 重大事件（最新：{ctx.recent_events[0].get('published_at', '?')}，company_events；僅 TWSE）")
+            sources.append(
+                f"MOPS 重大事件（最新：{ctx.recent_events[0].get('published_at', '?')}，company_events；僅 TWSE）"
+            )
         else:
             sources.append("MOPS 重大事件：無資料")
         sources_text = (

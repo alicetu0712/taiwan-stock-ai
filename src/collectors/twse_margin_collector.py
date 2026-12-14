@@ -64,7 +64,9 @@ def fetch_twse_margin() -> tuple:
             payload = None
 
     if not payload or payload.get("stat") != "OK":
-        logger.warning(f"TWSE margin: stat={payload.get('stat') if payload else 'None'}")
+        logger.warning(
+            f"TWSE margin: stat={payload.get('stat') if payload else 'None'}"
+        )
         return [], None
 
     api_date = _parse_twse_date(payload.get("date", ""))
@@ -115,7 +117,8 @@ def save_margin(records: list, session) -> dict:
             skipped += 1
             continue
         try:
-            result = session.execute(text("""
+            result = session.execute(
+                text("""
                 INSERT INTO margin_trading
                     (stock_id, date, margin_buy, margin_sell, margin_balance,
                      short_buy, short_sell, short_balance)
@@ -129,16 +132,18 @@ def save_margin(records: list, session) -> dict:
                       short_sell     = EXCLUDED.short_sell,
                       short_balance  = EXCLUDED.short_balance
                   WHERE margin_trading.margin_balance IS NULL
-            """), {
-                "sid": rec["stock_id"],
-                "dt": rec["date"],
-                "mb": rec.get("margin_buy"),
-                "ms": rec.get("margin_sell"),
-                "mbal": rec.get("margin_balance"),
-                "sb": rec.get("short_buy"),
-                "ss": rec.get("short_sell"),
-                "sbal": rec.get("short_balance"),
-            })
+            """),
+                {
+                    "sid": rec["stock_id"],
+                    "dt": rec["date"],
+                    "mb": rec.get("margin_buy"),
+                    "ms": rec.get("margin_sell"),
+                    "mbal": rec.get("margin_balance"),
+                    "sb": rec.get("short_buy"),
+                    "ss": rec.get("short_sell"),
+                    "sbal": rec.get("short_balance"),
+                },
+            )
             if result.rowcount and result.rowcount > 0:
                 upserted += 1
             else:

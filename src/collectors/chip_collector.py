@@ -72,7 +72,9 @@ def _parse_tpex_result_date(date_str: str) -> Optional[date]:
         return None
 
 
-def fetch_twse_institutional(for_date: Optional[date] = None) -> Tuple[pd.DataFrame, Optional[date]]:
+def fetch_twse_institutional(
+    for_date: Optional[date] = None,
+) -> Tuple[pd.DataFrame, Optional[date]]:
     """
     TWSE 三大法人每日買賣超（上市）。回傳 (DataFrame, api_date)。
 
@@ -98,7 +100,9 @@ def fetch_twse_institutional(for_date: Optional[date] = None) -> Tuple[pd.DataFr
             payload = None
 
     if not payload or payload.get("stat") != "OK":
-        logger.warning(f"TWSE T86 returned no data (stat={payload.get('stat') if payload else 'None'})")
+        logger.warning(
+            f"TWSE T86 returned no data (stat={payload.get('stat') if payload else 'None'})"
+        )
         return pd.DataFrame(), None
 
     api_date = _parse_t86_date(payload.get("date", ""))
@@ -134,7 +138,9 @@ def fetch_twse_institutional(for_date: Optional[date] = None) -> Tuple[pd.DataFr
     return df, api_date
 
 
-def fetch_tpex_institutional(for_date: Optional[date] = None) -> Tuple[pd.DataFrame, Optional[date]]:
+def fetch_tpex_institutional(
+    for_date: Optional[date] = None,
+) -> Tuple[pd.DataFrame, Optional[date]]:
     """
     TPEx 三大法人每日買賣超（上櫃）。回傳 (DataFrame, api_date)。
 
