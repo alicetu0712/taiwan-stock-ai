@@ -206,7 +206,6 @@ def run_pipeline(trade_date: date = None, dry_run: bool = False, force: bool = F
     n_qualified = 0
     n_universe = 0  # 全市場取得股價數（Step 1 完成後）
     _fs_note: str | None = None  # Step 9c forward signal gate/dedup note
-    recommendations = []
     fail_reasons = []
 
     try:
@@ -1472,18 +1471,6 @@ def _sample_financial_summaries() -> dict:
             "has_data": True,
         },
     }
-    # 其他股票給普通財務資料
-    default = {
-        "roe_avg": 12.0,
-        "roa_avg": 6.0,
-        "gross_margin_avg": 25.0,
-        "debt_ratio": 45.0,
-        "eps_ttm": 5.0,
-        "eps_trend": "stable",
-        "roe_trend": "stable",
-        "revenue_trend": "stable",
-        "has_data": True,
-    }
     return stocks_data
 
 
@@ -1511,7 +1498,7 @@ def _sample_institutional(trade_date: date, stock_ids):
     return df
 
 
-from src.engines.decision import DECISION_CENTER_VERSION as _DC_VER
+from src.engines.decision import DECISION_CENTER_VERSION as _DC_VER  # noqa: E402
 
 
 def _dc_code(rec) -> str | None:
