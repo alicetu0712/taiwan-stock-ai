@@ -33,7 +33,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from src.collectors.intraday_collector import best_price, fetch_intraday, quote_date_status
+from src.collectors.intraday_collector import (
+    best_price,
+    fetch_intraday,
+    quote_date_status,
+)
 from src.research.live_entry_observer import (
     EntryObservation,
     LiveEntryObserver,

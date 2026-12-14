@@ -110,6 +110,7 @@ def main():
 
     if args.neon:
         import os
+
         from sqlalchemy import create_engine
         from sqlalchemy.orm import sessionmaker
 
@@ -124,6 +125,7 @@ def main():
     else:
         from sqlalchemy import create_engine
         from sqlalchemy.orm import sessionmaker
+
         from config import DB_PATH
 
         engine = create_engine(f"sqlite:///{DB_PATH}")

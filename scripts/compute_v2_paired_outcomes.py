@@ -144,8 +144,9 @@ def _compute_return(
 
 def _load_all_shadow_signals() -> list[dict]:
     """Load ALL v2_shadow_signals (v2_research_v2, non-legacy) from Neon."""
-    from src.database import connect_db, get_session
     from sqlalchemy import text
+
+    from src.database import connect_db, get_session
 
     engine = connect_db()
     session = get_session(engine)
@@ -179,8 +180,9 @@ def _write_outcomes(rows: list[dict]) -> tuple[int, list[tuple]]:
     Insert into v2_shadow_outcomes. Returns (inserted_count, inserted_keys).
     ON CONFLICT (trade_date, stock_id) → DO NOTHING (idempotent).
     """
-    from src.database import connect_db, get_session
     from sqlalchemy import text
+
+    from src.database import connect_db, get_session
 
     engine = connect_db()
     session = get_session(engine)

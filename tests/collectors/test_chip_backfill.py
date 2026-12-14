@@ -3,7 +3,6 @@
 from datetime import date
 from unittest.mock import MagicMock, patch
 
-
 # ── _get_missing_dates ────────────────────────────────────────────────────────
 
 class TestGetMissingDates:

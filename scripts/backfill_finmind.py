@@ -56,9 +56,10 @@ def main():
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
 
-    from config import DB_PATH
     from sqlalchemy import create_engine
     from sqlalchemy.orm import sessionmaker
+
+    from config import DB_PATH
 
     engine = create_engine(
         f"sqlite:///{DB_PATH}", connect_args={"check_same_thread": False}

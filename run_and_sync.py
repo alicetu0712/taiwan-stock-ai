@@ -6,9 +6,10 @@ run_and_sync.py — 分析 + 同步一鍵完成
 """
 
 import os
-import sys
 import subprocess
+import sys
 from pathlib import Path
+
 from dotenv import load_dotenv
 
 load_dotenv(override=True)
