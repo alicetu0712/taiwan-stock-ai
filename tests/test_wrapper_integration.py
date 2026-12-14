@@ -1102,3 +1102,53 @@ class TestOfficialPipelineIntegration:
         assert (
             result["status"] == "SUCCESS"
         ), f"Pipeline must succeed via injected runner, not subprocess: {result}"
+
+    def test_IT55_official_pipeline_timeout_is_750(self):
+        """IT-55: OFFICIAL_PIPELINE_TIMEOUT must be 750s.
+
+        Dec14 operational evidence: pipeline hit 600s limit during revenue
+        write phase with yfinance fallback active (+229s overhead). Buffer
+        was increased to 750 to handle TWSE/TPEx stale-data days.
+        This test guards against accidental regression to 600s.
+        """
+        from scripts.hybrid_shadow_cron_integrated import OFFICIAL_PIPELINE_TIMEOUT
+
+        assert (
+            OFFICIAL_PIPELINE_TIMEOUT == 750
+        ), f"Expected 750s timeout, got {OFFICIAL_PIPELINE_TIMEOUT}s"
+        assert (
+            OFFICIAL_PIPELINE_TIMEOUT > 600
+        ), "Timeout must exceed the Dec14 failure threshold"
+
+    def test_IT56_timeout_log_message_uses_constant(self, tmp_path):
+        """IT-56: TIMEOUT log message must reference OFFICIAL_PIPELINE_TIMEOUT value.
+
+        Ensures log and constant stay in sync when timeout is adjusted.
+        """
+        import subprocess
+
+        def _simulate_timeout(*args, **kwargs):
+            raise subprocess.TimeoutExpired(cmd=args[0], timeout=750)
+
+        from scripts.hybrid_shadow_cron_integrated import (
+            OFFICIAL_PIPELINE_TIMEOUT,
+            _run_official_pipeline,
+        )
+
+        log_lines = []
+        with (
+            patch(
+                "scripts.hybrid_shadow_cron_integrated._log",
+                side_effect=log_lines.append,
+            ),
+            patch("subprocess.run", side_effect=_simulate_timeout),
+        ):
+            result = _run_official_pipeline(trade_date=date(2026, 12, 15))
+
+        assert result["exit_code"] == 1
+        assert result["stderr"] == "TIMEOUT"
+        timeout_log = next((line for line in log_lines if "TIMEOUT" in line), None)
+        assert timeout_log is not None, "TIMEOUT log message not found"
+        assert (
+            str(OFFICIAL_PIPELINE_TIMEOUT) in timeout_log
+        ), f"Log '{timeout_log}' must include the constant value {OFFICIAL_PIPELINE_TIMEOUT}"

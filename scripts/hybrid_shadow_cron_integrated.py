@@ -86,6 +86,9 @@ CALENDAR = TaiwanTradingCalendar()
 
 RETRY_MAX = 3
 RETRY_INTERVAL_MINUTES = 30
+# Operational buffer: increased from 600 to 750 to handle yfinance fallback overhead
+# (~230s) when TWSE/TPEx APIs return stale data. Dec14 hit 600s limit at rev write phase.
+OFFICIAL_PIPELINE_TIMEOUT = 750
 _RETRYABLE_STATUSES = frozenset(
     {
         FreshnessStatus.BENCHMARK_ONLY_UPDATED,
@@ -421,10 +424,10 @@ def _run_official_pipeline(
             text=True,
             cwd=str(sd.parent),
             env=env,
-            timeout=600,
+            timeout=OFFICIAL_PIPELINE_TIMEOUT,
         )
     except subprocess.TimeoutExpired:
-        _log("[official] TIMEOUT after 600s")
+        _log(f"[official] TIMEOUT after {OFFICIAL_PIPELINE_TIMEOUT}s")
         return {"exit_code": 1, "stdout": "", "stderr": "TIMEOUT"}
     except Exception as exc:
         _log(f"[official] ERROR: {exc}")
