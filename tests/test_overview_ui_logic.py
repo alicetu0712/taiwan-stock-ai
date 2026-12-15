@@ -137,7 +137,7 @@ class TestFunnelLabels:
     def _universe_label(self, pipeline_status: str, universe: int) -> str:
         if pipeline_status == "PARTIAL_TIMEOUT":
             return f"今日股價庫（部分覆蓋）<b>{universe:,}</b>"
-        return f"全市場 <b>{universe:,}</b> 檔"
+        return f"今日分析標的 <b>{universe:,}</b> 檔"
 
     def test_partial_timeout_does_not_say_quanshichang(self):
         label = self._universe_label("PARTIAL_TIMEOUT", 649)
@@ -151,14 +151,16 @@ class TestFunnelLabels:
         label = self._universe_label("PARTIAL_TIMEOUT", 649)
         assert "649" in label
 
-    def test_success_uses_quanshichang_label(self):
-        label = self._universe_label("SUCCESS", 724)
-        assert "全市場" in label
-        assert "724" in label
+    def test_success_uses_analysis_target_label(self):
+        label = self._universe_label("SUCCESS", 649)
+        assert "今日分析標的" in label
+        assert "全市場" not in label
+        assert "649" in label
 
-    def test_unknown_status_uses_quanshichang_label(self):
+    def test_unknown_status_uses_analysis_target_label(self):
         label = self._universe_label("UNKNOWN", 710)
-        assert "全市場" in label
+        assert "今日分析標的" in label
+        assert "全市場" not in label
 
 
 # ── 股價日期標籤：PARTIAL 情境下應顯示「最近完整排程」 ──────────
@@ -183,3 +185,123 @@ class TestPriceFreshnessLabel:
         """避免 sidebar「股價庫截至 Dec14」與主頁「股價資料截至 Dec11」造成矛盾。"""
         label = self._price_source_label("PARTIAL_TIMEOUT")
         assert label != "股價資料"
+
+
+# ── 市場廣度三欄 UI 百分比計算 ───────────────────────────────────
+
+
+class TestBreadthSectionLogic:
+    """
+    _breadth_html 計算邏輯：除零防護、百分比正確性、解讀文字覆蓋。
+    測試與 Streamlit / DB 完全解耦，只驗算純邏輯。
+    """
+
+    def _compute(self, up: int, down: int, flat: int | None, analyzed: int, total: int):
+        """模擬 overview.py 中的計算邏輯，回傳 (bp_up, bp_down, bp_flat, interp, cov_warn)。"""
+        if analyzed <= 0 or up is None or down is None:
+            return None, None, None, None, False
+        bp_up = up / analyzed
+        bp_down = down / analyzed
+        bp_flat = (flat / analyzed) if flat is not None else 0.0
+        if bp_down >= 0.9:
+            interp = "近九成有資料的股票下跌，市場賣壓極大"
+        elif bp_down >= 0.8:
+            interp = "約八成有資料的股票下跌，市場氣氛明顯偏弱"
+        elif bp_down >= 0.7:
+            interp = "約七成有資料的股票下跌，市場氣氛明顯偏弱"
+        elif bp_down >= 0.6:
+            interp = "約六成有資料的股票下跌，市場氣氛偏弱"
+        elif bp_down >= 0.5:
+            interp = "下跌家數過半，市場氣氛偏弱"
+        elif bp_up >= 0.9:
+            interp = "近九成有資料的股票上漲，市場氣氛極度偏強"
+        elif bp_up >= 0.8:
+            interp = "約八成有資料的股票上漲，市場氣氛明顯偏強"
+        elif bp_up >= 0.7:
+            interp = "約七成有資料的股票上漲，市場氣氛明顯偏強"
+        elif bp_up >= 0.6:
+            interp = "約六成有資料的股票上漲，市場氣氛偏強"
+        elif bp_up >= 0.5:
+            interp = "上漲家數過半，市場氣氛偏強"
+        else:
+            interp = "漲跌相對均衡，市場方向不明"
+        cov_warn = total > 0 and analyzed / total < 0.5
+        return bp_up, bp_down, bp_flat, interp, cov_warn
+
+    def test_no_division_by_zero_when_analyzed_zero(self):
+        result = self._compute(0, 0, 0, 0, 649)
+        assert result[0] is None
+
+    def test_percentages_sum_to_100_with_flat(self):
+        bp_up, bp_down, bp_flat, _, _ = self._compute(207, 601, 60, 868, 2010)
+        assert abs(bp_up + bp_down + bp_flat - 1.0) < 1e-9
+
+    def test_dec15_data_gives_down_majority(self):
+        _, bp_down, _, interp, _ = self._compute(207, 601, 60, 868, 2010)
+        assert bp_down > 0.5
+        assert "下跌" in interp
+
+    def test_dec15_interp_is_liucheng(self):
+        """207/868≈23.8% up, 601/868≈69.2% down → 69.2% ∈ [60%,70%) → 約六成下跌。"""
+        _, _, _, interp, _ = self._compute(207, 601, 60, 868, 2010)
+        assert "六成" in interp
+
+    def test_coverage_warn_when_analyzed_lt_50pct_total(self):
+        _, _, _, _, cov_warn = self._compute(10, 20, 5, 35, 200)
+        assert cov_warn is True
+
+    def test_no_coverage_warn_when_analyzed_ge_50pct_total(self):
+        _, _, _, _, cov_warn = self._compute(207, 601, 60, 868, 1200)
+        assert cov_warn is False
+
+    def test_bull_market_interp(self):
+        _, _, _, interp, _ = self._compute(600, 100, 50, 750, 800)
+        assert "上漲" in interp
+
+    def test_balanced_market_interp(self):
+        _, _, _, interp, _ = self._compute(200, 200, 50, 450, 500)
+        assert "均衡" in interp
+
+    def test_percentages_without_flat(self):
+        bp_up, bp_down, bp_flat, _, _ = self._compute(300, 200, None, 500, 500)
+        assert bp_flat == 0.0
+        assert abs(bp_up - 0.6) < 1e-9
+        assert abs(bp_down - 0.4) < 1e-9
+
+
+# ── 交易警告 banner 語意 ────────────────────────────────────────
+
+
+class TestBannerSemantics:
+    """
+    bear regime → 風險提醒，非絕對禁止進場；
+    banner 標題不得使用「今日不建議交易」（絕對禁止語意）。
+    """
+
+    def _h_title(self, level: str) -> str:
+        return "市場趨勢偏空，操作需審慎" if level == "red" else "今日交易需審慎"
+
+    def _h_regime_lbl(self, regime: str) -> str:
+        return {"bear": "空頭", "bull": "多頭", "neutral": "中性"}.get(regime, regime)
+
+    def test_red_banner_does_not_say_jrbjjy(self):
+        """red level 不得使用「今日不建議交易」（絕對禁止語意，與個股 BUY 訊號矛盾）。"""
+        title = self._h_title("red")
+        assert "今日不建議交易" not in title
+
+    def test_red_banner_contains_shichang_qushi(self):
+        title = self._h_title("red")
+        assert "市場趨勢" in title or "偏空" in title
+
+    def test_yellow_banner_title(self):
+        title = self._h_title("yellow")
+        assert "審慎" in title
+
+    def test_bear_regime_label_chinese(self):
+        assert self._h_regime_lbl("bear") == "空頭"
+
+    def test_bull_regime_label_chinese(self):
+        assert self._h_regime_lbl("bull") == "多頭"
+
+    def test_neutral_regime_label_chinese(self):
+        assert self._h_regime_lbl("neutral") == "中性"

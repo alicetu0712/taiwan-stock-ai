@@ -1309,7 +1309,7 @@ def load_market_health(target_date) -> dict:
         level = "green"
 
         if regime == "bear":
-            conditions.append("0050 跌破 MA60 且 MA60 轉弱（確認空頭 Regime）")
+            conditions.append("0050 跌破 60日均線（MA60）且均線轉弱，空頭市場趨勢確認")
             level = "red"
 
         if 0 < universe < 200:

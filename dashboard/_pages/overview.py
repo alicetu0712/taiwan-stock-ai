@@ -1937,31 +1937,134 @@ def page_today(selected_date: date) -> None:
         _cb_down = _computed_breadth["down"]
         if _computed_breadth.get("analyzed", 0) == 0:
             # analyzed == 0 means no change_pct rows for this date (not "all flat")
-            up_display = "—"
-            down_display = "—"
             _breadth_ok = False
-            _bdth_extra = ""
         else:
             _cb_flat = _computed_breadth.get("flat", 0)
             _cb_analyzed = _computed_breadth.get("analyzed", 0)
             _cb_total = _computed_breadth.get("total", 0)
             _cb_date = _computed_breadth.get("data_date", str(selected_date))
-            up_display = f"{_cb_up:,}"
-            down_display = f"{_cb_down:,}"
             _breadth_ok = True
-            _bdth_extra = f"平 {_cb_flat:,}　涵蓋 {_cb_analyzed:,}/{_cb_total:,} 檔　計算自股價資料庫" + (
-                f"（{_cb_date}，非即日）" if _cb_date != str(selected_date) else ""
-            )
     elif not _breadth_suspect and _up_raw is not None:
-        up_display = _up_raw
-        down_display = _down_raw
         _breadth_ok = True
-        _bdth_extra = ""
     else:
-        up_display = "—"
-        down_display = "—"
         _breadth_ok = False
-        _bdth_extra = ""
+
+    # --- 市場廣度三欄 UI 變數 ---
+    _bdth_up_int = None
+    _bdth_down_int = None
+    _bdth_flat_int = None
+    _bdth_analyzed = 0
+    _bdth_total = 0
+    _bdth_src_note = ""
+    if _computed_breadth and _computed_breadth.get("analyzed", 0) > 0:
+        _bdth_up_int = _cb_up
+        _bdth_down_int = _cb_down
+        _bdth_flat_int = _cb_flat
+        _bdth_analyzed = _cb_analyzed
+        _bdth_total = _cb_total
+        _bdth_src_note = "計算自股價資料庫" + (
+            f"（{_cb_date}，非即日）" if _cb_date != str(selected_date) else ""
+        )
+    elif not _breadth_suspect and _up_raw is not None:
+        try:
+            _bdth_up_int = int(str(_up_raw).replace(",", ""))
+            _bdth_down_int = int(str(_down_raw).replace(",", ""))
+            _bdth_flat_int = None
+            _bdth_analyzed = _bdth_up_int + _bdth_down_int
+            _bdth_src_note = "源自每日報告"
+        except (ValueError, TypeError):
+            pass
+    if _bdth_analyzed > 0 and _bdth_up_int is not None and _bdth_down_int is not None:
+        _bp_up = _bdth_up_int / _bdth_analyzed
+        _bp_down = _bdth_down_int / _bdth_analyzed
+        _bp_flat = (_bdth_flat_int / _bdth_analyzed) if _bdth_flat_int is not None else 0.0
+        _lbl_up = f"{_bp_up * 100:.1f}%"
+        _lbl_down = f"{_bp_down * 100:.1f}%"
+        _lbl_flat = f"{_bp_flat * 100:.1f}%" if _bdth_flat_int is not None else "—"
+        _bar_up_w = f"{_bp_up * 100:.1f}"
+        _bar_flat_w = f"{_bp_flat * 100:.1f}"
+        _bar_down_w = f"{_bp_down * 100:.1f}"
+        if _bp_down >= 0.9:
+            _bdth_interp = "近九成有資料的股票下跌，市場賣壓極大"
+        elif _bp_down >= 0.8:
+            _bdth_interp = "約八成有資料的股票下跌，市場氣氛明顯偏弱"
+        elif _bp_down >= 0.7:
+            _bdth_interp = "約七成有資料的股票下跌，市場氣氛明顯偏弱"
+        elif _bp_down >= 0.6:
+            _bdth_interp = "約六成有資料的股票下跌，市場氣氛偏弱"
+        elif _bp_down >= 0.5:
+            _bdth_interp = "下跌家數過半，市場氣氛偏弱"
+        elif _bp_up >= 0.9:
+            _bdth_interp = "近九成有資料的股票上漲，市場氣氛極度偏強"
+        elif _bp_up >= 0.8:
+            _bdth_interp = "約八成有資料的股票上漲，市場氣氛明顯偏強"
+        elif _bp_up >= 0.7:
+            _bdth_interp = "約七成有資料的股票上漲，市場氣氛明顯偏強"
+        elif _bp_up >= 0.6:
+            _bdth_interp = "約六成有資料的股票上漲，市場氣氛偏強"
+        elif _bp_up >= 0.5:
+            _bdth_interp = "上漲家數過半，市場氣氛偏強"
+        else:
+            _bdth_interp = "漲跌相對均衡，市場方向不明"
+        _bdth_cov_warn = ""
+        if _bdth_total > 0 and _bdth_analyzed / _bdth_total < 0.5:
+            _bdth_cov_warn = (
+                '<div style="font-size:0.62rem;color:#f39c12;margin-top:3px">'
+                "目前僅反映部分市場，不代表全市場表現</div>"
+            )
+        _bdth_footer = (
+            f"涵蓋 {_bdth_analyzed:,}/{_bdth_total:,} 檔 · {_bdth_src_note}"
+            if _bdth_total > 0
+            else f"共 {_bdth_analyzed:,} 檔 · {_bdth_src_note}"
+        )
+        _flat_col_h = (
+            f'<div style="text-align:center">'
+            f'<div style="font-size:1.3rem;font-weight:700;color:#90a4ae">{_bdth_flat_int:,}</div>'
+            f'<div style="font-size:0.65rem;opacity:0.6;margin:2px 0">平盤</div>'
+            f'<div style="font-size:0.8rem;color:#b0bec5">{_lbl_flat}</div>'
+            f'</div>'
+            if _bdth_flat_int is not None
+            else (
+                '<div style="text-align:center">'
+                '<div style="font-size:1.3rem;font-weight:700;color:#90a4ae">—</div>'
+                '<div style="font-size:0.65rem;opacity:0.6;margin:2px 0">平盤</div>'
+                '<div style="font-size:0.8rem;color:#b0bec5">—</div>'
+                '</div>'
+            )
+        )
+        _breadth_html = (
+            '<div style="margin-top:12px;padding-top:10px;border-top:1px solid rgba(255,255,255,0.1)">'
+            '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;text-align:center;gap:4px;margin-bottom:8px">'
+            f'<div style="text-align:center">'
+            f'<div style="font-size:1.3rem;font-weight:700;color:#e53935">{_bdth_up_int:,}</div>'
+            f'<div style="font-size:0.65rem;opacity:0.6;margin:2px 0">上漲</div>'
+            f'<div style="font-size:0.8rem;color:#ef9a9a">{_lbl_up}</div>'
+            f'</div>'
+            + _flat_col_h
+            + f'<div style="text-align:center">'
+            f'<div style="font-size:1.3rem;font-weight:700;color:#43a047">{_bdth_down_int:,}</div>'
+            f'<div style="font-size:0.65rem;opacity:0.6;margin:2px 0">下跌</div>'
+            f'<div style="font-size:0.8rem;color:#a5d6a7">{_lbl_down}</div>'
+            f'</div>'
+            f'</div>'
+            f'<div style="height:5px;border-radius:3px;overflow:hidden;background:rgba(255,255,255,0.1);margin-bottom:8px">'
+            f'<div style="display:flex;height:100%">'
+            f'<div style="width:{_bar_up_w}%;background:#e53935"></div>'
+            f'<div style="width:{_bar_flat_w}%;background:#78909c"></div>'
+            f'<div style="width:{_bar_down_w}%;background:#43a047"></div>'
+            f'</div>'
+            f'</div>'
+            f'<div style="font-size:0.78rem;color:rgba(255,255,255,0.7);margin-bottom:5px">{_bdth_interp}</div>'
+            f'<div style="font-size:0.62rem;color:#78909c">{_bdth_footer}</div>'
+            + _bdth_cov_warn
+            + '</div>'
+        )
+    else:
+        _breadth_html = (
+            '<div style="margin-top:12px;padding-top:10px;border-top:1px solid rgba(255,255,255,0.1)">'
+            '<div style="font-size:0.78rem;color:rgba(255,255,255,0.4)">漲跌廣度：資料不足，暫不判斷</div>'
+            '</div>'
+        )
 
     # 情緒標籤（含資料來源標示）
     _has_index = idx_chg not in ("—", None, "")
@@ -1969,7 +2072,6 @@ def page_today(selected_date: date) -> None:
 
     if not _sentiment_known:
         sentiment_html = "⚪ 資料不足，暫不判斷"
-        breadth_note = ""
     else:
         if sentiment == "Bullish":
             sentiment_html = "🟢 偏多"
@@ -1994,18 +2096,6 @@ def page_today(selected_date: date) -> None:
             else:
                 sentiment_html = "⚪ 資料不足，暫不判斷"
 
-        breadth_note = ""
-        if _bdth_extra:
-            breadth_note = (
-                f'<div style="font-size:0.62rem;color:#78909c;margin-top:2px">'
-                f"{_bdth_extra}</div>"
-            )
-        elif not _breadth_ok:
-            breadth_note = (
-                '<div style="font-size:0.65rem; color:#f39c12; margin-top:2px">'
-                "漲跌家數資料不足</div>"
-            )
-
     # Index label: show source annotation when available
     _idx_label = "加權指數" if _mkt_from_report else "加權指數（無報告）"
     _idx_note = ""
@@ -2027,11 +2117,10 @@ def page_today(selected_date: date) -> None:
         f'<div style="text-align:right">'
         f'<div style="font-size:0.75rem;opacity:0.7">市場情緒</div>'
         f'<div style="font-size:1.1rem;font-weight:700;margin-top:4px">{sentiment_html}</div>'
-        f'<div style="font-size:0.75rem;opacity:0.7;margin-top:4px">漲 {up_display} / 跌 {down_display}</div>'
-        f"{breadth_note}"
         f"</div>"
         f"</div>"
-        f'<div class="market-meta">{selected_date} · 資料日期：{selected_date} · AI Taiwan Equity Research v6.8</div>'
+        + _breadth_html
+        + f'<div class="market-meta">{selected_date} · AI Taiwan Equity Research v6.8</div>'
         f"</div>"
     )
 
@@ -2109,10 +2198,11 @@ def page_today(selected_date: date) -> None:
         hf_pass = funnel.get("hard_filter_pass", 0)
         final_rec = funnel.get("recommended", 0)
         # PARTIAL_TIMEOUT: daily_prices 649 ≠ 正式宇宙 724；不得標為「全市場」
+        # 即使 SUCCESS，pipeline 分析的 universe 仍可能 < 正式宇宙，改用「今日分析標的」
         if _pipeline_status == "PARTIAL_TIMEOUT":
             _universe_label = f"今日股價庫（部分覆蓋）<b>{universe:,}</b>"
         else:
-            _universe_label = f"全市場 <b>{universe:,}</b> 檔"
+            _universe_label = f"今日分析標的 <b>{universe:,}</b> 檔"
         st.markdown(
             f"""
 <div style="background:#f8f9fa;border-radius:8px;padding:7px 14px;margin:6px 0 10px;font-size:0.74rem;color:#546e7a">
@@ -2163,11 +2253,20 @@ def page_today(selected_date: date) -> None:
         _h_bg = "#ffebee" if _h_level == "red" else "#fff8e1"
         _h_border = "#ef9a9a" if _h_level == "red" else "#ffe082"
         _h_icon = "🔴" if _h_level == "red" else "🟡"
-        _h_title = "今日不建議交易" if _h_level == "red" else "今日交易需審慎"
+        _h_title = "市場趨勢偏空，操作需審慎" if _h_level == "red" else "今日交易需審慎"
+        _h_regime_lbl = {"bear": "空頭", "bull": "多頭", "neutral": "中性"}.get(_h_regime, _h_regime)
         _cond_html = "".join(
             f'<li style="font-size:0.77rem;margin-bottom:2px">{c}</li>'
             for c in _h_conds
         )
+        _h_recs_note = ""
+        if _h_level == "red" and recs:
+            _h_recs_note = (
+                '<div style="font-size:0.74rem;color:#5d4037;margin-top:6px;'
+                'background:rgba(255,255,255,0.5);border-radius:6px;padding:5px 10px">'
+                '以下個股技術條件仍達標（V8 策略獨立評估）。'
+                '空頭市場下風險較高，建議縮小部位、嚴格執行停損。</div>'
+            )
         st.markdown(
             f"""
 <div style="background:{_h_bg};border:1.5px solid {_h_border};border-radius:10px;padding:12px 16px;margin:8px 0 12px">
@@ -2175,7 +2274,8 @@ def page_today(selected_date: date) -> None:
   <ul style="margin:0;padding-left:16px;color:{_h_color}">
     {_cond_html}
   </ul>
-  <div style="font-size:0.65rem;color:#888;margin-top:6px">通過率 {_h_pass:.1f}% · 市場趨勢 {_h_regime}</div>
+  {_h_recs_note}
+  <div style="font-size:0.65rem;color:#888;margin-top:6px">通過率 {_h_pass:.1f}% · 市場趨勢：{_h_regime_lbl}</div>
 </div>""",
             unsafe_allow_html=True,
         )
