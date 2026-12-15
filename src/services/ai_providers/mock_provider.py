@@ -153,7 +153,9 @@ class MockProvider(BaseAIProvider):
             if ctx.chip_7d_foreign is not None:
                 chip_text += f" 外資7日累計 {ctx.chip_7d_foreign:+,.0f}張。"
             if ctx.chip_days_stale is not None and ctx.chip_days_stale > 5:
-                chip_text += f" ⚠️ 籌碼資料已 {ctx.chip_days_stale} 天未更新，請注意時效性。"
+                chip_text += (
+                    f" ⚠️ 籌碼資料已 {ctx.chip_days_stale} 天未更新，請注意時效性。"
+                )
             facts.append(FactItem(chip_text, "institutional_data", ctx.chip_date))
         else:
             chip_text = "DATA_INSUFFICIENT：三大法人資料僅含 Oct-Dec 2026 區間。"
@@ -165,7 +167,11 @@ class MockProvider(BaseAIProvider):
                 margin_parts.append(f"融資餘額 {ctx.margin_balance:,.0f}張")
                 # Change %
                 if ctx.margin_balance_prev and ctx.margin_balance_prev > 0:
-                    chg_pct = (ctx.margin_balance - ctx.margin_balance_prev) / ctx.margin_balance_prev * 100
+                    chg_pct = (
+                        (ctx.margin_balance - ctx.margin_balance_prev)
+                        / ctx.margin_balance_prev
+                        * 100
+                    )
                     sign = "+" if chg_pct >= 0 else ""
                     margin_parts.append(f"（日增減 {sign}{chg_pct:.1f}%）")
             if ctx.short_balance is not None:

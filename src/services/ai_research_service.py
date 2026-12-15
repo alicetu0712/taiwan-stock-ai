@@ -107,7 +107,9 @@ def _context_hash(ctx: StockDataContext) -> str:
         "margin_balance": ctx.margin_balance,
         "short_ratio": ctx.short_ratio,
         "rev_history_len": len(ctx.rev_history),
-        "rev_history_latest": ctx.rev_history[0].get("yoy") if ctx.rev_history else None,
+        "rev_history_latest": (
+            ctx.rev_history[0].get("yoy") if ctx.rev_history else None
+        ),
         # Phase D fields: RS60, chip staleness
         "rs60_pct": ctx.rs60_pct,
         "chip_days_stale": ctx.chip_days_stale,
@@ -195,7 +197,9 @@ def get_monthly_usage() -> dict:
     try:
         conn = _get_cache_conn()
         now = datetime.now(timezone.utc)
-        month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0).isoformat()
+        month_start = now.replace(
+            day=1, hour=0, minute=0, second=0, microsecond=0
+        ).isoformat()
         day_start = now.replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
 
         month_row = conn.execute(
@@ -376,30 +380,33 @@ def build_context(stock_id: str, as_of: Optional[date] = None) -> StockDataConte
                     ctx.rev_prev_month_amount = float(mr[1][2]) if mr[1][2] else None
 
             # Company events (most recent 5, PIT: published_at <= as_of)
-            ev_rows = s.execute(
-                text("""
-                    SELECT event_type, title, summary, source, source_url,
-                           source_quality, published_at
-                    FROM company_events
-                    WHERE stock_id = :sid AND (published_at IS NULL OR published_at <= :as_of)
-                    ORDER BY published_at DESC NULLS LAST LIMIT 5
-                """),
-                {"sid": stock_id, "as_of": as_of},
-            ).fetchall()
-            if ev_rows:
-                ctx.has_events = True
-                ctx.recent_events = [
-                    {
-                        "event_type": r[0],
-                        "title": r[1],
-                        "summary": r[2],
-                        "source": r[3],
-                        "source_url": r[4],
-                        "source_quality": r[5],
-                        "published_at": str(r[6])[:10] if r[6] else None,
-                    }
-                    for r in ev_rows
-                ]
+            try:
+                ev_rows = s.execute(
+                    text("""
+                        SELECT event_type, title, summary, source, source_url,
+                               source_quality, published_at
+                        FROM company_events
+                        WHERE stock_id = :sid AND (published_at IS NULL OR published_at <= :as_of)
+                        ORDER BY published_at DESC NULLS LAST LIMIT 5
+                    """),
+                    {"sid": stock_id, "as_of": as_of},
+                ).fetchall()
+                if ev_rows:
+                    ctx.has_events = True
+                    ctx.recent_events = [
+                        {
+                            "event_type": r[0],
+                            "title": r[1],
+                            "summary": r[2],
+                            "source": r[3],
+                            "source_url": r[4],
+                            "source_quality": r[5],
+                            "published_at": str(r[6])[:10] if r[6] else None,
+                        }
+                        for r in ev_rows
+                    ]
+            except Exception:
+                pass  # company_events table may not exist in all environments
 
             # Revenue history: last 3 months (newest first) for trend display
             rev_hist_rows = s.execute(
@@ -471,11 +478,19 @@ def build_context(stock_id: str, as_of: Optional[date] = None) -> StockDataConte
                 ctx.short_balance = float(m[4]) if m[4] is not None else None
                 if len(margin_rows) > 1:
                     ctx.margin_balance_prev = (
-                        float(margin_rows[1][1]) if margin_rows[1][1] is not None else None
+                        float(margin_rows[1][1])
+                        if margin_rows[1][1] is not None
+                        else None
                     )
                 # 券資比 (short_balance / margin_balance × 100)
-                if ctx.margin_balance and ctx.margin_balance > 0 and ctx.short_balance is not None:
-                    ctx.short_ratio = round(ctx.short_balance / ctx.margin_balance * 100, 1)
+                if (
+                    ctx.margin_balance
+                    and ctx.margin_balance > 0
+                    and ctx.short_balance is not None
+                ):
+                    ctx.short_ratio = round(
+                        ctx.short_balance / ctx.margin_balance * 100, 1
+                    )
 
             # Chip staleness: calendar days since chip_date vs as_of
             if ctx.chip_date:
@@ -487,7 +502,8 @@ def build_context(stock_id: str, as_of: Optional[date] = None) -> StockDataConte
 
             # Factor snapshot PIT: collect all computed factors
             ctx.factor_snapshot = {
-                k: v for k, v in {
+                k: v
+                for k, v in {
                     "rs60_pct": ctx.rs60_pct,
                     "ma20_gap_pct": ctx.ma20_gap_pct,
                     "ma60_gap_pct": ctx.ma60_gap_pct,
@@ -499,7 +515,8 @@ def build_context(stock_id: str, as_of: Optional[date] = None) -> StockDataConte
                     "rev_yoy": ctx.rev_yoy,
                     "fin_roe": ctx.fin_roe,
                     "chip_days_stale": ctx.chip_days_stale,
-                }.items() if v is not None
+                }.items()
+                if v is not None
             }
 
         finally:
@@ -520,14 +537,16 @@ def _research_quality(ctx: StockDataContext) -> str:
     Classify analysis quality by number of data sources available.
     COMPREHENSIVE ≥4 sources, STANDARD=3, MINIMAL=2, DATA_POOR ≤1.
     """
-    sources = sum([
-        ctx.has_technical,
-        ctx.has_financials,
-        ctx.has_revenue,
-        ctx.has_chip,
-        ctx.has_margin,
-        ctx.has_events,
-    ])
+    sources = sum(
+        [
+            ctx.has_technical,
+            ctx.has_financials,
+            ctx.has_revenue,
+            ctx.has_chip,
+            ctx.has_margin,
+            ctx.has_events,
+        ]
+    )
     if sources >= 4:
         return "COMPREHENSIVE"
     if sources == 3:
@@ -576,12 +595,14 @@ def analyze(
             if usage["daily_cost_usd"] >= DAILY_BUDGET_USD:
                 logger.warning(
                     "Daily AI budget exceeded ($%.4f / $%.2f), falling back to mock",
-                    usage["daily_cost_usd"], DAILY_BUDGET_USD,
+                    usage["daily_cost_usd"],
+                    DAILY_BUDGET_USD,
                 )
             else:
                 logger.warning(
                     "Monthly AI budget exceeded ($%.4f / $%.2f), falling back to mock",
-                    usage["cost_usd"], MONTHLY_BUDGET_USD,
+                    usage["cost_usd"],
+                    MONTHLY_BUDGET_USD,
                 )
             provider_name = "mock"
         else:

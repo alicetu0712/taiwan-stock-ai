@@ -57,6 +57,7 @@ def enable_loader_stats():
         return
     try:
         from sqlalchemy import event
+
         from src.database import engine as _engine
 
         @event.listens_for(_engine, "before_cursor_execute")
@@ -443,7 +444,9 @@ def load_db_recommendations(target_date: date) -> list:
         # A2: shared stock metadata cache (avoids per-call SELECT * FROM stocks)
         stock_meta = load_stock_metadata()
         stock_name_map = {sid: m["name"] for sid, m in stock_meta.items() if m["name"]}
-        industry_map = {sid: m["industry"] for sid, m in stock_meta.items() if m["industry"]}
+        industry_map = {
+            sid: m["industry"] for sid, m in stock_meta.items() if m["industry"]
+        }
 
         s = get_session()
         recs_rows = (
@@ -1278,7 +1281,6 @@ def load_market_health(target_date) -> dict:
         from sqlalchemy import select
 
         from src.database import PipelineFunnel, Recommendation, get_session
-        from src.services.evidence_service import get_current_regime
 
         s = get_session()
         funnel_row = s.execute(

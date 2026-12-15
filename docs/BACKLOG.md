@@ -134,5 +134,35 @@ Dec14 管線執行了 4 個 candidate_strategy_signals（OPP=3, C1/C2/C3=0）。
 
 ---
 
-> 以上所有項目均為 **NOT_IMPLEMENTED**。  
+---
+
+## BACKLOG-DB-EFFICIENCY: Neon 流量優化 & DB 查詢效率
+
+**背景**
+Dec15 Neon 免費方案 5GB 配額耗盡（根因：P3 Neon 流量 audit）。最高風險：PositionMonitor 全表載入 JSONB，月耗 ~680MB。
+
+**待實作**（P3 audit 已確認優先序）
+1. **高優先**：`loaders.py` PositionMonitor 加篩選 `.where(stock_id.in_(rec_ids))` + 只取 4 欄（非 mc_result JSONB）
+2. **高優先**：`loaders.py` `load_stock_metadata()` 共用 `@st.cache_data(TTL=86400)`，取代 4 個 loader 各自 `select(Stock)`
+3. **中優先**：`sync_to_neon.py` N+1 批次 UPSERT（frozen signals 保護）
+4. **中優先**：`load_current_regime()` 加 `@st.cache_data(TTL=3600)` 快取層
+5. **中優先**：`load_stock_prices()` TTL 300s → 1800s
+6. **低優先**：N+1 DailyPrice in load_db_recommendations/load_opportunity_recs/load_avg_volumes
+
+**進度**
+- feature-dev branch `feature/db-efficiency-ai-toolkit` 已完成 Phase A（21 tests）— **待合併至 main**
+- 生產主支路（main/stock_platform）：**NOT_IMPLEMENTED**
+
+**驗收條件**
+- Neon 月流量 < 2GB（Neon Launch plan 10GB/月 70% 以下）
+- 無 PositionMonitor 全表載入事件
+- 所有 loader 測試 PASS，RC2 sentinel UNCHANGED
+
+**阻擋因素**：feature-dev 合併條件尚未全部達成（見 Section E Dec15 16:30 pending）
+
+---
+
+> 以上 6 項目在 **生產主支路** 均為 **NOT_IMPLEMENTED**。  
+> feature-dev branch 中 DB-EFFICIENCY/AI-TOOLKIT/AI-COST/RESEARCH-QUALITY 有 Phases A-D 實作，待 Section E 驗收後合併。  
 > 實作須在個別 session 中明確授權，並通過所有安全 Gates 後才可進行。
+> RESTORE_NOT_FULLY_VERIFIED：Neon 備份 CSV checksum ✓ 但 PostgreSQL schema/constraints 還原能力未完整驗證（P1 狀態）。

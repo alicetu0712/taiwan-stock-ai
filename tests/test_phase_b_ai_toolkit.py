@@ -18,8 +18,8 @@ import pytest  # noqa: F401 — used by fixture
 from src.services.ai_providers.base import AIResearchResult, StockDataContext
 from src.services.ai_providers.mock_provider import MockProvider
 
-
 # ─── Fixtures ──────────────────────────────────────────────────────────────
+
 
 def _base_ctx(**kwargs) -> StockDataContext:
     defaults = dict(
@@ -61,12 +61,19 @@ def _base_ctx(**kwargs) -> StockDataContext:
 
 # ─── B1: Schema ────────────────────────────────────────────────────────────
 
+
 class TestB1Schema:
     def test_stock_data_context_margin_fields_exist(self):
         field_names = {f.name for f in fields(StockDataContext)}
         for name in [
-            "margin_date", "margin_balance", "margin_buy", "margin_sell",
-            "margin_balance_prev", "short_balance", "short_ratio", "has_margin",
+            "margin_date",
+            "margin_balance",
+            "margin_buy",
+            "margin_sell",
+            "margin_balance_prev",
+            "short_balance",
+            "short_ratio",
+            "has_margin",
         ]:
             assert name in field_names, f"Missing field: {name}"
 
@@ -103,6 +110,7 @@ class TestB1Schema:
 
 
 # ─── B2: MockProvider margin_risk generation ───────────────────────────────
+
 
 class TestB2MarginRisk:
     def test_no_margin_data_returns_data_insufficient(self):
@@ -201,6 +209,7 @@ class TestB2MarginRisk:
 
 # ─── B3: downside_risks / watch_next margin integration ────────────────────
 
+
 class TestB3MarginIntegration:
     def test_high_short_ratio_appears_in_downside_risks(self):
         ctx = _base_ctx(
@@ -252,6 +261,7 @@ class TestB3MarginIntegration:
 
 # ─── B4: rev_history accepted without crash ────────────────────────────────
 
+
 class TestB4RevHistory:
     def test_rev_history_in_context_no_crash(self):
         ctx = _base_ctx(
@@ -279,6 +289,7 @@ class TestB4RevHistory:
 
 # ─── B5: ai_research_card margin_risk display ──────────────────────────────
 
+
 class TestB5CardDisplay:
     """
     Unit tests for the margin_risk display logic in ai_research_card.
@@ -298,28 +309,48 @@ class TestB5CardDisplay:
             sections_html += _section_html("🔍 值得關注", result.why_notable, "#2e7d32")
             sections_html += _section_html("📊 公司營運", result.financials)
             tech_chip = result.technicals
-            if result.chip_data and not result.chip_data.startswith("DATA_INSUFFICIENT"):
+            if result.chip_data and not result.chip_data.startswith(
+                "DATA_INSUFFICIENT"
+            ):
                 tech_chip += " " + result.chip_data
             sections_html += _section_html("📈 技術面及籌碼", tech_chip)
             # This is the logic we added in Phase B:
-            if result.margin_risk and not result.margin_risk.startswith("DATA_INSUFFICIENT"):
-                sections_html += _section_html("💳 融資融券", result.margin_risk, "#e65100")
-            sections_html += _section_html("⬆️ 上漲因素", result.upside_factors, "#2e7d32")
-            sections_html += _section_html("⬇️ 下跌風險", result.downside_risks, "#c62828")
+            if result.margin_risk and not result.margin_risk.startswith(
+                "DATA_INSUFFICIENT"
+            ):
+                sections_html += _section_html(
+                    "💳 融資融券", result.margin_risk, "#e65100"
+                )
+            sections_html += _section_html(
+                "⬆️ 上漲因素", result.upside_factors, "#2e7d32"
+            )
+            sections_html += _section_html(
+                "⬇️ 下跌風險", result.downside_risks, "#c62828"
+            )
             sections_html += _section_html("📢 重大事件", result.events)
             if result.watch_next:
-                sections_html += _section_html("👁️ 接下來觀察", result.watch_next, "#6a1b9a")
+                sections_html += _section_html(
+                    "👁️ 接下來觀察", result.watch_next, "#6a1b9a"
+                )
         return sections_html
 
     def test_margin_risk_shown_when_data_present(self):
         result = AIResearchResult(
-            stock_id="2330", stock_name="台積電", as_of_date="2026-12-15",
-            summary="test", why_notable="test", financials="test",
-            technicals="tech", chip_data="chip",
+            stock_id="2330",
+            stock_name="台積電",
+            as_of_date="2026-12-15",
+            summary="test",
+            why_notable="test",
+            financials="test",
+            technicals="tech",
+            chip_data="chip",
             margin_risk="2026-12-13：融資餘額 5,000張，融券餘額 200張，券資比 4.0%。",
-            upside_factors="up", downside_risks="down",
-            events="DATA_INSUFFICIENT", watch_next="watch",
-            data_sources="sources", provider="mock",
+            upside_factors="up",
+            downside_risks="down",
+            events="DATA_INSUFFICIENT",
+            watch_next="watch",
+            data_sources="sources",
+            provider="mock",
         )
         html = self._build_sections_html(result)
         assert "融資融券" in html
@@ -327,38 +358,63 @@ class TestB5CardDisplay:
 
     def test_margin_risk_hidden_when_data_insufficient(self):
         result = AIResearchResult(
-            stock_id="2330", stock_name="台積電", as_of_date="2026-12-15",
-            summary="test", why_notable="test", financials="test",
-            technicals="tech", chip_data="chip",
+            stock_id="2330",
+            stock_name="台積電",
+            as_of_date="2026-12-15",
+            summary="test",
+            why_notable="test",
+            financials="test",
+            technicals="tech",
+            chip_data="chip",
             margin_risk="DATA_INSUFFICIENT：無融資融券資料（本股可能不可信用交易）。",
-            upside_factors="up", downside_risks="down",
-            events="DATA_INSUFFICIENT", watch_next="watch",
-            data_sources="sources", provider="mock",
+            upside_factors="up",
+            downside_risks="down",
+            events="DATA_INSUFFICIENT",
+            watch_next="watch",
+            data_sources="sources",
+            provider="mock",
         )
         html = self._build_sections_html(result)
         assert "融資融券" not in html
 
     def test_margin_risk_hidden_when_empty(self):
         result = AIResearchResult(
-            stock_id="2330", stock_name="台積電", as_of_date="2026-12-15",
-            summary="test", why_notable="test", financials="test",
-            technicals="tech", chip_data="chip", margin_risk="",
-            upside_factors="up", downside_risks="down",
-            events="DATA_INSUFFICIENT", watch_next="watch",
-            data_sources="sources", provider="mock",
+            stock_id="2330",
+            stock_name="台積電",
+            as_of_date="2026-12-15",
+            summary="test",
+            why_notable="test",
+            financials="test",
+            technicals="tech",
+            chip_data="chip",
+            margin_risk="",
+            upside_factors="up",
+            downside_risks="down",
+            events="DATA_INSUFFICIENT",
+            watch_next="watch",
+            data_sources="sources",
+            provider="mock",
         )
         html = self._build_sections_html(result)
         assert "融資融券" not in html
 
     def test_other_sections_still_render_with_margin(self):
         result = AIResearchResult(
-            stock_id="2330", stock_name="台積電", as_of_date="2026-12-15",
-            summary="summary_text", why_notable="notable_text",
-            financials="fin_text", technicals="tech_text", chip_data="chip_text",
+            stock_id="2330",
+            stock_name="台積電",
+            as_of_date="2026-12-15",
+            summary="summary_text",
+            why_notable="notable_text",
+            financials="fin_text",
+            technicals="tech_text",
+            chip_data="chip_text",
             margin_risk="margin info here",
-            upside_factors="up_text", downside_risks="down_text",
-            events="DATA_INSUFFICIENT", watch_next="watch_text",
-            data_sources="sources_text", provider="mock",
+            upside_factors="up_text",
+            downside_risks="down_text",
+            events="DATA_INSUFFICIENT",
+            watch_next="watch_text",
+            data_sources="sources_text",
+            provider="mock",
         )
         html = self._build_sections_html(result)
         for fragment in ["summary_text", "notable_text", "up_text", "down_text"]:
@@ -366,12 +422,14 @@ class TestB5CardDisplay:
 
     def test_section_html_helper_produces_title(self):
         from dashboard._ai_components.ai_research_card import _section_html
+
         html = _section_html("💳 融資融券", "some content", "#e65100")
         assert "融資融券" in html
         assert "some content" in html
 
 
 # ─── B6: ai_research_service build_context queries ─────────────────────────
+
 
 class TestB6ServiceContext:
     """Verify build_context issues margin + rev_history queries."""
@@ -421,9 +479,9 @@ class TestB6ServiceContext:
             build_context("2330", "2026-12-15")
 
         sql_calls = [str(call[0][0]) for call in mock_session.execute.call_args_list]
-        assert any("margin_trading" in s for s in sql_calls), (
-            f"margin_trading query not found in: {sql_calls}"
-        )
+        assert any(
+            "margin_trading" in s for s in sql_calls
+        ), f"margin_trading query not found in: {sql_calls}"
 
     def test_build_context_rev_history_query_executed(self):
         """build_context must call execute with 'monthly_revenue' + LIMIT 3."""
@@ -435,9 +493,9 @@ class TestB6ServiceContext:
 
         sql_calls = [str(call[0][0]) for call in mock_session.execute.call_args_list]
         rev_hist_calls = [s for s in sql_calls if "monthly_revenue" in s and "3" in s]
-        assert rev_hist_calls, (
-            f"monthly_revenue LIMIT 3 query not found in: {sql_calls}"
-        )
+        assert (
+            rev_hist_calls
+        ), f"monthly_revenue LIMIT 3 query not found in: {sql_calls}"
 
     def test_build_context_no_margin_rows_sets_has_margin_false(self):
         """When margin_trading returns empty, ctx.has_margin must be False."""

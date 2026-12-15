@@ -129,7 +129,9 @@ class StockDataContext:
     has_events: bool = False
 
     # RS60: 60-day price return vs as_of_date (absolute, not vs benchmark)
-    rs60_pct: Optional[float] = None  # (close_today - close_60td_ago) / close_60td_ago × 100
+    rs60_pct: Optional[float] = (
+        None  # (close_today - close_60td_ago) / close_60td_ago × 100
+    )
 
     # Chip staleness: calendar days since chip_date
     chip_days_stale: Optional[int] = None  # None = no chip data
@@ -139,12 +141,12 @@ class StockDataContext:
 
     # Margin trading (融資融券) — latest date
     margin_date: Optional[str] = None
-    margin_balance: Optional[float] = None   # 融資餘額 (張)
-    margin_buy: Optional[float] = None       # 融資買進
-    margin_sell: Optional[float] = None      # 融資賣出
+    margin_balance: Optional[float] = None  # 融資餘額 (張)
+    margin_buy: Optional[float] = None  # 融資買進
+    margin_sell: Optional[float] = None  # 融資賣出
     margin_balance_prev: Optional[float] = None  # previous day for change %
-    short_balance: Optional[float] = None    # 融券餘額 (張)
-    short_ratio: Optional[float] = None      # 券資比 = short_balance / margin_balance × 100
+    short_balance: Optional[float] = None  # 融券餘額 (張)
+    short_ratio: Optional[float] = None  # 券資比 = short_balance / margin_balance × 100
     has_margin: bool = False
 
     # Revenue history — last 3 months [{year, month, revenue_mn, yoy}], newest first

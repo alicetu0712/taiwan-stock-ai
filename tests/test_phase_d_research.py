@@ -18,8 +18,8 @@ from unittest.mock import MagicMock, patch
 from src.services.ai_providers.base import AIResearchResult, StockDataContext
 from src.services.ai_providers.mock_provider import MockProvider
 
-
 # ─── Fixture helper ────────────────────────────────────────────────────────
+
 
 def _base_ctx(**kwargs) -> StockDataContext:
     defaults = dict(
@@ -32,6 +32,7 @@ def _base_ctx(**kwargs) -> StockDataContext:
 
 
 # ─── D1: RS60 field ────────────────────────────────────────────────────────
+
 
 class TestD1RS60:
     def test_rs60_field_exists_in_schema(self):
@@ -88,6 +89,7 @@ class TestD1RS60:
 
 # ─── D2: Chip staleness ────────────────────────────────────────────────────
 
+
 class TestD2ChipStaleness:
     def test_chip_days_stale_field_exists(self):
         field_names = {f.name for f in fields(StockDataContext)}
@@ -105,7 +107,11 @@ class TestD2ChipStaleness:
             chip_foreign_net=500.0,
         )
         result = MockProvider().analyze(ctx)
-        assert "10 天" in result.chip_data or "10天" in result.chip_data or "未更新" in result.chip_data
+        assert (
+            "10 天" in result.chip_data
+            or "10天" in result.chip_data
+            or "未更新" in result.chip_data
+        )
 
     def test_no_stale_warning_when_days_le_5(self):
         ctx = _base_ctx(
@@ -137,6 +143,7 @@ class TestD2ChipStaleness:
 
 # ─── D3: factor_snapshot ───────────────────────────────────────────────────
 
+
 class TestD3FactorSnapshot:
     def test_factor_snapshot_field_exists(self):
         field_names = {f.name for f in fields(StockDataContext)}
@@ -165,14 +172,18 @@ class TestD3FactorSnapshot:
 
     def test_factor_snapshot_excludes_none_values(self):
         # Simulate what build_context would produce
-        ctx = _base_ctx(rs60_pct=12.5, ma20_gap_pct=2.5, ma60_gap_pct=None, short_ratio=None)
+        ctx = _base_ctx(
+            rs60_pct=12.5, ma20_gap_pct=2.5, ma60_gap_pct=None, short_ratio=None
+        )
         ctx.factor_snapshot = {
-            k: v for k, v in {
+            k: v
+            for k, v in {
                 "rs60_pct": ctx.rs60_pct,
                 "ma20_gap_pct": ctx.ma20_gap_pct,
                 "ma60_gap_pct": ctx.ma60_gap_pct,
                 "short_ratio": ctx.short_ratio,
-            }.items() if v is not None
+            }.items()
+            if v is not None
         }
         assert "rs60_pct" in ctx.factor_snapshot
         assert "ma20_gap_pct" in ctx.factor_snapshot
@@ -197,7 +208,8 @@ class TestD3FactorSnapshot:
         )
         # Simulate factor_snapshot building
         ctx.factor_snapshot = {
-            k: v for k, v in {
+            k: v
+            for k, v in {
                 "rs60_pct": ctx.rs60_pct,
                 "ma20_gap_pct": ctx.ma20_gap_pct,
                 "ma60_gap_pct": ctx.ma60_gap_pct,
@@ -209,13 +221,21 @@ class TestD3FactorSnapshot:
                 "rev_yoy": ctx.rev_yoy,
                 "fin_roe": ctx.fin_roe,
                 "chip_days_stale": ctx.chip_days_stale,
-            }.items() if v is not None
+            }.items()
+            if v is not None
         }
-        for key in ["rs60_pct", "ma20_gap_pct", "ma60_gap_pct", "total_score", "chip_7d_foreign"]:
+        for key in [
+            "rs60_pct",
+            "ma20_gap_pct",
+            "ma60_gap_pct",
+            "total_score",
+            "chip_7d_foreign",
+        ]:
             assert key in ctx.factor_snapshot, f"Missing: {key}"
 
 
 # ─── D4: research_quality ──────────────────────────────────────────────────
+
 
 class TestD4ResearchQuality:
     def _quality(self, **flags) -> str:
@@ -225,13 +245,18 @@ class TestD4ResearchQuality:
         return _research_quality(ctx)
 
     def test_comprehensive_with_4_sources(self):
-        q = self._quality(has_technical=True, has_financials=True, has_revenue=True, has_chip=True)
+        q = self._quality(
+            has_technical=True, has_financials=True, has_revenue=True, has_chip=True
+        )
         assert q == "COMPREHENSIVE"
 
     def test_comprehensive_with_5_sources(self):
         q = self._quality(
-            has_technical=True, has_financials=True, has_revenue=True,
-            has_chip=True, has_margin=True,
+            has_technical=True,
+            has_financials=True,
+            has_revenue=True,
+            has_chip=True,
+            has_margin=True,
         )
         assert q == "COMPREHENSIVE"
 
@@ -255,18 +280,31 @@ class TestD4ResearchQuality:
         from src.services.ai_research_service import analyze
 
         with patch("src.services.ai_research_service.build_context") as mock_ctx:
-            with patch("src.services.ai_research_service.get_cached", return_value=None):
+            with patch(
+                "src.services.ai_research_service.get_cached", return_value=None
+            ):
                 with patch("src.services.ai_research_service.set_cache"):
                     mock_ctx.return_value = StockDataContext(
-                        stock_id="2330", stock_name="台積電", as_of_date="2026-12-15",
+                        stock_id="2330",
+                        stock_name="台積電",
+                        as_of_date="2026-12-15",
                         has_technical=True,
-                        total_score=70.0, setup_type="pullback_buy", trade_signal="buy",
+                        total_score=70.0,
+                        setup_type="pullback_buy",
+                        trade_signal="buy",
                         has_financials=True,
-                        fin_year=2025, fin_quarter=0, fin_eps=42.5, fin_roe=25.0,
+                        fin_year=2025,
+                        fin_quarter=0,
+                        fin_eps=42.5,
+                        fin_roe=25.0,
                         has_revenue=True,
-                        rev_year=2026, rev_month=11, rev_amount=250000.0, rev_yoy=12.5,
+                        rev_year=2026,
+                        rev_month=11,
+                        rev_amount=250000.0,
+                        rev_yoy=12.5,
                         has_chip=True,
-                        chip_date="2026-12-13", chip_foreign_net=1000.0,
+                        chip_date="2026-12-13",
+                        chip_foreign_net=1000.0,
                     )
                     result = analyze("2330", "2026-12-15", use_cache=False)
 
@@ -274,6 +312,7 @@ class TestD4ResearchQuality:
 
 
 # ─── D5: research_quality in card HTML ─────────────────────────────────────
+
 
 class TestD5CardQuality:
     def _build_provider_html(self, result: AIResearchResult) -> str:
@@ -302,8 +341,11 @@ class TestD5CardQuality:
 
     def test_comprehensive_badge_shown(self):
         r = AIResearchResult(
-            stock_id="X", stock_name="X", as_of_date="2026-12-15",
-            research_quality="COMPREHENSIVE", is_mock=True,
+            stock_id="X",
+            stock_name="X",
+            as_of_date="2026-12-15",
+            research_quality="COMPREHENSIVE",
+            is_mock=True,
         )
         html = self._build_provider_html(r)
         assert "COMPREHENSIVE" in html
@@ -311,8 +353,11 @@ class TestD5CardQuality:
 
     def test_data_poor_badge_shown_in_red(self):
         r = AIResearchResult(
-            stock_id="X", stock_name="X", as_of_date="2026-12-15",
-            research_quality="DATA_POOR", is_mock=True,
+            stock_id="X",
+            stock_name="X",
+            as_of_date="2026-12-15",
+            research_quality="DATA_POOR",
+            is_mock=True,
         )
         html = self._build_provider_html(r)
         assert "DATA_POOR" in html
@@ -320,14 +365,18 @@ class TestD5CardQuality:
 
     def test_research_quality_in_to_dict(self):
         r = AIResearchResult(
-            stock_id="X", stock_name="X", as_of_date="2026-12-15",
+            stock_id="X",
+            stock_name="X",
+            as_of_date="2026-12-15",
             research_quality="STANDARD",
         )
         assert r.to_dict()["research_quality"] == "STANDARD"
 
     def test_research_quality_roundtrip(self):
         r = AIResearchResult(
-            stock_id="X", stock_name="X", as_of_date="2026-12-15",
+            stock_id="X",
+            stock_name="X",
+            as_of_date="2026-12-15",
             research_quality="MINIMAL",
         )
         r2 = AIResearchResult.from_dict(r.to_dict())
@@ -335,6 +384,7 @@ class TestD5CardQuality:
 
 
 # ─── D6: context hash includes Phase D fields ──────────────────────────────
+
 
 class TestD6HashCoverage:
     def test_rs60_change_invalidates_cache_key(self):
@@ -344,7 +394,9 @@ class TestD6HashCoverage:
         ctx2 = _base_ctx(rs60_pct=25.0)
         h1 = _context_hash(ctx1)
         h2 = _context_hash(ctx2)
-        assert _make_cache_key("2330", "2026-12-15", h1, "v1") != _make_cache_key("2330", "2026-12-15", h2, "v1")
+        assert _make_cache_key("2330", "2026-12-15", h1, "v1") != _make_cache_key(
+            "2330", "2026-12-15", h2, "v1"
+        )
 
     def test_chip_staleness_change_invalidates_cache_key(self):
         from src.services.ai_research_service import _context_hash, _make_cache_key
@@ -353,4 +405,6 @@ class TestD6HashCoverage:
         ctx2 = _base_ctx(chip_days_stale=7)
         h1 = _context_hash(ctx1)
         h2 = _context_hash(ctx2)
-        assert _make_cache_key("2330", "2026-12-15", h1, "v1") != _make_cache_key("2330", "2026-12-15", h2, "v1")
+        assert _make_cache_key("2330", "2026-12-15", h1, "v1") != _make_cache_key(
+            "2330", "2026-12-15", h2, "v1"
+        )

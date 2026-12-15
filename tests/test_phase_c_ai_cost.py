@@ -21,8 +21,8 @@ import pytest
 
 from src.services.ai_providers.base import StockDataContext
 
-
 # ─── Fixtures ──────────────────────────────────────────────────────────────
+
 
 def _base_ctx(**kwargs) -> StockDataContext:
     defaults = dict(
@@ -41,19 +41,40 @@ def _base_ctx(**kwargs) -> StockDataContext:
 
 # ─── C1: _context_hash includes Phase B fields ─────────────────────────────
 
+
 class TestC1ContextHash:
     def test_hash_changes_when_margin_date_changes(self):
         from src.services.ai_research_service import _context_hash
 
-        ctx1 = _base_ctx(has_margin=True, margin_date="2026-12-13", margin_balance=5000.0, short_ratio=4.0)
-        ctx2 = _base_ctx(has_margin=True, margin_date="2026-12-14", margin_balance=5000.0, short_ratio=4.0)
+        ctx1 = _base_ctx(
+            has_margin=True,
+            margin_date="2026-12-13",
+            margin_balance=5000.0,
+            short_ratio=4.0,
+        )
+        ctx2 = _base_ctx(
+            has_margin=True,
+            margin_date="2026-12-14",
+            margin_balance=5000.0,
+            short_ratio=4.0,
+        )
         assert _context_hash(ctx1) != _context_hash(ctx2)
 
     def test_hash_changes_when_margin_balance_changes(self):
         from src.services.ai_research_service import _context_hash
 
-        ctx1 = _base_ctx(has_margin=True, margin_date="2026-12-13", margin_balance=5000.0, short_ratio=4.0)
-        ctx2 = _base_ctx(has_margin=True, margin_date="2026-12-13", margin_balance=6000.0, short_ratio=4.0)
+        ctx1 = _base_ctx(
+            has_margin=True,
+            margin_date="2026-12-13",
+            margin_balance=5000.0,
+            short_ratio=4.0,
+        )
+        ctx2 = _base_ctx(
+            has_margin=True,
+            margin_date="2026-12-13",
+            margin_balance=6000.0,
+            short_ratio=4.0,
+        )
         assert _context_hash(ctx1) != _context_hash(ctx2)
 
     def test_hash_changes_when_short_ratio_changes(self):
@@ -67,28 +88,41 @@ class TestC1ContextHash:
         from src.services.ai_research_service import _context_hash
 
         ctx1 = _base_ctx(rev_history=[])
-        ctx2 = _base_ctx(rev_history=[{"year": 2026, "month": 11, "revenue_mn": 250000.0, "yoy": 12.5}])
+        ctx2 = _base_ctx(
+            rev_history=[
+                {"year": 2026, "month": 11, "revenue_mn": 250000.0, "yoy": 12.5}
+            ]
+        )
         assert _context_hash(ctx1) != _context_hash(ctx2)
 
     def test_hash_stable_when_data_unchanged(self):
         from src.services.ai_research_service import _context_hash
 
-        ctx = _base_ctx(has_margin=True, margin_date="2026-12-13", margin_balance=5000.0, short_ratio=4.0)
+        ctx = _base_ctx(
+            has_margin=True,
+            margin_date="2026-12-13",
+            margin_balance=5000.0,
+            short_ratio=4.0,
+        )
         assert _context_hash(ctx) == _context_hash(ctx)
 
     def test_hash_no_margin_vs_margin_different(self):
         from src.services.ai_research_service import _context_hash
 
         ctx_no = _base_ctx(has_margin=False)
-        ctx_yes = _base_ctx(has_margin=True, margin_date="2026-12-13", margin_balance=5000.0)
+        ctx_yes = _base_ctx(
+            has_margin=True, margin_date="2026-12-13", margin_balance=5000.0
+        )
         assert _context_hash(ctx_no) != _context_hash(ctx_yes)
 
 
 # ─── C2: Daily budget constant and get_monthly_usage() keys ────────────────
 
+
 class TestC2DailyBudget:
     def test_daily_budget_constant_exists(self):
         from src.services.ai_research_service import DAILY_BUDGET_USD
+
         assert DAILY_BUDGET_USD > 0
         assert isinstance(DAILY_BUDGET_USD, float)
 
@@ -96,10 +130,16 @@ class TestC2DailyBudget:
         # Default should be $2/day (reasonable for research use)
         with patch.dict(os.environ, {}, clear=False):
             # Remove env override if present
-            env = {k: v for k, v in os.environ.items() if k != "AI_RESEARCH_DAILY_BUDGET_USD"}
+            env = {
+                k: v
+                for k, v in os.environ.items()
+                if k != "AI_RESEARCH_DAILY_BUDGET_USD"
+            }
             with patch.dict(os.environ, env, clear=True):
                 import importlib
+
                 import src.services.ai_research_service as svc
+
                 importlib.reload(svc)
                 assert svc.DAILY_BUDGET_USD == 2.0
 
@@ -108,8 +148,13 @@ class TestC2DailyBudget:
 
         usage = get_monthly_usage()
         required_keys = {
-            "calls", "cost_usd", "budget_usd", "budget_remaining_usd",
-            "daily_cost_usd", "daily_budget_usd", "daily_remaining_usd",
+            "calls",
+            "cost_usd",
+            "budget_usd",
+            "budget_remaining_usd",
+            "daily_cost_usd",
+            "daily_budget_usd",
+            "daily_remaining_usd",
         }
         for key in required_keys:
             assert key in usage, f"Missing key: {key}"
@@ -123,6 +168,7 @@ class TestC2DailyBudget:
 
 
 # ─── C3/C4: _budget_exceeded() ─────────────────────────────────────────────
+
 
 class TestC3C4BudgetExceeded:
     @staticmethod
@@ -161,7 +207,7 @@ class TestC3C4BudgetExceeded:
             assert _budget_exceeded() is False
 
     def test_daily_budget_exceeded(self, tmp_path):
-        from src.services.ai_research_service import _budget_exceeded, DAILY_BUDGET_USD
+        from src.services.ai_research_service import DAILY_BUDGET_USD, _budget_exceeded
 
         db = self._make_cache(tmp_path)
         self._insert(db, DAILY_BUDGET_USD + 0.01)
@@ -169,7 +215,11 @@ class TestC3C4BudgetExceeded:
             assert _budget_exceeded() is True
 
     def test_monthly_budget_exceeded(self, tmp_path):
-        from src.services.ai_research_service import _budget_exceeded, MONTHLY_BUDGET_USD, DAILY_BUDGET_USD
+        from src.services.ai_research_service import (
+            DAILY_BUDGET_USD,
+            MONTHLY_BUDGET_USD,
+            _budget_exceeded,
+        )
 
         db = self._make_cache(tmp_path)
         # Spread cost over many small entries today — keep each below daily limit
@@ -180,16 +230,21 @@ class TestC3C4BudgetExceeded:
         # Use monthly limit that's well above daily: monthly=10, daily=2, so 5 days * 2 = 10
         # Actually the simplest: mock _budget_exceeded internals to test only monthly path
         from src.services.ai_research_service import MONTHLY_BUDGET_USD
+
         # Insert total monthly cost > MONTHLY_BUDGET but each daily chunk < DAILY_BUDGET
         # Trick: insert all in past days (not today) so daily stays 0
         for i in range(calls_needed):
-            past_day = datetime.now(timezone.utc).replace(day=1, hour=i % 24, minute=i % 60).isoformat()
+            past_day = (
+                datetime.now(timezone.utc)
+                .replace(day=1, hour=i % 24, minute=i % 60)
+                .isoformat()
+            )
             self._insert(db, per_call, when=past_day)
         with patch("src.services.ai_research_service._CACHE_DB", db):
             assert _budget_exceeded() is True
 
     def test_exactly_at_limit_is_exceeded(self, tmp_path):
-        from src.services.ai_research_service import _budget_exceeded, DAILY_BUDGET_USD
+        from src.services.ai_research_service import DAILY_BUDGET_USD, _budget_exceeded
 
         db = self._make_cache(tmp_path)
         self._insert(db, DAILY_BUDGET_USD)
@@ -197,7 +252,7 @@ class TestC3C4BudgetExceeded:
             assert _budget_exceeded() is True
 
     def test_mock_calls_not_counted_in_budget(self, tmp_path):
-        from src.services.ai_research_service import _budget_exceeded, DAILY_BUDGET_USD
+        from src.services.ai_research_service import DAILY_BUDGET_USD, _budget_exceeded
 
         db = self._make_cache(tmp_path)
         self._insert(db, DAILY_BUDGET_USD * 100, provider="mock")
@@ -207,18 +262,30 @@ class TestC3C4BudgetExceeded:
 
 # ─── C5: analyze() falls back to mock when budget exceeded ─────────────────
 
+
 class TestC5AnalyzeFallback:
     def test_analyze_uses_mock_when_daily_budget_exceeded(self):
         from src.services.ai_research_service import analyze
 
         # Simulate daily budget exceeded
-        with patch("src.services.ai_research_service._budget_exceeded", return_value=True):
-            with patch("src.services.ai_research_service._select_provider", return_value="claude"):
-                with patch("src.services.ai_research_service.build_context") as mock_ctx:
-                    with patch("src.services.ai_research_service.get_cached", return_value=None):
+        with patch(
+            "src.services.ai_research_service._budget_exceeded", return_value=True
+        ):
+            with patch(
+                "src.services.ai_research_service._select_provider",
+                return_value="claude",
+            ):
+                with patch(
+                    "src.services.ai_research_service.build_context"
+                ) as mock_ctx:
+                    with patch(
+                        "src.services.ai_research_service.get_cached", return_value=None
+                    ):
                         with patch("src.services.ai_research_service.set_cache"):
                             mock_ctx.return_value = StockDataContext(
-                                stock_id="2330", stock_name="台積電", as_of_date="2026-12-15"
+                                stock_id="2330",
+                                stock_name="台積電",
+                                as_of_date="2026-12-15",
                             )
                             result = analyze("2330", "2026-12-15", use_cache=False)
 
@@ -229,37 +296,70 @@ class TestC5AnalyzeFallback:
 
     def test_analyze_uses_claude_when_budget_ok(self):
         """When budget not exceeded and claude selected, ClaudeProvider is instantiated."""
-        from src.services.ai_research_service import analyze
         from src.services.ai_providers.base import AIResearchResult
+        from src.services.ai_research_service import analyze
 
         fake_result = AIResearchResult(
-            stock_id="2330", stock_name="台積電", as_of_date="2026-12-15",
-            provider="claude", summary="test",
+            stock_id="2330",
+            stock_name="台積電",
+            as_of_date="2026-12-15",
+            provider="claude",
+            summary="test",
         )
 
-        with patch("src.services.ai_research_service._budget_exceeded", return_value=False):
-            with patch("src.services.ai_research_service._select_provider", return_value="claude"):
-                with patch("src.services.ai_research_service.build_context") as mock_ctx:
-                    with patch("src.services.ai_research_service.get_cached", return_value=None):
+        with patch(
+            "src.services.ai_research_service._budget_exceeded", return_value=False
+        ):
+            with patch(
+                "src.services.ai_research_service._select_provider",
+                return_value="claude",
+            ):
+                with patch(
+                    "src.services.ai_research_service.build_context"
+                ) as mock_ctx:
+                    with patch(
+                        "src.services.ai_research_service.get_cached", return_value=None
+                    ):
                         with patch("src.services.ai_research_service.set_cache"):
                             mock_ctx.return_value = StockDataContext(
-                                stock_id="2330", stock_name="台積電", as_of_date="2026-12-15"
+                                stock_id="2330",
+                                stock_name="台積電",
+                                as_of_date="2026-12-15",
                             )
-                            with patch("src.services.ai_providers.claude_provider.ClaudeProvider.is_available", return_value=True):
-                                with patch("src.services.ai_providers.claude_provider.ClaudeProvider.analyze", return_value=fake_result):
-                                    result = analyze("2330", "2026-12-15", use_cache=False)
+                            with patch(
+                                "src.services.ai_providers.claude_provider.ClaudeProvider.is_available",
+                                return_value=True,
+                            ):
+                                with patch(
+                                    "src.services.ai_providers.claude_provider.ClaudeProvider.analyze",
+                                    return_value=fake_result,
+                                ):
+                                    result = analyze(
+                                        "2330", "2026-12-15", use_cache=False
+                                    )
 
         assert result.provider == "claude"
 
 
 # ─── C6: Cache key invalidation on data change ─────────────────────────────
 
+
 class TestC6CacheKeyInvalidation:
     def test_cache_key_differs_when_margin_date_changes(self):
-        from src.services.ai_research_service import _make_cache_key, _context_hash
+        from src.services.ai_research_service import _context_hash, _make_cache_key
 
-        ctx1 = _base_ctx(has_margin=True, margin_date="2026-12-13", margin_balance=5000.0, short_ratio=4.0)
-        ctx2 = _base_ctx(has_margin=True, margin_date="2026-12-14", margin_balance=5000.0, short_ratio=4.0)
+        ctx1 = _base_ctx(
+            has_margin=True,
+            margin_date="2026-12-13",
+            margin_balance=5000.0,
+            short_ratio=4.0,
+        )
+        ctx2 = _base_ctx(
+            has_margin=True,
+            margin_date="2026-12-14",
+            margin_balance=5000.0,
+            short_ratio=4.0,
+        )
         hash1 = _context_hash(ctx1)
         hash2 = _context_hash(ctx2)
         key1 = _make_cache_key("2330", "2026-12-15", hash1, "v1")
@@ -267,11 +367,15 @@ class TestC6CacheKeyInvalidation:
         assert key1 != key2
 
     def test_cache_key_stable_for_same_data(self):
-        from src.services.ai_research_service import _make_cache_key, _context_hash
+        from src.services.ai_research_service import _context_hash, _make_cache_key
 
-        ctx = _base_ctx(has_margin=True, margin_date="2026-12-13", margin_balance=5000.0)
+        ctx = _base_ctx(
+            has_margin=True, margin_date="2026-12-13", margin_balance=5000.0
+        )
         h = _context_hash(ctx)
-        assert _make_cache_key("2330", "2026-12-15", h, "v1") == _make_cache_key("2330", "2026-12-15", h, "v1")
+        assert _make_cache_key("2330", "2026-12-15", h, "v1") == _make_cache_key(
+            "2330", "2026-12-15", h, "v1"
+        )
 
     def test_cache_key_includes_model_version(self):
         from src.services.ai_research_service import _make_cache_key
@@ -287,6 +391,7 @@ class TestC6CacheKeyInvalidation:
 
 # ─── C7: Cron pipeline (Step 9) is architecturally separated ───────────────
 
+
 class TestC7CronSeparation:
     """
     Verify the cron pipeline script does NOT import ai_research_service,
@@ -295,7 +400,12 @@ class TestC7CronSeparation:
 
     def test_cron_script_does_not_import_ai_research(self):
         import ast
-        cron_path = Path(__file__).parent.parent / "scripts" / "hybrid_shadow_cron_integrated.py"
+
+        cron_path = (
+            Path(__file__).parent.parent
+            / "scripts"
+            / "hybrid_shadow_cron_integrated.py"
+        )
         if not cron_path.exists():
             pytest.skip("Cron script not present in feature-dev")
 
@@ -305,17 +415,18 @@ class TestC7CronSeparation:
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
                 for alias in node.names:
-                    assert "ai_research" not in alias.name, (
-                        f"Cron script imports ai_research: {alias.name}"
-                    )
+                    assert (
+                        "ai_research" not in alias.name
+                    ), f"Cron script imports ai_research: {alias.name}"
             elif isinstance(node, ast.ImportFrom):
                 module = node.module or ""
-                assert "ai_research" not in module, (
-                    f"Cron script imports from ai_research: {module}"
-                )
+                assert (
+                    "ai_research" not in module
+                ), f"Cron script imports from ai_research: {module}"
 
     def test_ai_research_service_not_in_main_pipeline_imports(self):
         import ast
+
         main_path = Path(__file__).parent.parent / "src" / "pipelines" / "main.py"
         if not main_path.exists():
             pytest.skip("main.py pipeline not present in feature-dev")
@@ -326,6 +437,10 @@ class TestC7CronSeparation:
             if isinstance(node, (ast.Import, ast.ImportFrom)):
                 module = getattr(node, "module", "") or ""
                 names = [alias.name for alias in getattr(node, "names", [])]
-                assert "ai_research" not in module, f"main.py imports ai_research: {module}"
+                assert (
+                    "ai_research" not in module
+                ), f"main.py imports ai_research: {module}"
                 for name in names:
-                    assert "ai_research" not in name, f"main.py imports ai_research: {name}"
+                    assert (
+                        "ai_research" not in name
+                    ), f"main.py imports ai_research: {name}"
