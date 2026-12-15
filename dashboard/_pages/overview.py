@@ -31,6 +31,25 @@ from dashboard.loaders import (
 logger = logging.getLogger(__name__)
 
 
+def _breadth_interp(bp_up: float, bp_down: float) -> str:
+    """P1-D: single-source breadth interpretation text (also used by tests directly)."""
+    pct_up = bp_up * 100
+    pct_down = bp_down * 100
+    if bp_down >= 0.9:
+        return f"有資料股票 {pct_down:.1f}% 下跌，市場賣壓極大"
+    if bp_down >= 0.7:
+        return f"有資料股票 {pct_down:.1f}% 下跌，市場氣氛明顯偏弱"
+    if bp_down >= 0.5:
+        return f"有資料股票 {pct_down:.1f}% 下跌，市場氣氛偏弱"
+    if bp_up >= 0.9:
+        return f"有資料股票 {pct_up:.1f}% 上漲，市場氣氛極度偏強"
+    if bp_up >= 0.7:
+        return f"有資料股票 {pct_up:.1f}% 上漲，市場氣氛明顯偏強"
+    if bp_up >= 0.5:
+        return f"有資料股票 {pct_up:.1f}% 上漲，市場氣氛偏強"
+    return f"漲跌相對均衡（漲 {pct_up:.1f}% / 跌 {pct_down:.1f}%），市場方向不明"
+
+
 def _historical_analog_html(ev: dict) -> str:
     """歷史類似情境統計 HTML 片段。"""
     re_ev = ev.get("research", {})
@@ -749,27 +768,39 @@ def render_rec_card(
     triggers = tomorrow_triggers(r)
     thesis = trade_thesis(r)
     signal = r.get("trade_signal") or "wait"
-    is_buy = signal in ("strong_buy", "buy")
+    # P0-D: use decision_label code (may override raw signal for WAIT_PULLBACK, etc.)
+    effective_entry_ok = dl.get("code") in frozenset({"buy", "strong_buy"})
     setup = r.get("setup_type") or "none"
     price = r.get("price")
     entry_low = r.get("entry_low")
     entry_high = r.get("entry_high")
-    stop_p = r.get("stop_price") or r.get("stop_loss_price")
+    stop_p = r.get("stop_price")
     t1 = r.get("target1")
-    t2 = r.get("target2") or r.get("target_price")
+    t2 = r.get("target2")
     atr = r.get("atr")
     scores = r.get("scores", {})
 
     # ── Load evidence ─────────────────────────────────────────────
+    # P0-C: use signal-time regime (stored in DB) for historical accuracy;
+    # fall back to live dashboard regime only when signal_regime is absent.
+    _regime_for_evidence = r.get("signal_regime") or current_regime
     _ev: dict = {}
     if setup != "none" and signal != "sell":
         try:
-            _ev = load_evidence_stats(setup, current_regime)
+            _ev = load_evidence_stats(setup, _regime_for_evidence)
         except Exception:
             _ev = {}
 
     # ── Build card via presenter ──────────────────────────────────
     card = DecisionPresenter().present(r, _ev)
+    # P0-D: when decision_label overrides signal (e.g. WAIT_PULLBACK), append override reason
+    _why_html_display = card.why_html
+    if dl.get("is_override") and dl.get("reason"):
+        _why_html_display = (
+            card.why_html
+            + f'<br><span style="color:#e65100;font-size:0.76rem;font-weight:700">'
+            f'⚠️ 覆蓋原因：{dl["reason"]}</span>'
+        )
 
     # ── Live Entry Assessment (Shadow) — computed once, shown on MAIN card (C4) ──
     _live_prices = live_prices or {}
@@ -815,8 +846,8 @@ def render_rec_card(
 
     # ── Trading plan ──────────────────────────────────────────────
     plan_html = ""
-    plan_label = "交易計畫" if is_buy else "確認後，怎麼交易"
-    plan_opacity = "1" if is_buy else "0.65"
+    plan_label = "交易計畫" if effective_entry_ok else "確認後，怎麼交易"
+    plan_opacity = "1" if effective_entry_ok else "0.65"
     if price and stop_p and t1:
         risk_pts = price - stop_p
         if risk_pts > 0:
@@ -854,7 +885,7 @@ def render_rec_card(
     </div>
   </div>
 </div>"""
-    elif entry_low and entry_high and is_buy:
+    elif entry_low and entry_high and effective_entry_ok:
         plan_html = f"""
 <div style="background:#fff8e1;border-left:3px solid #f57f17;border-radius:0 6px 6px 0;padding:7px 11px;margin:8px 0">
   <div style="font-size:0.62rem;font-weight:700;color:#e65100;margin-bottom:2px">進場區間</div>
@@ -885,9 +916,11 @@ def render_rec_card(
         else ""
     )
 
-    # ── Price source label (Phase 3) ──────────────────────────────
+    # ── Price source label (Phase 3 / P0-C) ─────────────────────
     _price_date = r.get("price_date")
     _price_val = r.get("price")
+    _sig_close = r.get("signal_close")
+    _rec_date = r.get("rec_date")
     if _price_date and _price_val:
         _price_src_label = (
             f'<span style="font-size:0.6rem;color:#aaa;margin-left:5px">'
@@ -895,6 +928,14 @@ def render_rec_card(
         )
     else:
         _price_src_label = ""
+    # P0-C: show signal-date close separately when different from latest price
+    if _sig_close and _rec_date and _price_date and _rec_date != _price_date:
+        _sig_close_note = (
+            f'<span style="font-size:0.6rem;color:#aaa;margin-left:5px">'
+            f'（訊號當日 {_rec_date.strftime("%m/%d")} 收盤 NT$ {_sig_close:,.1f}）</span>'
+        )
+    else:
+        _sig_close_note = ""
 
     # ── MA20 乖離率白話 note ──────────────────────────────────────
     from config import ENTRY_QUALITY as _EQ
@@ -912,7 +953,7 @@ def render_rec_card(
                 "⚠️ <b>什麼是追高？</b> 股票已漲一段，才在相對高位買進，可能剛買就遇到回跌。<br>"
                 "好股票不等於好買點。即使模型顯示強買，也需確認進場價格與停損風險。</div>"
             )
-            if is_buy
+            if effective_entry_ok
             else ""
         )
     elif _ma_gap > 1.0:
@@ -1053,7 +1094,7 @@ def render_rec_card(
       <span style="font-size:1.1rem;font-weight:800;color:#1a1a2e">{card.name}</span>
       <span style="font-size:0.78rem;font-weight:400;color:#888;margin-left:6px">{card.sid}</span>
       {consec_html}
-      <div style="font-size:1rem;font-weight:700;color:#333;margin-top:2px">{card.price_str}{_price_src_label}</div>
+      <div style="font-size:1rem;font-weight:700;color:#333;margin-top:2px">{card.price_str}{_price_src_label}{_sig_close_note}</div>
     </div>
     <div style="text-align:right">
       <span style="background:{card.signal_bg};color:{card.signal_col};font-weight:800;font-size:0.95rem;padding:5px 14px;border-radius:20px">{dl["label"]}</span>
@@ -1064,7 +1105,7 @@ def render_rec_card(
   <div style="background:#f0f4ff;border-left:3px solid #667eea;border-radius:0 8px 8px 0;
               padding:9px 13px;font-size:0.79rem;color:#333;line-height:1.65;margin-bottom:8px">
     <span style="font-weight:700;color:#667eea">💬 為什麼</span><br>
-    {card.why_html}
+    {_why_html_display}
   </div>
 
   {ev_summary_html}
@@ -1109,7 +1150,7 @@ def render_rec_card(
             st.caption(card.pro_judgment)
 
         # Checklist (WAIT only)
-        if card.checklist and not is_buy:
+        if card.checklist and not effective_entry_ok:
             _rows = "".join(
                 f'<div style="display:flex;gap:8px;align-items:center;padding:2px 0">'
                 f'<span style="width:20px">{icon}</span>'
@@ -1142,7 +1183,7 @@ def render_rec_card(
                 st.caption(f"📊 量能說明：{_vol_note}")
 
         # Triggers (WAIT only)
-        if not is_buy and triggers:
+        if not effective_entry_ok and triggers:
             _trig_rows = "".join(
                 f'<div style="padding:2px 0;font-size:0.76rem;color:#37474f">{t}</div>'
                 for t in triggers
@@ -1256,7 +1297,7 @@ def render_rec_card(
                     st.caption(f"證據強度：{_f_tier_emoji} {_f_tier_label}")
 
     # ── Level 2: 部位試算 (BUY only) ──────────────────────────────
-    if is_buy and price and stop_p and t1 and price > stop_p:
+    if effective_entry_ok and price and stop_p and t1 and price > stop_p:
         with st.expander("💰 部位試算", expanded=False):
             from config import POSITION_SIZING as _PS_CFG
 
@@ -1988,22 +2029,7 @@ def page_today(selected_date: date) -> None:
         _bar_up_w = f"{_bp_up * 100:.1f}"
         _bar_flat_w = f"{_bp_flat * 100:.1f}"
         _bar_down_w = f"{_bp_down * 100:.1f}"
-        _pct_down = _bp_down * 100
-        _pct_up = _bp_up * 100
-        if _bp_down >= 0.9:
-            _bdth_interp = f"有資料股票 {_pct_down:.1f}% 下跌，市場賣壓極大"
-        elif _bp_down >= 0.7:
-            _bdth_interp = f"有資料股票 {_pct_down:.1f}% 下跌，市場氣氛明顯偏弱"
-        elif _bp_down >= 0.5:
-            _bdth_interp = f"有資料股票 {_pct_down:.1f}% 下跌，市場氣氛偏弱"
-        elif _bp_up >= 0.9:
-            _bdth_interp = f"有資料股票 {_pct_up:.1f}% 上漲，市場氣氛極度偏強"
-        elif _bp_up >= 0.7:
-            _bdth_interp = f"有資料股票 {_pct_up:.1f}% 上漲，市場氣氛明顯偏強"
-        elif _bp_up >= 0.5:
-            _bdth_interp = f"有資料股票 {_pct_up:.1f}% 上漲，市場氣氛偏強"
-        else:
-            _bdth_interp = f"漲跌相對均衡（漲 {_pct_up:.1f}% / 跌 {_pct_down:.1f}%），市場方向不明"
+        _bdth_interp = _breadth_interp(_bp_up, _bp_down)
         _bdth_cov_warn = ""
         if _bdth_total > 0 and _bdth_analyzed / _bdth_total < 0.5:
             _bdth_cov_warn = (
@@ -2257,7 +2283,10 @@ def page_today(selected_date: date) -> None:
             _h_title = "資料異常，操作需審慎"
         else:
             _h_title = "今日交易需審慎"
-        _h_regime_lbl = {"bear": "空頭", "bull": "多頭", "neutral": "中性"}.get(_h_regime, _h_regime)
+        # P0-B: dashboard regime (MA60 slope+position) — distinct from pipeline ±3% regime
+        _h_regime_lbl = {"bear": "空頭（技術趨勢）", "bull": "多頭（技術趨勢）", "neutral": "中性（技術趨勢）"}.get(
+            _h_regime, _h_regime
+        )
         _cond_html = "".join(
             f'<li style="font-size:0.77rem;margin-bottom:2px">{c}</li>'
             for c in _h_conds
@@ -2309,10 +2338,6 @@ def page_today(selected_date: date) -> None:
         for r in recs:
             if r.get("price") is None:
                 r["price"] = stock_prices.get(r.get("sid", ""))
-            p = r.get("price")
-            if p and not r.get("target_price"):
-                r["target_price"] = round(p * 1.10, 1)
-                r["stop_loss_price"] = round(p * 0.93, 1)
 
     is_fallback = False
     if not recs and not results_df.empty:

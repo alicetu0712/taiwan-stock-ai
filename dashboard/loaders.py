@@ -426,11 +426,72 @@ def load_stock_prices() -> dict:
     return prices
 
 
+@st.cache_data(ttl=300)
+def load_recommendations_state(target_date: date) -> dict:
+    """
+    P1-C: Return structured state for the rec section so UI can distinguish:
+      - "no_recs"       : pipeline ran, produced 0 formal recommendations
+      - "query_failed"  : DB exception, cannot determine state
+      - "data_unavailable": pipeline ran but guard blocked (market_regime=data_unavailable)
+      - "not_scheduled" : no PipelineFunnel row for target_date (pipeline never ran)
+      - "has_recs"      : normal case, N recommendations present
+    Returns {"status": str, "count": int, "funnel_exists": bool}
+    """
+    try:
+        from sqlalchemy import func as _func
+        from sqlalchemy import select
+
+        from src.database import PipelineFunnel, Recommendation, get_session
+
+        s = get_session()
+        funnel_exists = (
+            s.execute(
+                select(_func.count())
+                .select_from(PipelineFunnel)
+                .where(PipelineFunnel.date == target_date)
+            ).scalar()
+            or 0
+        ) > 0
+        count = (
+            s.execute(
+                select(_func.count())
+                .select_from(Recommendation)
+                .where(
+                    Recommendation.date == target_date,
+                    Recommendation.tier == "recommend",
+                )
+            ).scalar()
+            or 0
+        )
+        # check if data_unavailable guard triggered for this date
+        regime_blocked = (
+            s.execute(
+                select(Recommendation.market_regime)
+                .where(Recommendation.date == target_date)
+                .limit(1)
+            ).scalar_one_or_none()
+            == "data_unavailable"
+        )
+        s.close()
+
+        if not funnel_exists:
+            status = "not_scheduled"
+        elif regime_blocked:
+            status = "data_unavailable"
+        elif count > 0:
+            status = "has_recs"
+        else:
+            status = "no_recs"
+        return {"status": status, "count": count, "funnel_exists": funnel_exists}
+    except Exception as e:
+        logger.warning(f"load_recommendations_state: {e}")
+        return {"status": "query_failed", "count": 0, "funnel_exists": False}
+
+
 @st.cache_data(ttl=1800)
 def load_db_recommendations(target_date: date) -> list:
     """從 DB recommendations 表讀取當日推薦，組成 render_rec_card 所需格式。"""
     try:
-        from sqlalchemy import desc as _desc
         from sqlalchemy import select
 
         from src.database import (
@@ -487,18 +548,41 @@ def load_db_recommendations(target_date: date) -> list:
                 )
             ).all()
             pm_map = {r.stock_id: r for r in pm_rows}
+        # P0-C: batch latest-price query (replaces N+1 per-stock loop)
         db_price_map: dict = {}
         db_price_date_map: dict = {}
-        for sid in rec_ids:
-            dp = s.execute(
-                select(DailyPrice)
-                .where(DailyPrice.stock_id == sid)
-                .order_by(_desc(DailyPrice.date))
-                .limit(1)
-            ).scalar_one_or_none()
-            if dp:
-                db_price_map[sid] = dp.close
-                db_price_date_map[sid] = dp.date
+        signal_close_map: dict = {}
+        if rec_ids:
+            from sqlalchemy import func as _func
+
+            _latest_subq = (
+                select(
+                    DailyPrice.stock_id,
+                    _func.max(DailyPrice.date).label("max_date"),
+                )
+                .where(DailyPrice.stock_id.in_(rec_ids))
+                .group_by(DailyPrice.stock_id)
+                .subquery()
+            )
+            _latest_rows = s.execute(
+                select(DailyPrice.stock_id, DailyPrice.close, DailyPrice.date).join(
+                    _latest_subq,
+                    (DailyPrice.stock_id == _latest_subq.c.stock_id)
+                    & (DailyPrice.date == _latest_subq.c.max_date),
+                )
+            ).all()
+            for _lr in _latest_rows:
+                db_price_map[_lr.stock_id] = _lr.close
+                db_price_date_map[_lr.stock_id] = _lr.date
+
+            # signal-date close (訊號當日收盤，與最新價格分開標示)
+            _sig_rows = s.execute(
+                select(DailyPrice.stock_id, DailyPrice.close).where(
+                    DailyPrice.stock_id.in_(rec_ids),
+                    DailyPrice.date == target_date,
+                )
+            ).all()
+            signal_close_map = {_sr.stock_id: _sr.close for _sr in _sig_rows}
         s.close()
 
         # Consecutive Core Picks days per stock
@@ -521,11 +605,14 @@ def load_db_recommendations(target_date: date) -> list:
                 hist: dict = defaultdict(list)
                 for sid, d in past_rows:
                     hist[sid].append(d)
+                from src.core.trading_calendar import prev_trading_day as _ptd
+
                 for sid, dates in hist.items():
                     dates_sorted = sorted(dates, reverse=True)
                     cnt = 1
                     for i in range(1, len(dates_sorted)):
-                        if (dates_sorted[i - 1] - dates_sorted[i]).days <= 5:
+                        # P1-B: use trading-calendar adjacency instead of ≤5 calendar days
+                        if _ptd(dates_sorted[i - 1]) == dates_sorted[i]:
                             cnt += 1
                         else:
                             break
@@ -586,6 +673,10 @@ def load_db_recommendations(target_date: date) -> list:
                     "price_date": db_price_date_map.get(r.stock_id),
                     # P0-3: official signal date (Recommendation.date), distinct from price_date
                     "rec_date": r.date,
+                    # P0-C: signal-date close (訊號當日收盤，與最新 price_date 分開標示)
+                    "signal_close": signal_close_map.get(r.stock_id),
+                    # P0-B/C: pipeline regime at signal time (±3% MA60), None = 未記錄
+                    "signal_regime": getattr(r, "market_regime", None),
                 }
             )
             _sanitize_trading_plan(result[-1])
@@ -1302,10 +1393,23 @@ def load_market_health(target_date) -> dict:
             ).scalar()
             or 0
         )
-        s.close()
 
-        # A3: use cached wrapper (TTL=3600) instead of direct service call
-        regime = load_current_regime()
+        # P0-C: for historical dates use stored pipeline regime from Recommendation table;
+        # for today use live dashboard regime (MA60 slope+position from evidence_service).
+        if target_date < date.today():
+            _stored = s.execute(
+                select(Recommendation.market_regime)
+                .where(
+                    Recommendation.date == target_date,
+                    Recommendation.tier == "recommend",
+                )
+                .limit(1)
+            ).scalar_one_or_none()
+            regime = _stored if _stored and _stored != "data_unavailable" else "neutral"
+        else:
+            # A3: use cached wrapper (TTL=3600) instead of direct service call
+            regime = load_current_regime()
+        s.close()
         universe = funnel_row.universe if funnel_row else 0
         hf_pass = funnel_row.hard_filter_pass if funnel_row else 0
         pass_rate = round((hf_pass / universe * 100), 1) if universe > 0 else 0.0

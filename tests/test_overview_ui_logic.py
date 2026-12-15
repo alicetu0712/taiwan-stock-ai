@@ -193,32 +193,19 @@ class TestPriceFreshnessLabel:
 class TestBreadthSectionLogic:
     """
     _breadth_html 計算邏輯：除零防護、百分比正確性、解讀文字覆蓋。
-    測試與 Streamlit / DB 完全解耦，只驗算純邏輯。
+    P1-D: 測試直接呼叫 overview._breadth_interp()（生產來源），不再維護重複邏輯。
     """
 
     def _compute(self, up: int, down: int, flat: int | None, analyzed: int, total: int):
-        """模擬 overview.py 中的計算邏輯，回傳 (bp_up, bp_down, bp_flat, interp, cov_warn)。"""
+        """回傳 (bp_up, bp_down, bp_flat, interp, cov_warn) — 呼叫生產函式取 interp。"""
+        from dashboard._pages.overview import _breadth_interp
+
         if analyzed <= 0 or up is None or down is None:
             return None, None, None, None, False
         bp_up = up / analyzed
         bp_down = down / analyzed
         bp_flat = (flat / analyzed) if flat is not None else 0.0
-        pct_down = bp_down * 100
-        pct_up = bp_up * 100
-        if bp_down >= 0.9:
-            interp = f"有資料股票 {pct_down:.1f}% 下跌，市場賣壓極大"
-        elif bp_down >= 0.7:
-            interp = f"有資料股票 {pct_down:.1f}% 下跌，市場氣氛明顯偏弱"
-        elif bp_down >= 0.5:
-            interp = f"有資料股票 {pct_down:.1f}% 下跌，市場氣氛偏弱"
-        elif bp_up >= 0.9:
-            interp = f"有資料股票 {pct_up:.1f}% 上漲，市場氣氛極度偏強"
-        elif bp_up >= 0.7:
-            interp = f"有資料股票 {pct_up:.1f}% 上漲，市場氣氛明顯偏強"
-        elif bp_up >= 0.5:
-            interp = f"有資料股票 {pct_up:.1f}% 上漲，市場氣氛偏強"
-        else:
-            interp = f"漲跌相對均衡（漲 {pct_up:.1f}% / 跌 {pct_down:.1f}%），市場方向不明"
+        interp = _breadth_interp(bp_up, bp_down)
         cov_warn = total > 0 and analyzed / total < 0.5
         return bp_up, bp_down, bp_flat, interp, cov_warn
 
@@ -394,3 +381,53 @@ class TestMarketDataGuard:
         from main import MARKET_DATA_GUARD_VERSION
 
         assert MARKET_DATA_GUARD_VERSION == self.GUARD_VERSION
+
+
+# ── P1-C: load_recommendations_state status taxonomy ─────────────
+
+
+class TestRecommendationsStateTaxonomy:
+    """
+    P1-C: load_recommendations_state() 應正確回傳五種狀態：
+    has_recs / no_recs / data_unavailable / not_scheduled / query_failed
+    這裡只測試狀態常數定義及邏輯覆蓋，不需 DB。
+    """
+
+    _VALID_STATUSES = frozenset(
+        {"has_recs", "no_recs", "data_unavailable", "not_scheduled", "query_failed"}
+    )
+
+    def _derive_status(
+        self, funnel_exists: bool, count: int, regime_blocked: bool
+    ) -> str:
+        if not funnel_exists:
+            return "not_scheduled"
+        if regime_blocked:
+            return "data_unavailable"
+        if count > 0:
+            return "has_recs"
+        return "no_recs"
+
+    def test_no_funnel_is_not_scheduled(self):
+        assert self._derive_status(False, 0, False) == "not_scheduled"
+
+    def test_funnel_exists_with_recs_is_has_recs(self):
+        assert self._derive_status(True, 3, False) == "has_recs"
+
+    def test_funnel_exists_no_recs_is_no_recs(self):
+        assert self._derive_status(True, 0, False) == "no_recs"
+
+    def test_regime_blocked_is_data_unavailable(self):
+        assert self._derive_status(True, 0, True) == "data_unavailable"
+
+    def test_all_valid_statuses_in_taxonomy(self):
+        for s in ("has_recs", "no_recs", "data_unavailable", "not_scheduled"):
+            assert s in self._VALID_STATUSES
+
+    def test_query_failed_is_in_taxonomy(self):
+        assert "query_failed" in self._VALID_STATUSES
+
+    def test_load_recommendations_state_importable(self):
+        from dashboard.loaders import load_recommendations_state
+
+        assert callable(load_recommendations_state)
