@@ -145,14 +145,15 @@ Dec14 管線執行了 4 個 candidate_strategy_signals（OPP=3, C1/C2/C3=0）。
 
 **此 Backlog 分四個階段，各須獨立授權：**
 
-### Phase A — Neon 查詢及傳輸效率優化（短期）
-1. `load_stock_prices()`：SELECT 改為只取最新日期（非全量），TTL 延長至 1800s
-2. `load_stock_names()`：分離 TWSE HTTP call 與 Stock 表查詢，避免多頁面重複觸發
-3. `load_db_recommendations()`：移除 N+1 DailyPrice 子查詢（lines 391–416），改為單一 JOIN
-4. `sync_to_neon.py sync_table()`：改為 batch UPSERT（ON CONFLICT DO UPDATE），移除 N+1 round trip
-5. 加入每日傳輸量監控（pg_stat_statements 或 Neon metrics webhook）
+### Phase A — Neon 查詢及傳輸效率優化（短期）**MERGED 2026-12-15**
+1. ✅ PositionMonitor：加篩選 `.where(stock_id.in_(rec_ids))` + 只取 4 欄（非 mc_result JSONB）
+2. ✅ `load_stock_metadata()` 共用 `@st.cache_data(TTL=86400)`，取代 4 loader 各自 `select(Stock)`
+3. ✅ `load_current_regime()` 加 `@st.cache_data(TTL=3600)` 快取層
+4. ⬜ `load_stock_prices()`：TTL 300s → 1800s（NOT_IMPLEMENTED）
+5. ⬜ `sync_to_neon.py` batch UPSERT（frozen signals 保護）（NOT_IMPLEMENTED）
+6. ⬜ N+1 DailyPrice in load_db_recommendations（NOT_IMPLEMENTED）
 
-**驗收條件**：月傳輸量降至 2GB 以內；dashboard 歷史日期查詢、K 線、均線、回測、Forward 績效功能不受損。
+**驗收條件**：月流量降至 2GB 以內（MEASUREMENT_PENDING）；dashboard 歷史日期查詢、K 線、均線、回測、Forward 績效功能不受損。
 
 ### Phase B — 歷史資料安全匯出、備份及完整性驗證（中期）
 1. 匯出 Neon Oct29–Dec14 研究資料至本地加密備份（AR/FS/Recs/ExecLogs/candidate_strategy_signals）
@@ -187,5 +188,7 @@ Dec14 管線執行了 4 個 candidate_strategy_signals（OPP=3, C1/C2/C3=0）。
 
 ---
 
-> 以上所有項目均為 **NOT_IMPLEMENTED**。  
+> Phase A 中項目 1–3 已於 2026-12-15 合併至 main；項目 4–6 仍為 **NOT_IMPLEMENTED**。  
+> Phase B/C/D 全部為 **NOT_IMPLEMENTED**。  
 > 實作須在個別 session 中明確授權，並通過所有安全 Gates 後才可進行。
+> RESTORE_NOT_FULLY_VERIFIED：Neon 備份 CSV checksum ✓ 但 PostgreSQL schema/constraints 還原能力未完整驗證（P1 狀態）。

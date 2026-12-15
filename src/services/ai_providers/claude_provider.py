@@ -91,6 +91,16 @@ def _build_prompt(ctx: StockDataContext) -> str:
             if ctx.has_chip
             else "DATA_INSUFFICIENT"
         ),
+        "融資融券（最新）": (
+            {
+                "日期": ctx.margin_date,
+                "融資餘額_張": ctx.margin_balance,
+                "融券餘額_張": ctx.short_balance,
+                "券資比_pct": ctx.short_ratio,
+            }
+            if ctx.has_margin
+            else "DATA_INSUFFICIENT"
+        ),
         "重大訊息": "DATA_INSUFFICIENT（MOPS尚未接通）",
     }
 
@@ -99,18 +109,25 @@ def _build_prompt(ctx: StockDataContext) -> str:
 Input Data:
 {json.dumps(data, ensure_ascii=False, indent=2)}
 
+分析規則：
+- 年度財報不得冒充季報；未取得的新聞不得生成為事實
+- 資料不足時明確標記 DATA_INSUFFICIENT，不虛構
+- 每項 FACT 需說明資料日期；INFERENCE 需說明推論依據
+
 請依照以下格式輸出 JSON（不要輸出其他文字）：
 
 {{
-  "summary": "白話摘要（2-3句）",
+  "summary": "白話摘要：這家公司主要業務與目前狀況（2-3句）",
   "why_notable": "值得關注的原因（1-2句）",
-  "financials": "公司財務與營收狀況（2-3句，區分FACT/INFERENCE）",
-  "technicals": "技術面位置（1-2句）",
-  "chip_data": "法人籌碼狀況（1-2句）",
+  "financials": "公司財務與營收狀況：EPS、獲利能力、近期月營收趨勢（2-3句，區分FACT/INFERENCE）",
+  "technicals": "技術面位置與均線關係（1-2句）",
+  "chip_data": "三大法人籌碼狀況（1-2句）",
+  "margin_risk": "融資融券餘額與券資比（1-2句，資料不足則標記DATA_INSUFFICIENT）",
   "upside_factors": "可能上漲的因素（2-3點，每點一句）",
   "downside_risks": "可能下跌的風險（2-3點，每點一句）",
   "events": "重大消息（若DATA_INSUFFICIENT則明確標記）",
-  "data_sources": "資料來源摘要"
+  "watch_next": "接下來應觀察哪些條件（2-3點，可驗證）",
+  "data_sources": "資料來源摘要（標記各類資料日期）"
 }}"""
 
 
@@ -185,9 +202,11 @@ class ClaudeProvider(BaseAIProvider):
                 financials=parsed.get("financials", ""),
                 technicals=parsed.get("technicals", ""),
                 chip_data=parsed.get("chip_data", ""),
+                margin_risk=parsed.get("margin_risk", "DATA_INSUFFICIENT"),
                 upside_factors=parsed.get("upside_factors", ""),
                 downside_risks=parsed.get("downside_risks", ""),
                 events=parsed.get("events", "DATA_INSUFFICIENT"),
+                watch_next=parsed.get("watch_next", ""),
                 data_sources=parsed.get("data_sources", ""),
                 provider=self.name,
                 model_version=MODEL_ID,

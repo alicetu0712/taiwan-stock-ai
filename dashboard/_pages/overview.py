@@ -278,9 +278,17 @@ def _render_trading_reference(
             f"等待進場 — {wait_names}</div>"
         )
     else:
+        if pipeline_status in ("UNKNOWN", "PENDING"):
+            _no_rec_msg = "資料尚未就緒，請等待今日分析完成。"
+        elif pipeline_status == "PARTIAL_TIMEOUT":
+            _no_rec_msg = "排程未完整執行，本日暫無推薦訊號，僅供觀察。"
+        else:
+            _no_rec_msg = (
+                "今日無符合條件的股票。目前市場偏空，條件嚴格，建議等待市場轉向再進場。"
+            )
         sig_html = (
-            '<div style="margin-top:16px;font-size:17px;color:rgba(255,255,255,0.4)">'
-            "今日無推薦標的</div>"
+            f'<div style="margin-top:16px;font-size:17px;color:rgba(255,255,255,0.4)">'
+            f"{_no_rec_msg}</div>"
         )
 
     disclaimer = """
@@ -1819,6 +1827,15 @@ def page_today(selected_date: date) -> None:
     logs = load_exec_logs()
     results_df = load_analysis_results(selected_date)
     mkt = parse_market_summary(report) if report else {}
+    _mkt_from_report = bool(mkt.get("sentiment"))
+    if not mkt.get("sentiment") and selected_date == date.today():
+        # Only fall back to current regime for today; historical dates have no live fallback
+        _regime = load_current_regime()
+        mkt["sentiment"] = {
+            "bull": "Bullish",
+            "bear": "Bearish",
+            "neutral": "Neutral",
+        }.get(_regime, "")
 
     # Resolve pipeline status early so stats can use it
     latest_signal_date = load_latest_signal_date()
@@ -1961,6 +1978,13 @@ def page_today(selected_date: date) -> None:
         else:
             sentiment_html = "⚪ 中性"
 
+        # Annotate when sentiment is from regime fallback (not historical report)
+        if not _mkt_from_report and selected_date == date.today():
+            sentiment_html += (
+                '<div style="font-size:0.62rem;color:#78909c;margin-top:2px">'
+                "依目前市場趨勢</div>"
+            )
+
         if not _breadth_ok:
             if _has_index:
                 sentiment_html += (
@@ -1982,13 +2006,23 @@ def page_today(selected_date: date) -> None:
                 "漲跌家數資料不足</div>"
             )
 
+    # Index label: show source annotation when available
+    _idx_label = "加權指數" if _mkt_from_report else "加權指數（無報告）"
+    _idx_note = ""
+    if _mkt_from_report and idx_val not in ("—", None, ""):
+        _idx_note = (
+            '<div style="font-size:0.62rem;color:#78909c;margin-top:1px">'
+            "源自每日報告</div>"
+        )
+
     st.html(
         f'<div class="market-card">'
         f'<div style="display:flex;justify-content:space-between;align-items:flex-start">'
         f"<div>"
-        f'<div style="font-size:0.75rem;opacity:0.7">加權指數</div>'
+        f'<div style="font-size:0.75rem;opacity:0.7">{_idx_label}</div>'
         f'<div class="index-val">{idx_val}</div>'
         f'<div class="index-chg" style="color:{chg_color}">{idx_chg}</div>'
+        f"{_idx_note}"
         f"</div>"
         f'<div style="text-align:right">'
         f'<div style="font-size:0.75rem;opacity:0.7">市場情緒</div>'
@@ -2001,62 +2035,48 @@ def page_today(selected_date: date) -> None:
         f"</div>"
     )
 
-    _stat_status_icon = (
-        "✅"
-        if status == "success"
-        else (
-            "❌" if status == "failed" else "⚠️" if status == "PARTIAL_TIMEOUT" else "—"
-        )
-    )
-    _stat_status_lbl = (
-        "PARTIAL / TIMEOUT" if status == "PARTIAL_TIMEOUT" else "執行狀態"
-    )
+    # Stats: 3 cards in plain Chinese.
+    # For PARTIAL_TIMEOUT: "已分析" = AR row count (what was saved), 通過條件 = "—" (unreliable).
+    # For SUCCESS: use execution_log values.
+    if status == "PARTIAL_TIMEOUT":
+        _analyzed_val = len(results_df) if not results_df.empty else 0
+        _analyzed_lbl = "已分析"
+        _qualified_display = "—"
+    else:
+        _analyzed_val = analyzed
+        _analyzed_lbl = "今日分析"
+        _qualified_display = str(qualified) if qualified else "—"
 
-    _analyzed_display = (
-        "—/未記錄"
-        if (status == "PARTIAL_TIMEOUT" and analyzed == 0)
-        else str(analyzed) if analyzed else "—"
-    )
-    _qualified_display = (
-        "—"
-        if (status == "PARTIAL_TIMEOUT" and qualified == 0)
-        else str(qualified) if qualified else "—"
-    )
+    _analyzed_display = str(_analyzed_val) if _analyzed_val else "—"
 
     st.html(
         f'<div class="stat-grid">'
-        f'<div class="stat-box"><div class="stat-val">{_analyzed_display}</div><div class="stat-lbl">分析股票</div></div>'
-        f'<div class="stat-box"><div class="stat-val">{_qualified_display}</div><div class="stat-lbl">通過篩選</div></div>'
+        f'<div class="stat-box"><div class="stat-val">{_analyzed_display}</div><div class="stat-lbl">{_analyzed_lbl}</div></div>'
+        f'<div class="stat-box"><div class="stat-val">{_qualified_display}</div><div class="stat-lbl">通過條件</div></div>'
         f'<div class="stat-box"><div class="stat-val" style="color:#764ba2">{recs_cnt}</div><div class="stat-lbl">核心推薦</div></div>'
-        f'<div class="stat-box"><div class="stat-val" style="font-size:1.4rem">{_stat_status_icon}</div><div class="stat-lbl">{_stat_status_lbl}</div></div>'
         f"</div>"
     )
-    if status == "PARTIAL_TIMEOUT" and not results_df.empty:
-        st.caption(
-            f"{len(results_df):,} 已入庫分析結果（AR）；管線超時，非完整正式執行。"
-        )
 
     # Phase 4: data health (pipeline status resolved above; skip redirect if DB data exists)
     if not report:
         _has_db_data = not results_df.empty or recs_cnt > 0
         if _has_db_data:
             st.warning(
-                f"⚠️ **{selected_date} 管線超時** — 日報（Step 10）未完成。"
-                f"下方顯示已入庫資料（{len(results_df)} 檔 AR），供觀察用途，非完整正式輸出。"
+                f"⚠️ **{selected_date} 排程未完整執行** — 以下 {len(results_df):,} 筆分析結果僅供觀察，非完整正式輸出。"
             )
             # Continue rendering from DB data (no return)
         elif _redirect_target and _redirect_target != selected_date:
             _status_note = (
-                " (部分完成)"
+                "（部分完成）"
                 if load_pipeline_status_for_date(_redirect_target) == "PARTIAL_TIMEOUT"
                 else ""
             )
             st.info(
-                f"**尚無 {selected_date} 的分析報告。**  \n"
-                f"最新可用日期：**{_redirect_target}**{_status_note}"
+                f"**{selected_date} 尚無分析報告。**  \n"
+                f"最新可用：**{_redirect_target}**{_status_note}"
             )
             if st.button(
-                f"切換至 {_redirect_target} 的分析結果",
+                f"切換至 {_redirect_target}",
                 type="primary",
                 key="auto_redirect_btn",
             ):
@@ -2064,7 +2084,7 @@ def page_today(selected_date: date) -> None:
                 st.rerun()
             return
         else:
-            st.warning(f"尚無 {selected_date} 的分析報告，請先執行分析。")
+            st.warning(f"{selected_date} 尚無分析報告，資料不足或尚未執行今日分析。")
             return
 
     stock_names = load_stock_names()
