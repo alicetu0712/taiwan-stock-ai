@@ -1827,7 +1827,9 @@ def page_today(selected_date: date) -> None:
     logs = load_exec_logs()
     results_df = load_analysis_results(selected_date)
     mkt = parse_market_summary(report) if report else {}
-    if not mkt.get("sentiment"):
+    _mkt_from_report = bool(mkt.get("sentiment"))
+    if not mkt.get("sentiment") and selected_date == date.today():
+        # Only fall back to current regime for today; historical dates have no live fallback
         _regime = load_current_regime()
         mkt["sentiment"] = {
             "bull": "Bullish",
@@ -1976,6 +1978,13 @@ def page_today(selected_date: date) -> None:
         else:
             sentiment_html = "⚪ 中性"
 
+        # Annotate when sentiment is from regime fallback (not historical report)
+        if not _mkt_from_report and selected_date == date.today():
+            sentiment_html += (
+                '<div style="font-size:0.62rem;color:#78909c;margin-top:2px">'
+                "依目前市場趨勢</div>"
+            )
+
         if not _breadth_ok:
             if _has_index:
                 sentiment_html += (
@@ -1997,13 +2006,23 @@ def page_today(selected_date: date) -> None:
                 "漲跌家數資料不足</div>"
             )
 
+    # Index label: show source annotation when available
+    _idx_label = "加權指數" if _mkt_from_report else "加權指數（無報告）"
+    _idx_note = ""
+    if _mkt_from_report and idx_val not in ("—", None, ""):
+        _idx_note = (
+            '<div style="font-size:0.62rem;color:#78909c;margin-top:1px">'
+            "源自每日報告</div>"
+        )
+
     st.html(
         f'<div class="market-card">'
         f'<div style="display:flex;justify-content:space-between;align-items:flex-start">'
         f"<div>"
-        f'<div style="font-size:0.75rem;opacity:0.7">加權指數</div>'
+        f'<div style="font-size:0.75rem;opacity:0.7">{_idx_label}</div>'
         f'<div class="index-val">{idx_val}</div>'
         f'<div class="index-chg" style="color:{chg_color}">{idx_chg}</div>'
+        f"{_idx_note}"
         f"</div>"
         f'<div style="text-align:right">'
         f'<div style="font-size:0.75rem;opacity:0.7">市場情緒</div>'
