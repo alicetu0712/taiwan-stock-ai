@@ -266,7 +266,7 @@ def main() -> None:
             if _ps == "SUCCESS":
                 st.caption("✅ 完整執行")
             elif _ps == "PARTIAL_TIMEOUT":
-                st.caption("⚠️ PARTIAL — Pipeline 超時，訊號觀察用途")
+                st.caption("⚠️ 部分完成，觀察用途")
             elif _ps == "PENDING":
                 st.caption("⏳ 尚無訊號")
         except Exception:
@@ -342,10 +342,8 @@ def main() -> None:
                     if newest_coverage:
                         st.caption(f"覆蓋 {newest_coverage:,} 檔（{newest}）")
                 if newest_fs_date:
-                    # 官方訊號日期 = forward_signals 最新 trade_date
-                    # 影子研究決策 (hybrid_forward_decision) 僅存於本機 SQLite
                     data_freshness_banner(
-                        newest_fs_date, source_label="官方訊號", compact=True
+                        newest_fs_date, source_label="訊號日期", compact=True
                     )
                 if first_rec:
                     st.caption(f"研究起始：{first_rec}")
