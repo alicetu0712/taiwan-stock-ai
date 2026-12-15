@@ -16,9 +16,11 @@ from dashboard.loaders import (
     load_evidence_stats,
     load_exec_logs,
     load_latest_completed_date,
+    load_latest_signal_date,
     load_market_breadth,
     load_market_health,
     load_pipeline_funnel,
+    load_pipeline_status_for_date,
     load_report,
     load_stock_names,
     load_stock_prices,
@@ -110,8 +112,13 @@ def _render_trading_reference(
 
     data_freshness_banner(selected_date, _sig_lag, source_label="AI 訊號", compact=True)
     if _price_as_of and _price_as_of != selected_date:
+        # PARTIAL_TIMEOUT: latest_date = last execution_log success (not daily_prices MAX);
+        # label as "最近完整排程" to distinguish from sidebar's "股價庫截至" (MAX date)
+        _price_source_label = (
+            "最近完整排程" if pipeline_status == "PARTIAL_TIMEOUT" else "股價資料"
+        )
         data_freshness_banner(
-            _price_as_of, _price_lag, source_label="股價資料", compact=True
+            _price_as_of, _price_lag, source_label=_price_source_label, compact=True
         )
 
     # — freshness note —
@@ -268,7 +275,7 @@ def _render_trading_reference(
         )
         sig_html = (
             f'<div style="margin-top:16px;font-size:17px;color:rgba(255,255,255,0.6);font-weight:500">'
-            f"WAIT — {wait_names}</div>"
+            f"等待進場 — {wait_names}</div>"
         )
     else:
         sig_html = (
@@ -281,6 +288,19 @@ def _render_trading_reference(
             border-top:1px solid rgba(255,255,255,0.09);padding-top:14px;line-height:1.65">
   ⚠️ 所有報價為前一日收盤，非盤中即時報價。進場前請確認當日市場報價。
 </div>"""
+
+    # Pre-compute PARTIAL badge to avoid inline conditional in f-string
+    if pipeline_status not in ("SUCCESS", "UNKNOWN", "PENDING"):
+        _pt_badge = (
+            '<div>'
+            '<div style="font-size:15px;color:rgba(255,255,255,0.5);margin-bottom:5px">排程狀態</div>'
+            '<div style="font-size:13px;font-weight:700;color:#ffb74d;'
+            'background:rgba(255,183,77,0.15);padding:3px 8px;border-radius:5px;'
+            'border:1px solid rgba(255,183,77,0.3);display:inline-block">'
+            '⚠ 觀察訊號（排程超時）</div></div>'
+        )
+    else:
+        _pt_badge = ""
 
     responsive_css = """
 <style>
@@ -308,11 +328,7 @@ def _render_trading_reference(
       <div style="font-size:15px;color:rgba(255,255,255,0.5);margin-bottom:5px">適用交易日</div>
       <div style="font-size:21px;font-weight:700;color:#00e5ff">{td_label}</div>
     </div>
-    {"" if pipeline_status in ("SUCCESS", "UNKNOWN", "PENDING") else
-     '<div><div style="font-size:15px;color:rgba(255,255,255,0.5);margin-bottom:5px">排程狀態</div>'
-     '<div style="font-size:14px;font-weight:700;color:#ffb74d;background:rgba(255,183,77,0.15);'
-     'padding:4px 10px;border-radius:6px;border:1px solid rgba(255,183,77,0.4)">'
-     '⚠️ PARTIAL / TIMEOUT — 訊號供觀察，非完整正式執行</div></div>'}
+    {_pt_badge}
   </div>
   {sig_html}
   {freshness_html}
@@ -1804,6 +1820,12 @@ def page_today(selected_date: date) -> None:
     results_df = load_analysis_results(selected_date)
     mkt = parse_market_summary(report) if report else {}
 
+    # Resolve pipeline status early so stats can use it
+    latest_signal_date = load_latest_signal_date()
+    latest_data_date = load_latest_completed_date()
+    _redirect_target = latest_signal_date or latest_data_date
+    _pipeline_status = load_pipeline_status_for_date(selected_date)
+
     idx_val = mkt.get("index", "—")
     idx_chg = mkt.get("change", "—")
     sentiment = mkt.get("sentiment", "—")
@@ -1849,9 +1871,20 @@ def page_today(selected_date: date) -> None:
                 )
         except Exception as e:
             logger.debug(f"today_log DB fallback failed: {e}")
-    analyzed = int(today_log.iloc[0]["analyzed"]) if not today_log.empty else 0
-    qualified = int(today_log.iloc[0]["qualified"]) if not today_log.empty else 0
-    status = today_log.iloc[0]["status"] if not today_log.empty else "—"
+    if not today_log.empty:
+        analyzed = int(today_log.iloc[0]["analyzed"])
+        qualified = int(today_log.iloc[0]["qualified"])
+        status = today_log.iloc[0]["status"]
+    elif _pipeline_status == "PARTIAL_TIMEOUT":
+        # ExecutionLog not written (timeout before Step 10); totals unreliable.
+        # AR row count is an artifact count, not the pipeline's analyzed count.
+        analyzed = 0  # display as "—/未記錄"
+        qualified = 0  # display as "—"
+        status = "PARTIAL_TIMEOUT"
+    else:
+        analyzed = 0
+        qualified = 0
+        status = "—"
 
     # 直接從 recommendations 表算，避免 execution_log 記錄值與實際不符
     try:
@@ -1885,17 +1918,24 @@ def page_today(selected_date: date) -> None:
     if _computed_breadth:
         _cb_up = _computed_breadth["up"]
         _cb_down = _computed_breadth["down"]
-        _cb_flat = _computed_breadth.get("flat", 0)
-        _cb_analyzed = _computed_breadth.get("analyzed", 0)
-        _cb_total = _computed_breadth.get("total", 0)
-        _cb_date = _computed_breadth.get("data_date", str(selected_date))
-        up_display = f"{_cb_up:,}"
-        down_display = f"{_cb_down:,}"
-        _breadth_ok = True
-        _bdth_extra = (
-            f"平 {_cb_flat:,}　涵蓋 {_cb_analyzed:,}/{_cb_total:,} 檔　計算自股價資料庫"
-            + (f"（{_cb_date}，非即日）" if _cb_date != str(selected_date) else "")
-        )
+        if _computed_breadth.get("analyzed", 0) == 0:
+            # analyzed == 0 means no change_pct rows for this date (not "all flat")
+            up_display = "—"
+            down_display = "—"
+            _breadth_ok = False
+            _bdth_extra = ""
+        else:
+            _cb_flat = _computed_breadth.get("flat", 0)
+            _cb_analyzed = _computed_breadth.get("analyzed", 0)
+            _cb_total = _computed_breadth.get("total", 0)
+            _cb_date = _computed_breadth.get("data_date", str(selected_date))
+            up_display = f"{_cb_up:,}"
+            down_display = f"{_cb_down:,}"
+            _breadth_ok = True
+            _bdth_extra = (
+                f"平 {_cb_flat:,}　涵蓋 {_cb_analyzed:,}/{_cb_total:,} 檔　計算自股價資料庫"
+                + (f"（{_cb_date}，非即日）" if _cb_date != str(selected_date) else "")
+            )
     elif not _breadth_suspect and _up_raw is not None:
         up_display = _up_raw
         down_display = _down_raw
@@ -1943,63 +1983,68 @@ def page_today(selected_date: date) -> None:
                 "漲跌家數資料不足</div>"
             )
 
-    st.markdown(
-        f"""
-    <div class="market-card">
-      <div style="display:flex; justify-content:space-between; align-items:flex-start">
-        <div>
-          <div style="font-size:0.75rem; opacity:0.7">加權指數</div>
-          <div class="index-val">{idx_val}</div>
-          <div class="index-chg" style="color:{chg_color}">{idx_chg}</div>
-        </div>
-        <div style="text-align:right">
-          <div style="font-size:0.75rem; opacity:0.7">市場情緒</div>
-          <div style="font-size:1.1rem; font-weight:700; margin-top:4px">{sentiment_html}</div>
-          <div style="font-size:0.75rem; opacity:0.7; margin-top:4px">漲 {up_display} / 跌 {down_display}</div>
-          {breadth_note}
-        </div>
-      </div>
-      <div class="market-meta">{selected_date} · 資料日期：{selected_date} · AI Taiwan Equity Research v6.8</div>
-    </div>
-    """,
-        unsafe_allow_html=True,
+    st.html(
+        f'<div class="market-card">'
+        f'<div style="display:flex;justify-content:space-between;align-items:flex-start">'
+        f'<div>'
+        f'<div style="font-size:0.75rem;opacity:0.7">加權指數</div>'
+        f'<div class="index-val">{idx_val}</div>'
+        f'<div class="index-chg" style="color:{chg_color}">{idx_chg}</div>'
+        f'</div>'
+        f'<div style="text-align:right">'
+        f'<div style="font-size:0.75rem;opacity:0.7">市場情緒</div>'
+        f'<div style="font-size:1.1rem;font-weight:700;margin-top:4px">{sentiment_html}</div>'
+        f'<div style="font-size:0.75rem;opacity:0.7;margin-top:4px">漲 {up_display} / 跌 {down_display}</div>'
+        f'{breadth_note}'
+        f'</div>'
+        f'</div>'
+        f'<div class="market-meta">{selected_date} · 資料日期：{selected_date} · AI Taiwan Equity Research v6.8</div>'
+        f'</div>'
     )
 
-    st.markdown(
-        f"""
-    <div class="stat-grid">
-      <div class="stat-box">
-        <div class="stat-val">{analyzed}</div>
-        <div class="stat-lbl">分析股票</div>
-      </div>
-      <div class="stat-box">
-        <div class="stat-val">{qualified}</div>
-        <div class="stat-lbl">通過篩選</div>
-      </div>
-      <div class="stat-box">
-        <div class="stat-val" style="color:#764ba2">{recs_cnt}</div>
-        <div class="stat-lbl">Core Picks</div>
-      </div>
-      <div class="stat-box">
-        <div class="stat-val" style="font-size:1.4rem">{'✅' if status == 'success' else '❌' if status == 'failed' else '—'}</div>
-        <div class="stat-lbl">執行狀態</div>
-      </div>
-    </div>
-    """,
-        unsafe_allow_html=True,
+    _stat_status_icon = (
+        "✅" if status == "success"
+        else "❌" if status == "failed"
+        else "⚠️" if status == "PARTIAL_TIMEOUT"
+        else "—"
+    )
+    _stat_status_lbl = "PARTIAL / TIMEOUT" if status == "PARTIAL_TIMEOUT" else "執行狀態"
+
+    _analyzed_display = (
+        "—/未記錄" if (status == "PARTIAL_TIMEOUT" and analyzed == 0)
+        else str(analyzed) if analyzed else "—"
+    )
+    _qualified_display = (
+        "—" if (status == "PARTIAL_TIMEOUT" and qualified == 0)
+        else str(qualified) if qualified else "—"
     )
 
-    # Phase 4: data health — resolve latest available signal date and pipeline status
-    from dashboard.loaders import load_latest_signal_date, load_pipeline_status_for_date
-    latest_signal_date = load_latest_signal_date()
-    latest_data_date = load_latest_completed_date()
-    # Prefer latest_signal_date for redirect (may be PARTIAL but has valid data)
-    _redirect_target = latest_signal_date or latest_data_date
-    _pipeline_status = load_pipeline_status_for_date(selected_date)
+    st.html(
+        f'<div class="stat-grid">'
+        f'<div class="stat-box"><div class="stat-val">{_analyzed_display}</div><div class="stat-lbl">分析股票</div></div>'
+        f'<div class="stat-box"><div class="stat-val">{_qualified_display}</div><div class="stat-lbl">通過篩選</div></div>'
+        f'<div class="stat-box"><div class="stat-val" style="color:#764ba2">{recs_cnt}</div><div class="stat-lbl">核心推薦</div></div>'
+        f'<div class="stat-box"><div class="stat-val" style="font-size:1.4rem">{_stat_status_icon}</div><div class="stat-lbl">{_stat_status_lbl}</div></div>'
+        f'</div>'
+    )
+    if status == "PARTIAL_TIMEOUT" and not results_df.empty:
+        st.caption(f"{len(results_df):,} 已入庫分析結果（AR）；管線超時，非完整正式執行。")
 
+    # Phase 4: data health (pipeline status resolved above; skip redirect if DB data exists)
     if not report:
-        if _redirect_target and _redirect_target != selected_date:
-            _status_note = " (部分完成)" if load_pipeline_status_for_date(_redirect_target) == "PARTIAL_TIMEOUT" else ""
+        _has_db_data = not results_df.empty or recs_cnt > 0
+        if _has_db_data:
+            st.warning(
+                f"⚠️ **{selected_date} 管線超時** — 日報（Step 10）未完成。"
+                f"下方顯示已入庫資料（{len(results_df)} 檔 AR），供觀察用途，非完整正式輸出。"
+            )
+            # Continue rendering from DB data (no return)
+        elif _redirect_target and _redirect_target != selected_date:
+            _status_note = (
+                " (部分完成)"
+                if load_pipeline_status_for_date(_redirect_target) == "PARTIAL_TIMEOUT"
+                else ""
+            )
             st.info(
                 f"**尚無 {selected_date} 的分析報告。**  \n"
                 f"最新可用日期：**{_redirect_target}**{_status_note}"
@@ -2011,9 +2056,10 @@ def page_today(selected_date: date) -> None:
             ):
                 st.session_state["selected_date"] = _redirect_target
                 st.rerun()
+            return
         else:
             st.warning(f"尚無 {selected_date} 的分析報告，請先執行分析。")
-        return
+            return
 
     stock_names = load_stock_names()
     stock_prices = load_stock_prices()
@@ -2036,14 +2082,19 @@ def page_today(selected_date: date) -> None:
         with_price = funnel.get("with_price", 0)
         hf_pass = funnel.get("hard_filter_pass", 0)
         final_rec = funnel.get("recommended", 0)
+        # PARTIAL_TIMEOUT: daily_prices 649 ≠ 正式宇宙 724；不得標為「全市場」
+        if _pipeline_status == "PARTIAL_TIMEOUT":
+            _universe_label = f"今日股價庫（部分覆蓋）<b>{universe:,}</b>"
+        else:
+            _universe_label = f"全市場 <b>{universe:,}</b> 檔"
         st.markdown(
             f"""
 <div style="background:#f8f9fa;border-radius:8px;padding:7px 14px;margin:6px 0 10px;font-size:0.74rem;color:#546e7a">
   <span style="font-weight:600">今日掃描漏斗：</span>
-  全市場 <b>{universe:,}</b> 檔
-  → 有價格 <b>{with_price:,}</b>
-  → 通過初篩 <b>{hf_pass}</b>
-  → Core Picks <b>{final_rec}</b>
+  {_universe_label}
+  → 有收盤價 <b>{with_price:,}</b>
+  → 通過篩選 <b>{hf_pass}</b>
+  → 核心推薦 <b>{final_rec}</b>
 </div>""",
             unsafe_allow_html=True,
         )
@@ -2112,11 +2163,11 @@ def page_today(selected_date: date) -> None:
             top_ind, top_cnt = Counter(rec_industries).most_common(1)[0]
             if top_cnt == len(recs):
                 st.warning(
-                    f"⚠️ 多樣性監控：今日 {len(recs)} 支 Core Picks 均屬同一產業（{top_ind}）。"
+                    f"⚠️ 多樣性監控：今日 {len(recs)} 支核心推薦均屬同一產業（{top_ind}）。"
                     f"市場今日可能高度集中，建議交叉確認是否為整體行情性現象。"
                 )
 
-    if not recs:
+    if not recs and report:
         recs_section = re.search(
             r"## ③ Research Candidates.*?\n(.*?)(?=## ④|## 免責)", report, re.DOTALL
         )
@@ -2169,7 +2220,7 @@ def page_today(selected_date: date) -> None:
             )
         else:
             st.markdown(
-                f'<div class="section-title">Core Picks（{len(recs)} 檔）</div>',
+                f'<div class="section-title">核心推薦（{len(recs)} 檔）</div>',
                 unsafe_allow_html=True,
             )
         current_regime = load_current_regime()
