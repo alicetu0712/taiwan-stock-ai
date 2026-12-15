@@ -758,6 +758,7 @@ def render_rec_card(
     portfolio_exposure: dict = None,
     live_prices: dict = None,
     avg_volumes: dict = None,
+    entry_blocked: bool = False,
 ) -> None:
     from src.engines.decision import decision_label
     from src.engines.decision import position_sizing as _ps
@@ -771,6 +772,9 @@ def render_rec_card(
     signal = r.get("trade_signal") or "wait"
     # P0-D: use decision_label code (may override raw signal for WAIT_PULLBACK, etc.)
     effective_entry_ok = dl.get("code") in frozenset({"buy", "strong_buy"})
+    # T2: safety guard overrides entry — no actionable BUY when DATA_UNAVAILABLE
+    if entry_blocked:
+        effective_entry_ok = False
     setup = r.get("setup_type") or "none"
     price = r.get("price")
     entry_low = r.get("entry_low")
@@ -812,36 +816,40 @@ def render_rec_card(
     sid_live = r.get("sid") or r.get("stock_id", "")
     assessment = None
     _quote_obj = None
-    try:
-        from src.collectors.intraday_collector import best_price, quote_date_status
-        from src.services.live_entry_service import compute_live_entry_assessment
+    _signal_close = r.get("signal_close")
+    # T2/T5: skip live entry entirely when guard is active or signal_close is missing.
+    # entry_blocked → DATA_UNAVAILABLE, no actionable entry possible.
+    # signal_close None → no valid price basis for entry zone; skip rather than guess.
+    if not entry_blocked and _signal_close is not None:
+        try:
+            from src.collectors.intraday_collector import best_price, quote_date_status
+            from src.services.live_entry_service import compute_live_entry_assessment
 
-        _quote_obj = _live_prices.get(sid_live)
-        _lp = best_price(_quote_obj) if _quote_obj else None
-        _lt = _quote_obj.update_time if _quote_obj else None
-        _qq = quote_date_status(_quote_obj) if _quote_obj else "unknown"
-        _iv = _quote_obj.volume if _quote_obj and _quote_obj.volume else None
-        # S4: use signal-date close (訊號當日收盤) as official_close, not latest DB price.
-        # r.get("price") is the most-recent DailyPrice — wrong basis for entry zone checks.
-        # When signal_close is None, official_close=None; live_entry_service handles it
-        # gracefully (skips pct_above_close calc) rather than substituting a wrong price.
-        assessment = compute_live_entry_assessment(
-            official_close=r.get("signal_close"),
-            official_trade_signal=r.get("trade_signal") or "wait",
-            official_setup_type=r.get("setup_type") or "none",
-            entry_low=r.get("entry_low"),
-            entry_high=r.get("entry_high"),
-            stop_price=r.get("stop_price"),
-            target1=r.get("target1"),
-            signal_date=r.get("rec_date"),  # F9: no fallback; missing date = no valid signal
-            live_price=_lp,
-            live_price_time=_lt,
-            quote_quality=_qq,
-            intraday_volume=_iv,
-            avg_20d_volume=_avg_vols.get(sid_live),
-        )
-    except Exception:
-        assessment = None
+            _quote_obj = _live_prices.get(sid_live)
+            _lp = best_price(_quote_obj) if _quote_obj else None
+            _lt = _quote_obj.update_time if _quote_obj else None
+            _qq = quote_date_status(_quote_obj) if _quote_obj else "unknown"
+            _iv = _quote_obj.volume if _quote_obj and _quote_obj.volume else None
+            # T5: use Decision Center effective signal (not raw trade_signal) so WAIT_PULLBACK
+            # and other overrides propagate into live entry assessment.
+            _effective_signal = dl.get("code") or r.get("trade_signal") or "wait"
+            assessment = compute_live_entry_assessment(
+                official_close=_signal_close,
+                official_trade_signal=_effective_signal,
+                official_setup_type=r.get("setup_type") or "none",
+                entry_low=r.get("entry_low"),
+                entry_high=r.get("entry_high"),
+                stop_price=r.get("stop_price"),
+                target1=r.get("target1"),
+                signal_date=r.get("rec_date"),  # F9: no fallback; missing date = no valid signal
+                live_price=_lp,
+                live_price_time=_lt,
+                quote_quality=_qq,
+                intraday_volume=_iv,
+                avg_20d_volume=_avg_vols.get(sid_live),
+            )
+        except Exception:
+            assessment = None
 
     # ── Consec badge ──────────────────────────────────────────────
     consec_html = (
@@ -2293,12 +2301,13 @@ def page_today(selected_date: date) -> None:
             _h_title = "資料異常，操作需審慎"
         else:
             _h_title = "今日交易需審慎"
-        # P0-B: dashboard regime (MA60 slope+position) — distinct from pipeline ±3% regime
-        # S2: handle data_unavailable and None explicitly; never show them as neutral
+        # T4: label reflects actual regime source — pipeline ±3% vs dashboard slope.
+        _h_regime_src = health.get("regime_source", "pipeline")
+        _src_tag = "dashboard 均線斜率" if _h_regime_src == "dashboard" else "pipeline ±3%"
         _h_regime_lbl = {
-            "bear": "空頭（pipeline ±3% 模式）",
-            "bull": "多頭（pipeline ±3% 模式）",
-            "neutral": "中性（pipeline ±3% 模式）",
+            "bear": f"空頭（{_src_tag}）",
+            "bull": f"多頭（{_src_tag}）",
+            "neutral": f"中性（{_src_tag}）",
             "data_unavailable": "無法確認（DATA_UNAVAILABLE）",
         }.get(_h_regime or "", "未記錄")
         _cond_html = "".join(
@@ -2443,10 +2452,10 @@ def page_today(selected_date: date) -> None:
             _cl, _cr = st.columns(2)
             for _rec in _cols[0]:
                 with _cl:
-                    render_rec_card(_rec, current_regime, portfolio_exposure, _lp, _av)
+                    render_rec_card(_rec, current_regime, portfolio_exposure, _lp, _av, entry_blocked=_guard_active)
             for _rec in _cols[1]:
                 with _cr:
-                    render_rec_card(_rec, current_regime, portfolio_exposure, _lp, _av)
+                    render_rec_card(_rec, current_regime, portfolio_exposure, _lp, _av, entry_blocked=_guard_active)
 
         if _in_hours:
             try:

@@ -429,21 +429,36 @@ def load_stock_prices() -> dict:
 @st.cache_data(ttl=300)
 def load_recommendations_state(target_date: date) -> dict:
     """
-    P1-C: Return structured state for the rec section so UI can distinguish:
-      - "no_recs"       : pipeline ran, produced 0 formal recommendations
-      - "query_failed"  : DB exception, cannot determine state
-      - "data_unavailable": pipeline ran but guard blocked (market_regime=data_unavailable)
-      - "not_scheduled" : no PipelineFunnel row for target_date (pipeline never ran)
-      - "has_recs"      : normal case, N recommendations present
+    T1: Return structured state for the rec section.
+    Uses ExecutionLog.status as primary guard source of truth — independent of Recommendation,
+    so DATA_UNAVAILABLE is detected even when top_recs=[] and no rows were saved.
+
+    Status taxonomy:
+      - "data_unavailable": MARKET_DATA_GUARD fired (ExecutionLog.status="data_unavailable")
+      - "has_recs"        : pipeline ran normally, N formal recommendations present
+      - "no_recs"         : pipeline ran normally, produced 0 formal recommendations
+      - "not_scheduled"   : no PipelineFunnel AND no ExecutionLog for target_date
+      - "query_failed"    : DB exception, cannot determine state
+
     Returns {"status": str, "count": int, "funnel_exists": bool}
     """
     try:
         from sqlalchemy import func as _func
         from sqlalchemy import select
 
-        from src.database import PipelineFunnel, Recommendation, get_session
+        from src.database import ExecutionLog, PipelineFunnel, Recommendation, get_session
 
         s = get_session()
+
+        # T1: ExecutionLog.status is the authoritative guard signal.
+        # Pick the most recent log row for target_date (re-runs overwrite with latest).
+        exec_status = s.execute(
+            select(ExecutionLog.status)
+            .where(ExecutionLog.date == target_date)
+            .order_by(ExecutionLog.id.desc())
+            .limit(1)
+        ).scalar_one_or_none()
+
         funnel_exists = (
             s.execute(
                 select(_func.count())
@@ -463,25 +478,18 @@ def load_recommendations_state(target_date: date) -> dict:
             ).scalar()
             or 0
         )
-        # check if data_unavailable guard triggered for this date
-        regime_blocked = (
-            s.execute(
-                select(Recommendation.market_regime)
-                .where(Recommendation.date == target_date)
-                .limit(1)
-            ).scalar_one_or_none()
-            == "data_unavailable"
-        )
         s.close()
 
-        if not funnel_exists:
-            status = "not_scheduled"
-        elif regime_blocked:
+        # Priority: guard state > rec count > pipeline existence
+        if exec_status == "data_unavailable":
             status = "data_unavailable"
+        elif not funnel_exists and exec_status is None:
+            status = "not_scheduled"
         elif count > 0:
             status = "has_recs"
         else:
             status = "no_recs"
+
         return {"status": status, "count": count, "funnel_exists": funnel_exists}
     except Exception as e:
         logger.warning(f"load_recommendations_state: {e}")
@@ -1422,10 +1430,10 @@ def load_market_health(target_date) -> dict:
             or 0
         )
 
-        # P0-C: for historical dates use stored pipeline regime from Recommendation table;
-        # for today use live dashboard regime (MA60 slope+position from evidence_service).
-        # S2: preserve actual stored value — do NOT map data_unavailable or NULL to neutral.
-        # None = no Recommendation row on that date (regime unrecorded for this health view).
+        # T4: two distinct regime systems, stored and surfaced separately.
+        # Pipeline regime (±3% MA60 deviation) stored in Recommendation.market_regime.
+        # Dashboard regime (MA60 slope+position) from live evidence_service.
+        # They answer different questions and must NOT share condition descriptions.
         if target_date < date.today():
             _stored = s.execute(
                 select(Recommendation.market_regime)
@@ -1436,9 +1444,11 @@ def load_market_health(target_date) -> dict:
                 .limit(1)
             ).scalar_one_or_none()
             regime = _stored  # may be None; callers must handle None as "未記錄"
+            regime_source = "pipeline"
         else:
             # A3: use cached wrapper (TTL=3600) instead of direct service call
             regime = load_current_regime()
+            regime_source = "dashboard"
         s.close()
         universe = funnel_row.universe if funnel_row else 0
         hf_pass = funnel_row.hard_filter_pass if funnel_row else 0
@@ -1447,12 +1457,19 @@ def load_market_health(target_date) -> dict:
         conditions = []
         level = "green"
 
-        # S2: pipeline regime describes ±3% MA60 deviation (not MA60 slope direction).
-        # data_unavailable and None must not silently become neutral.
+        # T4: bear description depends on regime_source — the two systems are distinct.
+        # Pipeline bear = 0050 close > 3% below MA60 (position-based).
+        # Dashboard bear = MA60 slope turning down (slope-based).
+        # data_unavailable and None must never silently become neutral.
         if regime == "bear":
-            conditions.append(
-                "大盤 0050 收盤低於 MA60 逾 3%（pipeline 空頭模式）：入選條件嚴格限縮"
-            )
+            if regime_source == "pipeline":
+                conditions.append(
+                    "大盤 0050 收盤低於 MA60 逾 3%（pipeline 空頭模式）：入選條件嚴格限縮"
+                )
+            else:
+                conditions.append(
+                    "大盤技術趨勢偏空（dashboard：MA60 斜率向下）：操作需審慎"
+                )
             level = "red"
         elif regime == "data_unavailable":
             conditions.append(
@@ -1487,6 +1504,7 @@ def load_market_health(target_date) -> dict:
             "market_status": cal_status.value,
             "last_trading_day": last_td,
             "regime": regime,
+            "regime_source": regime_source,  # T4: "pipeline" or "dashboard"
             "universe": universe,
             "pass_rate": pass_rate,
             "recs_count": recs_count,

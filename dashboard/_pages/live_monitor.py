@@ -492,6 +492,24 @@ def page_live_monitor(sel_date: date) -> None:
 
     # sel_date = today 時，盤中實際應監控前一交易日的訊號（execution_date = today）
     signal_date = _effective_signal_date(sel_date)
+
+    # T3: share guard state with today's pipeline — live monitor must respect the same
+    # DATA_UNAVAILABLE gate as the overview page. Historical BUY signals or existing
+    # Recommendation rows do not bypass the guard for the signal_date.
+    try:
+        from dashboard.loaders import load_recommendations_state as _load_rec_state
+
+        _guard_state = _load_rec_state(signal_date)
+        _lm_guard_active = _guard_state["status"] == "data_unavailable"
+    except Exception:
+        _lm_guard_active = False  # fail-open only here: guard state unknown ≠ guard confirmed
+
+    if _lm_guard_active:
+        st.error(
+            "🔒 **大盤資料不足（DATA_UNAVAILABLE）**：MARKET_DATA_GUARD 已抑制 "
+            f"{signal_date} 正式推薦。盤中即時觀察僅供歷史訊號追蹤，今日不得視為可執行進場依據。"
+        )
+
     buy_recs, diag = _select_live_signals(signal_date)
 
     if signal_date != sel_date:

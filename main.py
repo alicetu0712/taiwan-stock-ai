@@ -1372,11 +1372,14 @@ def run_pipeline(trade_date: date = None, dry_run: bool = False, force: bool = F
         # ── 完成 ─────────────────────────────────────────────
         end_time = datetime.now()
         elapsed = (end_time - start_time).total_seconds()
+        # T1: encode guard state in ExecutionLog.status so load_recommendations_state()
+        # can detect DATA_UNAVAILABLE even when top_recs=[] and no Recommendation rows exist.
+        _exec_status = "data_unavailable" if data_unavailable_mode else "success"
         _save_execution_log(
             session,
             trade_date,
             start_time,
-            "success",
+            _exec_status,
             n_analyzed,
             n_qualified,
             len(top_recs),
