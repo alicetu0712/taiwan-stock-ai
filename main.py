@@ -843,6 +843,7 @@ def run_pipeline(trade_date: date = None, dry_run: bool = False, force: bool = F
             # F8: collect valid, unique-date, positive, finite close prices (desc order)
             _dates_seen: set = set()
             _valid_closes: list = []
+            _valid_dates: list = []  # R1: parallel date list for freshness + continuity checks
             for _row in rows_0050:
                 if _row.date in _dates_seen:
                     continue  # deduplicate same-date DB entries
@@ -856,25 +857,52 @@ def run_pipeline(trade_date: date = None, dry_run: bool = False, force: bool = F
                     continue  # reject non-positive / NaN / Infinity
                 _dates_seen.add(_row.date)
                 _valid_closes.append(_cv)
+                _valid_dates.append(_row.date)
 
-            if len(_valid_closes) >= 60:
-                # True MA60: exactly the 60 most-recent valid closes
-                closes_0050 = _valid_closes[:60]
-                ma60 = sum(closes_0050) / 60
-                current_0050 = closes_0050[0]
-                deviation_pct = (current_0050 - ma60) / ma60 * 100
-                if deviation_pct < -3.0:
-                    bear_mode = True
-                    mode_str = f"空頭（偏離 MA60 {deviation_pct:+.1f}%，限 A/A+）"
-                elif deviation_pct < 3.0:
-                    caution_mode = True
-                    mode_str = f"謹慎（偏離 MA60 {deviation_pct:+.1f}%，適度收縮）"
-                else:
-                    mode_str = f"多頭（偏離 MA60 {deviation_pct:+.1f}%，正常）"
-                logger.info(
-                    f"[Step 8] 大盤方向：0050={current_0050:.2f} MA60={ma60:.2f} → {mode_str}"
-                    f" (有效唯一交易日: {len(_valid_closes)} 筆)"
+            # R1: freshness — most-recent valid close must be on trade_date itself
+            if _valid_dates and _valid_dates[0] != trade_date:
+                data_unavailable_mode = True
+                logger.error(
+                    f"[Step 8] MARKET_DATA_GUARD {MARKET_DATA_GUARD_VERSION}: "
+                    f"0050 最新有效收盤日={_valid_dates[0]}，交易日={trade_date}"
+                    f" → DATA_UNAVAILABLE，正式推薦抑制"
                 )
+            elif len(_valid_closes) >= 60:
+                # R1: continuity — the 60 selected dates must be consecutive trading days
+                from src.core.trading_calendar import prev_trading_day as _ptd_ma60
+
+                _top60_dates = _valid_dates[:60]
+                _gap_found = False
+                for _ci in range(1, 60):
+                    if _ptd_ma60(_top60_dates[_ci - 1]) != _top60_dates[_ci]:
+                        _gap_found = True
+                        logger.error(
+                            f"[Step 8] MARKET_DATA_GUARD {MARKET_DATA_GUARD_VERSION}: "
+                            f"0050 MA60 交易日缺口：{_top60_dates[_ci - 1]} 前一交易日"
+                            f"={_ptd_ma60(_top60_dates[_ci - 1])} ≠ {_top60_dates[_ci]}"
+                            f" → DATA_UNAVAILABLE，正式推薦抑制"
+                        )
+                        break
+                if _gap_found:
+                    data_unavailable_mode = True
+                else:
+                    # True MA60: exactly the 60 most-recent valid closes
+                    closes_0050 = _valid_closes[:60]
+                    ma60 = sum(closes_0050) / 60
+                    current_0050 = closes_0050[0]
+                    deviation_pct = (current_0050 - ma60) / ma60 * 100
+                    if deviation_pct < -3.0:
+                        bear_mode = True
+                        mode_str = f"空頭（偏離 MA60 {deviation_pct:+.1f}%，限 A/A+）"
+                    elif deviation_pct < 3.0:
+                        caution_mode = True
+                        mode_str = f"謹慎（偏離 MA60 {deviation_pct:+.1f}%，適度收縮）"
+                    else:
+                        mode_str = f"多頭（偏離 MA60 {deviation_pct:+.1f}%，正常）"
+                    logger.info(
+                        f"[Step 8] 大盤方向：0050={current_0050:.2f} MA60={ma60:.2f} → {mode_str}"
+                        f" (有效唯一交易日: {len(_valid_closes)} 筆)"
+                    )
             else:
                 data_unavailable_mode = True
                 logger.error(
@@ -908,42 +936,53 @@ def run_pipeline(trade_date: date = None, dry_run: bool = False, force: bool = F
             rec.tier = "recommend"
         rec_ids = {r.stock_id for r in top_recs}
 
-        # New Opportunities（分數動能榜）
-        opp_recs = decision.select_opportunities(candidates, exclude_ids=rec_ids)
-        if opp_recs:
-            opp_str = "、".join(
-                f"{r.stock_id} {r.total_score:.1f}分(5D:{r.score_change_5d:+.1f})"
-                for r in opp_recs
-            )
-            logger.info(f"[Step 8] New Opportunities {len(opp_recs)} 檔：{opp_str}")
-        else:
-            logger.info("[Step 8] New Opportunities：無（無符合動能條件的非冷卻標的）")
-
-        watch_recs = decision.select_watchlist(candidates, exclude_ids=rec_ids)
-        if watch_recs:
-            wl = "、".join(
-                f"{r.stock_id} {r.total_score:.1f}分(強度贏過當日{r.percentile:.0f}%)"
-                for r in watch_recs
-            )
-            logger.info(f"[Step 8] 觀察名單 {len(watch_recs)} 檔：{wl}")
-        else:
-            logger.info("[Step 8] 觀察名單：無（今日無達觀察標準的標的）")
-
-        # 可負擔性榜（預算榜）：評分不看股價，僅在評分後另篩資金可負擔的最佳標的
-        affordable_recs = decision.select_affordable(candidates)
-        if affordable_recs:
-            al = "、".join(
-                f"{r.stock_id} {r.close:.0f}元/{r.total_score:.1f}分"
-                for r in affordable_recs
-            )
-            from config import AFFORDABILITY as _AFF
-
-            logger.info(
-                f"[Step 8] 可負擔性榜（單股≤{_AFF['max_price']:.0f}元）"
-                f"{len(affordable_recs)} 檔：{al}"
+        # R4: when DATA_UNAVAILABLE, suppress all secondary selections — do not persist
+        # opportunity/watchlist/affordable tiers on a day with an unreliable market guard.
+        if data_unavailable_mode:
+            opp_recs = []
+            watch_recs = []
+            affordable_recs = []
+            logger.warning(
+                f"[Step 8] MARKET_DATA_GUARD {MARKET_DATA_GUARD_VERSION}: "
+                "secondary selections (opp/watch/affordable) 已抑制"
             )
         else:
-            logger.info("[Step 8] 可負擔性榜：無（預算內無達品質底線的標的）")
+            # New Opportunities（分數動能榜）
+            opp_recs = decision.select_opportunities(candidates, exclude_ids=rec_ids)
+            if opp_recs:
+                opp_str = "、".join(
+                    f"{r.stock_id} {r.total_score:.1f}分(5D:{r.score_change_5d:+.1f})"
+                    for r in opp_recs
+                )
+                logger.info(f"[Step 8] New Opportunities {len(opp_recs)} 檔：{opp_str}")
+            else:
+                logger.info("[Step 8] New Opportunities：無（無符合動能條件的非冷卻標的）")
+
+            watch_recs = decision.select_watchlist(candidates, exclude_ids=rec_ids)
+            if watch_recs:
+                wl = "、".join(
+                    f"{r.stock_id} {r.total_score:.1f}分(強度贏過當日{r.percentile:.0f}%)"
+                    for r in watch_recs
+                )
+                logger.info(f"[Step 8] 觀察名單 {len(watch_recs)} 檔：{wl}")
+            else:
+                logger.info("[Step 8] 觀察名單：無（今日無達觀察標準的標的）")
+
+            # 可負擔性榜（預算榜）：評分不看股價，僅在評分後另篩資金可負擔的最佳標的
+            affordable_recs = decision.select_affordable(candidates)
+            if affordable_recs:
+                al = "、".join(
+                    f"{r.stock_id} {r.close:.0f}元/{r.total_score:.1f}分"
+                    for r in affordable_recs
+                )
+                from config import AFFORDABILITY as _AFF
+
+                logger.info(
+                    f"[Step 8] 可負擔性榜（單股≤{_AFF['max_price']:.0f}元）"
+                    f"{len(affordable_recs)} 檔：{al}"
+                )
+            else:
+                logger.info("[Step 8] 可負擔性榜：無（預算內無達品質底線的標的）")
 
         # ── Step 9: Claude AI 報告生成 ───────────────────────
         logger.info("[Step 9] Generating AI explanations...")

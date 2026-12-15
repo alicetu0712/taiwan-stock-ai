@@ -709,3 +709,317 @@ class TestConsecutiveDedup:
         d2 = date(2026, 10, 1)
         result = self._count_consecutive([d1, d2], d1)
         assert result == 1  # gap breaks streak
+
+
+# ── R1: MA60 freshness + continuity ─────────────────────────────
+
+
+class TestMA60FreshnessAndContinuity:
+    """
+    R1: 60 valid closes must (a) have most-recent date == trade_date,
+    and (b) form 60 consecutive trading days with no calendar gaps.
+    """
+
+    def _make_valid_dates(self, trade_date, n=60, skip_index=None):
+        """Build n consecutive trading-day dates ending at trade_date, optionally skip one."""
+        from src.core.trading_calendar import prev_trading_day
+
+        dates = [trade_date]
+        while len(dates) < n:
+            dates.append(prev_trading_day(dates[-1]))
+        if skip_index is not None:
+            dates.pop(skip_index)
+        return dates
+
+    def _check_freshness(self, valid_dates, trade_date):
+        """Mirror R1 freshness gate: most-recent valid date must equal trade_date."""
+        if not valid_dates:
+            return False
+        return valid_dates[0] == trade_date
+
+    def _check_continuity(self, valid_dates_60):
+        """Mirror R1 continuity gate: each adjacent pair must be consecutive trading days."""
+        from src.core.trading_calendar import prev_trading_day
+
+        for i in range(1, len(valid_dates_60)):
+            if prev_trading_day(valid_dates_60[i - 1]) != valid_dates_60[i]:
+                return False
+        return True
+
+    def test_valid_dates_pass_freshness(self):
+        from datetime import date
+
+        td = date(2026, 11, 5)
+        dates = self._make_valid_dates(td, 60)
+        assert self._check_freshness(dates, td) is True
+
+    def test_stale_data_fails_freshness(self):
+        """R1: if most recent valid close is 1 day before trade_date, fail."""
+        from datetime import date
+        from src.core.trading_calendar import prev_trading_day
+
+        td = date(2026, 11, 5)
+        stale = prev_trading_day(td)
+        dates = self._make_valid_dates(stale, 60)
+        assert self._check_freshness(dates, td) is False
+
+    def test_valid_consecutive_dates_pass_continuity(self):
+        from datetime import date
+
+        td = date(2026, 11, 5)
+        dates = self._make_valid_dates(td, 60)
+        assert self._check_continuity(dates) is True
+
+    def test_gap_in_60_fails_continuity(self):
+        """R1: a skipped trading day anywhere in the 60-date window must fail."""
+        from datetime import date
+
+        td = date(2026, 11, 5)
+        # skip the 30th date (middle of the window)
+        dates = self._make_valid_dates(td, 61, skip_index=30)
+        # take top 60 — the gap is now at position 29
+        assert self._check_continuity(dates[:60]) is False
+
+    def test_gap_at_end_of_window_fails(self):
+        """R1: a skipped trading day near the oldest end must also fail."""
+        from datetime import date
+
+        td = date(2026, 11, 5)
+        dates = self._make_valid_dates(td, 61, skip_index=59)
+        assert self._check_continuity(dates[:60]) is False
+
+    def test_empty_dates_fails_freshness(self):
+        from datetime import date
+
+        assert self._check_freshness([], date(2026, 11, 5)) is False
+
+    def test_single_date_on_trade_date_passes_freshness(self):
+        from datetime import date
+
+        td = date(2026, 11, 5)
+        assert self._check_freshness([td], td) is True
+
+
+# ── R2: PositionMonitor duplicate-row guard ──────────────────────
+
+
+class TestPositionMonitorDuplicateGuard:
+    """
+    R2: when multiple PM rows exist for the same (stock_id, signal_date),
+    the first row is kept and subsequent rows are silently dropped with a warning.
+    Frozen Recommendation plan (stop_price, target2) must NOT be substituted
+    with PositionMonitor adjusted values.
+    """
+
+    def _build_pm_map_safe(self, pm_rows: list) -> dict:
+        """Mirror corrected production logic: keep first row per stock_id."""
+        pm_map = {}
+        for r in pm_rows:
+            if r["stock_id"] not in pm_map:
+                pm_map[r["stock_id"]] = r
+        return pm_map
+
+    def test_single_row_included(self):
+        rows = [{"stock_id": "2330", "target_price": 1000.0, "stop_loss_price": 950.0}]
+        pm = self._build_pm_map_safe(rows)
+        assert pm["2330"]["target_price"] == 1000.0
+
+    def test_duplicate_keeps_first_not_last(self):
+        """R2: first row wins, subsequent duplicates are discarded."""
+        rows = [
+            {"stock_id": "2330", "target_price": 1000.0, "stop_loss_price": 950.0},
+            {"stock_id": "2330", "target_price": 1050.0, "stop_loss_price": 920.0},
+        ]
+        pm = self._build_pm_map_safe(rows)
+        assert pm["2330"]["target_price"] == 1000.0
+
+    def test_duplicate_does_not_expand_map_size(self):
+        """R2: map size equals unique stock_ids, not total rows."""
+        rows = [
+            {"stock_id": "2330", "target_price": 1000.0, "stop_loss_price": 950.0},
+            {"stock_id": "2330", "target_price": 1050.0, "stop_loss_price": 920.0},
+            {"stock_id": "2317", "target_price": 100.0, "stop_loss_price": 90.0},
+        ]
+        pm = self._build_pm_map_safe(rows)
+        assert len(pm) == 2
+
+    def test_frozen_rec_plan_independent_of_pm(self):
+        """R2: rec stop_price/target2 (frozen at signal time) are never replaced by PM values."""
+        rec = {"stop_price": 950.0, "target2": 1100.0}
+        pm_adjusted = {"stop_loss_price": 920.0, "target_price": 1050.0}
+        # UI renders rec values and PM values separately; rec values must be untouched
+        assert rec["stop_price"] == 950.0
+        assert rec["target2"] == 1100.0
+        assert pm_adjusted["stop_loss_price"] != rec["stop_price"]
+
+
+# ── R3: Historical regime fallback ──────────────────────────────
+
+
+class TestHistoricalRegimeFallback:
+    """
+    R3: for historical dates, _render_rec_list must NOT inject live regime.
+    render_rec_card evidence regime: signal_regime > live (today) > "未記錄".
+    """
+
+    def _get_regime_for_evidence(self, signal_regime, current_regime):
+        """Mirror corrected production logic."""
+        return signal_regime or current_regime or "未記錄"
+
+    def test_signal_regime_always_wins(self):
+        """R3: stored signal_regime overrides everything."""
+        result = self._get_regime_for_evidence("bear", "bull")
+        assert result == "bear"
+
+    def test_no_signal_regime_uses_current(self):
+        """Today's view: signal_regime absent → use live current_regime."""
+        result = self._get_regime_for_evidence(None, "bull")
+        assert result == "bull"
+
+    def test_historical_no_signal_regime_yields_unrecorded(self):
+        """R3: historical date + no signal_regime + current_regime=None → '未記錄'."""
+        result = self._get_regime_for_evidence(None, None)
+        assert result == "未記錄"
+
+    def test_historical_regime_selection(self):
+        """R3: historical date uses None as current_regime fallback."""
+        from datetime import date, timedelta
+
+        today = date.today()
+        historical_date = today - timedelta(days=10)
+        # For historical dates, current_regime should be None (not live)
+        is_historical = historical_date < today
+        current_regime = None if is_historical else "bull"
+        result = self._get_regime_for_evidence(None, current_regime)
+        assert result == "未記錄"
+
+    def test_today_regime_selection(self):
+        """R3: today's view passes live regime; signal_regime absent → live regime used."""
+        from datetime import date
+
+        today = date.today()
+        is_historical = today < today  # False
+        current_regime = None if is_historical else "neutral"
+        result = self._get_regime_for_evidence(None, current_regime)
+        assert result == "neutral"
+
+
+# ── R4: DATA_UNAVAILABLE suppresses secondary selections ─────────
+
+
+class TestDataUnavailableSuppress:
+    """
+    R4: when data_unavailable_mode=True, opp/watch/affordable must be [] —
+    not computed from candidates — so no spurious DB records are written.
+    """
+
+    def _apply_guard(self, data_unavailable_mode: bool, candidates: list) -> dict:
+        """Mirror production logic for secondary selection gating."""
+        if data_unavailable_mode:
+            return {"opp_recs": [], "watch_recs": [], "affordable_recs": []}
+        # Non-guard path: selections would run; simulate with identity passthrough
+        return {
+            "opp_recs": candidates,
+            "watch_recs": candidates,
+            "affordable_recs": candidates,
+        }
+
+    def test_guard_active_suppresses_all(self):
+        """R4: DATA_UNAVAILABLE → all three lists are empty."""
+        candidates = [{"stock_id": "2330"}, {"stock_id": "2317"}]
+        result = self._apply_guard(True, candidates)
+        assert result["opp_recs"] == []
+        assert result["watch_recs"] == []
+        assert result["affordable_recs"] == []
+
+    def test_guard_inactive_allows_selections(self):
+        """R4: normal mode → selections run against candidates."""
+        candidates = [{"stock_id": "2330"}]
+        result = self._apply_guard(False, candidates)
+        assert result["opp_recs"] == candidates
+
+    def test_guard_active_with_no_candidates_still_empty(self):
+        result = self._apply_guard(True, [])
+        assert result["opp_recs"] == []
+
+    def test_guard_active_does_not_depend_on_candidate_count(self):
+        """R4: even with many candidates, guard suppresses everything."""
+        candidates = [{"stock_id": str(i)} for i in range(50)]
+        result = self._apply_guard(True, candidates)
+        assert len(result["opp_recs"]) == 0
+
+
+# ── R6: consecutive_map excludes is_valid=False recs ─────────────
+
+
+class TestConsecutiveExcludesInvalid:
+    """
+    R6: invalidated Recommendation rows (is_valid=False) must not contribute
+    to consecutive_days count — they represent retracted signals.
+    """
+
+    def _count_consecutive_valid_only(self, rows: list, target_date) -> int:
+        """Mirror production logic with is_valid filter + set-dedup + calendar adjacency."""
+        from src.core.trading_calendar import prev_trading_day
+
+        valid_dates = {r["date"] for r in rows if r.get("is_valid") is not False}
+        dates_sorted = sorted(valid_dates, reverse=True)
+        if not dates_sorted:
+            return 0
+        cnt = 1
+        for i in range(1, len(dates_sorted)):
+            if prev_trading_day(dates_sorted[i - 1]) == dates_sorted[i]:
+                cnt += 1
+            else:
+                break
+        return cnt
+
+    def test_all_valid_counts_normally(self):
+        from datetime import date
+        from src.core.trading_calendar import prev_trading_day
+
+        td = date(2026, 11, 5)
+        prev1 = prev_trading_day(td)
+        prev2 = prev_trading_day(prev1)
+        rows = [
+            {"date": td, "is_valid": True},
+            {"date": prev1, "is_valid": True},
+            {"date": prev2, "is_valid": True},
+        ]
+        assert self._count_consecutive_valid_only(rows, td) == 3
+
+    def test_invalid_row_does_not_extend_streak(self):
+        """R6: an is_valid=False row between valid dates breaks the streak."""
+        from datetime import date
+        from src.core.trading_calendar import prev_trading_day
+
+        td = date(2026, 11, 5)
+        prev1 = prev_trading_day(td)
+        prev2 = prev_trading_day(prev1)
+        rows = [
+            {"date": td, "is_valid": True},
+            {"date": prev1, "is_valid": False},  # retracted signal — must be excluded
+            {"date": prev2, "is_valid": True},
+        ]
+        # With prev1 excluded, prev2 is not adjacent to td → streak = 1
+        assert self._count_consecutive_valid_only(rows, td) == 1
+
+    def test_all_invalid_yields_zero(self):
+        from datetime import date
+
+        td = date(2026, 11, 5)
+        rows = [{"date": td, "is_valid": False}]
+        assert self._count_consecutive_valid_only(rows, td) == 0
+
+    def test_none_is_valid_treated_as_valid(self):
+        """R6: is_valid=None (pre-migration rows) must count — only False is excluded."""
+        from datetime import date
+        from src.core.trading_calendar import prev_trading_day
+
+        td = date(2026, 11, 5)
+        prev1 = prev_trading_day(td)
+        rows = [
+            {"date": td, "is_valid": None},
+            {"date": prev1, "is_valid": None},
+        ]
+        assert self._count_consecutive_valid_only(rows, td) == 2

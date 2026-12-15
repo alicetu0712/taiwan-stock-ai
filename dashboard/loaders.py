@@ -551,7 +551,18 @@ def load_db_recommendations(target_date: date) -> list:
                     PositionMonitor.status.in_(("pending_open", "active")),
                 )
             ).all()
-            pm_map = {r.stock_id: r for r in pm_rows}
+            # R2: guard against multiple PM rows per stock (same signal_date, different status).
+            # Last-write-wins dict comprehension would silently discard one row; group explicitly.
+            pm_map = {}
+            for _pmr in pm_rows:
+                if _pmr.stock_id in pm_map:
+                    logger.warning(
+                        f"load_db_recommendations: duplicate PositionMonitor rows for "
+                        f"stock_id={_pmr.stock_id} signal_date={target_date}; "
+                        "keeping first row, ignoring subsequent"
+                    )
+                else:
+                    pm_map[_pmr.stock_id] = _pmr
         # P0-C: batch latest-price query (replaces N+1 per-stock loop)
         db_price_map: dict = {}
         db_price_date_map: dict = {}
@@ -602,6 +613,7 @@ def load_db_recommendations(target_date: date) -> list:
                         Recommendation.stock_id.in_(rec_ids),
                         Recommendation.tier == "recommend",
                         Recommendation.date <= target_date,
+                        Recommendation.is_valid.isnot(False),  # R6: exclude invalidated recs
                     )
                     .order_by(Recommendation.stock_id, Recommendation.date.desc())
                 ).all()

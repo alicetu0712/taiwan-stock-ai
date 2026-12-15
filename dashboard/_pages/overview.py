@@ -783,8 +783,8 @@ def render_rec_card(
 
     # ── Load evidence ─────────────────────────────────────────────
     # P0-C: use signal-time regime (stored in DB) for historical accuracy;
-    # fall back to live dashboard regime only when signal_regime is absent.
-    _regime_for_evidence = r.get("signal_regime") or current_regime
+    # R3: fall back to live regime only when present (today); otherwise "未記錄".
+    _regime_for_evidence = r.get("signal_regime") or current_regime or "未記錄"
     _ev: dict = {}
     if setup != "none" and signal != "sell":
         try:
@@ -2387,7 +2387,9 @@ def page_today(selected_date: date) -> None:
 
     def _render_rec_list(rec_list: list) -> None:
         """共用：載入 regime/portfolio/live prices，分兩欄渲染 rec cards。"""
-        current_regime = load_current_regime()
+        # R3: for historical dates, do not inject today's live regime as fallback —
+        # each card uses its stored signal_regime; None → render_rec_card falls back to "未記錄".
+        current_regime = load_current_regime() if selected_date >= date.today() else None
         try:
             from dashboard.loaders import load_portfolio_exposure as _lpe
 
