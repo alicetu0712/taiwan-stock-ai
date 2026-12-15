@@ -6,7 +6,7 @@ data_health.py — 資料品質監控頁面
 """
 
 import logging
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 import streamlit as st
 
@@ -27,6 +27,31 @@ _RED = "#e74c3c"
 _GRAY = "#95a5a6"
 
 
+def _to_date(val) -> "date | None":
+    """Normalize DB-returned value to datetime.date.
+
+    SQLite sometimes returns datetime.datetime for Date columns; PostgreSQL
+    returns str in some driver configs.  Centralise the coercion here so all
+    callers stay simple.
+    """
+    if val is None:
+        return None
+    if isinstance(val, datetime):
+        return val.date()
+    if isinstance(val, date):
+        return val
+    if isinstance(val, str):
+        try:
+            return date.fromisoformat(val[:10])
+        except ValueError:
+            return None
+    # pandas Timestamp or similar duck-typed object
+    try:
+        return val.date()
+    except AttributeError:
+        return None
+
+
 def _badge(text: str, color: str) -> str:
     return (
         f'<span style="background:{color};color:#fff;'
@@ -37,6 +62,7 @@ def _badge(text: str, color: str) -> str:
 
 def _staleness(latest_date) -> tuple:
     """回傳 (days_old, color, label)。"""
+    latest_date = _to_date(latest_date)
     if latest_date is None:
         return None, _GRAY, "無資料"
     today = date.today()
@@ -51,8 +77,11 @@ def _staleness(latest_date) -> tuple:
         return delta, _RED, f"{delta} 天前 ⚠️"
 
 
-def _trading_days_since(d: date) -> int:
+def _trading_days_since(d) -> int:
     """台股交易日（週一至週五）自 d 至今的天數，不計週末。不含公假日修正。"""
+    d = _to_date(d)
+    if d is None:
+        return 0
     today = date.today()
     if d >= today:
         return 0
@@ -621,7 +650,7 @@ def _render_plain_summary(m: dict) -> None:
     ok_items = []
 
     # 股價
-    price_latest = price_m.get("latest")
+    price_latest = _to_date(price_m.get("latest"))
     price_today_cnt = price_m.get("latest_cnt", 0)
     if price_latest and price_latest >= today:
         ok_items.append(f"今日股價已取得 {price_today_cnt:,} 檔")
@@ -632,20 +661,15 @@ def _render_plain_summary(m: dict) -> None:
         issues.append("股價資料尚未取得")
 
     # 三大法人
-    chip_latest = chip_m.get("latest")
+    chip_latest = _to_date(chip_m.get("latest"))
     if chip_latest:
-        chip_date = (
-            chip_latest
-            if hasattr(chip_latest, "year")
-            else date.fromisoformat(str(chip_latest))
-        )
-        chip_td = _trading_days_since(chip_date)
+        chip_td = _trading_days_since(chip_latest)
         if chip_td > 1:
             _root_note = (
                 " — 根因：TWSE OpenAPI 端點損壞，T86 修復部署中" if chip_td > 10 else ""
             )
             issues.append(
-                f"三大法人資料 {chip_td} 交易日未更新（最後：{chip_date}，籌碼分使用此舊資料{_root_note}）"
+                f"三大法人資料 {chip_td} 交易日未更新（最後：{chip_latest}，籌碼分使用此舊資料{_root_note}）"
             )
         else:
             ok_items.append(f"三大法人資料正常（{chip_latest}）")
@@ -1143,10 +1167,10 @@ def page_data_health() -> None:
 
     # ── 異常警示 ─────────────────────────────────────────────
     warnings = []
-    price_latest = price_m.get("latest")
+    price_latest = _to_date(price_m.get("latest"))
     if price_latest and (date.today() - price_latest).days > 3:
         warnings.append(f"⚠️  股價資料已 {(date.today() - price_latest).days} 天未更新")
-    chip_latest = chip_m.get("latest")
+    chip_latest = _to_date(chip_m.get("latest"))
     if chip_latest and _trading_days_since(chip_latest) > 1:
         _chip_td_warn = _trading_days_since(chip_latest)
         _chip_root = (
