@@ -794,7 +794,7 @@ def render_rec_card(
             entry_high=r.get("entry_high"),
             stop_price=r.get("stop_price"),
             target1=r.get("target1"),
-            signal_date=r.get("price_date"),
+            signal_date=r.get("rec_date") or r.get("price_date"),
             live_price=_lp,
             live_price_time=_lt,
             quote_quality=_qq,
@@ -1436,10 +1436,14 @@ def render_rec_card(
             except Exception:
                 RELATIVE_VOLUME_LABEL, RELATIVE_VOLUME_CAVEAT = "量比", ""
             st.markdown(f"**判斷依據**：{assessment.reason_vs_official}")
-            # Date/time provenance (B: price date / signal date / analysis date / quote time)
-            _sig_d = r.get("price_date")
+            # Date/time provenance (P0-3: rec_date = signal date, price_date = latest price date)
+            _rec_d = r.get("rec_date")
+            _price_d = r.get("price_date")
+            _date_note = f"訊號日期：{_rec_d if _rec_d else '—'}"
+            if _price_d and _price_d != _rec_d:
+                _date_note += f"　｜　價格日期：{_price_d}"
             st.caption(
-                f"訊號/價格日期：{_sig_d if _sig_d else '—'}　｜　"
+                f"{_date_note}　｜　"
                 f"行情時間：{assessment.live_price_time or '—'}　｜　"
                 f"報價品質：{assessment.quote_quality}"
             )
@@ -1984,28 +1988,22 @@ def page_today(selected_date: date) -> None:
         _bar_up_w = f"{_bp_up * 100:.1f}"
         _bar_flat_w = f"{_bp_flat * 100:.1f}"
         _bar_down_w = f"{_bp_down * 100:.1f}"
+        _pct_down = _bp_down * 100
+        _pct_up = _bp_up * 100
         if _bp_down >= 0.9:
-            _bdth_interp = "近九成有資料的股票下跌，市場賣壓極大"
-        elif _bp_down >= 0.8:
-            _bdth_interp = "約八成有資料的股票下跌，市場氣氛明顯偏弱"
+            _bdth_interp = f"有資料股票 {_pct_down:.1f}% 下跌，市場賣壓極大"
         elif _bp_down >= 0.7:
-            _bdth_interp = "約七成有資料的股票下跌，市場氣氛明顯偏弱"
-        elif _bp_down >= 0.6:
-            _bdth_interp = "約六成有資料的股票下跌，市場氣氛偏弱"
+            _bdth_interp = f"有資料股票 {_pct_down:.1f}% 下跌，市場氣氛明顯偏弱"
         elif _bp_down >= 0.5:
-            _bdth_interp = "下跌家數過半，市場氣氛偏弱"
+            _bdth_interp = f"有資料股票 {_pct_down:.1f}% 下跌，市場氣氛偏弱"
         elif _bp_up >= 0.9:
-            _bdth_interp = "近九成有資料的股票上漲，市場氣氛極度偏強"
-        elif _bp_up >= 0.8:
-            _bdth_interp = "約八成有資料的股票上漲，市場氣氛明顯偏強"
+            _bdth_interp = f"有資料股票 {_pct_up:.1f}% 上漲，市場氣氛極度偏強"
         elif _bp_up >= 0.7:
-            _bdth_interp = "約七成有資料的股票上漲，市場氣氛明顯偏強"
-        elif _bp_up >= 0.6:
-            _bdth_interp = "約六成有資料的股票上漲，市場氣氛偏強"
+            _bdth_interp = f"有資料股票 {_pct_up:.1f}% 上漲，市場氣氛明顯偏強"
         elif _bp_up >= 0.5:
-            _bdth_interp = "上漲家數過半，市場氣氛偏強"
+            _bdth_interp = f"有資料股票 {_pct_up:.1f}% 上漲，市場氣氛偏強"
         else:
-            _bdth_interp = "漲跌相對均衡，市場方向不明"
+            _bdth_interp = f"漲跌相對均衡（漲 {_pct_up:.1f}% / 跌 {_pct_down:.1f}%），市場方向不明"
         _bdth_cov_warn = ""
         if _bdth_total > 0 and _bdth_analyzed / _bdth_total < 0.5:
             _bdth_cov_warn = (
@@ -2253,7 +2251,12 @@ def page_today(selected_date: date) -> None:
         _h_bg = "#ffebee" if _h_level == "red" else "#fff8e1"
         _h_border = "#ef9a9a" if _h_level == "red" else "#ffe082"
         _h_icon = "🔴" if _h_level == "red" else "🟡"
-        _h_title = "市場趨勢偏空，操作需審慎" if _h_level == "red" else "今日交易需審慎"
+        if _h_level == "red" and _h_regime == "bear":
+            _h_title = "市場趨勢偏空，操作需審慎"
+        elif _h_level == "red":
+            _h_title = "資料異常，操作需審慎"
+        else:
+            _h_title = "今日交易需審慎"
         _h_regime_lbl = {"bear": "空頭", "bull": "多頭", "neutral": "中性"}.get(_h_regime, _h_regime)
         _cond_html = "".join(
             f'<li style="font-size:0.77rem;margin-bottom:2px">{c}</li>'
@@ -2261,11 +2264,15 @@ def page_today(selected_date: date) -> None:
         )
         _h_recs_note = ""
         if _h_level == "red" and recs:
+            _recs_note_body = (
+                '空頭市場下風險較高，建議縮小部位、嚴格執行停損。'
+                if _h_regime == "bear"
+                else '資料可能不完整，以下個股技術條件仍達標（V8 策略獨立評估）。'
+            )
             _h_recs_note = (
                 '<div style="font-size:0.74rem;color:#5d4037;margin-top:6px;'
                 'background:rgba(255,255,255,0.5);border-radius:6px;padding:5px 10px">'
-                '以下個股技術條件仍達標（V8 策略獨立評估）。'
-                '空頭市場下風險較高，建議縮小部位、嚴格執行停損。</div>'
+                f'以下個股技術條件仍達標（V8 策略獨立評估）。{_recs_note_body}</div>'
             )
         st.markdown(
             f"""

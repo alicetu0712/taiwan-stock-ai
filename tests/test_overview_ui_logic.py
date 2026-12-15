@@ -203,28 +203,22 @@ class TestBreadthSectionLogic:
         bp_up = up / analyzed
         bp_down = down / analyzed
         bp_flat = (flat / analyzed) if flat is not None else 0.0
+        pct_down = bp_down * 100
+        pct_up = bp_up * 100
         if bp_down >= 0.9:
-            interp = "近九成有資料的股票下跌，市場賣壓極大"
-        elif bp_down >= 0.8:
-            interp = "約八成有資料的股票下跌，市場氣氛明顯偏弱"
+            interp = f"有資料股票 {pct_down:.1f}% 下跌，市場賣壓極大"
         elif bp_down >= 0.7:
-            interp = "約七成有資料的股票下跌，市場氣氛明顯偏弱"
-        elif bp_down >= 0.6:
-            interp = "約六成有資料的股票下跌，市場氣氛偏弱"
+            interp = f"有資料股票 {pct_down:.1f}% 下跌，市場氣氛明顯偏弱"
         elif bp_down >= 0.5:
-            interp = "下跌家數過半，市場氣氛偏弱"
+            interp = f"有資料股票 {pct_down:.1f}% 下跌，市場氣氛偏弱"
         elif bp_up >= 0.9:
-            interp = "近九成有資料的股票上漲，市場氣氛極度偏強"
-        elif bp_up >= 0.8:
-            interp = "約八成有資料的股票上漲，市場氣氛明顯偏強"
+            interp = f"有資料股票 {pct_up:.1f}% 上漲，市場氣氛極度偏強"
         elif bp_up >= 0.7:
-            interp = "約七成有資料的股票上漲，市場氣氛明顯偏強"
-        elif bp_up >= 0.6:
-            interp = "約六成有資料的股票上漲，市場氣氛偏強"
+            interp = f"有資料股票 {pct_up:.1f}% 上漲，市場氣氛明顯偏強"
         elif bp_up >= 0.5:
-            interp = "上漲家數過半，市場氣氛偏強"
+            interp = f"有資料股票 {pct_up:.1f}% 上漲，市場氣氛偏強"
         else:
-            interp = "漲跌相對均衡，市場方向不明"
+            interp = f"漲跌相對均衡（漲 {pct_up:.1f}% / 跌 {pct_down:.1f}%），市場方向不明"
         cov_warn = total > 0 and analyzed / total < 0.5
         return bp_up, bp_down, bp_flat, interp, cov_warn
 
@@ -241,10 +235,12 @@ class TestBreadthSectionLogic:
         assert bp_down > 0.5
         assert "下跌" in interp
 
-    def test_dec15_interp_is_liucheng(self):
-        """207/868≈23.8% up, 601/868≈69.2% down → 69.2% ∈ [60%,70%) → 約六成下跌。"""
-        _, _, _, interp, _ = self._compute(207, 601, 60, 868, 2010)
-        assert "六成" in interp
+    def test_dec15_interp_contains_actual_pct(self):
+        """207/868≈23.8% up, 601/868≈69.2% down → interp must show actual percentage."""
+        _, bp_down, _, interp, _ = self._compute(207, 601, 60, 868, 2010)
+        expected_pct = f"{bp_down * 100:.1f}%"
+        assert expected_pct in interp
+        assert "下跌" in interp
 
     def test_coverage_warn_when_analyzed_lt_50pct_total(self):
         _, _, _, _, cov_warn = self._compute(10, 20, 5, 35, 200)
@@ -276,22 +272,33 @@ class TestBannerSemantics:
     """
     bear regime → 風險提醒，非絕對禁止進場；
     banner 標題不得使用「今日不建議交易」（絕對禁止語意）。
+    P0-2: data-gap red（universe<200）不得顯示「市場趨勢偏空」。
     """
 
-    def _h_title(self, level: str) -> str:
-        return "市場趨勢偏空，操作需審慎" if level == "red" else "今日交易需審慎"
+    def _h_title(self, level: str, regime: str = "bear") -> str:
+        if level == "red" and regime == "bear":
+            return "市場趨勢偏空，操作需審慎"
+        elif level == "red":
+            return "資料異常，操作需審慎"
+        return "今日交易需審慎"
 
     def _h_regime_lbl(self, regime: str) -> str:
         return {"bear": "空頭", "bull": "多頭", "neutral": "中性"}.get(regime, regime)
 
-    def test_red_banner_does_not_say_jrbjjy(self):
-        """red level 不得使用「今日不建議交易」（絕對禁止語意，與個股 BUY 訊號矛盾）。"""
-        title = self._h_title("red")
+    def test_red_bear_banner_does_not_say_jrbjjy(self):
+        """red+bear level 不得使用「今日不建議交易」（絕對禁止語意，與個股 BUY 訊號矛盾）。"""
+        title = self._h_title("red", "bear")
         assert "今日不建議交易" not in title
 
-    def test_red_banner_contains_shichang_qushi(self):
-        title = self._h_title("red")
+    def test_red_bear_banner_contains_shichang_qushi(self):
+        title = self._h_title("red", "bear")
         assert "市場趨勢" in title or "偏空" in title
+
+    def test_red_data_gap_banner_not_shichang_piankon(self):
+        """data-gap red（regime=neutral）不得顯示「市場趨勢偏空」（regime 未確認 bear）。"""
+        title = self._h_title("red", "neutral")
+        assert "市場趨勢偏空" not in title
+        assert "審慎" in title
 
     def test_yellow_banner_title(self):
         title = self._h_title("yellow")

@@ -47,7 +47,7 @@ class LiveEntryState(str, Enum):
     FAILED_BREAKOUT = "failed_breakout"  # 突破失敗：突破後回落前高下方
     OVERBOUGHT_WARNING = "overbought_warning"  # 超漲警戒：短期漲幅過大（>5% ATR）
     CONDITIONS_NOT_MET = "conditions_not_met"  # 技術條件未達：缺量或其他確認條件
-    SIGNAL_EXPIRED = "signal_expired"  # 訊號過期：超過有效期限（預設 20TD）
+    SIGNAL_EXPIRED = "signal_expired"  # 訊號過期：超過有效期限（預設 20 日曆日，非交易日）
     MONITORING = "monitoring"  # 觀察中：無即時報價或市場休市
 
 
@@ -245,7 +245,7 @@ def compute_live_entry_assessment(
                 official_close=official_close,
                 stop_price=stop_price,
                 target1=target1,
-                reason=f"訊號生成於 {signal_date}，已逾 {days_since} 日（上限 {max_signal_days} TD）",
+                reason=f"訊號生成於 {signal_date}，已逾 {days_since} 日曆日（上限 {max_signal_days} 日曆日）",
                 intraday_volume=intraday_volume,
                 avg_20d_volume=avg_20d_volume,
                 current_time_cst=current_time_cst,

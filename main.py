@@ -817,9 +817,10 @@ def run_pipeline(trade_date: date = None, dry_run: bool = False, force: bool = F
         logger.info("[Step 8] Selecting top recommendations...")
 
         # 大盤方向：三段式市場方向（多頭/謹慎/空頭），依 0050 偏離 MA60 的幅度漸進調整
-        # 多頭  (deviation > +3%)：正常推薦（max 3 支，min_score 65）
-        # 謹慎  (-3% ~ +3%) ：適度收縮（max 2 支，min_score 68）
-        # 空頭  (deviation < -3%)：防禦模式（max 1 支，min_score 72，僅 A+/A）
+        # 多頭  (deviation > +3%)：正常推薦（max 3 支，等級 B+，信心 ≥70%）
+        # 謹慎  (-3% ~ +3%) ：適度收縮（max 2 支，等級 B+，信心 ≥75%）
+        # 空頭  (deviation < -3%)：防禦模式（max 1 支，等級 A/A+ 限定，信心 ≥75%）
+        # ※ 此 ±3% 判斷與 dashboard get_current_regime()（斜率+位置雙條件）為兩套獨立邏輯
         bear_mode = False
         caution_mode = False
         try:

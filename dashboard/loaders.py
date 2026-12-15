@@ -481,7 +481,10 @@ def load_db_recommendations(target_date: date) -> list:
                     PositionMonitor.target_price,
                     PositionMonitor.stop_loss_price,
                     PositionMonitor.position_pct,
-                ).where(PositionMonitor.stock_id.in_(rec_ids))
+                ).where(
+                    PositionMonitor.stock_id.in_(rec_ids),
+                    PositionMonitor.status.in_(("pending_open", "active")),
+                )
             ).all()
             pm_map = {r.stock_id: r for r in pm_rows}
         db_price_map: dict = {}
@@ -581,6 +584,8 @@ def load_db_recommendations(target_date: date) -> list:
                     "missing_data_factors": getattr(r, "missing_data_factors", None),
                     # Phase 3: price source date for PREVIOUS_CLOSE labeling
                     "price_date": db_price_date_map.get(r.stock_id),
+                    # P0-3: official signal date (Recommendation.date), distinct from price_date
+                    "rec_date": r.date,
                 }
             )
             _sanitize_trading_plan(result[-1])
