@@ -525,3 +525,187 @@ class TestRecommendationsStateTaxonomy:
         from dashboard.loaders import load_recommendations_state
 
         assert callable(load_recommendations_state)
+
+
+# ── F9: signal_date fallback removal ─────────────────────────────
+
+
+class TestSignalDateNoFallback:
+    """
+    F9: compute_live_entry_assessment must receive signal_date=None when
+    rec_date is absent — must NOT silently substitute price_date.
+    """
+
+    def _get_signal_date(self, rec: dict) -> object:
+        """Mirror production logic after F9 fix: rec_date only, no fallback."""
+        return rec.get("rec_date")
+
+    def test_rec_date_present_uses_it(self):
+        from datetime import date
+
+        d = date(2026, 11, 1)
+        assert self._get_signal_date({"rec_date": d, "price_date": date(2026, 11, 5)}) == d
+
+    def test_rec_date_absent_returns_none(self):
+        """F9: missing rec_date must yield None, not fall back to price_date."""
+        from datetime import date
+
+        result = self._get_signal_date({"price_date": date(2026, 11, 5)})
+        assert result is None
+
+    def test_rec_date_none_does_not_use_price_date(self):
+        from datetime import date
+
+        result = self._get_signal_date({"rec_date": None, "price_date": date(2026, 11, 5)})
+        assert result is None
+
+
+# ── F10: PositionMonitor precise matching ────────────────────────
+
+
+class TestPositionMonitorMatching:
+    """
+    F10: pm_map must be keyed by stock_id filtered on signal_date == target_date.
+    Different-date positions for the same stock must NOT bleed into today's card.
+    """
+
+    def _build_pm_map(self, pm_rows: list, target_date) -> dict:
+        """Mirror production: filter signal_date == target_date, then key by stock_id."""
+        return {r["stock_id"]: r for r in pm_rows if r.get("signal_date") == target_date}
+
+    def test_exact_date_match_included(self):
+        from datetime import date
+
+        td = date(2026, 11, 1)
+        rows = [{"stock_id": "2330", "signal_date": td, "target_price": 1000.0}]
+        pm = self._build_pm_map(rows, td)
+        assert "2330" in pm
+        assert pm["2330"]["target_price"] == 1000.0
+
+    def test_different_date_excluded(self):
+        """F10: position from yesterday must NOT appear in today's card."""
+        from datetime import date
+
+        td = date(2026, 11, 1)
+        rows = [{"stock_id": "2330", "signal_date": date(2026, 10, 31), "target_price": 999.0}]
+        pm = self._build_pm_map(rows, td)
+        assert "2330" not in pm
+
+    def test_null_signal_date_excluded(self):
+        """F10: position with NULL signal_date must not match (old legacy row)."""
+        from datetime import date
+
+        td = date(2026, 11, 1)
+        rows = [{"stock_id": "2330", "signal_date": None, "target_price": 888.0}]
+        pm = self._build_pm_map(rows, td)
+        assert "2330" not in pm
+
+    def test_multiple_stocks_same_date_all_included(self):
+        from datetime import date
+
+        td = date(2026, 11, 1)
+        rows = [
+            {"stock_id": "2330", "signal_date": td, "target_price": 1000.0},
+            {"stock_id": "2317", "signal_date": td, "target_price": 100.0},
+        ]
+        pm = self._build_pm_map(rows, td)
+        assert len(pm) == 2
+
+
+# ── F12: breadth historical date bounding ───────────────────────
+
+
+class TestBreadthDateBounding:
+    """
+    F12: load_market_breadth fallback must be bounded to dates <= target_date.
+    Must never use global MAX(date) which could be a future date.
+    """
+
+    def _fallback_date(self, target_date, available_dates: list):
+        """
+        Mirror corrected SQL logic: pick exact match or max date <= target_date.
+        Returns None if no data exists on or before target_date.
+        """
+        candidates = [d for d in available_dates if d <= target_date]
+        return max(candidates) if candidates else None
+
+    def test_exact_date_returns_target(self):
+        from datetime import date
+
+        td = date(2026, 11, 1)
+        dates = [date(2026, 10, 30), date(2026, 11, 1), date(2026, 11, 5)]
+        assert self._fallback_date(td, dates) == td
+
+    def test_no_exact_uses_latest_before(self):
+        from datetime import date
+
+        td = date(2026, 11, 1)
+        dates = [date(2026, 10, 29), date(2026, 10, 30)]
+        assert self._fallback_date(td, dates) == date(2026, 10, 30)
+
+    def test_no_data_before_target_returns_none(self):
+        """F12: no future fallback — must return None, not a date after target_date."""
+        from datetime import date
+
+        td = date(2026, 11, 1)
+        dates = [date(2026, 11, 2), date(2026, 11, 5)]  # all after target
+        result = self._fallback_date(td, dates)
+        assert result is None
+
+    def test_future_dates_never_selected(self):
+        from datetime import date
+
+        td = date(2026, 11, 1)
+        dates = [date(2026, 10, 30), date(2026, 11, 3), date(2026, 11, 10)]
+        result = self._fallback_date(td, dates)
+        assert result is not None
+        assert result <= td
+
+
+# ── F13: consecutive dedup ───────────────────────────────────────
+
+
+class TestConsecutiveDedup:
+    """
+    F13: same-day duplicate recs must not inflate consecutive_days count.
+    """
+
+    def _count_consecutive(self, raw_dates: list, target_date) -> int:
+        """Mirror production logic with set-dedup + prev_trading_day adjacency."""
+        from src.core.trading_calendar import prev_trading_day
+
+        dates_sorted = sorted(set(raw_dates), reverse=True)
+        if not dates_sorted:
+            return 0
+        cnt = 1
+        for i in range(1, len(dates_sorted)):
+            if prev_trading_day(dates_sorted[i - 1]) == dates_sorted[i]:
+                cnt += 1
+            else:
+                break
+        return cnt
+
+    def test_single_date_is_1(self):
+        from datetime import date
+
+        assert self._count_consecutive([date(2026, 11, 1)], date(2026, 11, 1)) == 1
+
+    def test_duplicate_date_counts_as_1_not_2(self):
+        """F13: two entries on same date → consecutive = 1, not 2."""
+        from datetime import date
+
+        d = date(2026, 11, 1)
+        result = self._count_consecutive([d, d], d)
+        assert result == 1
+
+    def test_non_adjacent_dates_break_streak(self):
+        """Gap of 2+ trading days breaks consecutive streak."""
+        from datetime import date
+
+        # Nov 1 and Oct 29 are not adjacent trading days (Oct 30/31 weekend)
+        # but Oct 28 and Oct 29 are adjacent; with Nov 1, there's a gap
+        # Use widely separated dates to guarantee a break regardless of calendar
+        d1 = date(2026, 11, 1)
+        d2 = date(2026, 10, 1)
+        result = self._count_consecutive([d1, d2], d1)
+        assert result == 1  # gap breaks streak

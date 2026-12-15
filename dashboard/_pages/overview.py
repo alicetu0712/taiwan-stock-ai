@@ -21,6 +21,7 @@ from dashboard.loaders import (
     load_market_health,
     load_pipeline_funnel,
     load_pipeline_status_for_date,
+    load_recommendations_state,
     load_report,
     load_stock_names,
     load_stock_prices,
@@ -825,7 +826,7 @@ def render_rec_card(
             entry_high=r.get("entry_high"),
             stop_price=r.get("stop_price"),
             target1=r.get("target1"),
-            signal_date=r.get("rec_date") or r.get("price_date"),
+            signal_date=r.get("rec_date"),  # F9: no fallback; missing date = no valid signal
             live_price=_lp,
             live_price_time=_lt,
             quote_quality=_qq,
@@ -2203,6 +2204,8 @@ def page_today(selected_date: date) -> None:
     stock_names = load_stock_names()
     stock_prices = load_stock_prices()
     recs = load_db_recommendations(selected_date)
+    # F11: check rec state early so fallback sections can respect DATA_UNAVAILABLE guard
+    _rec_state = load_recommendations_state(selected_date)
 
     for r in recs:
         if not r.get("name"):
@@ -2329,24 +2332,39 @@ def page_today(selected_date: date) -> None:
                     f"市場今日可能高度集中，建議交叉確認是否為整體行情性現象。"
                 )
 
-    if not recs and report:
+    # F11: gated fallback — DATA_UNAVAILABLE blocks ALL report/AnalysisResult fallbacks.
+    _guard_active = _rec_state["status"] == "data_unavailable"
+    if _guard_active and not recs:
+        st.error(
+            "🔒 **大盤資料不足（DATA_UNAVAILABLE）**：0050 有效收盤數據不足60筆，"
+            "無法可靠判斷市場方向。正式推薦已由 MARKET_DATA_GUARD 抑制。"
+            "日報及候選分析結果不代表正式推薦，不得視為進場依據。"
+        )
+    elif not recs and _rec_state["status"] == "not_scheduled":
+        st.info("📅 今日排程尚未執行，或執行時資料尚未就緒。請稍後再查看。")
+    elif not recs and _rec_state["status"] == "query_failed":
+        st.warning("⚠️ 推薦資料查詢失敗，請確認資料庫連線狀態。")
+
+    # F11: report reference — only shown when guard is NOT active; never labeled 核心推薦
+    report_recs: list = []
+    if not recs and not _guard_active and report:
         recs_section = re.search(
             r"## ③ Research Candidates.*?\n(.*?)(?=## ④|## 免責)", report, re.DOTALL
         )
         content = recs_section.group(1) if recs_section else ""
-        recs = parse_recs_from_report(content)
-        for r in recs:
+        report_recs = parse_recs_from_report(content)
+        for r in report_recs:
             if r.get("price") is None:
                 r["price"] = stock_prices.get(r.get("sid", ""))
 
-    is_fallback = False
-    if not recs and not results_df.empty:
-        is_fallback = True
+    # F11: AnalysisResult fallback — only shown when guard is NOT active
+    analysis_fallback_recs: list = []
+    if not recs and not _guard_active and results_df is not None and not results_df.empty:
         top_df = results_df.head(8)
         for _, row in top_df.iterrows():
             sid = row["stock_id"]
             name = row.get("name") or stock_names.get(sid) or ""
-            recs.append(
+            analysis_fallback_recs.append(
                 {
                     "name": name,
                     "sid": sid,
@@ -2367,20 +2385,8 @@ def page_today(selected_date: date) -> None:
                 }
             )
 
-    if recs:
-        if is_fallback:
-            st.markdown(
-                f'<div class="section-title">分析宇宙（{len(recs)} 檔，未達推薦門檻）</div>',
-                unsafe_allow_html=True,
-            )
-            st.caption(
-                "⚠️ 本日無符合條件的推薦標的（total_score < 65 或 confidence < 70%），以下為分析分數最高的股票，僅供參考。"
-            )
-        else:
-            st.markdown(
-                f'<div class="section-title">核心推薦（{len(recs)} 檔）</div>',
-                unsafe_allow_html=True,
-            )
+    def _render_rec_list(rec_list: list) -> None:
+        """共用：載入 regime/portfolio/live prices，分兩欄渲染 rec cards。"""
         current_regime = load_current_regime()
         try:
             from dashboard.loaders import load_portfolio_exposure as _lpe
@@ -2388,9 +2394,6 @@ def page_today(selected_date: date) -> None:
             portfolio_exposure = _lpe()
         except Exception:
             portfolio_exposure = {}
-        # Live Entry Assessment: batch-fetch prices + avg volumes once per render.
-        # During market hours a fragment refreshes only this section every 30s
-        # (no full-page rerun → no page fading / flickering).
         _in_hours = _is_market_hours_cst()
         if _in_hours:
             st.caption(
@@ -2399,23 +2402,22 @@ def page_today(selected_date: date) -> None:
             )
         else:
             st.caption("⚪ 非交易時段：顯示最近一次取得的行情資料。")
-
-        _rec_sids = tuple(
+        _sids = tuple(
             r.get("sid") or r.get("stock_id", "")
-            for r in recs
+            for r in rec_list
             if r.get("sid") or r.get("stock_id")
         )
 
-        def _render_live_section():
+        def _inner():
             try:
                 from dashboard.loaders import load_avg_volumes as _lav
                 from dashboard.loaders import load_live_prices as _llp
 
-                _lp = _llp(_rec_sids) if _in_hours else {}
-                _av = _lav(_rec_sids)
+                _lp = _llp(_sids) if _in_hours else {}
+                _av = _lav(_sids)
             except Exception:
                 _lp, _av = {}, {}
-            _cols = [recs[i::2] for i in range(2)]
+            _cols = [rec_list[i::2] for i in range(2)]
             _cl, _cr = st.columns(2)
             for _rec in _cols[0]:
                 with _cl:
@@ -2426,12 +2428,42 @@ def page_today(selected_date: date) -> None:
 
         if _in_hours:
             try:
-                st.fragment(run_every=30)(_render_live_section)()
+                st.fragment(run_every=30)(_inner)()
             except Exception:
-                _render_live_section()
+                _inner()
         else:
-            _render_live_section()
-    else:
+            _inner()
+
+    if recs:
+        # F11: only formal DB recs qualify as 核心推薦
+        st.markdown(
+            f'<div class="section-title">核心推薦（{len(recs)} 檔）</div>',
+            unsafe_allow_html=True,
+        )
+        _render_rec_list(recs)
+    elif report_recs:
+        # F11: report reference — explicitly NOT core recommendations
+        st.markdown(
+            f'<div class="section-title">日報研究參考（{len(report_recs)} 檔）</div>',
+            unsafe_allow_html=True,
+        )
+        st.caption(
+            "📄 以下內容來自當日研究報告文字解析，並未通過完整 V8 策略篩選，"
+            "不屬於正式推薦，僅供閱讀參考。請勿據此做出交易決策。"
+        )
+        _render_rec_list(report_recs)
+    elif analysis_fallback_recs:
+        # F11: AnalysisResult fallback — 分析宇宙，明確標示未達推薦門檻
+        st.markdown(
+            f'<div class="section-title">分析宇宙（{len(analysis_fallback_recs)} 檔，未達推薦門檻）</div>',
+            unsafe_allow_html=True,
+        )
+        st.caption(
+            "⚠️ 本日無符合條件的推薦標的（total_score < 65 或 confidence < 70%），"
+            "以下為分析分數最高的股票，僅供參考。"
+        )
+        _render_rec_list(analysis_fallback_recs)
+    elif not _guard_active and _rec_state["status"] not in ("not_scheduled", "query_failed"):
         st.info("今日尚無分析資料，請先執行分析。")
 
     # ── 進場候選追蹤池 ────────────────────────────────────────

@@ -534,6 +534,9 @@ def load_db_recommendations(target_date: date) -> list:
         rec_ids = [r.stock_id for r in recs_rows]
         # A1: only load position monitor rows for rec stocks; only the 3 columns used by UI.
         # Skips mc_result JSONB (~10 KB/row) which is never read by this function.
+        # F10: match PositionMonitor by both stock_id AND signal_date = target_date to avoid
+        # mixing trading plans from different signal dates for the same stock.
+        # If no row matches the exact signal_date, the UI shows missing data (no cross-use).
         pm_map: dict = {}
         if rec_ids:
             pm_rows = s.execute(
@@ -544,6 +547,7 @@ def load_db_recommendations(target_date: date) -> list:
                     PositionMonitor.position_pct,
                 ).where(
                     PositionMonitor.stock_id.in_(rec_ids),
+                    PositionMonitor.signal_date == target_date,
                     PositionMonitor.status.in_(("pending_open", "active")),
                 )
             ).all()
@@ -602,9 +606,10 @@ def load_db_recommendations(target_date: date) -> list:
                     .order_by(Recommendation.stock_id, Recommendation.date.desc())
                 ).all()
                 s2.close()
-                hist: dict = defaultdict(list)
+                # F13: deduplicate same-date entries before consecutive calculation
+                hist: dict = defaultdict(set)
                 for sid, d in past_rows:
-                    hist[sid].append(d)
+                    hist[sid].add(d)
                 from src.core.trading_calendar import prev_trading_day as _ptd
 
                 for sid, dates in hist.items():
@@ -1048,12 +1053,14 @@ def load_market_breadth(target_date) -> dict:
         from src.database import get_session
 
         s = get_session()
+        # F12: fallback is bounded to dates <= target_date to prevent future-data leakage.
+        # If no data exists on or before target_date, return {} instead of using global MAX.
         r = s.execute(
             text("""
                 WITH chosen AS (
                     SELECT COALESCE(
                         (SELECT date FROM daily_prices WHERE date = :dt LIMIT 1),
-                        (SELECT MAX(date) FROM daily_prices)
+                        (SELECT MAX(date) FROM daily_prices WHERE date <= :dt)
                     ) AS d
                 )
                 SELECT
@@ -1064,7 +1071,7 @@ def load_market_breadth(target_date) -> dict:
                     COUNT(*) FILTER (WHERE dp.change_pct IS NULL),
                     COUNT(*)
                 FROM daily_prices dp, chosen c
-                WHERE dp.date = c.d
+                WHERE dp.date = c.d AND c.d IS NOT NULL
                 GROUP BY c.d
             """),
             {"dt": str(target_date)},
