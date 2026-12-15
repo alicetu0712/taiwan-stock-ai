@@ -1364,7 +1364,7 @@ def render_rec_card(
                 f"border-radius:6px;padding:5px 8px;text-align:center'>"
                 f"<div style='font-size:0.56rem;color:#2e7d32;font-weight:600'>T2</div>"
                 f"<div style='font-size:0.82rem;font-weight:800;color:#2e7d32'>"
-                f"{t2:.1f if t2 else 'N/A'}</div>"
+                f"{t2:.1f}</div>"
                 f"<div style='font-size:0.56rem;color:#2e7d32'>"
                 f"{_fmt(_t2_pct, '%') if _t2_pct and _t2_pct > 0 else 'N/A'}</div></div>"
                 if t2
@@ -1390,7 +1390,7 @@ def render_rec_card(
   </div>
 </div>
 <div style='font-size:0.58rem;color:#aaa;margin-top:4px'>
-  試算僅供參考，不影響原始計畫。停損 {stop_p:.1f}，原訂進場 {entry_low:.1f if entry_low else '—'}–{entry_high:.1f if entry_high else '—'}。
+  試算僅供參考，不影響原始計畫。停損 {stop_p:.1f}，原訂進場 {f"{entry_low:.1f}" if entry_low else "—"}–{f"{entry_high:.1f}" if entry_high else "—"}。
 </div>""")
 
     # ── K線與情境分析 (D1-D4) ─────────────────────────────────────────────────
