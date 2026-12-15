@@ -134,5 +134,58 @@ Dec14 管線執行了 4 個 candidate_strategy_signals（OPP=3, C1/C2/C3=0）。
 
 ---
 
+---
+
+## BACKLOG-DB-EFFICIENCY: 資料庫傳輸效率、資料保護與架構遷移
+
+**背景**
+2026-12 月 Neon 免費方案 5GB 月公網傳輸配額已達 100%（通知日：2026-12-15）。
+根因為高頻 dashboard 查詢（`load_stock_prices()` TTL=300s 全量下載）及管線批次寫入，
+長期架構風險為歷史研究資料（Oct29–Dec14 AR/FS/Recs）僅存於 Neon，SQLite 研究表停在 Oct28。
+
+**此 Backlog 分四個階段，各須獨立授權：**
+
+### Phase A — Neon 查詢及傳輸效率優化（短期）
+1. `load_stock_prices()`：SELECT 改為只取最新日期（非全量），TTL 延長至 1800s
+2. `load_stock_names()`：分離 TWSE HTTP call 與 Stock 表查詢，避免多頁面重複觸發
+3. `load_db_recommendations()`：移除 N+1 DailyPrice 子查詢（lines 391–416），改為單一 JOIN
+4. `sync_to_neon.py sync_table()`：改為 batch UPSERT（ON CONFLICT DO UPDATE），移除 N+1 round trip
+5. 加入每日傳輸量監控（pg_stat_statements 或 Neon metrics webhook）
+
+**驗收條件**：月傳輸量降至 2GB 以內；dashboard 歷史日期查詢、K 線、均線、回測、Forward 績效功能不受損。
+
+### Phase B — 歷史資料安全匯出、備份及完整性驗證（中期）
+1. 匯出 Neon Oct29–Dec14 研究資料至本地加密備份（AR/FS/Recs/ExecLogs/candidate_strategy_signals）
+2. 完整性驗證：保留原始主鍵、唯一鍵、signal_version、locked_at、is_valid、execution_date、outcomes、candidate strategy registration、歷史資料來源及時間戳
+3. 建立 checksum 驗證流程，確保備份與 Neon 一致
+4. 備份版本控制（每月保留 1 份快照）
+
+**驗收條件**：備份完整性 checksum PASS；匯出不影響 Neon 運作；主鍵/訊號版本無損。
+
+### Phase C — SQLite-first + Neon 增量同步可行性評估（中長期）
+1. 評估 SQLite-first 模式：管線寫 SQLite，每日增量同步關鍵表至 Neon
+2. 確認哪些表可降回 SQLite（daily_prices、stocks、chip），哪些需保留 Neon（AR/FS/Recs）
+3. 評估 Neon 保留範圍最小化方案（僅同步 dashboard 必要欄位）
+4. 設計雙寫驗證：Phase B 備份完成後，才可評估此方案
+
+**阻擋因素**：Phase B 未完成前不得執行；不得修改 USE_NEON；需個別 session 明確授權。
+
+### Phase D — 本機與雲端資料一致性、Rollback 及災難復原（長期）
+1. 建立 Neon vs SQLite diff 報告（每週自動比對 key tables row count + max date）
+2. 設計 rollback 程序：Neon 不可用時，可從 Phase B 備份恢復並以 SQLite 繼續執行
+3. 災難復原測試：模擬 Neon 配額耗盡 / 服務中斷場景，驗證最小降級模式
+4. 文件化復原 SOP，紀錄各表優先序及授權要件
+
+**驗收條件**：週報 diff PASS；rollback 演練 PASS；SOP 文件完整。
+
+**全域限制（適用四個 Phase）**
+- 不升級付費方案；不刪除歷史資料；不重跑歷史 Pipeline
+- 不修改 V8、RC2、候選策略；不補造正式訊號
+- 不破壞歷史日期查詢、K 線、均線、回測、Forward 績效、金融分析功能
+- 不將預估流量節省視為已驗證成果——所有優化效果均需實測後更新本文件
+- Claude Financial Agent 工具包整合及金融因子研究計畫不因本 Backlog 取消
+
+---
+
 > 以上所有項目均為 **NOT_IMPLEMENTED**。  
 > 實作須在個別 session 中明確授權，並通過所有安全 Gates 後才可進行。
