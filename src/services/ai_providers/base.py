@@ -40,6 +40,9 @@ class AIResearchResult:
     watch_next: str = ""  # 9. 接下來需要觀察什麼
     data_sources: str = ""  # 資料來源及更新時間
 
+    # Research quality: COMPREHENSIVE / STANDARD / MINIMAL / DATA_POOR
+    research_quality: str = "DATA_POOR"
+
     # Metadata
     provider: str = "unknown"
     model_version: str = "unknown"
@@ -124,6 +127,15 @@ class StockDataContext:
     # Company events (recent MOPS announcements)
     recent_events: list = field(default_factory=list)  # list of dicts
     has_events: bool = False
+
+    # RS60: 60-day price return vs as_of_date (absolute, not vs benchmark)
+    rs60_pct: Optional[float] = None  # (close_today - close_60td_ago) / close_60td_ago × 100
+
+    # Chip staleness: calendar days since chip_date
+    chip_days_stale: Optional[int] = None  # None = no chip data
+
+    # Factor snapshot (PIT dict for cache key and display)
+    factor_snapshot: dict = field(default_factory=dict)
 
     # Margin trading (融資融券) — latest date
     margin_date: Optional[str] = None

@@ -128,8 +128,10 @@ class MockProvider(BaseAIProvider):
             sig_str = ctx.trade_signal or "—"
             score_str = f"{ctx.total_score:.0f}分" if ctx.total_score else "—"
             vol_str = f"{ctx.volume_ratio:.1f}x" if ctx.volume_ratio else "—"
+            rs60_str = _fmt_pct(ctx.rs60_pct, "") if ctx.rs60_pct is not None else ""
+            rs60_note = f"，RS60 {rs60_str}" if rs60_str else ""
             tech_text = (
-                f"收盤 {close_str}，MA20 乖離 {ma20_str}，MA60 乖離 {ma60_str}。"
+                f"收盤 {close_str}，MA20 乖離 {ma20_str}，MA60 乖離 {ma60_str}{rs60_note}。"
                 f"型態：{setup_str}，訊號：{sig_str}，評分 {score_str}，相對量能 {vol_str}。"
             )
             facts.append(
@@ -150,6 +152,8 @@ class MockProvider(BaseAIProvider):
             chip_text = f"{ctx.chip_date}：" + "，".join(chip_parts) + "。"
             if ctx.chip_7d_foreign is not None:
                 chip_text += f" 外資7日累計 {ctx.chip_7d_foreign:+,.0f}張。"
+            if ctx.chip_days_stale is not None and ctx.chip_days_stale > 5:
+                chip_text += f" ⚠️ 籌碼資料已 {ctx.chip_days_stale} 天未更新，請注意時效性。"
             facts.append(FactItem(chip_text, "institutional_data", ctx.chip_date))
         else:
             chip_text = "DATA_INSUFFICIENT：三大法人資料僅含 Oct-Dec 2026 區間。"

@@ -108,6 +108,9 @@ def _context_hash(ctx: StockDataContext) -> str:
         "short_ratio": ctx.short_ratio,
         "rev_history_len": len(ctx.rev_history),
         "rev_history_latest": ctx.rev_history[0].get("yoy") if ctx.rev_history else None,
+        # Phase D fields: RS60, chip staleness
+        "rs60_pct": ctx.rs60_pct,
+        "chip_days_stale": ctx.chip_days_stale,
     }
     return hashlib.md5(
         json.dumps(fields, sort_keys=True, default=str).encode()
@@ -327,6 +330,12 @@ def build_context(stock_id: str, as_of: Optional[date] = None) -> StockDataConte
                             else None
                         )
 
+            # RS60: 60-trading-day return (use last 65 daily_prices already fetched)
+            if len(ma60_row) >= 61:
+                closes = [float(r[1]) for r in ma60_row if r[1] is not None]
+                if len(closes) >= 61 and closes[60] and closes[60] > 0:
+                    ctx.rs60_pct = round((closes[0] - closes[60]) / closes[60] * 100, 2)
+
             # Financials: prefer quarterly if available, else annual (Q0)
             fq = s.execute(
                 text("""
@@ -468,6 +477,31 @@ def build_context(stock_id: str, as_of: Optional[date] = None) -> StockDataConte
                 if ctx.margin_balance and ctx.margin_balance > 0 and ctx.short_balance is not None:
                     ctx.short_ratio = round(ctx.short_balance / ctx.margin_balance * 100, 1)
 
+            # Chip staleness: calendar days since chip_date vs as_of
+            if ctx.chip_date:
+                try:
+                    chip_dt = date.fromisoformat(ctx.chip_date)
+                    ctx.chip_days_stale = (as_of - chip_dt).days
+                except ValueError:
+                    pass
+
+            # Factor snapshot PIT: collect all computed factors
+            ctx.factor_snapshot = {
+                k: v for k, v in {
+                    "rs60_pct": ctx.rs60_pct,
+                    "ma20_gap_pct": ctx.ma20_gap_pct,
+                    "ma60_gap_pct": ctx.ma60_gap_pct,
+                    "volume_ratio": ctx.volume_ratio,
+                    "total_score": ctx.total_score,
+                    "setup_type": ctx.setup_type,
+                    "chip_7d_foreign": ctx.chip_7d_foreign,
+                    "short_ratio": ctx.short_ratio,
+                    "rev_yoy": ctx.rev_yoy,
+                    "fin_roe": ctx.fin_roe,
+                    "chip_days_stale": ctx.chip_days_stale,
+                }.items() if v is not None
+            }
+
         finally:
             s.close()
 
@@ -479,6 +513,28 @@ def build_context(stock_id: str, as_of: Optional[date] = None) -> StockDataConte
         )
 
     return ctx
+
+
+def _research_quality(ctx: StockDataContext) -> str:
+    """
+    Classify analysis quality by number of data sources available.
+    COMPREHENSIVE ≥4 sources, STANDARD=3, MINIMAL=2, DATA_POOR ≤1.
+    """
+    sources = sum([
+        ctx.has_technical,
+        ctx.has_financials,
+        ctx.has_revenue,
+        ctx.has_chip,
+        ctx.has_margin,
+        ctx.has_events,
+    ])
+    if sources >= 4:
+        return "COMPREHENSIVE"
+    if sources == 3:
+        return "STANDARD"
+    if sources == 2:
+        return "MINIMAL"
+    return "DATA_POOR"
 
 
 # ── Main Service ──────────────────────────────────────────────────────────────
@@ -541,6 +597,7 @@ def analyze(
         provider = MockProvider()
 
     result = provider.analyze(ctx)
+    result.research_quality = _research_quality(ctx)
     set_cache(result, data_hash)
     return result
 

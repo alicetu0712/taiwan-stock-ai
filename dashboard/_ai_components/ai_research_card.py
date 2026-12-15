@@ -202,9 +202,22 @@ def render_ai_research_card(
         else:
             badge = _claude_badge()
 
+        quality_color = {
+            "COMPREHENSIVE": "#2e7d32",
+            "STANDARD": "#1565c0",
+            "MINIMAL": "#e65100",
+            "DATA_POOR": "#c62828",
+        }.get(result.research_quality, "#9e9e9e")
+        quality_badge = (
+            f'<span style="margin-left:6px;padding:1px 5px;border-radius:3px;'
+            f'background:{quality_color};color:#fff;font-size:0.58rem">'
+            f"{result.research_quality}</span>"
+            if result.research_quality
+            else ""
+        )
         provider_line = (
             f'<div style="font-size:0.62rem;color:#9e9e9e;margin-bottom:8px">'
-            f"基準日：{result.as_of_date}{badge}"
+            f"基準日：{result.as_of_date}{badge}{quality_badge}"
             f"</div>"
         )
 
