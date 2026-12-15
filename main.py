@@ -48,6 +48,8 @@ logging.basicConfig(
 )
 logger = logging.getLogger("main")
 
+MARKET_DATA_GUARD_VERSION = "v1.0"
+
 
 def _persist_chip_data(session, inst_df, trade_date) -> int:
     """持久化當日法人資料至 institutional_data（冪等，不覆蓋既有有效資料）。"""
@@ -823,6 +825,7 @@ def run_pipeline(trade_date: date = None, dry_run: bool = False, force: bool = F
         # ※ 此 ±3% 判斷與 dashboard get_current_regime()（斜率+位置雙條件）為兩套獨立邏輯
         bear_mode = False
         caution_mode = False
+        data_unavailable_mode = False
         try:
             from src.database import DailyPrice as DP60
 
@@ -849,13 +852,32 @@ def run_pipeline(trade_date: date = None, dry_run: bool = False, force: bool = F
                 logger.info(
                     f"[Step 8] 大盤方向：0050={current_0050:.2f} MA60={ma60:.2f} → {mode_str}"
                 )
+            else:
+                data_unavailable_mode = True
+                logger.error(
+                    f"[Step 8] MARKET_DATA_GUARD {MARKET_DATA_GUARD_VERSION}: "
+                    f"0050 資料不足（{len(rows_0050)} 筆 < 30）→ DATA_UNAVAILABLE，正式推薦抑制"
+                )
         except Exception as e:
-            logger.warning(f"[Step 8] 大盤方向判斷失敗（{e}），預設多頭模式")
+            data_unavailable_mode = True
+            logger.error(
+                f"[Step 8] MARKET_DATA_GUARD {MARKET_DATA_GUARD_VERSION}: "
+                f"大盤方向判斷失敗（{e}）→ DATA_UNAVAILABLE，正式推薦抑制"
+            )
 
-        market_regime = "bear" if bear_mode else ("neutral" if caution_mode else "bull")
-        top_recs, no_rec_reason = decision.select_top_n(
-            candidates, bear_mode=bear_mode, caution_mode=caution_mode
-        )
+        if data_unavailable_mode:
+            market_regime = "data_unavailable"
+            top_recs = []
+            no_rec_reason = f"大盤資料不足，無法判斷市場方向（MARKET_DATA_GUARD {MARKET_DATA_GUARD_VERSION}）"
+            logger.warning(
+                f"[Step 8] MARKET_DATA_GUARD {MARKET_DATA_GUARD_VERSION}: "
+                "正式推薦已抑制，候選分析結果保留"
+            )
+        else:
+            market_regime = "bear" if bear_mode else ("neutral" if caution_mode else "bull")
+            top_recs, no_rec_reason = decision.select_top_n(
+                candidates, bear_mode=bear_mode, caution_mode=caution_mode
+            )
 
         # 標記正式推薦的分級，並計算「觀察名單」（未達正式推薦但當日相對最強者）
         for rec in top_recs:

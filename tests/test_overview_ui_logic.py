@@ -312,3 +312,85 @@ class TestBannerSemantics:
 
     def test_neutral_regime_label_chinese(self):
         assert self._h_regime_lbl("neutral") == "中性"
+
+
+# ── P0-A: MARKET_DATA_GUARD Step-8 fail-closed 邏輯 ──────────────
+
+
+class TestMarketDataGuard:
+    """
+    main.py Step 8: 當 0050 資料不足或查詢失敗時應進入 DATA_UNAVAILABLE，
+    fail-closed（抑制正式推薦），不得靜默回落到多頭模式。
+    """
+
+    GUARD_VERSION = "v1.0"
+
+    def _run_step8(self, row_count: int, raise_exc: Exception | None = None):
+        """
+        模擬 main.py Step 8 核心邏輯（提取為純函式，不需 DB）。
+        回傳 (market_regime, top_recs_suppressed, data_unavailable_mode)。
+        """
+        bear_mode = False
+        caution_mode = False
+        data_unavailable_mode = False
+
+        if raise_exc is not None:
+            data_unavailable_mode = True
+        elif row_count < 30:
+            data_unavailable_mode = True
+        else:
+            closes = [100.0] * row_count
+            ma60 = sum(closes) / len(closes)
+            current = closes[0]
+            deviation_pct = (current - ma60) / ma60 * 100
+            if deviation_pct < -3.0:
+                bear_mode = True
+            elif deviation_pct < 3.0:
+                caution_mode = True
+
+        if data_unavailable_mode:
+            market_regime = "data_unavailable"
+            top_recs_suppressed = True
+        else:
+            market_regime = "bear" if bear_mode else ("neutral" if caution_mode else "bull")
+            top_recs_suppressed = False
+
+        return market_regime, top_recs_suppressed, data_unavailable_mode
+
+    def test_zero_rows_triggers_data_unavailable(self):
+        regime, suppressed, unavail = self._run_step8(0)
+        assert unavail is True
+        assert regime == "data_unavailable"
+
+    def test_insufficient_rows_suppresses_top_recs(self):
+        _, suppressed, _ = self._run_step8(29)
+        assert suppressed is True
+
+    def test_exactly_30_rows_does_not_trigger_guard(self):
+        _, _, unavail = self._run_step8(30)
+        assert unavail is False
+
+    def test_exception_triggers_data_unavailable(self):
+        regime, suppressed, unavail = self._run_step8(60, raise_exc=RuntimeError("DB timeout"))
+        assert unavail is True
+        assert regime == "data_unavailable"
+        assert suppressed is True
+
+    def test_exception_does_not_default_to_bull(self):
+        regime, _, _ = self._run_step8(60, raise_exc=RuntimeError("connection refused"))
+        assert regime != "bull"
+
+    def test_insufficient_rows_does_not_default_to_bull(self):
+        regime, _, _ = self._run_step8(10)
+        assert regime != "bull"
+
+    def test_sufficient_rows_produces_valid_regime(self):
+        regime, suppressed, unavail = self._run_step8(60)
+        assert regime in ("bear", "neutral", "bull")
+        assert suppressed is False
+        assert unavail is False
+
+    def test_guard_version_constant_is_defined(self):
+        from main import MARKET_DATA_GUARD_VERSION
+
+        assert MARKET_DATA_GUARD_VERSION == self.GUARD_VERSION
