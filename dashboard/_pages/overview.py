@@ -292,12 +292,12 @@ def _render_trading_reference(
     # Pre-compute PARTIAL badge to avoid inline conditional in f-string
     if pipeline_status not in ("SUCCESS", "UNKNOWN", "PENDING"):
         _pt_badge = (
-            '<div>'
+            "<div>"
             '<div style="font-size:15px;color:rgba(255,255,255,0.5);margin-bottom:5px">排程狀態</div>'
             '<div style="font-size:13px;font-weight:700;color:#ffb74d;'
-            'background:rgba(255,183,77,0.15);padding:3px 8px;border-radius:5px;'
+            "background:rgba(255,183,77,0.15);padding:3px 8px;border-radius:5px;"
             'border:1px solid rgba(255,183,77,0.3);display:inline-block">'
-            '⚠ 觀察訊號（排程超時）</div></div>'
+            "⚠ 觀察訊號（排程超時）</div></div>"
         )
     else:
         _pt_badge = ""
@@ -1932,9 +1932,8 @@ def page_today(selected_date: date) -> None:
             up_display = f"{_cb_up:,}"
             down_display = f"{_cb_down:,}"
             _breadth_ok = True
-            _bdth_extra = (
-                f"平 {_cb_flat:,}　涵蓋 {_cb_analyzed:,}/{_cb_total:,} 檔　計算自股價資料庫"
-                + (f"（{_cb_date}，非即日）" if _cb_date != str(selected_date) else "")
+            _bdth_extra = f"平 {_cb_flat:,}　涵蓋 {_cb_analyzed:,}/{_cb_total:,} 檔　計算自股價資料庫" + (
+                f"（{_cb_date}，非即日）" if _cb_date != str(selected_date) else ""
             )
     elif not _breadth_suspect and _up_raw is not None:
         up_display = _up_raw
@@ -1986,36 +1985,41 @@ def page_today(selected_date: date) -> None:
     st.html(
         f'<div class="market-card">'
         f'<div style="display:flex;justify-content:space-between;align-items:flex-start">'
-        f'<div>'
+        f"<div>"
         f'<div style="font-size:0.75rem;opacity:0.7">加權指數</div>'
         f'<div class="index-val">{idx_val}</div>'
         f'<div class="index-chg" style="color:{chg_color}">{idx_chg}</div>'
-        f'</div>'
+        f"</div>"
         f'<div style="text-align:right">'
         f'<div style="font-size:0.75rem;opacity:0.7">市場情緒</div>'
         f'<div style="font-size:1.1rem;font-weight:700;margin-top:4px">{sentiment_html}</div>'
         f'<div style="font-size:0.75rem;opacity:0.7;margin-top:4px">漲 {up_display} / 跌 {down_display}</div>'
-        f'{breadth_note}'
-        f'</div>'
-        f'</div>'
+        f"{breadth_note}"
+        f"</div>"
+        f"</div>"
         f'<div class="market-meta">{selected_date} · 資料日期：{selected_date} · AI Taiwan Equity Research v6.8</div>'
-        f'</div>'
+        f"</div>"
     )
 
     _stat_status_icon = (
-        "✅" if status == "success"
-        else "❌" if status == "failed"
-        else "⚠️" if status == "PARTIAL_TIMEOUT"
-        else "—"
+        "✅"
+        if status == "success"
+        else (
+            "❌" if status == "failed" else "⚠️" if status == "PARTIAL_TIMEOUT" else "—"
+        )
     )
-    _stat_status_lbl = "PARTIAL / TIMEOUT" if status == "PARTIAL_TIMEOUT" else "執行狀態"
+    _stat_status_lbl = (
+        "PARTIAL / TIMEOUT" if status == "PARTIAL_TIMEOUT" else "執行狀態"
+    )
 
     _analyzed_display = (
-        "—/未記錄" if (status == "PARTIAL_TIMEOUT" and analyzed == 0)
+        "—/未記錄"
+        if (status == "PARTIAL_TIMEOUT" and analyzed == 0)
         else str(analyzed) if analyzed else "—"
     )
     _qualified_display = (
-        "—" if (status == "PARTIAL_TIMEOUT" and qualified == 0)
+        "—"
+        if (status == "PARTIAL_TIMEOUT" and qualified == 0)
         else str(qualified) if qualified else "—"
     )
 
@@ -2025,10 +2029,12 @@ def page_today(selected_date: date) -> None:
         f'<div class="stat-box"><div class="stat-val">{_qualified_display}</div><div class="stat-lbl">通過篩選</div></div>'
         f'<div class="stat-box"><div class="stat-val" style="color:#764ba2">{recs_cnt}</div><div class="stat-lbl">核心推薦</div></div>'
         f'<div class="stat-box"><div class="stat-val" style="font-size:1.4rem">{_stat_status_icon}</div><div class="stat-lbl">{_stat_status_lbl}</div></div>'
-        f'</div>'
+        f"</div>"
     )
     if status == "PARTIAL_TIMEOUT" and not results_df.empty:
-        st.caption(f"{len(results_df):,} 已入庫分析結果（AR）；管線超時，非完整正式執行。")
+        st.caption(
+            f"{len(results_df):,} 已入庫分析結果（AR）；管線超時，非完整正式執行。"
+        )
 
     # Phase 4: data health (pipeline status resolved above; skip redirect if DB data exists)
     if not report:

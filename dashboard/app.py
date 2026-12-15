@@ -217,7 +217,10 @@ def main() -> None:
     from dashboard._pages.research_backtest import page_research_backtest
 
     if "selected_date" not in st.session_state:
-        from dashboard.loaders import load_latest_completed_date, load_latest_signal_date
+        from dashboard.loaders import (
+            load_latest_completed_date,
+            load_latest_signal_date,
+        )
         from src.core.trading_calendar import effective_trade_date
 
         try:
@@ -258,6 +261,7 @@ def main() -> None:
         # Pipeline status badge for selected date
         try:
             from dashboard.loaders import load_pipeline_status_for_date
+
             _ps = load_pipeline_status_for_date(sel_date)
             if _ps == "SUCCESS":
                 st.caption("✅ 完整執行")

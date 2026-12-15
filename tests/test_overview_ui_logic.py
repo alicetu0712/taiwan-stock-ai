@@ -4,9 +4,6 @@ test_overview_ui_logic.py — UI 渲染邏輯單元測試（不需 Streamlit / D
 覆蓋 overview.py 中的顯示變數計算邏輯，與 Streamlit 渲染層完全解耦。
 """
 
-import pytest
-
-
 # ── 漲跌家數資料缺失邏輯 ────────────────────────────────────────
 
 
@@ -21,16 +18,37 @@ class TestBreadthMissingLogic:
         return breadth.get("analyzed", 0) == 0
 
     def test_all_null_change_pct_is_missing(self):
-        breadth = {"up": 0, "down": 0, "flat": 0, "analyzed": 0, "no_data": 649, "total": 649}
+        breadth = {
+            "up": 0,
+            "down": 0,
+            "flat": 0,
+            "analyzed": 0,
+            "no_data": 649,
+            "total": 649,
+        }
         assert self._eval(breadth) is True
 
     def test_true_all_flat_is_not_missing(self):
         """真正的全平盤：analyzed > 0，不應顯示 —。"""
-        breadth = {"up": 0, "down": 0, "flat": 649, "analyzed": 649, "no_data": 0, "total": 649}
+        breadth = {
+            "up": 0,
+            "down": 0,
+            "flat": 649,
+            "analyzed": 649,
+            "no_data": 0,
+            "total": 649,
+        }
         assert self._eval(breadth) is False
 
     def test_normal_data_is_not_missing(self):
-        breadth = {"up": 300, "down": 200, "flat": 50, "analyzed": 550, "no_data": 99, "total": 649}
+        breadth = {
+            "up": 300,
+            "down": 200,
+            "flat": 50,
+            "analyzed": 550,
+            "no_data": 99,
+            "total": 649,
+        }
         assert self._eval(breadth) is False
 
     def test_missing_key_defaults_to_missing(self):
@@ -40,7 +58,14 @@ class TestBreadthMissingLogic:
 
     def test_partial_analyzed_is_not_missing(self):
         """即使只有 1 筆 analyzed，仍不算缺失。"""
-        breadth = {"up": 1, "down": 0, "flat": 0, "analyzed": 1, "no_data": 648, "total": 649}
+        breadth = {
+            "up": 1,
+            "down": 0,
+            "flat": 0,
+            "analyzed": 1,
+            "no_data": 648,
+            "total": 649,
+        }
         assert self._eval(breadth) is False
 
 
@@ -56,13 +81,15 @@ class TestStatDisplayVars:
 
     def _analyzed_display(self, status: str, analyzed: int) -> str:
         return (
-            "—/未記錄" if (status == "PARTIAL_TIMEOUT" and analyzed == 0)
+            "—/未記錄"
+            if (status == "PARTIAL_TIMEOUT" and analyzed == 0)
             else str(analyzed) if analyzed else "—"
         )
 
     def _qualified_display(self, status: str, qualified: int) -> str:
         return (
-            "—" if (status == "PARTIAL_TIMEOUT" and qualified == 0)
+            "—"
+            if (status == "PARTIAL_TIMEOUT" and qualified == 0)
             else str(qualified) if qualified else "—"
         )
 

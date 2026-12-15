@@ -147,7 +147,9 @@ def load_latest_signal_date() -> "date | None":
             s.close()
             return None
         ar_count = s.execute(
-            select(func.count()).select_from(AnalysisResult).where(AnalysisResult.date == fs_date)
+            select(func.count())
+            .select_from(AnalysisResult)
+            .where(AnalysisResult.date == fs_date)
         ).scalar()
         s.close()
         return fs_date if (ar_count and ar_count > 0) else None

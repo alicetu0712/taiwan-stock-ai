@@ -200,7 +200,9 @@ class TestLoadLatestSignalDate:
         mock_st.cache_data = MagicMock(return_value=lambda f: f)
         from dashboard.loaders import load_latest_signal_date
 
-        with patch("dashboard.loaders.load_latest_signal_date.__wrapped__", create=True):
+        with patch(
+            "dashboard.loaders.load_latest_signal_date.__wrapped__", create=True
+        ):
             pass
         assert callable(load_latest_signal_date)
 
@@ -209,13 +211,18 @@ class TestLoadLatestSignalDate:
         """函數存在且可被 import。"""
         mock_st.cache_data = MagicMock(return_value=lambda f: f)
         from dashboard.loaders import load_latest_signal_date
+
         assert callable(load_latest_signal_date)
 
     @patch("dashboard.loaders.st")
     def test_distinct_from_load_latest_completed_date(self, mock_st):
         """兩個函數為獨立實作，不得互相混用。"""
         mock_st.cache_data = MagicMock(return_value=lambda f: f)
-        from dashboard.loaders import load_latest_completed_date, load_latest_signal_date
+        from dashboard.loaders import (
+            load_latest_completed_date,
+            load_latest_signal_date,
+        )
+
         assert load_latest_signal_date is not load_latest_completed_date
 
 
@@ -228,6 +235,7 @@ class TestLoadPipelineStatusForDate:
     def test_callable_signature(self, mock_st):
         mock_st.cache_data = MagicMock(return_value=lambda f: f)
         from dashboard.loaders import load_pipeline_status_for_date
+
         assert callable(load_pipeline_status_for_date)
 
     @patch("dashboard.loaders.st")
@@ -256,6 +264,7 @@ class TestLoadPipelineStatusForDate:
 
         # Import the unwrapped function and simulate DB error
         import dashboard.loaders as _loaders_mod
+
         orig = getattr(_loaders_mod, "load_pipeline_status_for_date")
         with patch("src.database.get_session", side_effect=Exception("db down")):
             try:
