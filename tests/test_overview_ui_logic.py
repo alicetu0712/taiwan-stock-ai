@@ -311,10 +311,36 @@ class TestMarketDataGuard:
     """
 
     GUARD_VERSION = "v1.0"
+    MA60_REQUIRED = 60
 
-    def _run_step8(self, row_count: int, raise_exc: Exception | None = None):
+    def _filter_valid_closes(self, raw_rows: list) -> list:
         """
-        模擬 main.py Step 8 核心邏輯（提取為純函式，不需 DB）。
+        F8: 模擬 main.py Step 8 有效收盤價過濾邏輯。
+        raw_rows: list of (date, close_value) tuples (None close allowed).
+        回傳 valid_closes list (唯一日期、正數、非NaN非Inf).
+        """
+        import math
+
+        dates_seen: set = set()
+        valid: list = []
+        for d, cv_raw in raw_rows:
+            if d in dates_seen:
+                continue
+            if cv_raw is None:
+                continue
+            try:
+                cv = float(cv_raw)
+            except (TypeError, ValueError):
+                continue
+            if cv <= 0 or math.isnan(cv) or math.isinf(cv):
+                continue
+            dates_seen.add(d)
+            valid.append(cv)
+        return valid
+
+    def _run_step8(self, valid_count: int, raise_exc: Exception | None = None):
+        """
+        模擬 main.py Step 8 核心邏輯（F8 更新：需 60 筆有效唯一交易日）。
         回傳 (market_regime, top_recs_suppressed, data_unavailable_mode)。
         """
         bear_mode = False
@@ -323,11 +349,11 @@ class TestMarketDataGuard:
 
         if raise_exc is not None:
             data_unavailable_mode = True
-        elif row_count < 30:
+        elif valid_count < self.MA60_REQUIRED:
             data_unavailable_mode = True
         else:
-            closes = [100.0] * row_count
-            ma60 = sum(closes) / len(closes)
+            closes = [100.0] * self.MA60_REQUIRED
+            ma60 = sum(closes) / self.MA60_REQUIRED
             current = closes[0]
             deviation_pct = (current - ma60) / ma60 * 100
             if deviation_pct < -3.0:
@@ -344,17 +370,27 @@ class TestMarketDataGuard:
 
         return market_regime, top_recs_suppressed, data_unavailable_mode
 
+    # ── F8 threshold tests ────────────────────────────────────────
+
     def test_zero_rows_triggers_data_unavailable(self):
         regime, suppressed, unavail = self._run_step8(0)
         assert unavail is True
         assert regime == "data_unavailable"
 
-    def test_insufficient_rows_suppresses_top_recs(self):
-        _, suppressed, _ = self._run_step8(29)
+    def test_59_valid_rows_triggers_guard(self):
+        """F8: 59 筆有效唯一收盤 < 60 → DATA_UNAVAILABLE（不得冒充MA60）。"""
+        _, suppressed, unavail = self._run_step8(59)
+        assert unavail is True
         assert suppressed is True
 
-    def test_exactly_30_rows_does_not_trigger_guard(self):
+    def test_30_rows_now_triggers_guard(self):
+        """F8: 30 筆曾被接受（舊邏輯 ≥30），現在 < 60 → DATA_UNAVAILABLE。"""
         _, _, unavail = self._run_step8(30)
+        assert unavail is True
+
+    def test_exactly_60_valid_rows_does_not_trigger_guard(self):
+        """F8: 60 筆有效唯一交易日收盤 → guard 不觸發。"""
+        _, _, unavail = self._run_step8(60)
         assert unavail is False
 
     def test_exception_triggers_data_unavailable(self):
@@ -376,6 +412,64 @@ class TestMarketDataGuard:
         assert regime in ("bear", "neutral", "bull")
         assert suppressed is False
         assert unavail is False
+
+    # ── F8 close-value validation tests ──────────────────────────
+
+    def test_null_close_excluded(self):
+        """None 值不得列入有效收盤。"""
+        from datetime import date as _date, timedelta as _td
+
+        rows = [(_date(2020, 1, 1) + _td(days=i), None) for i in range(60)]
+        valid = self._filter_valid_closes(rows)
+        assert len(valid) == 0
+
+    def test_zero_close_excluded(self):
+        from datetime import date as _date, timedelta as _td
+
+        rows = [(_date(2020, 1, 1) + _td(days=i), 0.0) for i in range(60)]
+        valid = self._filter_valid_closes(rows)
+        assert len(valid) == 0
+
+    def test_negative_close_excluded(self):
+        from datetime import date as _date, timedelta as _td
+
+        rows = [(_date(2020, 1, 1) + _td(days=i), -100.0) for i in range(60)]
+        valid = self._filter_valid_closes(rows)
+        assert len(valid) == 0
+
+    def test_nan_close_excluded(self):
+        from datetime import date as _date, timedelta as _td
+
+        rows = [(_date(2020, 1, 1) + _td(days=i), float("nan")) for i in range(60)]
+        valid = self._filter_valid_closes(rows)
+        assert len(valid) == 0
+
+    def test_infinity_close_excluded(self):
+        from datetime import date as _date, timedelta as _td
+
+        rows = [(_date(2020, 1, 1) + _td(days=i), float("inf")) for i in range(60)]
+        valid = self._filter_valid_closes(rows)
+        assert len(valid) == 0
+
+    def test_duplicate_dates_deduplicated(self):
+        """同日兩筆 → 只取第一筆，不重複計算。"""
+        from datetime import date as _date
+
+        d = _date(2026, 1, 1)
+        rows = [(d, 100.0), (d, 200.0)]  # same date, different values
+        valid = self._filter_valid_closes(rows)
+        assert len(valid) == 1
+        assert valid[0] == 100.0
+
+    def test_mixed_valid_invalid_rows(self):
+        """60 筆含5筆 NULL → 有效只有55筆 < 60 → 應觸發 guard。"""
+        from datetime import date as _date, timedelta as _td
+
+        rows = [(_date(2020, 1, 1) + _td(days=i), 100.0 if i < 55 else None) for i in range(60)]
+        valid = self._filter_valid_closes(rows)
+        assert len(valid) == 55
+        _, _, unavail = self._run_step8(len(valid))
+        assert unavail is True
 
     def test_guard_version_constant_is_defined(self):
         from main import MARKET_DATA_GUARD_VERSION

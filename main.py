@@ -827,18 +827,40 @@ def run_pipeline(trade_date: date = None, dry_run: bool = False, force: bool = F
         caution_mode = False
         data_unavailable_mode = False
         try:
+            import math as _math
+
             from src.database import DailyPrice as DP60
 
+            # F8: fetch 90 raw rows to ensure we can find 60 valid unique-date closes
             rows_0050 = (
                 session.query(DP60)
                 .filter(DP60.stock_id == "0050", DP60.date <= trade_date)
                 .order_by(DP60.date.desc())
-                .limit(60)
+                .limit(90)
                 .all()
             )
-            if len(rows_0050) >= 30:
-                closes_0050 = [float(r.close) for r in rows_0050 if r.close]
-                ma60 = sum(closes_0050) / len(closes_0050)
+
+            # F8: collect valid, unique-date, positive, finite close prices (desc order)
+            _dates_seen: set = set()
+            _valid_closes: list = []
+            for _row in rows_0050:
+                if _row.date in _dates_seen:
+                    continue  # deduplicate same-date DB entries
+                if _row.close is None:
+                    continue
+                try:
+                    _cv = float(_row.close)
+                except (TypeError, ValueError):
+                    continue
+                if _cv <= 0 or _math.isnan(_cv) or _math.isinf(_cv):
+                    continue  # reject non-positive / NaN / Infinity
+                _dates_seen.add(_row.date)
+                _valid_closes.append(_cv)
+
+            if len(_valid_closes) >= 60:
+                # True MA60: exactly the 60 most-recent valid closes
+                closes_0050 = _valid_closes[:60]
+                ma60 = sum(closes_0050) / 60
                 current_0050 = closes_0050[0]
                 deviation_pct = (current_0050 - ma60) / ma60 * 100
                 if deviation_pct < -3.0:
@@ -851,12 +873,14 @@ def run_pipeline(trade_date: date = None, dry_run: bool = False, force: bool = F
                     mode_str = f"多頭（偏離 MA60 {deviation_pct:+.1f}%，正常）"
                 logger.info(
                     f"[Step 8] 大盤方向：0050={current_0050:.2f} MA60={ma60:.2f} → {mode_str}"
+                    f" (有效唯一交易日: {len(_valid_closes)} 筆)"
                 )
             else:
                 data_unavailable_mode = True
                 logger.error(
                     f"[Step 8] MARKET_DATA_GUARD {MARKET_DATA_GUARD_VERSION}: "
-                    f"0050 資料不足（{len(rows_0050)} 筆 < 30）→ DATA_UNAVAILABLE，正式推薦抑制"
+                    f"0050 有效唯一交易日收盤價不足60筆（有效: {len(_valid_closes)} 筆，"
+                    f"原始rows: {len(rows_0050)}）→ DATA_UNAVAILABLE，正式推薦抑制"
                 )
         except Exception as e:
             data_unavailable_mode = True
