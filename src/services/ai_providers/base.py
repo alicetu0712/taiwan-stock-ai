@@ -33,11 +33,12 @@ class AIResearchResult:
     financials: str = ""  # 3. 公司營運（財務）
     technicals: str = ""  # 4. 技術面及籌碼
     chip_data: str = ""  # (merged into technicals display)
-    upside_factors: str = ""  # 5. 可能上漲的因素
-    downside_risks: str = ""  # 6. 可能下跌的風險
-    events: str = ""  # 7. 近期重大事件
-    watch_next: str = ""  # 8. 接下來需要觀察什麼
-    data_sources: str = ""  # 9. 資料來源及更新時間
+    margin_risk: str = ""  # 5. 融資融券變化及風險
+    upside_factors: str = ""  # 6. 可能上漲的因素
+    downside_risks: str = ""  # 7. 可能下跌的風險
+    events: str = ""  # 8. 近期重大事件
+    watch_next: str = ""  # 9. 接下來需要觀察什麼
+    data_sources: str = ""  # 資料來源及更新時間
 
     # Metadata
     provider: str = "unknown"
@@ -123,6 +124,19 @@ class StockDataContext:
     # Company events (recent MOPS announcements)
     recent_events: list = field(default_factory=list)  # list of dicts
     has_events: bool = False
+
+    # Margin trading (融資融券) — latest date
+    margin_date: Optional[str] = None
+    margin_balance: Optional[float] = None   # 融資餘額 (張)
+    margin_buy: Optional[float] = None       # 融資買進
+    margin_sell: Optional[float] = None      # 融資賣出
+    margin_balance_prev: Optional[float] = None  # previous day for change %
+    short_balance: Optional[float] = None    # 融券餘額 (張)
+    short_ratio: Optional[float] = None      # 券資比 = short_balance / margin_balance × 100
+    has_margin: bool = False
+
+    # Revenue history — last 3 months [{year, month, revenue_mn, yoy}], newest first
+    rev_history: list = field(default_factory=list)
 
     # Data quality flags
     has_financials: bool = False

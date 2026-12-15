@@ -33,6 +33,7 @@ logger = logging.getLogger(__name__)
 # Cache TTL: 24 hours
 CACHE_TTL_HOURS = 24
 MONTHLY_BUDGET_USD = float(os.environ.get("AI_RESEARCH_BUDGET_USD", "10.0"))
+DAILY_BUDGET_USD = float(os.environ.get("AI_RESEARCH_DAILY_BUDGET_USD", "2.0"))
 PROMPT_VERSION = "v1"
 _CACHE_DB = Path(__file__).parent.parent.parent / "data" / "ai_research_cache.db"
 
@@ -86,7 +87,7 @@ def _make_cache_key(
 
 
 def _context_hash(ctx: StockDataContext) -> str:
-    """Hash of data context fields that affect analysis."""
+    """Hash of data context fields that affect analysis output."""
     fields = {
         "fin_year": ctx.fin_year,
         "fin_eps": ctx.fin_eps,
@@ -101,6 +102,12 @@ def _context_hash(ctx: StockDataContext) -> str:
         "events_latest": (
             ctx.recent_events[0].get("published_at") if ctx.recent_events else None
         ),
+        # Phase B fields: margin + revenue history
+        "margin_date": ctx.margin_date,
+        "margin_balance": ctx.margin_balance,
+        "short_ratio": ctx.short_ratio,
+        "rev_history_len": len(ctx.rev_history),
+        "rev_history_latest": ctx.rev_history[0].get("yoy") if ctx.rev_history else None,
     }
     return hashlib.md5(
         json.dumps(fields, sort_keys=True, default=str).encode()
@@ -181,28 +188,38 @@ def set_cache(result: AIResearchResult, data_hash: str) -> None:
 
 
 def get_monthly_usage() -> dict:
-    """Return current month's API usage stats."""
+    """Return current month's API usage stats including daily sub-totals."""
     try:
         conn = _get_cache_conn()
-        month_start = (
-            datetime.now(timezone.utc)
-            .replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-            .isoformat()
-        )
-        row = conn.execute(
+        now = datetime.now(timezone.utc)
+        month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0).isoformat()
+        day_start = now.replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
+
+        month_row = conn.execute(
             """SELECT COUNT(*), COALESCE(SUM(input_tokens),0),
                       COALESCE(SUM(output_tokens),0), COALESCE(SUM(cost_usd),0)
                FROM ai_research_usage WHERE called_at >= ? AND provider != 'mock'""",
             (month_start,),
         ).fetchone()
+        day_row = conn.execute(
+            """SELECT COALESCE(SUM(cost_usd),0)
+               FROM ai_research_usage WHERE called_at >= ? AND provider != 'mock'""",
+            (day_start,),
+        ).fetchone()
         conn.close()
+
+        monthly_cost = round(month_row[3] or 0.0, 4)
+        daily_cost = round(day_row[0] or 0.0, 4)
         return {
-            "calls": row[0] or 0,
-            "input_tokens": row[1] or 0,
-            "output_tokens": row[2] or 0,
-            "cost_usd": round(row[3] or 0.0, 4),
+            "calls": month_row[0] or 0,
+            "input_tokens": month_row[1] or 0,
+            "output_tokens": month_row[2] or 0,
+            "cost_usd": monthly_cost,
             "budget_usd": MONTHLY_BUDGET_USD,
-            "budget_remaining_usd": round(MONTHLY_BUDGET_USD - (row[3] or 0.0), 4),
+            "budget_remaining_usd": round(MONTHLY_BUDGET_USD - monthly_cost, 4),
+            "daily_cost_usd": daily_cost,
+            "daily_budget_usd": DAILY_BUDGET_USD,
+            "daily_remaining_usd": round(DAILY_BUDGET_USD - daily_cost, 4),
         }
     except Exception as e:
         logger.warning("Usage query error: %s", e)
@@ -211,12 +228,19 @@ def get_monthly_usage() -> dict:
             "cost_usd": 0.0,
             "budget_usd": MONTHLY_BUDGET_USD,
             "budget_remaining_usd": MONTHLY_BUDGET_USD,
+            "daily_cost_usd": 0.0,
+            "daily_budget_usd": DAILY_BUDGET_USD,
+            "daily_remaining_usd": DAILY_BUDGET_USD,
         }
 
 
 def _budget_exceeded() -> bool:
+    """Return True if either daily or monthly budget is exhausted."""
     usage = get_monthly_usage()
-    return usage["cost_usd"] >= MONTHLY_BUDGET_USD
+    return (
+        usage["cost_usd"] >= MONTHLY_BUDGET_USD
+        or usage["daily_cost_usd"] >= DAILY_BUDGET_USD
+    )
 
 
 # ── Data Context Builder ───────────────────────────────────────────────────────
@@ -368,6 +392,25 @@ def build_context(stock_id: str, as_of: Optional[date] = None) -> StockDataConte
                     for r in ev_rows
                 ]
 
+            # Revenue history: last 3 months (newest first) for trend display
+            rev_hist_rows = s.execute(
+                text("""
+                    SELECT year, month, revenue, yoy_growth FROM monthly_revenue
+                    WHERE stock_id = :sid
+                    ORDER BY year DESC, month DESC LIMIT 3
+                """),
+                {"sid": stock_id},
+            ).fetchall()
+            ctx.rev_history = [
+                {
+                    "year": int(r[0]),
+                    "month": int(r[1]),
+                    "revenue_mn": float(r[2]) if r[2] else None,
+                    "yoy": float(r[3]) if r[3] is not None else None,
+                }
+                for r in rev_hist_rows
+            ]
+
             # Institutional (latest date)
             chip = s.execute(
                 text("""
@@ -397,6 +440,33 @@ def build_context(stock_id: str, as_of: Optional[date] = None) -> StockDataConte
                 ).fetchone()
                 if chip7 and chip7[0]:
                     ctx.chip_7d_foreign = float(chip7[0])
+
+            # Margin trading (融資融券): latest 2 rows for change calculation
+            margin_rows = s.execute(
+                text("""
+                    SELECT date, margin_balance, margin_buy, margin_sell,
+                           short_balance
+                    FROM margin_trading
+                    WHERE stock_id = :sid AND date <= :as_of
+                    ORDER BY date DESC LIMIT 2
+                """),
+                {"sid": stock_id, "as_of": as_of},
+            ).fetchall()
+            if margin_rows:
+                m = margin_rows[0]
+                ctx.has_margin = True
+                ctx.margin_date = str(m[0])
+                ctx.margin_balance = float(m[1]) if m[1] is not None else None
+                ctx.margin_buy = float(m[2]) if m[2] is not None else None
+                ctx.margin_sell = float(m[3]) if m[3] is not None else None
+                ctx.short_balance = float(m[4]) if m[4] is not None else None
+                if len(margin_rows) > 1:
+                    ctx.margin_balance_prev = (
+                        float(margin_rows[1][1]) if margin_rows[1][1] is not None else None
+                    )
+                # 券資比 (short_balance / margin_balance × 100)
+                if ctx.margin_balance and ctx.margin_balance > 0 and ctx.short_balance is not None:
+                    ctx.short_ratio = round(ctx.short_balance / ctx.margin_balance * 100, 1)
 
         finally:
             s.close()
@@ -446,7 +516,17 @@ def analyze(
 
     if provider_name == "claude":
         if _budget_exceeded():
-            logger.warning("Monthly budget exceeded, falling back to mock")
+            usage = get_monthly_usage()
+            if usage["daily_cost_usd"] >= DAILY_BUDGET_USD:
+                logger.warning(
+                    "Daily AI budget exceeded ($%.4f / $%.2f), falling back to mock",
+                    usage["daily_cost_usd"], DAILY_BUDGET_USD,
+                )
+            else:
+                logger.warning(
+                    "Monthly AI budget exceeded ($%.4f / $%.2f), falling back to mock",
+                    usage["cost_usd"], MONTHLY_BUDGET_USD,
+                )
             provider_name = "mock"
         else:
             from src.services.ai_providers.claude_provider import ClaudeProvider

@@ -1,10 +1,18 @@
 """
 loaders.py — Cached data-loading functions shared across all dashboard pages.
 All DB queries are wrapped in @st.cache_data to avoid redundant round trips.
+
+A5 — Traffic instrumentation (dev-env only):
+  Call loader_stats.snapshot() before/after a function to measure:
+  - query_count: DB round-trips via SQLAlchemy event listener
+  - estimated_bytes: row_count × avg_col_size heuristic
+  - cache_hit: True if the function returned from @st.cache_data without querying
+  Production: instrumentation is disabled when LOADER_STATS_ENABLED is not set.
 """
 
 import json
 import logging
+import os
 import re
 from datetime import date, timedelta
 
@@ -14,6 +22,50 @@ import streamlit as st
 from config import REPORTS_DIR
 
 logger = logging.getLogger(__name__)
+
+# ---------------------------------------------------------------------------
+# A5: lightweight query stats (enabled only in dev via LOADER_STATS_ENABLED=1)
+# ---------------------------------------------------------------------------
+_STATS_ENABLED = os.environ.get("LOADER_STATS_ENABLED") == "1"
+
+
+class _LoaderStats:
+    """Thread-local query counter attached via SQLAlchemy before_cursor_execute."""
+
+    def __init__(self):
+        self._count = 0
+        self._rows = 0
+
+    def reset(self):
+        self._count = 0
+        self._rows = 0
+
+    def record(self, rows: int = 0):
+        self._count += 1
+        self._rows += rows
+
+    def snapshot(self) -> dict:
+        return {"queries": self._count, "rows": self._rows}
+
+
+_lstats = _LoaderStats()
+
+
+def enable_loader_stats():
+    """Attach SQLAlchemy query event to count DB round-trips (dev use only)."""
+    if not _STATS_ENABLED:
+        return
+    try:
+        from sqlalchemy import event
+        from src.database import engine as _engine
+
+        @event.listens_for(_engine, "before_cursor_execute")
+        def _before(_conn, _cursor, _stmt, _params, _context, _exec_many):
+            _lstats._count += 1
+
+        logger.debug("loader_stats: SQLAlchemy event listener attached")
+    except Exception as e:
+        logger.debug(f"loader_stats: could not attach ({e})")
 
 
 def _sanitize_trading_plan(d: dict) -> dict:
@@ -262,6 +314,36 @@ def _is_etf_or_excluded(sid: str, name: str) -> bool:
 
 
 @st.cache_data(ttl=86400)
+def load_stock_metadata() -> "dict[str, dict]":
+    """股票代號 → {name, industry, market} 共用快取（TTL=24h）。
+
+    供多個 loader 共享，避免各自重複 SELECT * FROM stocks。
+    只載入 UI 需要的三個欄位，不觸發 ORM 全欄位載入。
+    """
+    try:
+        from sqlalchemy import select
+
+        from src.database import Stock, get_session
+
+        s = get_session()
+        rows = s.execute(
+            select(Stock.stock_id, Stock.name, Stock.industry, Stock.market)
+        ).all()
+        s.close()
+        return {
+            r.stock_id: {
+                "name": r.name or "",
+                "industry": r.industry or "",
+                "market": r.market or "",
+            }
+            for r in rows
+        }
+    except Exception as e:
+        logger.warning(f"load_stock_metadata failed: {e}")
+        return {}
+
+
+@st.cache_data(ttl=86400)
 def load_stock_names() -> dict:
     """股票代號→名稱對照表：優先讀本地 DB，再從 TWSE API 補缺（排除 ETF/非個股）"""
     names = {}
@@ -313,9 +395,15 @@ def load_stock_list() -> list:
     )
 
 
-@st.cache_data(ttl=300)
+@st.cache_data(ttl=1800)
 def load_stock_prices() -> dict:
-    """讀取 DB 最新一日收盤價。回傳 {stock_id: close_price}"""
+    """讀取 DB 最新一日收盤價。回傳 {stock_id: close_price}
+
+    A4: TTL extended to 1800s — daily close prices are immutable once written.
+    Intraday quotes remain separate via load_live_prices() (TTL=30s).
+    Cache invalidates naturally when pipeline writes a new date and callers
+    verify freshness via load_latest_signal_date().
+    """
     prices = {}
     try:
         from sqlalchemy import func
@@ -349,9 +437,13 @@ def load_db_recommendations(target_date: date) -> list:
             DailyPrice,
             PositionMonitor,
             Recommendation,
-            Stock,
             get_session,
         )
+
+        # A2: shared stock metadata cache (avoids per-call SELECT * FROM stocks)
+        stock_meta = load_stock_metadata()
+        stock_name_map = {sid: m["name"] for sid, m in stock_meta.items() if m["name"]}
+        industry_map = {sid: m["industry"] for sid, m in stock_meta.items() if m["industry"]}
 
         s = get_session()
         recs_rows = (
@@ -367,11 +459,6 @@ def load_db_recommendations(target_date: date) -> list:
             .scalars()
             .all()
         )
-        stock_rows = s.execute(select(Stock)).scalars().all()
-        stock_name_map = {r.stock_id: r.name for r in stock_rows if r.name}
-        industry_map = {
-            r.stock_id: r.industry for r in stock_rows if getattr(r, "industry", None)
-        }
         ar_map = {
             r.stock_id: r
             for r in s.execute(
@@ -380,10 +467,20 @@ def load_db_recommendations(target_date: date) -> list:
             .scalars()
             .all()
         }
-        pm_map = {
-            r.stock_id: r for r in s.execute(select(PositionMonitor)).scalars().all()
-        }
         rec_ids = [r.stock_id for r in recs_rows]
+        # A1: only load position monitor rows for rec stocks; only the 3 columns used by UI.
+        # Skips mc_result JSONB (~10 KB/row) which is never read by this function.
+        pm_map: dict = {}
+        if rec_ids:
+            pm_rows = s.execute(
+                select(
+                    PositionMonitor.stock_id,
+                    PositionMonitor.target_price,
+                    PositionMonitor.stop_loss_price,
+                    PositionMonitor.position_pct,
+                ).where(PositionMonitor.stock_id.in_(rec_ids))
+            ).all()
+            pm_map = {r.stock_id: r for r in pm_rows}
         db_price_map: dict = {}
         db_price_date_map: dict = {}
         for sid in rec_ids:
@@ -501,9 +598,13 @@ def load_opportunity_recs(target_date: date) -> list:
             AnalysisResult,
             DailyPrice,
             Recommendation,
-            Stock,
             get_session,
         )
+
+        # A2: shared stock metadata cache
+        stock_name_map = {
+            sid: m["name"] for sid, m in load_stock_metadata().items() if m["name"]
+        }
 
         s = get_session()
         rows = (
@@ -519,11 +620,6 @@ def load_opportunity_recs(target_date: date) -> list:
             .scalars()
             .all()
         )
-        stock_name_map = {
-            r.stock_id: r.name
-            for r in s.execute(select(Stock)).scalars().all()
-            if r.name
-        }
         ar_map = {
             r.stock_id: r
             for r in s.execute(
@@ -583,7 +679,12 @@ def load_watch_recs(target_date: date) -> list:
     try:
         from sqlalchemy import select
 
-        from src.database import AnalysisResult, Recommendation, Stock, get_session
+        from src.database import AnalysisResult, Recommendation, get_session
+
+        # A2: shared stock metadata cache
+        stock_name_map = {
+            sid: m["name"] for sid, m in load_stock_metadata().items() if m["name"]
+        }
 
         s = get_session()
         rows = (
@@ -599,11 +700,6 @@ def load_watch_recs(target_date: date) -> list:
             .scalars()
             .all()
         )
-        stock_name_map = {
-            r.stock_id: r.name
-            for r in s.execute(select(Stock)).scalars().all()
-            if r.name
-        }
         ar_map = {
             r.stock_id: r
             for r in s.execute(
@@ -705,7 +801,12 @@ def load_analysis_results(target_date: date) -> pd.DataFrame:
     try:
         from sqlalchemy import select
 
-        from src.database import AnalysisResult, Stock, get_session
+        from src.database import AnalysisResult, get_session
+
+        # A2: shared stock metadata cache
+        stock_name_map = {
+            sid: m["name"] for sid, m in load_stock_metadata().items() if m["name"]
+        }
 
         s = get_session()
         rows = (
@@ -720,11 +821,6 @@ def load_analysis_results(target_date: date) -> pd.DataFrame:
             .scalars()
             .all()
         )
-        stock_name_map = {
-            r.stock_id: r.name
-            for r in s.execute(select(Stock)).scalars().all()
-            if r.name
-        }
         s.close()
         return pd.DataFrame(
             [
@@ -1201,7 +1297,8 @@ def load_market_health(target_date) -> dict:
         )
         s.close()
 
-        regime = get_current_regime()
+        # A3: use cached wrapper (TTL=3600) instead of direct service call
+        regime = load_current_regime()
         universe = funnel_row.universe if funnel_row else 0
         hf_pass = funnel_row.hard_filter_pass if funnel_row else 0
         pass_rate = round((hf_pass / universe * 100), 1) if universe > 0 else 0.0

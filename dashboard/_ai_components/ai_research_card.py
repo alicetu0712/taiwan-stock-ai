@@ -144,9 +144,9 @@ def render_ai_research_card(
 
                 usage = get_monthly_usage()
                 if usage["calls"] > 0:
-                    st.caption(
-                        f"本月 API：${usage['cost_usd']:.3f} / ${usage['budget_usd']:.0f} USD"
-                    )
+                    day_str = f"今日 ${usage.get('daily_cost_usd', 0):.3f}/${usage.get('daily_budget_usd', 2):.0f}"
+                    month_str = f"本月 ${usage['cost_usd']:.3f}/${usage['budget_usd']:.0f}"
+                    st.caption(f"API：{day_str} · {month_str} USD")
                 else:
                     # Show if Claude is enabled
                     has_key = bool(os.environ.get("ANTHROPIC_API_KEY"))
@@ -224,6 +224,12 @@ def render_ai_research_card(
             elif result.chip_data.startswith("DATA_INSUFFICIENT") and result.technicals:
                 tech_chip += f" 籌碼：{result.chip_data}"
             sections_html += _section_html("📈 技術面及籌碼", tech_chip)
+            if result.margin_risk and not result.margin_risk.startswith(
+                "DATA_INSUFFICIENT"
+            ):
+                sections_html += _section_html(
+                    "💳 融資融券", result.margin_risk, "#e65100"
+                )
             sections_html += _section_html(
                 "⬆️ 上漲因素", result.upside_factors, "#2e7d32"
             )

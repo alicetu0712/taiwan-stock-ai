@@ -154,6 +154,27 @@ class MockProvider(BaseAIProvider):
         else:
             chip_text = "DATA_INSUFFICIENT：三大法人資料僅含 Oct-Dec 2026 區間。"
 
+        # ── 融資融券 ────────────────────────────────────────────
+        if ctx.has_margin and ctx.margin_date:
+            margin_parts = []
+            if ctx.margin_balance is not None:
+                margin_parts.append(f"融資餘額 {ctx.margin_balance:,.0f}張")
+                # Change %
+                if ctx.margin_balance_prev and ctx.margin_balance_prev > 0:
+                    chg_pct = (ctx.margin_balance - ctx.margin_balance_prev) / ctx.margin_balance_prev * 100
+                    sign = "+" if chg_pct >= 0 else ""
+                    margin_parts.append(f"（日增減 {sign}{chg_pct:.1f}%）")
+            if ctx.short_balance is not None:
+                margin_parts.append(f"融券餘額 {ctx.short_balance:,.0f}張")
+            if ctx.short_ratio is not None:
+                margin_parts.append(f"券資比 {ctx.short_ratio:.1f}%")
+                if ctx.short_ratio > 25:
+                    margin_parts.append("⚠️ 券資比偏高（>25%），軋空風險需留意")
+            margin_text = f"{ctx.margin_date}：" + "，".join(margin_parts) + "。"
+            facts.append(FactItem(margin_text, "margin_trading", ctx.margin_date))
+        else:
+            margin_text = "DATA_INSUFFICIENT：無融資融券資料（本股可能不可信用交易）。"
+
         # ── 上漲因素 ─────────────────────────────────────────────
         upside = []
         if ctx.has_revenue and ctx.rev_yoy is not None and ctx.rev_yoy > 5:
@@ -206,6 +227,8 @@ class MockProvider(BaseAIProvider):
             downside.append(
                 f"外資7日合計賣超 {abs(ctx.chip_7d_foreign):,.0f}張，主力籌碼流出。"
             )
+        if ctx.has_margin and ctx.short_ratio is not None and ctx.short_ratio > 25:
+            downside.append(f"券資比達 {ctx.short_ratio:.1f}%，融券空方壓力顯著。")
         # Always include base stop-loss reminder
         downside.append("過去134筆同類型信號研究：約75%最大回撤超過-7%，停損紀律重要。")
         downside_text = " ".join(downside)
@@ -296,6 +319,13 @@ class MockProvider(BaseAIProvider):
                 watch.append("外資是否持續買進——若連續3日以上買超，籌碼面強化。")
             else:
                 watch.append("外資是否轉為買超——目前賣超，觀察籌碼面是否改善。")
+        if ctx.has_margin and ctx.margin_balance is not None:
+            if ctx.margin_balance_prev and ctx.margin_balance_prev > 0:
+                trend = ctx.margin_balance - ctx.margin_balance_prev
+                if trend > 0:
+                    watch.append("融資餘額持續增加，注意追高風險——下跌時強迫賣壓較大。")
+                else:
+                    watch.append("融資餘額減少，停損壓力已初步釋放，觀察是否持續去化。")
         if not watch:
             watch = ["DATA_INSUFFICIENT：資料不足以提供具體觀察建議。"]
         watch_text = " ".join(f"• {w}" for w in watch)
@@ -314,6 +344,8 @@ class MockProvider(BaseAIProvider):
             sources.append(
                 f"技術面/評分（{ctx.as_of_date}，daily_prices + analysis_results）"
             )
+        if ctx.has_margin:
+            sources.append(f"融資融券（{ctx.margin_date}，margin_trading）")
         if ctx.has_events:
             sources.append(
                 f"MOPS 重大事件（最新：{ctx.recent_events[0].get('published_at', '?')}，company_events；僅 TWSE）"
@@ -335,6 +367,7 @@ class MockProvider(BaseAIProvider):
             financials=fin_section,
             technicals=tech_text,
             chip_data=chip_text,
+            margin_risk=margin_text,
             upside_factors=upside_text,
             downside_risks=downside_text,
             events=events_text,
