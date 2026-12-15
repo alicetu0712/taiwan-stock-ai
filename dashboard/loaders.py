@@ -124,6 +124,76 @@ def load_latest_completed_date() -> "date | None":
         return None
 
 
+@st.cache_data(ttl=300)
+def load_latest_signal_date() -> "date | None":
+    """Most recent forward_signals trade_date with AR batch consistency.
+
+    Returns the date even for PARTIAL pipeline runs (timeout/partial success).
+    Distinct from load_latest_completed_date() which requires execution_log success.
+    Validates batch consistency: analysis_results must also have data for the date.
+    """
+    try:
+        from sqlalchemy import func, select
+
+        from src.database import AnalysisResult, ForwardSignal, get_session
+
+        s = get_session()
+        fs_date = s.execute(
+            select(func.max(ForwardSignal.trade_date))
+            .where(ForwardSignal.model_version == "v8.0")
+            .where(ForwardSignal.is_valid.is_(True))
+        ).scalar()
+        if not fs_date:
+            s.close()
+            return None
+        ar_count = s.execute(
+            select(func.count()).select_from(AnalysisResult).where(AnalysisResult.date == fs_date)
+        ).scalar()
+        s.close()
+        return fs_date if (ar_count and ar_count > 0) else None
+    except Exception as e:
+        logger.warning(f"load_latest_signal_date: {e}")
+        return None
+
+
+@st.cache_data(ttl=300)
+def load_pipeline_status_for_date(d: "date") -> str:
+    """Returns pipeline execution status for date d.
+
+    'SUCCESS'         — execution_logs has status='success' for this date
+    'PARTIAL_TIMEOUT' — forward_signals exist but no success execution_log
+    'PENDING'         — no forward_signals found
+    'UNKNOWN'         — query error
+    """
+    try:
+        from sqlalchemy import func, select
+
+        from src.database import ExecutionLog, ForwardSignal, get_session
+
+        s = get_session()
+        success_cnt = s.execute(
+            select(func.count())
+            .select_from(ExecutionLog)
+            .where(ExecutionLog.date == d)
+            .where(ExecutionLog.status == "success")
+        ).scalar()
+        if success_cnt and success_cnt > 0:
+            s.close()
+            return "SUCCESS"
+        fs_count = s.execute(
+            select(func.count())
+            .select_from(ForwardSignal)
+            .where(ForwardSignal.trade_date == d)
+            .where(ForwardSignal.model_version == "v8.0")
+            .where(ForwardSignal.is_valid.is_(True))
+        ).scalar()
+        s.close()
+        return "PARTIAL_TIMEOUT" if (fs_count and fs_count > 0) else "PENDING"
+    except Exception as e:
+        logger.warning(f"load_pipeline_status_for_date: {e}")
+        return "UNKNOWN"
+
+
 @st.cache_data(ttl=1800)
 def load_recent_recs(days: int = 60) -> pd.DataFrame:
     try:

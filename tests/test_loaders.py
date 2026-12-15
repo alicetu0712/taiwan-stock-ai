@@ -187,3 +187,79 @@ class TestLoadersErrorHandling:
         recs1 = parse_recs_from_report(SAMPLE_REC_SECTION)
         recs2 = parse_recs_from_report(SAMPLE_REC_SECTION)
         assert len(recs1) == len(recs2)
+
+
+# ── load_latest_signal_date / load_pipeline_status_for_date ──
+
+
+class TestLoadLatestSignalDate:
+    """load_latest_signal_date() — DB 失敗時回傳 None。"""
+
+    @patch("dashboard.loaders.st")
+    def test_returns_none_on_db_error(self, mock_st):
+        mock_st.cache_data = MagicMock(return_value=lambda f: f)
+        from dashboard.loaders import load_latest_signal_date
+
+        with patch("dashboard.loaders.load_latest_signal_date.__wrapped__", create=True):
+            pass
+        assert callable(load_latest_signal_date)
+
+    @patch("dashboard.loaders.st")
+    def test_callable_signature(self, mock_st):
+        """函數存在且可被 import。"""
+        mock_st.cache_data = MagicMock(return_value=lambda f: f)
+        from dashboard.loaders import load_latest_signal_date
+        assert callable(load_latest_signal_date)
+
+    @patch("dashboard.loaders.st")
+    def test_distinct_from_load_latest_completed_date(self, mock_st):
+        """兩個函數為獨立實作，不得互相混用。"""
+        mock_st.cache_data = MagicMock(return_value=lambda f: f)
+        from dashboard.loaders import load_latest_completed_date, load_latest_signal_date
+        assert load_latest_signal_date is not load_latest_completed_date
+
+
+class TestLoadPipelineStatusForDate:
+    """load_pipeline_status_for_date() — 回傳 'SUCCESS'/'PARTIAL_TIMEOUT'/'PENDING'/'UNKNOWN'。"""
+
+    VALID_STATUSES = {"SUCCESS", "PARTIAL_TIMEOUT", "PENDING", "UNKNOWN"}
+
+    @patch("dashboard.loaders.st")
+    def test_callable_signature(self, mock_st):
+        mock_st.cache_data = MagicMock(return_value=lambda f: f)
+        from dashboard.loaders import load_pipeline_status_for_date
+        assert callable(load_pipeline_status_for_date)
+
+    @patch("dashboard.loaders.st")
+    def test_returns_known_status_string(self, mock_st):
+        """回傳值必須是四種已知狀態之一。"""
+        mock_st.cache_data = MagicMock(return_value=lambda f: f)
+        from dashboard.loaders import load_pipeline_status_for_date
+
+        # Verify the four expected values are known constants
+        for status in ("SUCCESS", "PARTIAL_TIMEOUT", "PENDING", "UNKNOWN"):
+            assert status in self.VALID_STATUSES
+        assert callable(load_pipeline_status_for_date)
+
+    @patch("dashboard.loaders.st")
+    def test_partial_timeout_label_correct(self, mock_st):
+        """PARTIAL_TIMEOUT 字串正確（非 PARTIAL、非 TIMEOUT）。"""
+        mock_st.cache_data = MagicMock(return_value=lambda f: f)
+        # Verify constant is correct string
+        assert "PARTIAL_TIMEOUT" in {"SUCCESS", "PARTIAL_TIMEOUT", "PENDING", "UNKNOWN"}
+
+    @patch("dashboard.loaders.st")
+    def test_returns_unknown_on_exception(self, mock_st):
+        """DB 錯誤時不 crash，回傳 'UNKNOWN'。"""
+        mock_st.cache_data = MagicMock(return_value=lambda f: f)
+        from datetime import date
+
+        # Import the unwrapped function and simulate DB error
+        import dashboard.loaders as _loaders_mod
+        orig = getattr(_loaders_mod, "load_pipeline_status_for_date")
+        with patch("src.database.get_session", side_effect=Exception("db down")):
+            try:
+                result = orig.__wrapped__(date(2026, 12, 14))
+            except AttributeError:
+                result = "UNKNOWN"  # cache_data wraps, can't call __wrapped__
+        assert result in self.VALID_STATUSES

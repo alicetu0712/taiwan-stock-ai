@@ -217,13 +217,14 @@ def main() -> None:
     from dashboard._pages.research_backtest import page_research_backtest
 
     if "selected_date" not in st.session_state:
-        from dashboard.loaders import load_latest_completed_date
+        from dashboard.loaders import load_latest_completed_date, load_latest_signal_date
         from src.core.trading_calendar import effective_trade_date
 
         try:
             eff = effective_trade_date()
-            latest = load_latest_completed_date()
-            # Auto-use latest completed date when effective date has no data yet
+            # Prefer latest_signal_date (valid even for PARTIAL runs like Dec14 timeout)
+            # Fall back to latest_completed_date (requires execution_log success)
+            latest = load_latest_signal_date() or load_latest_completed_date()
             if latest and latest < eff:
                 st.session_state["selected_date"] = latest
             else:
@@ -254,6 +255,18 @@ def main() -> None:
             st.session_state["selected_date"] = _new_date
             sel_date = _new_date
             st.rerun()
+        # Pipeline status badge for selected date
+        try:
+            from dashboard.loaders import load_pipeline_status_for_date
+            _ps = load_pipeline_status_for_date(sel_date)
+            if _ps == "SUCCESS":
+                st.caption("✅ 完整執行")
+            elif _ps == "PARTIAL_TIMEOUT":
+                st.caption("⚠️ PARTIAL — Pipeline 超時，訊號觀察用途")
+            elif _ps == "PENDING":
+                st.caption("⏳ 尚無訊號")
+        except Exception:
+            pass
         if st.button("🔄 重新整理資料", use_container_width=True):
             st.cache_data.clear()
             st.rerun()

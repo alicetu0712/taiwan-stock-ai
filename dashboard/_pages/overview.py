@@ -81,6 +81,7 @@ def _render_trading_reference(
     selected_date: date,
     recs: list,
     latest_date: "date | None" = None,
+    pipeline_status: str = "UNKNOWN",
 ) -> None:
     """今日交易參考：分析日 / 適用交易日 / 進場摘要 / 報價聲明。"""
     from config import ENTRY_QUALITY
@@ -307,6 +308,11 @@ def _render_trading_reference(
       <div style="font-size:15px;color:rgba(255,255,255,0.5);margin-bottom:5px">適用交易日</div>
       <div style="font-size:21px;font-weight:700;color:#00e5ff">{td_label}</div>
     </div>
+    {"" if pipeline_status in ("SUCCESS", "UNKNOWN", "PENDING") else
+     '<div><div style="font-size:15px;color:rgba(255,255,255,0.5);margin-bottom:5px">排程狀態</div>'
+     '<div style="font-size:14px;font-weight:700;color:#ffb74d;background:rgba(255,183,77,0.15);'
+     'padding:4px 10px;border-radius:6px;border:1px solid rgba(255,183,77,0.4)">'
+     '⚠️ PARTIAL / TIMEOUT — 訊號供觀察，非完整正式執行</div></div>'}
   </div>
   {sig_html}
   {freshness_html}
@@ -1785,38 +1791,10 @@ def _is_market_hours_cst() -> bool:
 
 
 def _live_autorefresh_and_meta() -> dict:
-    """C1: trigger a real page auto-refresh during market hours and render a
-    live-data freshness header. Uses native st.fragment(run_every=...) — no new
-    dependency. Outside market hours there is no polling (avoids全市場高頻輪詢).
-
-    Returns a small meta dict (currently unused by callers but kept for clarity).
+    """Return market-hours status. Caption is now rendered at the call site
+    alongside the fragment so both share the same in_hours flag.
     """
     in_hours = _is_market_hours_cst()
-    # Freshness header (always shown so users know whether data is live/closed/stale)
-    if in_hours:
-        st.caption(
-            "🟢 盤中即時觀察模式：Shadow 進場評估每 ~30 秒自動更新"
-            "（行情來源：TWSE MIS，約 5 秒延遲）。此為觀察用途，非正式交易訊號。"
-        )
-    else:
-        st.caption(
-            "⚪ 非交易時段：顯示最近一次成功取得的行情；盤中衍生狀態不自動更新。"
-        )
-
-    # Native auto-refresh: a fragment that reruns the whole app every 30s during
-    # market hours. API 失敗時 intraday_collector 回傳 None（不以昨收冒充即時）。
-    if in_hours:
-        try:
-
-            @st.fragment(run_every=30)
-            def _heartbeat():
-                # Rerun at app scope so cards re-fetch (load_live_prices TTL=30s expires).
-                st.rerun(scope="app")
-
-            _heartbeat()
-        except Exception:
-            # Older Streamlit without fragment run_every / scope — degrade gracefully.
-            pass
     return {"in_market_hours": in_hours}
 
 
@@ -2011,21 +1989,27 @@ def page_today(selected_date: date) -> None:
         unsafe_allow_html=True,
     )
 
-    # Phase 4: data health — auto-redirect to latest available date
+    # Phase 4: data health — resolve latest available signal date and pipeline status
+    from dashboard.loaders import load_latest_signal_date, load_pipeline_status_for_date
+    latest_signal_date = load_latest_signal_date()
     latest_data_date = load_latest_completed_date()
+    # Prefer latest_signal_date for redirect (may be PARTIAL but has valid data)
+    _redirect_target = latest_signal_date or latest_data_date
+    _pipeline_status = load_pipeline_status_for_date(selected_date)
 
     if not report:
-        if latest_data_date and latest_data_date != selected_date:
+        if _redirect_target and _redirect_target != selected_date:
+            _status_note = " (部分完成)" if load_pipeline_status_for_date(_redirect_target) == "PARTIAL_TIMEOUT" else ""
             st.info(
                 f"**尚無 {selected_date} 的分析報告。**  \n"
-                f"資料庫最新完成日期：**{latest_data_date}**"
+                f"最新可用日期：**{_redirect_target}**{_status_note}"
             )
             if st.button(
-                f"切換至 {latest_data_date} 的分析結果",
+                f"切換至 {_redirect_target} 的分析結果",
                 type="primary",
                 key="auto_redirect_btn",
             ):
-                st.session_state["selected_date"] = latest_data_date
+                st.session_state["selected_date"] = _redirect_target
                 st.rerun()
         else:
             st.warning(f"尚無 {selected_date} 的分析報告，請先執行分析。")
@@ -2043,7 +2027,7 @@ def page_today(selected_date: date) -> None:
             r["price"] = stock_prices.get(r["sid"])
 
     # Phase 2+3+4: 今日交易參考
-    _render_trading_reference(selected_date, recs, latest_data_date)
+    _render_trading_reference(selected_date, recs, latest_data_date, _pipeline_status)
 
     # P2: Pipeline funnel
     funnel = load_pipeline_funnel(selected_date)
@@ -2195,34 +2179,49 @@ def page_today(selected_date: date) -> None:
             portfolio_exposure = _lpe()
         except Exception:
             portfolio_exposure = {}
-        # Live Entry Assessment: batch-fetch prices + avg volumes once per render
-        # C1: real auto-refresh during market hours (not just cache TTL)
-        _live_autorefresh_and_meta()
+        # Live Entry Assessment: batch-fetch prices + avg volumes once per render.
+        # During market hours a fragment refreshes only this section every 30s
+        # (no full-page rerun → no page fading / flickering).
+        _in_hours = _is_market_hours_cst()
+        if _in_hours:
+            st.caption(
+                "🟢 盤中即時觀察模式：進場評估每 ~30 秒自動更新"
+                "（行情來源：TWSE MIS，約 5 秒延遲）。此為觀察用途，非正式交易訊號。"
+            )
+        else:
+            st.caption("⚪ 非交易時段：顯示最近一次取得的行情資料。")
+
         _rec_sids = tuple(
             r.get("sid") or r.get("stock_id", "")
             for r in recs
             if r.get("sid") or r.get("stock_id")
         )
-        try:
-            from dashboard.loaders import load_avg_volumes as _lav
-            from dashboard.loaders import load_live_prices as _llp
 
-            _live_prices = _llp(_rec_sids)
-            _avg_volumes = _lav(_rec_sids)
-        except Exception:
-            _live_prices, _avg_volumes = {}, {}
-        cols_data = [recs[i::2] for i in range(2)]
-        col_left, col_right = st.columns(2)
-        for rec in cols_data[0]:
-            with col_left:
-                render_rec_card(
-                    rec, current_regime, portfolio_exposure, _live_prices, _avg_volumes
-                )
-        for rec in cols_data[1]:
-            with col_right:
-                render_rec_card(
-                    rec, current_regime, portfolio_exposure, _live_prices, _avg_volumes
-                )
+        def _render_live_section():
+            try:
+                from dashboard.loaders import load_avg_volumes as _lav
+                from dashboard.loaders import load_live_prices as _llp
+
+                _lp = _llp(_rec_sids) if _in_hours else {}
+                _av = _lav(_rec_sids)
+            except Exception:
+                _lp, _av = {}, {}
+            _cols = [recs[i::2] for i in range(2)]
+            _cl, _cr = st.columns(2)
+            for _rec in _cols[0]:
+                with _cl:
+                    render_rec_card(_rec, current_regime, portfolio_exposure, _lp, _av)
+            for _rec in _cols[1]:
+                with _cr:
+                    render_rec_card(_rec, current_regime, portfolio_exposure, _lp, _av)
+
+        if _in_hours:
+            try:
+                st.fragment(run_every=30)(_render_live_section)()
+            except Exception:
+                _render_live_section()
+        else:
+            _render_live_section()
     else:
         st.info("今日尚無分析資料，請先執行分析。")
 
