@@ -398,8 +398,12 @@ class TestA3MarketRegimeCache:
         """Regime value from load_current_regime() surfaces in return dict."""
         from src.core.trading_calendar import MarketStatus
 
+        # target_date must equal today so the dashboard branch runs load_current_regime()
+        # (the pipeline branch uses DB-stored regime from past Recommendation rows)
+        _today = date(2026, 12, 15)
         with (
             patch("dashboard.loaders.load_current_regime", return_value="bear"),
+            patch("dashboard.loaders.date") as _mock_date,
             patch(
                 "src.core.trading_calendar.market_status",
                 return_value=MarketStatus.TRADING_DAY,
@@ -409,12 +413,14 @@ class TestA3MarketRegimeCache:
                 return_value=date(2026, 12, 14),
             ),
         ):
+            _mock_date.today.return_value = _today
+            _mock_date.side_effect = lambda *a, **k: date(*a, **k)
             mock_session = MagicMock()
             mock_session.execute.return_value.scalar_one_or_none.return_value = None
             mock_session.execute.return_value.scalar.return_value = 0
             mock_session.close = MagicMock()
             with patch("src.database.get_session", return_value=mock_session):
-                result = load_market_health(date(2026, 12, 15))
+                result = load_market_health(_today)
 
         assert result.get("regime") == "bear"
 

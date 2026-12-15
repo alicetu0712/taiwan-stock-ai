@@ -1260,10 +1260,6 @@ def page_data_health() -> None:
 
     # ── 每日市場資料完整度 ────────────────────────────────────────
     st.markdown("#### 📊 每日市場資料完整度（近 20 交易日）")
-    st.caption(
-        "追蹤各交易日分析股票池（826 檔）中有多少比例具備有效收盤價，"
-        "供判斷今日選股結果的可信度。"
-    )
 
     import pandas as _pd
 
@@ -1283,16 +1279,28 @@ def page_data_health() -> None:
         missing = detail.get("missing", max(0, expected_uni - actual))
         ratio_now = latest_row.get("ratio") or 0.0
 
-        if ratio_now >= 0.93:
-            impact_text, impact_c = "正常，選股可信度高", _GREEN
-        elif ratio_now >= 0.85:
-            impact_text, impact_c = "輕微缺漏，選股可信度尚可", _YELLOW
-        else:
-            impact_text, impact_c = "缺漏較多，請確認資料來源", _RED
+        # 覆蓋率門檻（僅供 UI 健康度顯示，不影響正式選股及 Safety Guard）
+        def _coverage_status(ratio):
+            if ratio is None:
+                return "資料不足", _GRAY
+            if ratio >= 0.95:
+                return "股價資料完整度高", _GREEN
+            if ratio >= 0.80:
+                return "部分缺漏", _YELLOW
+            if ratio > 0:
+                return "嚴重缺漏", _RED
+            return "資料不足", _GRAY
+
+        impact_text, impact_c = _coverage_status(ratio_now if ratio_now > 0 else None)
+
+        st.caption(
+            f"追蹤有效分析股票池（{expected_uni:,} 檔）中各交易日具備有效收盤價的比例。"
+            "涵蓋率門檻（≥95% 完整度高 / 80–95% 部分缺漏 / <80% 嚴重缺漏）僅用於此健康度顯示，不修改選股門檻。"
+        )
 
         col1, col2, col3, col4 = st.columns(4)
-        col1.metric("今日應追蹤", f"{expected_uni:,} 檔")
-        col2.metric("實際取得", f"{actual:,} 檔")
+        col1.metric("有效股票池", f"{expected_uni:,} 檔")
+        col2.metric("已取得檔數", f"{actual:,} 檔")
         col3.metric("缺少資料", f"{missing:,} 檔")
         with col4:
             st.markdown(
@@ -1300,7 +1308,7 @@ def page_data_health() -> None:
                 f'border:2px solid {impact_c}20;background:{impact_c}10">'
                 f'<div style="font-size:0.85rem;font-weight:700;color:{impact_c}">'
                 f"{impact_text}</div>"
-                f'<div style="font-size:0.7rem;color:#666">對今日選股可信度</div>'
+                f'<div style="font-size:0.7rem;color:#666">資料完整度狀態</div>'
                 f"</div>",
                 unsafe_allow_html=True,
             )
@@ -1353,28 +1361,18 @@ def page_data_health() -> None:
                     if genuine_ids:
                         st.caption("待核查：" + "、".join(genuine_ids[:30]))
 
-        # ── 原始筆數說明（DailyPrice 含全市場資料，屬正常設計）──────────────
-        anomaly_days = [r for r in cov_rows if r.get("anomaly")]
-        if anomaly_days:
-            st.caption(
-                f"📌 股價資料庫包含全市場商品（每日約 {anomaly_days[-1]['raw_count']:,} 筆），"
-                "正式選股僅使用符合資格的分析股票池。"
-                "覆蓋率已修正為股票池內實際覆蓋數，不受全市場筆數影響。"
-            )
-
-        # ── 近 20 日明細表 ────────────────────────────────────────
+        # ── 近 20 日明細表（主要欄位）────────────────────────────
         ratios = [r["ratio"] for r in cov_rows if r["ratio"] is not None]
         df_cov = _pd.DataFrame(
             [
                 {
                     "日期": str(r["date"]),
-                    "股票池有價格": r["count"],
-                    "應有檔數": r["expected"],
+                    "已取得檔數": r["count"],
+                    "應取得檔數": r["expected"],
                     "覆蓋率": (
                         f"{r['ratio']*100:.1f}%" if r["ratio"] is not None else "—"
                     ),
-                    "原始筆數": r.get("raw_count", r["count"]),
-                    "異常": "⚠️ 含宇宙外資料" if r.get("anomaly") else "",
+                    "資料狀態": _coverage_status(r["ratio"])[0],
                 }
                 for r in reversed(cov_rows)
             ]
@@ -1424,11 +1422,29 @@ def page_data_health() -> None:
                     _pd.DataFrame(sim_rows).set_index("門檻"), use_container_width=True
                 )
 
+            st.markdown("**原始筆數明細（DailyPrice 全市場）**")
+            st.caption(
+                "DailyPrice 資料庫包含全市場商品（含分析宇宙外的股票/ETF）。"
+                "下表顯示每日原始收錄筆數，僅供資料來源確認使用，不影響覆蓋率計算。"
+            )
+            df_raw = _pd.DataFrame(
+                [
+                    {
+                        "日期": str(r["date"]),
+                        "原始筆數（全市場）": r.get("raw_count", r["count"]),
+                        "股票池覆蓋數": r["count"],
+                        "差異（全市場外）": r.get("raw_count", r["count"]) - r["count"],
+                    }
+                    for r in reversed(cov_rows)
+                ]
+            )
+            st.dataframe(df_raw.set_index("日期"), use_container_width=True)
+
             st.markdown("**覆蓋率定義說明**")
             st.caption(
                 "分子：指定交易日、分析股票池（Stock.is_excluded=False）內，"
                 "具備有效收盤價的 DISTINCT stock_id 數量。\n\n"
                 "分母：Stock 資料表中 is_excluded != True 的標的總數（固定宇宙）。\n\n"
-                "若「原始筆數」大於「應有檔數」，表示 DailyPrice 包含分析宇宙外的股票，"
-                "已修正分子避免覆蓋率超過 100%。"
+                "DailyPrice 含宇宙外資料屬正常設計（全市場資料庫）；"
+                "覆蓋率已修正為股票池內實際覆蓋數，不受全市場筆數影響。"
             )
