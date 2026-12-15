@@ -551,18 +551,27 @@ def load_db_recommendations(target_date: date) -> list:
                     PositionMonitor.status.in_(("pending_open", "active")),
                 )
             ).all()
-            # R2: guard against multiple PM rows per stock (same signal_date, different status).
-            # Last-write-wins dict comprehension would silently discard one row; group explicitly.
+            # S1: guard against ambiguous PositionMonitor rows.
+            # Two rows for the same (stock_id, signal_date) means the active trading plan
+            # is indeterminate — using either row arbitrarily would misrepresent which plan
+            # is active and could substitute an adjusted stop/target for the original.
+            # When ambiguous, exclude the stock from pm_map; UI shows no PM data for it.
+            _pm_seen: set = set()
+            _pm_ambiguous: set = set()
             pm_map = {}
             for _pmr in pm_rows:
-                if _pmr.stock_id in pm_map:
-                    logger.warning(
-                        f"load_db_recommendations: duplicate PositionMonitor rows for "
-                        f"stock_id={_pmr.stock_id} signal_date={target_date}; "
-                        "keeping first row, ignoring subsequent"
-                    )
+                if _pmr.stock_id in _pm_seen:
+                    _pm_ambiguous.add(_pmr.stock_id)
                 else:
+                    _pm_seen.add(_pmr.stock_id)
                     pm_map[_pmr.stock_id] = _pmr
+            for _sid_dup in _pm_ambiguous:
+                logger.warning(
+                    f"load_db_recommendations: ambiguous PositionMonitor — multiple rows for "
+                    f"stock_id={_sid_dup} signal_date={target_date}; "
+                    "excluding all PM data for this stock (original rec plan preserved)"
+                )
+                pm_map.pop(_sid_dup, None)
         # P0-C: batch latest-price query (replaces N+1 per-stock loop)
         db_price_map: dict = {}
         db_price_date_map: dict = {}
@@ -1415,6 +1424,8 @@ def load_market_health(target_date) -> dict:
 
         # P0-C: for historical dates use stored pipeline regime from Recommendation table;
         # for today use live dashboard regime (MA60 slope+position from evidence_service).
+        # S2: preserve actual stored value — do NOT map data_unavailable or NULL to neutral.
+        # None = no Recommendation row on that date (regime unrecorded for this health view).
         if target_date < date.today():
             _stored = s.execute(
                 select(Recommendation.market_regime)
@@ -1424,7 +1435,7 @@ def load_market_health(target_date) -> dict:
                 )
                 .limit(1)
             ).scalar_one_or_none()
-            regime = _stored if _stored and _stored != "data_unavailable" else "neutral"
+            regime = _stored  # may be None; callers must handle None as "未記錄"
         else:
             # A3: use cached wrapper (TTL=3600) instead of direct service call
             regime = load_current_regime()
@@ -1436,9 +1447,20 @@ def load_market_health(target_date) -> dict:
         conditions = []
         level = "green"
 
+        # S2: pipeline regime describes ±3% MA60 deviation (not MA60 slope direction).
+        # data_unavailable and None must not silently become neutral.
         if regime == "bear":
-            conditions.append("0050 跌破 60日均線（MA60）且均線轉弱，空頭市場趨勢確認")
+            conditions.append(
+                "大盤 0050 收盤低於 MA60 逾 3%（pipeline 空頭模式）：入選條件嚴格限縮"
+            )
             level = "red"
+        elif regime == "data_unavailable":
+            conditions.append(
+                "大盤方向無法確認（MARKET_DATA_GUARD：0050 資料不足或不連續），正式推薦已抑制"
+            )
+            level = "red"
+        elif regime is None and target_date < date.today():
+            conditions.append("大盤方向未記錄（該日無 Recommendation 紀錄）")
 
         if 0 < universe < 200:
             # Distinguish: CALENDAR_UNKNOWN means we're not sure if it was a trading day

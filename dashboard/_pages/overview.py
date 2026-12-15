@@ -794,14 +794,17 @@ def render_rec_card(
 
     # ── Build card via presenter ──────────────────────────────────
     card = DecisionPresenter().present(r, _ev)
-    # P0-D: when decision_label overrides signal (e.g. WAIT_PULLBACK), append override reason
-    _why_html_display = card.why_html
+    # S4: when decision_label overrides the raw signal (e.g. WAIT_PULLBACK), replace why_html
+    # entirely — appending to a contradictory buy rationale produces misleading output.
     if dl.get("is_override") and dl.get("reason"):
         _why_html_display = (
-            card.why_html
-            + f'<br><span style="color:#e65100;font-size:0.76rem;font-weight:700">'
-            f'⚠️ 覆蓋原因：{dl["reason"]}</span>'
+            f'<span style="color:#e65100;font-size:0.82rem;font-weight:700">'
+            f'⚠️ {dl["reason"]}</span>'
+            f'<br><span style="font-size:0.76rem;color:#78909c">'
+            f'原始訊號 {signal} 被覆蓋為 {dl.get("code","?")}（決策中心優先）</span>'
         )
+    else:
+        _why_html_display = card.why_html
 
     # ── Live Entry Assessment (Shadow) — computed once, shown on MAIN card (C4) ──
     _live_prices = live_prices or {}
@@ -818,8 +821,12 @@ def render_rec_card(
         _lt = _quote_obj.update_time if _quote_obj else None
         _qq = quote_date_status(_quote_obj) if _quote_obj else "unknown"
         _iv = _quote_obj.volume if _quote_obj and _quote_obj.volume else None
+        # S4: use signal-date close (訊號當日收盤) as official_close, not latest DB price.
+        # r.get("price") is the most-recent DailyPrice — wrong basis for entry zone checks.
+        # When signal_close is None, official_close=None; live_entry_service handles it
+        # gracefully (skips pct_above_close calc) rather than substituting a wrong price.
         assessment = compute_live_entry_assessment(
-            official_close=r.get("price"),
+            official_close=r.get("signal_close"),
             official_trade_signal=r.get("trade_signal") or "wait",
             official_setup_type=r.get("setup_type") or "none",
             entry_low=r.get("entry_low"),
@@ -2287,9 +2294,13 @@ def page_today(selected_date: date) -> None:
         else:
             _h_title = "今日交易需審慎"
         # P0-B: dashboard regime (MA60 slope+position) — distinct from pipeline ±3% regime
-        _h_regime_lbl = {"bear": "空頭（技術趨勢）", "bull": "多頭（技術趨勢）", "neutral": "中性（技術趨勢）"}.get(
-            _h_regime, _h_regime
-        )
+        # S2: handle data_unavailable and None explicitly; never show them as neutral
+        _h_regime_lbl = {
+            "bear": "空頭（pipeline ±3% 模式）",
+            "bull": "多頭（pipeline ±3% 模式）",
+            "neutral": "中性（pipeline ±3% 模式）",
+            "data_unavailable": "無法確認（DATA_UNAVAILABLE）",
+        }.get(_h_regime or "", "未記錄")
         _cond_html = "".join(
             f'<li style="font-size:0.77rem;margin-bottom:2px">{c}</li>'
             for c in _h_conds
@@ -2332,13 +2343,22 @@ def page_today(selected_date: date) -> None:
                     f"市場今日可能高度集中，建議交叉確認是否為整體行情性現象。"
                 )
 
-    # F11: gated fallback — DATA_UNAVAILABLE blocks ALL report/AnalysisResult fallbacks.
+    # F11 / S3: DATA_UNAVAILABLE takes priority over all recs — including existing DB records.
+    # Existing recs may remain in DB for historical tracking, but must NOT be presented as
+    # actionable recommendations when the market guard is active.
     _guard_active = _rec_state["status"] == "data_unavailable"
-    if _guard_active and not recs:
+    if _guard_active:
+        _guard_body = (
+            "正式推薦已由 MARKET_DATA_GUARD 抑制。"
+            + (
+                "以下存檔紀錄僅供歷史追蹤，今日大盤方向無法確認，**不得視為可執行進場依據**。"
+                if recs
+                else "日報及候選分析結果不代表正式推薦，不得視為進場依據。"
+            )
+        )
         st.error(
-            "🔒 **大盤資料不足（DATA_UNAVAILABLE）**：0050 有效收盤數據不足60筆，"
-            "無法可靠判斷市場方向。正式推薦已由 MARKET_DATA_GUARD 抑制。"
-            "日報及候選分析結果不代表正式推薦，不得視為進場依據。"
+            "🔒 **大盤資料不足（DATA_UNAVAILABLE）**：0050 大盤方向無法可靠確認。"
+            + _guard_body
         )
     elif not recs and _rec_state["status"] == "not_scheduled":
         st.info("📅 今日排程尚未執行，或執行時資料尚未就緒。請稍後再查看。")
@@ -2437,11 +2457,20 @@ def page_today(selected_date: date) -> None:
             _inner()
 
     if recs:
-        # F11: only formal DB recs qualify as 核心推薦
-        st.markdown(
-            f'<div class="section-title">核心推薦（{len(recs)} 檔）</div>',
-            unsafe_allow_html=True,
-        )
+        if _guard_active:
+            # S3: guard is active — existing recs are historical archive only, not actionable.
+            # Label clearly so they cannot be mistaken for today's formal recommendations.
+            st.markdown(
+                f'<div class="section-title">歷史訊號存檔（{len(recs)} 檔，今日 DATA_UNAVAILABLE）</div>',
+                unsafe_allow_html=True,
+            )
+            st.caption("⚠️ 以下為資料庫存檔訊號，大盤方向今日無法確認，不屬於可執行推薦，不得進場。")
+        else:
+            # F11: only formal DB recs qualify as 核心推薦
+            st.markdown(
+                f'<div class="section-title">核心推薦（{len(recs)} 檔）</div>',
+                unsafe_allow_html=True,
+            )
         _render_rec_list(recs)
     elif report_recs:
         # F11: report reference — explicitly NOT core recommendations

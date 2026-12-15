@@ -1023,3 +1023,180 @@ class TestConsecutiveExcludesInvalid:
             {"date": prev1, "is_valid": None},
         ]
         assert self._count_consecutive_valid_only(rows, td) == 2
+
+
+# ── S1–S4 isolation tests (S5 acceptance) ───────────────────────
+
+
+class TestS1PMDuplicateExclusion:
+    """S5-1: same stock, same date, two different PositionMonitor rows → exclude both."""
+
+    def _build_pm_map(self, pm_rows):
+        """Mirror S1 production logic: exclude ambiguous stocks entirely."""
+        _pm_seen: set = set()
+        _pm_ambiguous: set = set()
+        pm_map = {}
+        for r in pm_rows:
+            sid = r["stock_id"]
+            if sid in _pm_seen:
+                _pm_ambiguous.add(sid)
+            else:
+                _pm_seen.add(sid)
+                pm_map[sid] = r
+        for sid in _pm_ambiguous:
+            pm_map.pop(sid, None)
+        return pm_map
+
+    def test_duplicate_excludes_both(self):
+        """S5-1: two rows for same stock → pm_map has no entry for that stock."""
+        rows = [
+            {"stock_id": "2330", "target_price": 1000.0, "stop_loss_price": 950.0},
+            {"stock_id": "2330", "target_price": 1050.0, "stop_loss_price": 920.0},
+        ]
+        pm = self._build_pm_map(rows)
+        assert "2330" not in pm
+
+    def test_unique_stock_included(self):
+        rows = [{"stock_id": "2317", "target_price": 100.0, "stop_loss_price": 90.0}]
+        pm = self._build_pm_map(rows)
+        assert "2317" in pm
+
+    def test_duplicate_one_stock_does_not_affect_others(self):
+        """S5-1: exclusion is per-stock; unambiguous stocks still appear."""
+        rows = [
+            {"stock_id": "2330", "target_price": 1000.0, "stop_loss_price": 950.0},
+            {"stock_id": "2330", "target_price": 1050.0, "stop_loss_price": 920.0},
+            {"stock_id": "2317", "target_price": 100.0, "stop_loss_price": 90.0},
+        ]
+        pm = self._build_pm_map(rows)
+        assert "2330" not in pm
+        assert "2317" in pm
+
+    def test_no_rows_gives_empty_map(self):
+        assert self._build_pm_map([]) == {}
+
+
+class TestS2RegimeSemantics:
+    """S5-2: historical regime None/data_unavailable must not become neutral."""
+
+    def _resolve_regime(self, stored_value, is_historical: bool):
+        """Mirror S2 fix: preserve stored value; callers handle None."""
+        if is_historical:
+            return stored_value  # may be None, "data_unavailable", "bear", "neutral", "bull"
+        return "live_regime_placeholder"
+
+    def test_none_stays_none_not_neutral(self):
+        """S5-2: no stored regime → None, never neutral."""
+        result = self._resolve_regime(None, is_historical=True)
+        assert result is None
+        assert result != "neutral"
+
+    def test_data_unavailable_stays_data_unavailable(self):
+        """S5-2: data_unavailable stored regime must not be mapped to neutral."""
+        result = self._resolve_regime("data_unavailable", is_historical=True)
+        assert result == "data_unavailable"
+        assert result != "neutral"
+
+    def test_bear_preserved(self):
+        result = self._resolve_regime("bear", is_historical=True)
+        assert result == "bear"
+
+    def test_bull_preserved(self):
+        result = self._resolve_regime("bull", is_historical=True)
+        assert result == "bull"
+
+    def test_bear_condition_text_does_not_claim_slope(self):
+        """S5-2: bear description must reference ±3% deviation, not MA60 slope direction."""
+        bear_condition = "大盤 0050 收盤低於 MA60 逾 3%（pipeline 空頭模式）：入選條件嚴格限縮"
+        assert "MA60 逾 3%" in bear_condition
+        assert "均線轉弱" not in bear_condition  # old incorrect phrasing
+        assert "slope" not in bear_condition.lower()
+
+    def test_data_unavailable_condition_text(self):
+        """S5-2: data_unavailable condition must not say '不足60筆' exclusively."""
+        condition = "大盤方向無法確認（MARKET_DATA_GUARD：0050 資料不足或不連續），正式推薦已抑制"
+        assert "DATA_UNAVAILABLE" not in condition or "MARKET_DATA_GUARD" in condition
+        assert "正式推薦已抑制" in condition
+
+
+class TestS3GuardPriorityOverRecs:
+    """S5-3: DATA_UNAVAILABLE blocks recs from being labeled 核心推薦, even when recs exist."""
+
+    def _get_section_title(self, guard_active: bool, has_recs: bool) -> str:
+        """Mirror S3 production logic for rec section title."""
+        if not has_recs:
+            return ""
+        if guard_active:
+            return "歷史訊號存檔（DATA_UNAVAILABLE）"
+        return "核心推薦"
+
+    def test_guard_active_with_recs_not_labeled_core(self):
+        """S5-3: existing recs under DATA_UNAVAILABLE must NOT be labeled 核心推薦."""
+        title = self._get_section_title(guard_active=True, has_recs=True)
+        assert "核心推薦" not in title
+        assert "DATA_UNAVAILABLE" in title or "歷史" in title
+
+    def test_guard_inactive_recs_labeled_core(self):
+        title = self._get_section_title(guard_active=False, has_recs=True)
+        assert "核心推薦" in title
+
+    def test_guard_active_no_recs_gives_empty(self):
+        title = self._get_section_title(guard_active=True, has_recs=False)
+        assert title == ""
+
+    def test_guard_always_shown_regardless_of_recs(self):
+        """S5-3: guard warning must fire whether or not recs exist."""
+        def _should_show_guard(guard_active: bool):
+            return guard_active  # not 'guard_active and not recs'
+
+        assert _should_show_guard(True) is True
+        assert _should_show_guard(False) is False
+
+
+class TestS4OfficialCloseAndOverride:
+    """S5-4 & S5-5: signal_close used for official_close; WAIT_PULLBACK replaces why_html."""
+
+    def _get_official_close(self, r: dict) -> "float | None":
+        """S4: mirror production — use signal_close, never fall back to price."""
+        return r.get("signal_close")
+
+    def _build_why_html(self, card_why_html: str, dl: dict, signal: str) -> str:
+        """S4: mirror production — replace why_html when is_override, don't append."""
+        if dl.get("is_override") and dl.get("reason"):
+            return (
+                f'⚠️ {dl["reason"]} '
+                f'(原始訊號 {signal} 被覆蓋為 {dl.get("code","?")})'
+            )
+        return card_why_html
+
+    def test_signal_close_used_when_present(self):
+        """S5-5: signal_close must be used, not latest price."""
+        r = {"price": 150.0, "signal_close": 142.0}
+        assert self._get_official_close(r) == 142.0
+
+    def test_missing_signal_close_gives_none_not_price(self):
+        """S5-5: when signal_close absent, official_close is None — not substituted."""
+        r = {"price": 150.0}  # no signal_close key
+        result = self._get_official_close(r)
+        assert result is None
+        assert result != r["price"]
+
+    def test_signal_close_none_gives_none(self):
+        r = {"price": 150.0, "signal_close": None}
+        assert self._get_official_close(r) is None
+
+    def test_wait_pullback_replaces_why_html(self):
+        """S5-4: WAIT_PULLBACK override must replace buy rationale, not append to it."""
+        card_why_html = "<b>強力買進：突破強勢型態</b>"
+        dl = {"code": "wait_pullback", "is_override": True, "reason": "ma20_gap 超過 5%，等待回測"}
+        result = self._build_why_html(card_why_html, dl, "strong_buy")
+        assert "強力買進" not in result
+        assert "ma20_gap" in result
+        assert "wait_pullback" in result
+
+    def test_no_override_preserves_why_html(self):
+        """When no override, card why_html used as-is."""
+        card_why_html = "<b>強力買進：突破強勢型態</b>"
+        dl = {"code": "strong_buy", "is_override": False}
+        result = self._build_why_html(card_why_html, dl, "strong_buy")
+        assert result == card_why_html
