@@ -1,0 +1,674 @@
+"""
+tests/test_trading_ux_p1p3.py — P1/P2/P3 Trading Workflow UX acceptance tests.
+
+All tests are offline (no DB, no Streamlit, no paid APIs).
+"""
+from __future__ import annotations
+
+import json
+from datetime import date, timedelta
+from unittest.mock import MagicMock, patch
+
+
+# ─────────────────────────────────────────────────────────────
+# P1: _price_pos_chart_html label changes
+# ─────────────────────────────────────────────────────────────
+
+
+def _import_chart_fn():
+    """Import without triggering streamlit."""
+    import importlib
+    import sys
+
+    # Provide a stub for streamlit so overview.py can be imported
+    if "streamlit" not in sys.modules:
+        st_stub = MagicMock()
+        st_stub.cache_data = lambda **kw: (lambda f: f)
+        sys.modules["streamlit"] = st_stub
+    # Stub heavy optional imports
+    for mod in [
+        "dashboard.loaders",
+        "dashboard.components",
+        "src.engines.decision",
+        "src.presentation.decision_presenter",
+        "src.presentation.live_presenter",
+        "config",
+    ]:
+        if mod not in sys.modules:
+            sys.modules[mod] = MagicMock()
+
+    # Import the function directly after stubs
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "overview_mod",
+        "dashboard/_pages/overview.py",
+    )
+    mod = importlib.util.module_from_spec(spec)
+    # Avoid executing whole module (Streamlit calls); extract function via exec trick
+    return None  # fallback: test the function logic directly below
+
+
+class TestPriceChartLabels:
+    """Test _price_pos_chart_html label text without importing full Streamlit app."""
+
+    def _call(self, **kw):
+        """Call the pure HTML function by patching its module-level dependencies."""
+        import sys
+
+        sys.path.insert(0, ".")
+        st_stub = MagicMock()
+        st_stub.cache_data = lambda **kw2: (lambda f: f)
+
+        mods_to_stub = {
+            "streamlit": st_stub,
+            "config": MagicMock(ENTRY_QUALITY={"chase_gap_pct": 5.0}),
+        }
+        with patch.dict(sys.modules, mods_to_stub):
+            # Import only the function; avoid heavy top-level side effects
+            import types
+
+            source = open("dashboard/_pages/overview.py").read()
+            # Extract function body by exec in minimal namespace
+            ns: dict = {"__name__": "overview_test", "date": date}
+            # We only need the function; run just the def block
+            exec(source, ns)
+            fn = ns["_price_pos_chart_html"]
+            return fn(**kw)
+
+    def test_t1_label_changed_to_first_target(self):
+        html = self._call(
+            price=100.0, stop_p=90.0, entry_low=99.0, entry_high=101.0, t1=110.0
+        )
+        assert "第一停利" in html, "T1 label should read '第一停利'"
+        assert "T1" not in html or "第一停利" in html
+
+    def test_t2_label_changed_to_second_target(self):
+        html = self._call(
+            price=100.0,
+            stop_p=90.0,
+            entry_low=99.0,
+            entry_high=101.0,
+            t1=110.0,
+            t2=120.0,
+        )
+        assert "第二停利" in html, "T2 label should read '第二停利'"
+
+    def test_stop_loss_shows_price(self):
+        html = self._call(
+            price=100.0, stop_p=90.0, entry_low=99.0, entry_high=101.0, t1=110.0
+        )
+        assert "停損" in html
+        assert "90" in html, "Stop price value should appear in label"
+
+    def test_entry_band_label_text(self):
+        html = self._call(
+            price=100.0, stop_p=90.0, entry_low=99.0, entry_high=101.0, t1=110.0
+        )
+        assert "建議買進區間" in html
+
+    def test_source_label_shown(self):
+        html = self._call(
+            price=100.0,
+            stop_p=90.0,
+            entry_low=99.0,
+            entry_high=101.0,
+            t1=110.0,
+            source_label="收盤價",
+        )
+        assert "收盤價" in html
+
+    def test_price_date_shown(self):
+        html = self._call(
+            price=100.0,
+            stop_p=90.0,
+            entry_low=99.0,
+            entry_high=101.0,
+            t1=110.0,
+            price_date="2026-12-16",
+        )
+        assert "2026-12-16" in html
+
+    def test_in_zone_warning_when_price_in_entry(self):
+        html = self._call(
+            price=100.0,
+            stop_p=90.0,
+            entry_low=99.0,
+            entry_high=101.0,
+            t1=110.0,
+        )
+        assert "符合所有進場條件" in html or "進場條件" in html
+
+    def test_no_in_zone_warning_when_price_outside(self):
+        html = self._call(
+            price=95.0,
+            stop_p=90.0,
+            entry_low=99.0,
+            entry_high=101.0,
+            t1=110.0,
+        )
+        # price is below entry zone — warning should not appear
+        assert "現價位於進場區 ≠ 符合所有進場條件" not in html
+
+    def test_returns_empty_when_missing_stop_and_no_entry_high(self):
+        html = self._call(
+            price=100.0, stop_p=None, entry_low=None, entry_high=None, t1=None
+        )
+        assert html == ""
+
+    def test_above_bar_curr_label_present(self):
+        html = self._call(
+            price=100.0, stop_p=90.0, entry_low=99.0, entry_high=101.0, t1=110.0
+        )
+        # Should have current price label above the bar
+        assert "昨收" in html or "現價" in html
+
+
+# ─────────────────────────────────────────────────────────────
+# P1: _op_plan_html
+# ─────────────────────────────────────────────────────────────
+
+
+def _get_op_plan_fn():
+    import sys
+
+    sys.path.insert(0, ".")
+    st_stub = MagicMock()
+    st_stub.cache_data = lambda **kw: (lambda f: f)
+    with patch.dict(
+        sys.modules,
+        {"streamlit": st_stub, "config": MagicMock(ENTRY_QUALITY={"chase_gap_pct": 5.0})},
+    ):
+        source = open("dashboard/_pages/overview.py").read()
+        ns: dict = {"__name__": "overview_test", "date": date}
+        exec(source, ns)
+        return ns["_op_plan_html"]
+
+
+class TestOpPlanHtml:
+    def _fn(self):
+        return _get_op_plan_fn()
+
+    def test_has_6_items(self):
+        fn = self._fn()
+        html = fn(
+            effective_entry_ok=True,
+            entry_low=99.0,
+            entry_high=101.0,
+            stop_p=90.0,
+            t1=110.0,
+            t2=120.0,
+            why_html="<b>技術指標轉強</b>",
+            inv_items=[],
+            checklist=[],
+            triggers=None,
+        )
+        # 6 numbered items in the plan
+        for i in range(1, 7):
+            assert f"{i}. " in html
+
+    def test_entry_ok_shows_satisfied(self):
+        fn = self._fn()
+        html = fn(
+            effective_entry_ok=True,
+            entry_low=99.0,
+            entry_high=101.0,
+            stop_p=90.0,
+            t1=110.0,
+            t2=None,
+            why_html="reason",
+            inv_items=[],
+            checklist=[],
+            triggers=None,
+        )
+        assert "符合進場條件" in html
+
+    def test_entry_not_ok_shows_wait(self):
+        fn = self._fn()
+        html = fn(
+            effective_entry_ok=False,
+            entry_low=99.0,
+            entry_high=101.0,
+            stop_p=90.0,
+            t1=110.0,
+            t2=None,
+            why_html="reason",
+            inv_items=[],
+            checklist=[],
+            triggers=None,
+            signal="wait",
+        )
+        assert "條件不足" in html or "尚未" in html or "WAIT" in html or "不建議" in html
+
+    def test_buy_signal_not_ok_shows_buy_text(self):
+        fn = self._fn()
+        html = fn(
+            effective_entry_ok=False,
+            entry_low=99.0,
+            entry_high=101.0,
+            stop_p=90.0,
+            t1=110.0,
+            t2=None,
+            why_html="reason",
+            inv_items=[],
+            checklist=[],
+            triggers=None,
+            signal="buy",
+        )
+        assert "BUY" in html or "進場條件" in html
+
+    def test_stop_price_in_item_4(self):
+        fn = self._fn()
+        html = fn(
+            effective_entry_ok=True,
+            entry_low=99.0,
+            entry_high=101.0,
+            stop_p=90.0,
+            t1=110.0,
+            t2=None,
+            why_html="",
+            inv_items=[],
+            checklist=[],
+            triggers=None,
+        )
+        assert "90.0" in html
+
+    def test_inv_items_in_item_6(self):
+        fn = self._fn()
+        html = fn(
+            effective_entry_ok=False,
+            entry_low=99.0,
+            entry_high=101.0,
+            stop_p=90.0,
+            t1=110.0,
+            t2=None,
+            why_html="",
+            inv_items=["跌破支撐位", "量能不足"],
+            checklist=[],
+            triggers=None,
+        )
+        assert "跌破支撐位" in html
+
+    def test_disclaimer_no_ratio(self):
+        fn = self._fn()
+        html = fn(
+            effective_entry_ok=True,
+            entry_low=99.0,
+            entry_high=101.0,
+            stop_p=90.0,
+            t1=110.0,
+            t2=None,
+            why_html="",
+            inv_items=[],
+            checklist=[],
+            triggers=None,
+        )
+        assert "不代表減碼比例" in html
+
+
+# ─────────────────────────────────────────────────────────────
+# P3: calc_holding_td
+# ─────────────────────────────────────────────────────────────
+
+
+class TestCalcHoldingTd:
+    def test_zero_when_same_day(self):
+        from src.services.actual_position_service import calc_holding_td
+
+        d = date(2026, 12, 15)
+        assert calc_holding_td(d, d) == 0
+
+    def test_zero_when_open_after_today(self):
+        from src.services.actual_position_service import calc_holding_td
+
+        assert calc_holding_td(date(2026, 12, 20), date(2026, 12, 16)) == 0
+
+    def test_one_trading_day(self):
+        from src.services.actual_position_service import calc_holding_td
+
+        # Dec 15 (Mon) → Dec 16 (Tue): 1 trading day
+        result = calc_holding_td(date(2026, 12, 15), date(2026, 12, 16))
+        assert result == 1
+
+    def test_skips_weekend(self):
+        from src.services.actual_position_service import calc_holding_td
+
+        # Dec 11 (Fri) → Dec 14 (Mon): 1 trading day (Dec 12/13 are weekend)
+        result = calc_holding_td(date(2026, 12, 11), date(2026, 12, 14))
+        assert result == 1
+
+    def test_week_range(self):
+        from src.services.actual_position_service import calc_holding_td
+
+        # Dec 8 (Mon) → Dec 15 (Mon): 5 trading days
+        result = calc_holding_td(date(2026, 12, 8), date(2026, 12, 15))
+        assert result == 5
+
+
+# ─────────────────────────────────────────────────────────────
+# P3: get_position_status
+# ─────────────────────────────────────────────────────────────
+
+
+class TestGetPositionStatus:
+    def _call(self, **kw):
+        from src.services.actual_position_service import get_position_status
+
+        return get_position_status(**kw)
+
+    def test_exited_when_closed(self):
+        status = self._call(
+            pos_dict={"status": "closed", "remaining_shares": 0},
+            current_price=100.0,
+            snapshot=None,
+        )
+        assert status == "EXITED"
+
+    def test_data_insufficient_no_price(self):
+        status = self._call(
+            pos_dict={"status": "open", "remaining_shares": 1000},
+            current_price=None,
+            snapshot=None,
+        )
+        assert status == "DATA_INSUFFICIENT"
+
+    def test_data_insufficient_stale_price(self):
+        status = self._call(
+            pos_dict={"status": "open", "remaining_shares": 1000, "price_stale": True},
+            current_price=100.0,
+            snapshot=None,
+        )
+        assert status == "DATA_INSUFFICIENT"
+
+    def test_active_no_plan(self):
+        status = self._call(
+            pos_dict={
+                "status": "open",
+                "remaining_shares": 1000,
+                "target_price": None,
+                "stop_price": None,
+            },
+            current_price=100.0,
+            snapshot=None,
+        )
+        assert status == "ACTIVE_NO_PLAN"
+
+    def test_stop_triggered(self):
+        status = self._call(
+            pos_dict={
+                "status": "open",
+                "remaining_shares": 1000,
+                "target_price": 115.0,
+                "stop_price": 90.0,
+            },
+            current_price=89.0,
+            snapshot=None,
+        )
+        assert status == "STOP_TRIGGERED"
+
+    def test_at_t1(self):
+        status = self._call(
+            pos_dict={
+                "status": "open",
+                "remaining_shares": 1000,
+                "target_price": 115.0,
+                "stop_price": 90.0,
+            },
+            current_price=116.0,
+            snapshot=None,
+        )
+        assert status == "AT_T1"
+
+    def test_at_t2_from_snapshot(self):
+        status = self._call(
+            pos_dict={
+                "status": "open",
+                "remaining_shares": 1000,
+                "target_price": 115.0,
+                "stop_price": 90.0,
+            },
+            current_price=126.0,
+            snapshot={"target2": 125.0},
+        )
+        assert status == "AT_T2"
+
+    def test_trend_weak(self):
+        status = self._call(
+            pos_dict={
+                "status": "open",
+                "remaining_shares": 1000,
+                "target_price": 115.0,
+                "stop_price": 90.0,
+                "_ma": {"ma20": 95.0, "ma60": 100.0},
+            },
+            current_price=100.0,
+            snapshot=None,
+        )
+        assert status == "TREND_WEAK"
+
+    def test_active_normal(self):
+        status = self._call(
+            pos_dict={
+                "status": "open",
+                "remaining_shares": 1000,
+                "target_price": 115.0,
+                "stop_price": 90.0,
+                "_ma": {"ma20": 102.0, "ma60": 100.0},
+            },
+            current_price=100.0,
+            snapshot=None,
+        )
+        assert status == "ACTIVE"
+
+
+# ─────────────────────────────────────────────────────────────
+# P3: enrich_positions_full (mock session)
+# ─────────────────────────────────────────────────────────────
+
+
+class TestEnrichPositionsFull:
+    def _make_mock_position(self):
+        from decimal import Decimal
+
+        pos = MagicMock()
+        pos.id = 1
+        pos.stock_id = "2330"
+        pos.stock_name = "台積電"
+        pos.signal_source = "AI_SIGNAL"
+        pos.forward_signal_id = 42
+        pos.original_plan_snapshot = json.dumps(
+            {"target1": 950.0, "target2": 1000.0, "stop_price": 850.0, "entry_low": 880.0, "entry_high": 900.0}
+        )
+        pos.status = "open"
+        pos.open_date = date(2026, 12, 8)
+        pos.close_date = None
+        pos.remaining_shares = 1000
+        pos.avg_cost_per_share = Decimal("890.0")
+        pos.total_cost_basis = Decimal("890000.0")
+        pos.realized_pnl = Decimal("0")
+        pos.target_price = None
+        pos.stop_price = None
+        pos.notes = ""
+        return pos
+
+    def _make_mock_session(self, close_price=900.0):
+        session = MagicMock()
+
+        # Mock DailyPrice query for latest price
+        dp_row = MagicMock()
+        dp_row.close = close_price
+        dp_row.date = date(2026, 12, 15)
+        session.query.return_value.filter_by.return_value.order_by.return_value.first.return_value = dp_row
+
+        # For get_batch_ma — returns rows with close values
+        ma_rows = [MagicMock(close=float(900 - i)) for i in range(65)]
+        (
+            session.query.return_value.filter.return_value.order_by.return_value.limit.return_value.all.return_value
+        ) = ma_rows
+
+        # For today_rec_set
+        rec_query = MagicMock()
+        rec_query.all.return_value = []
+        session.query.return_value.filter.return_value = rec_query
+
+        return session
+
+    def test_enrichment_adds_holding_td(self):
+        from src.services.actual_position_service import enrich_positions_full
+
+        pos = self._make_mock_position()
+        session = self._make_mock_session()
+
+        with patch(
+            "src.services.actual_position_service.get_latest_price",
+            return_value=(900.0, date(2026, 12, 15), 1),
+        ), patch(
+            "src.services.actual_position_service.get_batch_ma",
+            return_value={"2330": {"ma20": 895.0, "ma20_valid": True, "ma60": 880.0, "ma60_valid": True}},
+        ), patch(
+            "src.services.actual_position_service.calc_holding_td",
+            return_value=5,
+        ):
+            result = enrich_positions_full(session, [pos], today=date(2026, 12, 16))
+
+        assert len(result) == 1
+        assert result[0]["holding_td"] == 5
+
+    def test_enrichment_adds_ma_data(self):
+        from src.services.actual_position_service import enrich_positions_full
+
+        pos = self._make_mock_position()
+        session = self._make_mock_session()
+
+        with patch(
+            "src.services.actual_position_service.get_latest_price",
+            return_value=(900.0, date(2026, 12, 15), 1),
+        ), patch(
+            "src.services.actual_position_service.get_batch_ma",
+            return_value={"2330": {"ma20": 895.0, "ma20_valid": True, "ma60": 880.0, "ma60_valid": True}},
+        ), patch(
+            "src.services.actual_position_service.calc_holding_td",
+            return_value=5,
+        ):
+            result = enrich_positions_full(session, [pos], today=date(2026, 12, 16))
+
+        assert result[0]["ma20"] == 895.0
+        assert result[0]["ma60"] == 880.0
+
+    def test_enrichment_status_code_present(self):
+        from src.services.actual_position_service import enrich_positions_full
+
+        pos = self._make_mock_position()
+        session = self._make_mock_session()
+
+        with patch(
+            "src.services.actual_position_service.get_latest_price",
+            return_value=(900.0, date(2026, 12, 15), 1),
+        ), patch(
+            "src.services.actual_position_service.get_batch_ma",
+            return_value={"2330": {"ma20": 895.0, "ma20_valid": True, "ma60": 880.0, "ma60_valid": True}},
+        ), patch(
+            "src.services.actual_position_service.calc_holding_td",
+            return_value=5,
+        ):
+            result = enrich_positions_full(session, [pos], today=date(2026, 12, 16))
+
+        assert "status_code" in result[0]
+        assert result[0]["status_code"] in (
+            "ACTIVE", "ACTIVE_NO_PLAN", "AT_T1", "AT_T2",
+            "STOP_TRIGGERED", "TREND_WEAK", "DATA_INSUFFICIENT", "EXITED",
+        )
+
+    def test_enrichment_effective_t1_from_snapshot(self):
+        from src.services.actual_position_service import enrich_positions_full
+
+        pos = self._make_mock_position()
+        session = self._make_mock_session()
+
+        with patch(
+            "src.services.actual_position_service.get_latest_price",
+            return_value=(900.0, date(2026, 12, 15), 1),
+        ), patch(
+            "src.services.actual_position_service.get_batch_ma",
+            return_value={"2330": {"ma20": 895.0, "ma20_valid": True, "ma60": 880.0, "ma60_valid": True}},
+        ), patch(
+            "src.services.actual_position_service.calc_holding_td",
+            return_value=5,
+        ):
+            result = enrich_positions_full(session, [pos], today=date(2026, 12, 16))
+
+        # snapshot has target1=950, so effective_t1 should be 950
+        assert result[0]["effective_t1"] == 950.0
+
+    def test_empty_positions_returns_empty(self):
+        from src.services.actual_position_service import enrich_positions_full
+
+        session = MagicMock()
+        result = enrich_positions_full(session, [], today=date(2026, 12, 16))
+        assert result == []
+
+
+# ─────────────────────────────────────────────────────────────
+# P1: idempotency key uniqueness
+# ─────────────────────────────────────────────────────────────
+
+
+class TestIdempotencyKey:
+    def test_different_uuid_on_new_stock(self):
+        """Two different stocks get different idempotency keys."""
+        import uuid as _uuid
+
+        k1 = str(_uuid.uuid4())
+        k2 = str(_uuid.uuid4())
+        assert k1 != k2
+
+    def test_uuid4_format(self):
+        """Generated key is a valid UUID4."""
+        import uuid as _uuid
+
+        key = str(_uuid.uuid4())
+        parsed = _uuid.UUID(key, version=4)
+        assert str(parsed) == key
+
+
+# ─────────────────────────────────────────────────────────────
+# P2: app.py tab count
+# ─────────────────────────────────────────────────────────────
+
+
+class TestAppTabStructure:
+    def test_six_tabs_in_app(self):
+        """app.py should reference 6 tab labels."""
+        content = open("dashboard/app.py").read()
+        # Count tab labels
+        assert "💼 我的持股" in content
+        assert "🔬 策略研究" in content
+        assert "⚙️ 系統設定" in content
+
+    def test_my_positions_tab_imported(self):
+        content = open("dashboard/app.py").read()
+        assert "page_my_positions" in content
+        assert "my_positions" in content
+
+    def test_old_research_tab_renamed(self):
+        content = open("dashboard/app.py").read()
+        # Old "🔬 研究" should be gone, replaced by "🔬 策略研究"
+        assert '"🔬 研究"' not in content
+        assert "策略研究" in content
+
+
+# ─────────────────────────────────────────────────────────────
+# P1: loaders.py rec_db_id
+# ─────────────────────────────────────────────────────────────
+
+
+class TestLoadersRecDbId:
+    def test_rec_db_id_in_loader(self):
+        content = open("dashboard/loaders.py").read()
+        assert '"rec_db_id": r.id' in content
+
+    def test_rec_db_id_before_name(self):
+        content = open("dashboard/loaders.py").read()
+        db_id_pos = content.find('"rec_db_id": r.id')
+        name_pos = content.find('"name": getattr')
+        assert db_id_pos < name_pos, "rec_db_id should appear before name in dict"

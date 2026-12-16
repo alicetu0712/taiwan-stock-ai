@@ -130,12 +130,12 @@ def load_positions(status: str = "active") -> list:
 
 def _load_actual_enriched(include_closed: bool = False) -> list:
     """
-    載入 ACTUAL 持倉並加入最新股價與損益資訊。
+    載入 ACTUAL 持倉並加入最新股價、損益、MA、持有TD等資訊。
     不使用 @st.cache_data（使用者剛記錄成交時需立即看到更新）。
     """
     try:
         from src.database import ActualPosition, get_session
-        from src.services.actual_position_service import enrich_positions
+        from src.services.actual_position_service import enrich_positions_full
         from src.services.trade_service import get_active_positions
 
         s = get_session()
@@ -151,7 +151,7 @@ def _load_actual_enriched(include_closed: bool = False) -> list:
             )
         else:
             positions = get_active_positions(s)
-        enriched = enrich_positions(s, positions)
+        enriched = enrich_positions_full(s, positions)
         s.close()
         return enriched
     except Exception as e:
@@ -249,9 +249,9 @@ def _render_actual_section() -> None:
             else "未實現 —（無股價資料）"
         )
 
+        _sl = e.get("status_label", "")
         with st.expander(
-            f"{status_icon} {name}（{sid}）  {pnl_label}  ｜  "
-            f"均價 {e['avg_cost']:.2f}  ｜  {e['remaining_shares']} 股",
+            f"{e.get('status_icon', status_icon)} {name}（{sid}）  {_sl}  ｜  {pnl_label}",
             expanded=False,
             key=f"actual_pos_{e['id']}",
         ):
@@ -304,6 +304,83 @@ def _render_actual_position_detail(e: dict) -> None:
         "停損價",
         f"{e['stop_price']:.2f}" if e["stop_price"] else "—",
     )
+
+    # ── 持股追蹤（P3 enrichment）─────────────────────────────────────────────
+    r3a, r3b, r3c, r3d = st.columns(4)
+    r3a.metric("持有交易日", f"{e.get('holding_td', '—')} TD")
+    r3b.metric(
+        "MA20",
+        f"{e['ma20']:.1f}" if e.get("ma20") else "—",
+        help="最近20交易日收盤均值" if e.get("ma20_valid") else "資料不足20TD",
+    )
+    r3c.metric(
+        "MA60",
+        f"{e['ma60']:.1f}" if e.get("ma60") else "—",
+        help="最近60交易日收盤均值" if e.get("ma60_valid") else "資料不足60TD",
+    )
+    _rec_badge = "✅ 今日推薦" if e.get("is_in_today_rec") else "今日未推薦"
+    r3d.metric("今日推薦名單", _rec_badge)
+
+    # Status warning banners
+    _sc = e.get("status_code", "ACTIVE")
+    if _sc == "STOP_TRIGGERED":
+        st.error(
+            f"🔴 停損條件觸發：現價 {e.get('current_price', '-')} ≤ 停損 "
+            f"{e.get('effective_stop', '-')}。"
+            "達到價格不等於實際成交，需您自行決定是否出場。"
+        )
+    elif _sc in ("AT_T1", "AT_T2"):
+        st.success(
+            f"🎯 {e.get('status_label', '停利目標')}。"
+            "達到價格不等於實際成交，需您自行決定是否減碼出場。"
+        )
+    elif _sc == "TREND_WEAK":
+        st.warning("📉 趨勢轉弱（MA20 < MA60）。此為技術面描述，不等同正式 SELL 訊號。")
+    elif _sc == "DATA_INSUFFICIENT":
+        st.warning("⚠️ 股價資料不足或過期，損益及狀態僅供參考。")
+
+    # ── 目前生效計畫 ──────────────────────────────────────────────────────────
+    _eff_t1 = e.get("effective_t1")
+    _eff_t2 = e.get("effective_t2")
+    _eff_stop = e.get("effective_stop")
+    if _eff_t1 or _eff_stop:
+        st.markdown("**目前生效計畫**")
+        _pc1, _pc2, _pc3 = st.columns(3)
+        _pc1.metric("第一停利目標", f"{_eff_t1:.2f}" if _eff_t1 else "未設定")
+        _pc2.metric("第二停利目標", f"{_eff_t2:.2f}" if _eff_t2 else "未設定")
+        _pc3.metric("停損價", f"{_eff_stop:.2f}" if _eff_stop else "未設定")
+        cp = e.get("current_price")
+        if cp and any(
+            [e.get("dist_t1_pct"), e.get("dist_t2_pct"), e.get("dist_stop_pct")]
+        ):
+            _dist_parts = []
+            if e.get("dist_t1_pct") is not None:
+                _dist_parts.append(f"距 T1：{e['dist_t1_pct']:+.1f}%")
+            if e.get("dist_t2_pct") is not None:
+                _dist_parts.append(f"距 T2：{e['dist_t2_pct']:+.1f}%")
+            if e.get("dist_stop_pct") is not None:
+                _dist_parts.append(f"距停損：{e['dist_stop_pct']:+.1f}%")
+            st.caption("　".join(_dist_parts))
+
+    if e.get("original_plan") and e.get("current_price"):
+        snap = e["original_plan"]
+        orig_entry_low = snap.get("entry_low")
+        orig_entry_high = snap.get("entry_high")
+        cp = e["current_price"]
+        if orig_entry_low and orig_entry_high:
+            if cp < float(orig_entry_low):
+                st.caption(
+                    f"📊 現價 {cp:.1f} 低於原始進場區間（{orig_entry_low:.1f}–{orig_entry_high:.1f}）"
+                )
+            elif cp > float(orig_entry_high) * 1.10:
+                st.caption(
+                    f"📊 現價 {cp:.1f} 已明顯高於原始進場區間（{orig_entry_low:.1f}–{orig_entry_high:.1f}）"
+                )
+            else:
+                st.caption(
+                    f"📊 原始進場區間 {orig_entry_low:.1f}–{orig_entry_high:.1f}"
+                    "（現況資訊僅供參考，不代表計畫失效）"
+                )
 
     # 原始交易計畫（AI 推薦時凍結）
     if e.get("original_plan_snapshot"):
