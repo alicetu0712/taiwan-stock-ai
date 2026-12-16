@@ -86,8 +86,8 @@ class TestPricePosChartHtml:
             t1=112.0,
             t2=120.0,
         )
-        # T2 label should appear
-        assert "T2" in html
+        # T2 label should appear (renamed to 第二停利)
+        assert "第二停利" in html
         assert "120" in html
 
     def test_PP11_no_t2_marker_when_not_provided(self):

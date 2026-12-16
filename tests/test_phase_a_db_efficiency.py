@@ -76,6 +76,7 @@ def _pm_row(stock_id, target_price=120.0, stop=100.0, pos=5.0, mc_result=None):
 
 def _rec_row(stock_id, tier="recommend", confidence=80, date_=date(2026, 12, 15)):
     r = SimpleNamespace(
+        id=1,
         stock_id=stock_id,
         date=date_,
         tier=tier,

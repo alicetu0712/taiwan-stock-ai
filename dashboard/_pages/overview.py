@@ -635,6 +635,8 @@ def _price_pos_chart_html(
     t1,
     t2=None,
     live_price=None,
+    price_date=None,
+    source_label=None,
 ) -> str:
     """Compact horizontal price-position strip.
 
@@ -690,7 +692,11 @@ def _price_pos_chart_html(
         entry_band = (
             f"<div style='position:absolute;top:3px;bottom:3px;"
             f"left:{el_p:.1f}%;width:{eh_p - el_p:.1f}%;"
-            f"background:#fff9c4;border:1px solid #f9a825;border-radius:2px'></div>"
+            f"background:#fff9c4;border:1px solid #f9a825;border-radius:2px'>"
+            f"<span style='position:absolute;left:50%;transform:translateX(-50%);top:-13px;"
+            f"font-size:0.46rem;color:#e65100;font-weight:700;white-space:nowrap'>"
+            f"建議買進區間</span>"
+            f"</div>"
         )
 
     # Price markers (vertical lines)
@@ -714,14 +720,26 @@ def _price_pos_chart_html(
         f"</div>"
     )
 
-    # Labels row
+    # Above-bar: current price label (separated to avoid overlap with zone labels)
+    curr_p = _p(curr)
+    _curr_text = "現價" if live_price else "昨收"
+    above_curr = (
+        f"<div style='position:absolute;left:{curr_p:.1f}%;"
+        f"transform:translateX(-50%);bottom:2px;text-align:center;z-index:10'>"
+        f"<div style='font-size:0.48rem;line-height:1.3;color:#1565c0;"
+        f"font-weight:700;white-space:nowrap'>{_curr_text}</div>"
+        f"<div style='font-size:0.48rem;line-height:1.3;color:#1565c0;"
+        f"font-weight:700;white-space:nowrap'>{curr:.0f}</div>"
+        f"</div>"
+    )
+
+    # Below-bar: price zone labels (stop, entry bounds, T1, T2)
     label_defs = [
-        (stop_p, "停損", "#c62828"),
+        (stop_p, f"停損\n{stop_p:.0f}" if stop_p else None, "#c62828"),
         (entry_low, f"{entry_low:.0f}" if entry_low else None, "#e65100"),
         (entry_high, f"{entry_high:.0f}" if entry_high else None, "#e65100"),
-        (curr, f"{'現價' if live_price else '昨收'}\n{curr:.0f}", "#1565c0"),
-        (t1, f"T1\n{t1:.0f}" if t1 else None, "#2e7d32"),
-        (t2, f"T2\n{t2:.0f}" if t2 else None, "#388e3c"),
+        (t1, f"第一停利\n{t1:.0f}" if t1 else None, "#2e7d32"),
+        (t2, f"第二停利\n{t2:.0f}" if t2 else None, "#388e3c"),
     ]
     labels = ""
     for v, text, color in label_defs:
@@ -738,18 +756,252 @@ def _price_pos_chart_html(
             f"transform:translateX(-50%);top:1px;text-align:center'>{lines}</div>"
         )
 
+    # Source + date footer
+    _src_parts = []
+    if price_date:
+        _src_parts.append(f"資料日期：{price_date}")
+    if source_label:
+        _src_parts.append(source_label)
+    _src_line = "　".join(_src_parts)
+    _src_html = (
+        f'<div style="font-size:0.56rem;color:#9e9e9e;margin-top:2px">{_src_line}</div>'
+        if _src_line else ""
+    )
+
+    # In-zone caveat
+    _in_zone_warn = ""
+    if entry_low is not None and entry_high is not None and curr is not None:
+        if entry_low <= curr <= entry_high:
+            _in_zone_warn = (
+                '<div style="font-size:0.56rem;color:#e65100;margin-top:1px">'
+                '現價位於進場區 ≠ 符合所有進場條件</div>'
+            )
+
     return f"""<div style='margin:4px 0 2px;padding:0 2px'>
   <div style='display:flex;justify-content:space-between;align-items:center;margin-bottom:4px'>
     <span style='font-size:0.6rem;font-weight:700;color:#90a4ae;letter-spacing:.04em'>價格位置</span>
     {badge}
   </div>
+  <div style='position:relative;height:16px;overflow:visible'>
+    {above_curr}
+  </div>
   <div style='position:relative;height:26px;background:#eeeeee;border-radius:5px'>
     {entry_band}{markers}{curr_line}
   </div>
-  <div style='position:relative;height:30px;overflow:visible'>
+  <div style='position:relative;height:34px;overflow:visible'>
     {labels}
   </div>
+  {_src_html}
+  {_in_zone_warn}
 </div>"""
+
+
+def _op_plan_html(
+    *,
+    effective_entry_ok: bool,
+    entry_low,
+    entry_high,
+    stop_p,
+    t1,
+    t2,
+    why_html: str,
+    inv_items: list,
+    checklist: list,
+    triggers,
+    assessment=None,
+    signal: str = "wait",
+) -> str:
+    """6-item operational plan block. All judgments come from existing engine outputs."""
+    items = []
+
+    # 1. 現在是否符合進場條件
+    if effective_entry_ok:
+        cond_icon, cond_col = "✅", "#2e7d32"
+        cond_text = "現在符合進場條件"
+        if assessment and hasattr(assessment, "state_label"):
+            cond_text = f"現在符合進場條件（{assessment.state_label}）"
+    else:
+        cond_icon, cond_col = "⏸️", "#f57f17"
+        if signal in ("buy", "strong_buy"):
+            cond_text = "訊號為 BUY，但進場條件尚未完全成立"
+        else:
+            cond_text = "目前條件不足，不建議進場"
+    items.append(("1. 現在是否符合進場條件", cond_icon, cond_col, cond_text))
+
+    # 2. 什麼時候買
+    if entry_low and entry_high:
+        buy_text = f"進場區間 NT$ {entry_low:.1f}–{entry_high:.1f}"
+    elif entry_low:
+        buy_text = f"進場參考 NT$ {entry_low:.1f} 附近"
+    else:
+        buy_text = "進場區間待確認"
+    items.append(("2. 什麼時候買", "📍", "#1565c0", buy_text))
+
+    # 3. 什麼時候停利
+    if t1 and t2:
+        profit_text = f"第一停利目標 {t1:.1f}　第二停利目標 {t2:.1f}"
+    elif t1:
+        profit_text = f"停利目標 {t1:.1f}"
+    else:
+        profit_text = "停利目標尚未設定"
+    items.append(("3. 什麼時候停利", "🎯", "#2e7d32", profit_text))
+
+    # 4. 什麼情況停損
+    if stop_p:
+        stop_text = f"收盤跌破 {stop_p:.1f} 時停損（依正式交易計畫）"
+    else:
+        stop_text = "停損價尚未設定"
+    items.append(("4. 什麼情況停損", "🛑", "#c62828", stop_text))
+
+    # 5. 為什麼這樣判斷
+    why_text = why_html if why_html else "—"
+    items.append(("5. 為什麼這樣判斷", "💬", "#555", why_text))
+
+    # 6. 尚未滿足的條件
+    unsatisfied = []
+    if inv_items:
+        unsatisfied += list(inv_items[:3])
+    if checklist and not effective_entry_ok:
+        unsatisfied += [v for _, _, v in checklist[:3]]
+    if unsatisfied:
+        unsat_text = "　".join(f"❌ {u}" for u in unsatisfied[:4])
+    else:
+        unsat_text = "目前條件均已確認" if effective_entry_ok else "條件確認中"
+    items.append(("6. 尚未滿足的條件", "📋", "#78909c", unsat_text))
+
+    rows_html = ""
+    for label, icon, color, content in items:
+        rows_html += (
+            f'<div style="display:flex;gap:10px;align-items:flex-start;padding:5px 0;'
+            f'border-bottom:1px solid #f5f5f5">'
+            f'<div style="min-width:16px;font-size:0.85rem">{icon}</div>'
+            f'<div style="min-width:140px;font-size:0.63rem;color:#78909c;font-weight:700;'
+            f'white-space:nowrap">{label}</div>'
+            f'<div style="font-size:0.76rem;color:{color};line-height:1.55;flex:1">{content}</div>'
+            f"</div>"
+        )
+
+    return (
+        f'<div style="background:#f8f9fa;border-radius:8px;padding:12px 14px;margin:8px 0">'
+        f'<div style="font-size:0.63rem;font-weight:700;color:#78909c;letter-spacing:.05em;'
+        f'margin-bottom:6px">操作建議與交易計畫</div>'
+        f"{rows_html}"
+        f'<div style="font-size:0.56rem;color:#bdbdbd;margin-top:6px">'
+        f"所有判斷來自 V8.0 正式訊號，不由 UI 重新計算。T1/T2 為價格目標，不代表減碼比例。"
+        f"</div>"
+        f"</div>"
+    )
+
+
+def _register_buy_form(r: dict) -> None:
+    """Register actual buy form. Idempotency key prevents duplicate on rerun."""
+    import uuid
+
+    sid = r.get("sid") or r.get("stock_id", "")
+    name = r.get("name", sid)
+    signal_date = r.get("rec_date")
+    rec_db_id = r.get("rec_db_id")
+
+    _idem_key = f"idem_buy_from_rec_{sid}_{signal_date}"
+    if _idem_key not in st.session_state:
+        st.session_state[_idem_key] = str(uuid.uuid4())
+
+    with st.expander("📝 登記買入（確認實際成交）", expanded=False):
+        st.markdown(
+            '<div style="background:#fff3e0;border-left:3px solid #f57f17;'
+            "padding:6px 10px;border-radius:0 6px 6px 0;font-size:0.72rem;"
+            'color:#e65100;margin-bottom:8px">'
+            "⚠️ 此功能記錄您的<strong>實際成交</strong>。平台不自動下單，不假設成交。"
+            "登記前請確認您已在券商實際買進。</div>",
+            unsafe_allow_html=True,
+        )
+        with st.form(key=f"reg_buy_{sid}_{signal_date}", clear_on_submit=True):
+            c1, c2 = st.columns(2)
+            exec_date = c1.date_input("實際成交日期", value=date.today())
+            exec_price = c2.number_input(
+                "實際成交均價（元）",
+                min_value=0.01,
+                step=0.01,
+                format="%.2f",
+                help="填入實際成交均價，不自動帶入推薦價格",
+            )
+            c3, c4 = st.columns(2)
+            shares = c3.number_input("股數", min_value=1, step=1, value=1000)
+            fee = c4.number_input("手續費（元）", min_value=0.0, step=1.0, format="%.0f")
+            notes = st.text_input("備註（選填）")
+            confirmed = st.checkbox("✅ 我確認已在券商實際成交，此為真實交易記錄")
+
+            if st.form_submit_button("📝 登記買入", type="primary"):
+                if not confirmed:
+                    st.error("請勾選確認已實際成交")
+                elif exec_price <= 0:
+                    st.error("請填寫實際成交價格")
+                else:
+                    try:
+                        from decimal import Decimal
+
+                        import src.services.trade_service as _tsvc
+                        from src.database import ForwardSignal, get_session
+
+                        s = get_session()
+
+                        # Look up ForwardSignal by stock_id + signal_date
+                        fs_id = None
+                        if signal_date:
+                            fs = (
+                                s.query(ForwardSignal)
+                                .filter_by(
+                                    stock_id=sid,
+                                    trade_date=signal_date,
+                                    is_valid=True,
+                                )
+                                .first()
+                            )
+                            if fs:
+                                fs_id = fs.id
+
+                        signal_source = "AI_SIGNAL" if fs_id else "MANUAL"
+                        pos = _tsvc.create_position(
+                            s,
+                            sid,
+                            name,
+                            signal_source,
+                            exec_date,
+                            forward_signal_id=fs_id,
+                            notes=(
+                                f"[從今日選股登記] rec_db_id={rec_db_id} {notes}".strip()
+                            ),
+                        )
+                        _tsvc.add_execution(
+                            s,
+                            pos.id,
+                            "BUY",
+                            exec_date,
+                            execution_price=Decimal(str(exec_price)),
+                            shares=int(shares),
+                            actual_fee=Decimal(str(fee)),
+                            transaction_tax=Decimal("0"),
+                            notes=notes,
+                            idempotency_key=st.session_state[_idem_key],
+                        )
+                        s.commit()
+                        s.close()
+                        import uuid as _uuid
+
+                        st.session_state[_idem_key] = str(_uuid.uuid4())
+                        st.success(
+                            f"✅ 已登記 {name}（{sid}） {int(shares)} 股 @ {exec_price:.2f}　"
+                            f"{'（連結正式訊號）' if fs_id else '（手動登記）'}"
+                        )
+                    except _tsvc.TradeSvcError as _e:
+                        st.error(f"登記失敗：{_e}")
+                    except Exception as _e:
+                        st.error(f"系統錯誤：{_e}")
+                        import logging as _log
+
+                        _log.getLogger(__name__).exception(
+                            "register_buy failed for %s", sid
+                        )
 
 
 def render_rec_card(
@@ -1119,25 +1371,12 @@ def render_rec_card(
     </div>
   </div>
 
-  <!-- 白話解釋 -->
-  <div style="background:#f0f4ff;border-left:3px solid #667eea;border-radius:0 8px 8px 0;
-              padding:9px 13px;font-size:0.79rem;color:#333;line-height:1.65;margin-bottom:8px">
-    <span style="font-weight:700;color:#667eea">💬 為什麼</span><br>
-    {_why_html_display}
-  </div>
-
   {ev_summary_html}
 
   {live_block_html}
 
-  <!-- 交易計畫（昨日正式訊號） -->
-  {plan_html}
-
   <!-- MA20 乖離率 & 追高說明 -->
   {_ma_note_html}
-
-  <!-- 什麼情況代表判斷錯了 -->
-  {inv_html}
 
   <!-- 模型資訊 -->
   <div style="font-size:0.62rem;color:#ccc;margin-top:10px;border-top:1px solid #f5f5f5;padding-top:6px;line-height:1.6">
@@ -1158,12 +1397,34 @@ def render_rec_card(
         t1=t1,
         t2=t2,
         live_price=_live_p_for_chart,
+        price_date=r.get("price_date"),
+        source_label="盤中報價" if _live_p_for_chart else "收盤價",
     )
     if _pp_html:
         st.html(_pp_html)
 
-    # ── Level 2: 為什麼這樣判斷？ ────────────────────────────────
-    with st.expander("🔍 為什麼這樣判斷？", expanded=False):
+    # ── 操作建議與交易計畫 (replaces inline why/plan/inv blocks) ──
+    _op_plan = _op_plan_html(
+        effective_entry_ok=effective_entry_ok,
+        entry_low=entry_low,
+        entry_high=entry_high,
+        stop_p=stop_p,
+        t1=t1,
+        t2=t2,
+        why_html=_why_html_display,
+        inv_items=inv_items,
+        checklist=card.checklist,
+        triggers=triggers,
+        assessment=assessment,
+        signal=signal,
+    )
+    st.html(_op_plan)
+
+    # ── 登記買入 ──────────────────────────────────────────────────
+    _register_buy_form(r)
+
+    # ── Level 2: 技術分析詳情 ─────────────────────────────────────
+    with st.expander("🔍 技術分析詳情", expanded=False):
         if card.pro_judgment:
             st.caption(card.pro_judgment)
 
@@ -1531,8 +1792,8 @@ def render_rec_card(
   {_cond_rows}
 </div>""")
 
-    # ── Level 3: 為什麼推薦這檔？ ─────────────────────────────────
-    with st.expander("🧪 為什麼推薦這檔？", expanded=False):
+    # ── Level 3: 評分詳情 & 財務 ──────────────────────────────────
+    with st.expander("📊 評分詳情 & 財務", expanded=False):
         st.caption(card.tech_metrics)
 
         if card.pt_val >= 70:

@@ -667,6 +667,7 @@ def load_db_recommendations(target_date: date) -> list:
             pm = pm_map.get(r.stock_id)
             result.append(
                 {
+                    "rec_db_id": r.id,
                     "name": getattr(r, "stock_name", None)
                     or stock_name_map.get(r.stock_id, ""),
                     "sid": r.stock_id,
