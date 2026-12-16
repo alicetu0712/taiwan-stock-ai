@@ -22,10 +22,10 @@ from __future__ import annotations
 from datetime import date, timedelta
 from typing import List
 
-import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
+from src.database import DailyPrice, Stock
 from src.services.data_quality_guard import (
     DQ_GUARD_VERSION,
     EFFECTIVE_DATE,
@@ -35,13 +35,10 @@ from src.services.data_quality_guard import (
     TIER_NO_MA,
     TIER_STALE,
     PipelineFunnel,
-    StockDQResult,
     check_stock,
     get_pool_funnel,
     get_trading_calendar_from_db,
 )
-from src.database import Base, DailyPrice, Stock
-
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -72,16 +69,26 @@ def _td_range(start: date, n: int) -> List[date]:
 
 
 def _seed_stock(session: Session, stock_id: str, is_excluded: bool = False) -> None:
-    session.add(Stock(stock_id=stock_id, name=f"Stock {stock_id}", is_excluded=is_excluded))
+    session.add(
+        Stock(stock_id=stock_id, name=f"Stock {stock_id}", is_excluded=is_excluded)
+    )
 
 
-def _seed_prices(session: Session, stock_id: str, dates: List[date], close: float = 100.0) -> None:
+def _seed_prices(
+    session: Session, stock_id: str, dates: List[date], close: float = 100.0
+) -> None:
     for d in dates:
-        session.add(DailyPrice(
-            stock_id=stock_id, date=d,
-            open=close * 0.99, high=close * 1.01,
-            low=close * 0.98, close=close, volume=1000.0,
-        ))
+        session.add(
+            DailyPrice(
+                stock_id=stock_id,
+                date=d,
+                open=close * 0.99,
+                high=close * 1.01,
+                low=close * 0.98,
+                close=close,
+                volume=1000.0,
+            )
+        )
 
 
 # ── GQ01: FULL_INDICATORS ─────────────────────────────────────────────────────
@@ -251,10 +258,17 @@ def test_GQ08_invalid_close():
     _seed_stock(s, "3333")
     # Seed all 70 days with valid close except the last one — set close=0
     _seed_prices(s, "3333", cal[:-1])
-    s.add(DailyPrice(
-        stock_id="3333", date=trade_date,
-        open=100.0, high=100.0, low=100.0, close=0.0, volume=1000.0,
-    ))
+    s.add(
+        DailyPrice(
+            stock_id="3333",
+            date=trade_date,
+            open=100.0,
+            high=100.0,
+            low=100.0,
+            close=0.0,
+            volume=1000.0,
+        )
+    )
     s.commit()
 
     result = check_stock(s, "3333", trade_date, cal)
@@ -278,10 +292,17 @@ def test_GQ09_invalid_close_degrades_tier():
     good_dates = [d for d in cal if d != cal[-5]]
     _seed_prices(s, "4444", good_dates)
     # Insert the bad-close row separately — close=0 is invalid
-    s.add(DailyPrice(
-        stock_id="4444", date=cal[-5],
-        open=100.0, high=100.0, low=100.0, close=0.0, volume=1000.0,
-    ))
+    s.add(
+        DailyPrice(
+            stock_id="4444",
+            date=cal[-5],
+            open=100.0,
+            high=100.0,
+            low=100.0,
+            close=0.0,
+            volume=1000.0,
+        )
+    )
     s.commit()
 
     result = check_stock(s, "4444", trade_date, cal)
@@ -319,9 +340,9 @@ def test_GQ10_pool_funnel_basic():
 
     funnel = get_pool_funnel(s, trade_date, cal)
     assert isinstance(funnel, PipelineFunnel)
-    assert funnel.formal_pool == 3          # A001, A002, A003 (not A004)
-    assert funnel.has_today_close == 2      # A001 and A002 have trade_date price
-    assert funnel.ma20_valid >= 1           # At least A001 (gap-free last 20)
+    assert funnel.formal_pool == 3  # A001, A002, A003 (not A004)
+    assert funnel.has_today_close == 2  # A001 and A002 have trade_date price
+    assert funnel.ma20_valid >= 1  # At least A001 (gap-free last 20)
     assert funnel.full_indicator_qualified >= 1  # A001 qualifies
     assert funnel.dq_guard_version == DQ_GUARD_VERSION
     s.close()

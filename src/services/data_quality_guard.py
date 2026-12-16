@@ -49,18 +49,18 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date
-from typing import Dict, List, Optional, Sequence
+from typing import List, Optional, Sequence
 
-from sqlalchemy.orm import Session
 from sqlalchemy import text
+from sqlalchemy.orm import Session
 
 DQ_GUARD_VERSION = "dq_v1.0"
 EFFECTIVE_DATE = date(2026, 12, 16)
 
-WINDOW_DAYS = 180            # days used for price history (matches TA_CONFIG)
+WINDOW_DAYS = 180  # days used for price history (matches TA_CONFIG)
 MA20_WINDOW = 20
 MA60_WINDOW = 60
-MIN_ROWS_FULL = 60           # pipeline's existing minimum
+MIN_ROWS_FULL = 60  # pipeline's existing minimum
 MIN_ROWS_MA20 = 20
 
 
@@ -76,7 +76,7 @@ TIER_INELIGIBLE = "INELIGIBLE"
 @dataclass
 class StockDQResult:
     stock_id: str
-    tier: str                        # one of TIER_* constants
+    tier: str  # one of TIER_* constants
     latest_date: Optional[date]
     row_count: int
     ma20_valid: bool
@@ -89,6 +89,7 @@ class StockDQResult:
 @dataclass
 class PipelineFunnel:
     """6-level funnel for the settings page."""
+
     trade_date: date
     dq_guard_version: str
     # Level 1: formal pool
@@ -111,6 +112,7 @@ class PipelineFunnel:
 
 # ── Core logic ────────────────────────────────────────────────────────────────
 
+
 def _load_last_n_dates(
     session: Session,
     stock_id: str,
@@ -127,7 +129,10 @@ def _load_last_n_dates(
         ),
         {"sid": stock_id, "ws": str(window_start), "td": str(trade_date), "n": n},
     ).fetchall()
-    return [r.date if isinstance(r.date, date) else date.fromisoformat(str(r.date)) for r in rows]
+    return [
+        r.date if isinstance(r.date, date) else date.fromisoformat(str(r.date))
+        for r in rows
+    ]
 
 
 def check_stock(
@@ -144,12 +149,21 @@ def check_stock(
     fail_reasons: List[str] = []
 
     # Build calendar sets for fast lookup
-    cal_last20: set = set(trading_calendar[-MA20_WINDOW:]) if len(trading_calendar) >= MA20_WINDOW else set()
-    cal_last60: set = set(trading_calendar[-MA60_WINDOW:]) if len(trading_calendar) >= MA60_WINDOW else set()
+    cal_last20: set = (
+        set(trading_calendar[-MA20_WINDOW:])
+        if len(trading_calendar) >= MA20_WINDOW
+        else set()
+    )
+    cal_last60: set = (
+        set(trading_calendar[-MA60_WINDOW:])
+        if len(trading_calendar) >= MA60_WINDOW
+        else set()
+    )
     most_recent_td = trading_calendar[-1] if trading_calendar else None
 
     # dq-R01: pool membership (caller responsibility — we just record)
     from datetime import timedelta
+
     window_start = trade_date - timedelta(days=WINDOW_DAYS)
 
     # Fetch last 60 dates + count + max date + duplicate check
@@ -164,14 +178,22 @@ def check_stock(
 
     if not rows_in_window:
         return StockDQResult(
-            stock_id=stock_id, tier=TIER_INELIGIBLE, latest_date=None,
-            row_count=0, ma20_valid=False, ma60_valid=False,
-            has_duplicate_dates=False, has_invalid_close=False,
+            stock_id=stock_id,
+            tier=TIER_INELIGIBLE,
+            latest_date=None,
+            row_count=0,
+            ma20_valid=False,
+            ma60_valid=False,
+            has_duplicate_dates=False,
+            has_invalid_close=False,
             fail_reasons=["dq-R01: no price history in window"],
         )
 
-    latest_date = rows_in_window[0].date if isinstance(rows_in_window[0].date, date) \
+    latest_date = (
+        rows_in_window[0].date
+        if isinstance(rows_in_window[0].date, date)
         else date.fromisoformat(str(rows_in_window[0].date))
+    )
     row_count = len(rows_in_window)
 
     # dq-R05: invalid close
@@ -193,28 +215,44 @@ def check_stock(
     # dq-R02: latest date = most recent trading day
     stale = most_recent_td is not None and latest_date != most_recent_td
     if stale:
-        fail_reasons.append(f"dq-R02: latest={latest_date} != most_recent_td={most_recent_td}")
+        fail_reasons.append(
+            f"dq-R02: latest={latest_date} != most_recent_td={most_recent_td}"
+        )
 
     if stale:
         return StockDQResult(
-            stock_id=stock_id, tier=TIER_STALE, latest_date=latest_date,
-            row_count=row_count, ma20_valid=False, ma60_valid=False,
-            has_duplicate_dates=has_duplicate_dates, has_invalid_close=has_invalid_close,
+            stock_id=stock_id,
+            tier=TIER_STALE,
+            latest_date=latest_date,
+            row_count=row_count,
+            ma20_valid=False,
+            ma60_valid=False,
+            has_duplicate_dates=has_duplicate_dates,
+            has_invalid_close=has_invalid_close,
             fail_reasons=fail_reasons,
         )
 
     if row_count < MIN_ROWS_MA20:
         fail_reasons.append(f"dq-R01: row_count={row_count} < {MIN_ROWS_MA20}")
         return StockDQResult(
-            stock_id=stock_id, tier=TIER_INELIGIBLE, latest_date=latest_date,
-            row_count=row_count, ma20_valid=False, ma60_valid=False,
-            has_duplicate_dates=has_duplicate_dates, has_invalid_close=has_invalid_close,
+            stock_id=stock_id,
+            tier=TIER_INELIGIBLE,
+            latest_date=latest_date,
+            row_count=row_count,
+            ma20_valid=False,
+            ma60_valid=False,
+            has_duplicate_dates=has_duplicate_dates,
+            has_invalid_close=has_invalid_close,
             fail_reasons=fail_reasons,
         )
 
     # dq-R03: MA20 gap-free
     last20_dates = set(dates_seen[:MA20_WINDOW])
-    ma20_valid = not has_invalid_close and not has_duplicate_dates and (last20_dates == cal_last20)
+    ma20_valid = (
+        not has_invalid_close
+        and not has_duplicate_dates
+        and (last20_dates == cal_last20)
+    )
     if not ma20_valid and cal_last20:
         missing_in_last20 = cal_last20 - last20_dates
         extra_in_last20 = last20_dates - cal_last20
@@ -226,7 +264,11 @@ def check_stock(
     ma60_valid = False
     if row_count >= MA60_WINDOW and cal_last60:
         last60_dates = set(dates_seen[:MA60_WINDOW])
-        ma60_valid = not has_invalid_close and not has_duplicate_dates and (last60_dates == cal_last60)
+        ma60_valid = (
+            not has_invalid_close
+            and not has_duplicate_dates
+            and (last60_dates == cal_last60)
+        )
         if not ma60_valid:
             missing_in_last60 = cal_last60 - last60_dates
             extra_in_last60 = last60_dates - cal_last60
@@ -243,9 +285,14 @@ def check_stock(
         tier = TIER_NO_MA
 
     return StockDQResult(
-        stock_id=stock_id, tier=tier, latest_date=latest_date,
-        row_count=row_count, ma20_valid=ma20_valid, ma60_valid=ma60_valid,
-        has_duplicate_dates=has_duplicate_dates, has_invalid_close=has_invalid_close,
+        stock_id=stock_id,
+        tier=tier,
+        latest_date=latest_date,
+        row_count=row_count,
+        ma20_valid=ma20_valid,
+        ma60_valid=ma60_valid,
+        has_duplicate_dates=has_duplicate_dates,
+        has_invalid_close=has_invalid_close,
         fail_reasons=fail_reasons,
     )
 
@@ -260,6 +307,7 @@ def get_pool_funnel(
     Uses efficient batch SQL where possible, per-stock check only for MA validity.
     """
     from datetime import timedelta
+
     window_start = trade_date - timedelta(days=WINDOW_DAYS)
 
     # Level 1: formal pool
@@ -289,8 +337,16 @@ def get_pool_funnel(
     ).fetchall()
     stock_ids = [r.stock_id for r in eligible_stocks]
 
-    cal_last20 = set(trading_calendar[-MA20_WINDOW:]) if len(trading_calendar) >= MA20_WINDOW else set()
-    cal_last60 = set(trading_calendar[-MA60_WINDOW:]) if len(trading_calendar) >= MA60_WINDOW else set()
+    cal_last20 = (
+        set(trading_calendar[-MA20_WINDOW:])
+        if len(trading_calendar) >= MA20_WINDOW
+        else set()
+    )
+    cal_last60 = (
+        set(trading_calendar[-MA60_WINDOW:])
+        if len(trading_calendar) >= MA60_WINDOW
+        else set()
+    )
 
     ma20_valid_count = 0
     ma60_valid_count = 0
@@ -329,7 +385,9 @@ def get_pool_funnel(
 
     # Level 6: actual signals / recs generated today
     signals_today = session.execute(
-        text("SELECT COUNT(*) FROM forward_signals WHERE trade_date = :td AND is_valid IS NOT FALSE"),
+        text(
+            "SELECT COUNT(*) FROM forward_signals WHERE trade_date = :td AND is_valid IS NOT FALSE"
+        ),
         {"td": str(trade_date)},
     ).scalar()
     recs_today = session.execute(
@@ -342,7 +400,9 @@ def get_pool_funnel(
         dq_guard_version=DQ_GUARD_VERSION,
         formal_pool=formal_pool,
         has_today_close=has_today_close,
-        has_today_close_pct=round(has_today_close / formal_pool * 100, 1) if formal_pool else 0.0,
+        has_today_close_pct=(
+            round(has_today_close / formal_pool * 100, 1) if formal_pool else 0.0
+        ),
         ma20_valid=ma20_valid_count,
         ma20_contaminated=has_today_close - ma20_valid_count,
         ma60_valid=ma60_valid_count,

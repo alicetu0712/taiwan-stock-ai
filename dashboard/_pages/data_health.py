@@ -1461,8 +1461,8 @@ def page_data_health() -> None:
     @st.cache_data(ttl=300)
     def _load_dq_funnel(trade_date_str: str) -> dict:
         try:
+            from src.services.data_quality_guard import DQ_GUARD_VERSION as _DQ_VER
             from src.services.data_quality_guard import (
-                DQ_GUARD_VERSION as _DQ_VER,
                 get_pool_funnel,
                 get_trading_calendar_from_db,
             )
@@ -1499,9 +1499,7 @@ def page_data_health() -> None:
         st.info("DQ Guard 資料尚未載入，請確認 data_quality_guard 模組已部署。")
     else:
         _dq_ver = dq.get("version", "—")
-        st.caption(
-            f"DQ_GUARD_VERSION: `{_dq_ver}` ／ 交易日：`{_dq_date}`"
-        )
+        st.caption(f"DQ_GUARD_VERSION: `{_dq_ver}` ／ 交易日：`{_dq_date}`")
 
         _fp = dq.get("formal_pool", 0)
         _tc = dq.get("has_today_close", 0)
@@ -1516,11 +1514,36 @@ def page_data_health() -> None:
 
         _funnel_rows = [
             ("L1 正式股票池", _fp, None, _GREEN),
-            ("L2 有今日收盤價", _tc, f"{_tc_pct:.1f}%", _GREEN if _tc_pct >= 90 else _YELLOW),
-            ("L3 MA20 連續（無缺口）", _ma20v, f"{_ma20v}/{_tc}", _GREEN if _ma20c == 0 else _YELLOW),
-            ("L4 MA60 連續（無缺口）", _ma60v, f"{_ma60v}/{_tc}", _GREEN if _ma60c == 0 else _YELLOW),
-            ("L5 完整指標合格（≥60筆+MA60）", _fiq, f"{_fiq}/{_tc}", _GREEN if _fiq >= _tc * 0.9 else _YELLOW),
-            ("L6 本日訊號 / 推薦", f"{_sigs} / {_recs}", None, _GREEN if _sigs > 0 else _GRAY),
+            (
+                "L2 有今日收盤價",
+                _tc,
+                f"{_tc_pct:.1f}%",
+                _GREEN if _tc_pct >= 90 else _YELLOW,
+            ),
+            (
+                "L3 MA20 連續（無缺口）",
+                _ma20v,
+                f"{_ma20v}/{_tc}",
+                _GREEN if _ma20c == 0 else _YELLOW,
+            ),
+            (
+                "L4 MA60 連續（無缺口）",
+                _ma60v,
+                f"{_ma60v}/{_tc}",
+                _GREEN if _ma60c == 0 else _YELLOW,
+            ),
+            (
+                "L5 完整指標合格（≥60筆+MA60）",
+                _fiq,
+                f"{_fiq}/{_tc}",
+                _GREEN if _fiq >= _tc * 0.9 else _YELLOW,
+            ),
+            (
+                "L6 本日訊號 / 推薦",
+                f"{_sigs} / {_recs}",
+                None,
+                _GREEN if _sigs > 0 else _GRAY,
+            ),
         ]
 
         # Render funnel table

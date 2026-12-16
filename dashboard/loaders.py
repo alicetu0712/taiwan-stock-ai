@@ -446,7 +446,12 @@ def load_recommendations_state(target_date: date) -> dict:
         from sqlalchemy import func as _func
         from sqlalchemy import select
 
-        from src.database import ExecutionLog, PipelineFunnel, Recommendation, get_session
+        from src.database import (
+            ExecutionLog,
+            PipelineFunnel,
+            Recommendation,
+            get_session,
+        )
 
         s = get_session()
 
@@ -630,7 +635,9 @@ def load_db_recommendations(target_date: date) -> list:
                         Recommendation.stock_id.in_(rec_ids),
                         Recommendation.tier == "recommend",
                         Recommendation.date <= target_date,
-                        Recommendation.is_valid.isnot(False),  # R6: exclude invalidated recs
+                        Recommendation.is_valid.isnot(
+                            False
+                        ),  # R6: exclude invalidated recs
                     )
                     .order_by(Recommendation.stock_id, Recommendation.date.desc())
                 ).all()

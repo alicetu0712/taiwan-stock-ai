@@ -502,7 +502,9 @@ def page_live_monitor(sel_date: date) -> None:
         _guard_state = _load_rec_state(signal_date)
         _lm_guard_active = _guard_state["status"] == "data_unavailable"
     except Exception:
-        _lm_guard_active = False  # fail-open only here: guard state unknown ≠ guard confirmed
+        _lm_guard_active = (
+            False  # fail-open only here: guard state unknown ≠ guard confirmed
+        )
 
     if _lm_guard_active:
         st.error(

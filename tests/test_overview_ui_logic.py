@@ -365,7 +365,9 @@ class TestMarketDataGuard:
             market_regime = "data_unavailable"
             top_recs_suppressed = True
         else:
-            market_regime = "bear" if bear_mode else ("neutral" if caution_mode else "bull")
+            market_regime = (
+                "bear" if bear_mode else ("neutral" if caution_mode else "bull")
+            )
             top_recs_suppressed = False
 
         return market_regime, top_recs_suppressed, data_unavailable_mode
@@ -394,7 +396,9 @@ class TestMarketDataGuard:
         assert unavail is False
 
     def test_exception_triggers_data_unavailable(self):
-        regime, suppressed, unavail = self._run_step8(60, raise_exc=RuntimeError("DB timeout"))
+        regime, suppressed, unavail = self._run_step8(
+            60, raise_exc=RuntimeError("DB timeout")
+        )
         assert unavail is True
         assert regime == "data_unavailable"
         assert suppressed is True
@@ -417,35 +421,40 @@ class TestMarketDataGuard:
 
     def test_null_close_excluded(self):
         """None 值不得列入有效收盤。"""
-        from datetime import date as _date, timedelta as _td
+        from datetime import date as _date
+        from datetime import timedelta as _td
 
         rows = [(_date(2020, 1, 1) + _td(days=i), None) for i in range(60)]
         valid = self._filter_valid_closes(rows)
         assert len(valid) == 0
 
     def test_zero_close_excluded(self):
-        from datetime import date as _date, timedelta as _td
+        from datetime import date as _date
+        from datetime import timedelta as _td
 
         rows = [(_date(2020, 1, 1) + _td(days=i), 0.0) for i in range(60)]
         valid = self._filter_valid_closes(rows)
         assert len(valid) == 0
 
     def test_negative_close_excluded(self):
-        from datetime import date as _date, timedelta as _td
+        from datetime import date as _date
+        from datetime import timedelta as _td
 
         rows = [(_date(2020, 1, 1) + _td(days=i), -100.0) for i in range(60)]
         valid = self._filter_valid_closes(rows)
         assert len(valid) == 0
 
     def test_nan_close_excluded(self):
-        from datetime import date as _date, timedelta as _td
+        from datetime import date as _date
+        from datetime import timedelta as _td
 
         rows = [(_date(2020, 1, 1) + _td(days=i), float("nan")) for i in range(60)]
         valid = self._filter_valid_closes(rows)
         assert len(valid) == 0
 
     def test_infinity_close_excluded(self):
-        from datetime import date as _date, timedelta as _td
+        from datetime import date as _date
+        from datetime import timedelta as _td
 
         rows = [(_date(2020, 1, 1) + _td(days=i), float("inf")) for i in range(60)]
         valid = self._filter_valid_closes(rows)
@@ -463,9 +472,13 @@ class TestMarketDataGuard:
 
     def test_mixed_valid_invalid_rows(self):
         """60 筆含5筆 NULL → 有效只有55筆 < 60 → 應觸發 guard。"""
-        from datetime import date as _date, timedelta as _td
+        from datetime import date as _date
+        from datetime import timedelta as _td
 
-        rows = [(_date(2020, 1, 1) + _td(days=i), 100.0 if i < 55 else None) for i in range(60)]
+        rows = [
+            (_date(2020, 1, 1) + _td(days=i), 100.0 if i < 55 else None)
+            for i in range(60)
+        ]
         valid = self._filter_valid_closes(rows)
         assert len(valid) == 55
         _, _, unavail = self._run_step8(len(valid))
@@ -544,7 +557,9 @@ class TestSignalDateNoFallback:
         from datetime import date
 
         d = date(2026, 11, 1)
-        assert self._get_signal_date({"rec_date": d, "price_date": date(2026, 11, 5)}) == d
+        assert (
+            self._get_signal_date({"rec_date": d, "price_date": date(2026, 11, 5)}) == d
+        )
 
     def test_rec_date_absent_returns_none(self):
         """F9: missing rec_date must yield None, not fall back to price_date."""
@@ -556,7 +571,9 @@ class TestSignalDateNoFallback:
     def test_rec_date_none_does_not_use_price_date(self):
         from datetime import date
 
-        result = self._get_signal_date({"rec_date": None, "price_date": date(2026, 11, 5)})
+        result = self._get_signal_date(
+            {"rec_date": None, "price_date": date(2026, 11, 5)}
+        )
         assert result is None
 
 
@@ -571,7 +588,9 @@ class TestPositionMonitorMatching:
 
     def _build_pm_map(self, pm_rows: list, target_date) -> dict:
         """Mirror production: filter signal_date == target_date, then key by stock_id."""
-        return {r["stock_id"]: r for r in pm_rows if r.get("signal_date") == target_date}
+        return {
+            r["stock_id"]: r for r in pm_rows if r.get("signal_date") == target_date
+        }
 
     def test_exact_date_match_included(self):
         from datetime import date
@@ -587,7 +606,13 @@ class TestPositionMonitorMatching:
         from datetime import date
 
         td = date(2026, 11, 1)
-        rows = [{"stock_id": "2330", "signal_date": date(2026, 10, 31), "target_price": 999.0}]
+        rows = [
+            {
+                "stock_id": "2330",
+                "signal_date": date(2026, 10, 31),
+                "target_price": 999.0,
+            }
+        ]
         pm = self._build_pm_map(rows, td)
         assert "2330" not in pm
 
@@ -756,6 +781,7 @@ class TestMA60FreshnessAndContinuity:
     def test_stale_data_fails_freshness(self):
         """R1: if most recent valid close is 1 day before trade_date, fail."""
         from datetime import date
+
         from src.core.trading_calendar import prev_trading_day
 
         td = date(2026, 11, 5)
@@ -976,6 +1002,7 @@ class TestConsecutiveExcludesInvalid:
 
     def test_all_valid_counts_normally(self):
         from datetime import date
+
         from src.core.trading_calendar import prev_trading_day
 
         td = date(2026, 11, 5)
@@ -991,6 +1018,7 @@ class TestConsecutiveExcludesInvalid:
     def test_invalid_row_does_not_extend_streak(self):
         """R6: an is_valid=False row between valid dates breaks the streak."""
         from datetime import date
+
         from src.core.trading_calendar import prev_trading_day
 
         td = date(2026, 11, 5)
@@ -1014,6 +1042,7 @@ class TestConsecutiveExcludesInvalid:
     def test_none_is_valid_treated_as_valid(self):
         """R6: is_valid=None (pre-migration rows) must count — only False is excluded."""
         from datetime import date
+
         from src.core.trading_calendar import prev_trading_day
 
         td = date(2026, 11, 5)
@@ -1107,7 +1136,9 @@ class TestS2RegimeSemantics:
 
     def test_bear_condition_text_does_not_claim_slope(self):
         """S5-2: bear description must reference ±3% deviation, not MA60 slope direction."""
-        bear_condition = "大盤 0050 收盤低於 MA60 逾 3%（pipeline 空頭模式）：入選條件嚴格限縮"
+        bear_condition = (
+            "大盤 0050 收盤低於 MA60 逾 3%（pipeline 空頭模式）：入選條件嚴格限縮"
+        )
         assert "MA60 逾 3%" in bear_condition
         assert "均線轉弱" not in bear_condition  # old incorrect phrasing
         assert "slope" not in bear_condition.lower()
@@ -1146,6 +1177,7 @@ class TestS3GuardPriorityOverRecs:
 
     def test_guard_always_shown_regardless_of_recs(self):
         """S5-3: guard warning must fire whether or not recs exist."""
+
         def _should_show_guard(guard_active: bool):
             return guard_active  # not 'guard_active and not recs'
 
@@ -1165,7 +1197,7 @@ class TestS4OfficialCloseAndOverride:
         if dl.get("is_override") and dl.get("reason"):
             return (
                 f'⚠️ {dl["reason"]} '
-                f'(原始訊號 {signal} 被覆蓋為 {dl.get("code","?")})'
+                f'(原始訊號 {signal} 被覆蓋為 {dl.get("code", "?")})'
             )
         return card_why_html
 
@@ -1188,7 +1220,11 @@ class TestS4OfficialCloseAndOverride:
     def test_wait_pullback_replaces_why_html(self):
         """S5-4: WAIT_PULLBACK override must replace buy rationale, not append to it."""
         card_why_html = "<b>強力買進：突破強勢型態</b>"
-        dl = {"code": "wait_pullback", "is_override": True, "reason": "ma20_gap 超過 5%，等待回測"}
+        dl = {
+            "code": "wait_pullback",
+            "is_override": True,
+            "reason": "ma20_gap 超過 5%，等待回測",
+        }
         result = self._build_why_html(card_why_html, dl, "strong_buy")
         assert "強力買進" not in result
         assert "ma20_gap" in result

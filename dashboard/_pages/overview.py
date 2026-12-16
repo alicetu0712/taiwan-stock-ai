@@ -805,7 +805,7 @@ def render_rec_card(
             f'<span style="color:#e65100;font-size:0.82rem;font-weight:700">'
             f'⚠️ {dl["reason"]}</span>'
             f'<br><span style="font-size:0.76rem;color:#78909c">'
-            f'原始訊號 {signal} 被覆蓋為 {dl.get("code","?")}（決策中心優先）</span>'
+            f'原始訊號 {signal} 被覆蓋為 {dl.get("code", "?")}（決策中心優先）</span>'
         )
     else:
         _why_html_display = card.why_html
@@ -841,7 +841,9 @@ def render_rec_card(
                 entry_high=r.get("entry_high"),
                 stop_price=r.get("stop_price"),
                 target1=r.get("target1"),
-                signal_date=r.get("rec_date"),  # F9: no fallback; missing date = no valid signal
+                signal_date=r.get(
+                    "rec_date"
+                ),  # F9: no fallback; missing date = no valid signal
                 live_price=_lp,
                 live_price_time=_lt,
                 quote_quality=_qq,
@@ -2038,7 +2040,9 @@ def page_today(selected_date: date) -> None:
     if _bdth_analyzed > 0 and _bdth_up_int is not None and _bdth_down_int is not None:
         _bp_up = _bdth_up_int / _bdth_analyzed
         _bp_down = _bdth_down_int / _bdth_analyzed
-        _bp_flat = (_bdth_flat_int / _bdth_analyzed) if _bdth_flat_int is not None else 0.0
+        _bp_flat = (
+            (_bdth_flat_int / _bdth_analyzed) if _bdth_flat_int is not None else 0.0
+        )
         _lbl_up = f"{_bp_up * 100:.1f}%"
         _lbl_down = f"{_bp_down * 100:.1f}%"
         _lbl_flat = f"{_bp_flat * 100:.1f}%" if _bdth_flat_int is not None else "—"
@@ -2062,14 +2066,14 @@ def page_today(selected_date: date) -> None:
             f'<div style="font-size:1.3rem;font-weight:700;color:#90a4ae">{_bdth_flat_int:,}</div>'
             f'<div style="font-size:0.65rem;opacity:0.6;margin:2px 0">平盤</div>'
             f'<div style="font-size:0.8rem;color:#b0bec5">{_lbl_flat}</div>'
-            f'</div>'
+            f"</div>"
             if _bdth_flat_int is not None
             else (
                 '<div style="text-align:center">'
                 '<div style="font-size:1.3rem;font-weight:700;color:#90a4ae">—</div>'
                 '<div style="font-size:0.65rem;opacity:0.6;margin:2px 0">平盤</div>'
                 '<div style="font-size:0.8rem;color:#b0bec5">—</div>'
-                '</div>'
+                "</div>"
             )
         )
         _breadth_html = (
@@ -2079,31 +2083,29 @@ def page_today(selected_date: date) -> None:
             f'<div style="font-size:1.3rem;font-weight:700;color:#e53935">{_bdth_up_int:,}</div>'
             f'<div style="font-size:0.65rem;opacity:0.6;margin:2px 0">上漲</div>'
             f'<div style="font-size:0.8rem;color:#ef9a9a">{_lbl_up}</div>'
-            f'</div>'
-            + _flat_col_h
-            + f'<div style="text-align:center">'
+            f"</div>" + _flat_col_h + f'<div style="text-align:center">'
             f'<div style="font-size:1.3rem;font-weight:700;color:#43a047">{_bdth_down_int:,}</div>'
             f'<div style="font-size:0.65rem;opacity:0.6;margin:2px 0">下跌</div>'
             f'<div style="font-size:0.8rem;color:#a5d6a7">{_lbl_down}</div>'
-            f'</div>'
-            f'</div>'
+            f"</div>"
+            f"</div>"
             f'<div style="height:5px;border-radius:3px;overflow:hidden;background:rgba(255,255,255,0.1);margin-bottom:8px">'
             f'<div style="display:flex;height:100%">'
             f'<div style="width:{_bar_up_w}%;background:#e53935"></div>'
             f'<div style="width:{_bar_flat_w}%;background:#78909c"></div>'
             f'<div style="width:{_bar_down_w}%;background:#43a047"></div>'
-            f'</div>'
-            f'</div>'
+            f"</div>"
+            f"</div>"
             f'<div style="font-size:0.78rem;color:rgba(255,255,255,0.7);margin-bottom:5px">{_bdth_interp}</div>'
             f'<div style="font-size:0.62rem;color:#78909c">{_bdth_footer}</div>'
             + _bdth_cov_warn
-            + '</div>'
+            + "</div>"
         )
     else:
         _breadth_html = (
             '<div style="margin-top:12px;padding-top:10px;border-top:1px solid rgba(255,255,255,0.1)">'
             '<div style="font-size:0.78rem;color:rgba(255,255,255,0.4)">漲跌廣度：資料不足，暫不判斷</div>'
-            '</div>'
+            "</div>"
         )
 
     # 情緒標籤（含資料來源標示）
@@ -2303,7 +2305,9 @@ def page_today(selected_date: date) -> None:
             _h_title = "今日交易需審慎"
         # T4: label reflects actual regime source — pipeline ±3% vs dashboard slope.
         _h_regime_src = health.get("regime_source", "pipeline")
-        _src_tag = "dashboard 均線斜率" if _h_regime_src == "dashboard" else "pipeline ±3%"
+        _src_tag = (
+            "dashboard 均線斜率" if _h_regime_src == "dashboard" else "pipeline ±3%"
+        )
         _h_regime_lbl = {
             "bear": f"空頭（{_src_tag}）",
             "bull": f"多頭（{_src_tag}）",
@@ -2317,14 +2321,14 @@ def page_today(selected_date: date) -> None:
         _h_recs_note = ""
         if _h_level == "red" and recs:
             _recs_note_body = (
-                '空頭市場下風險較高，建議縮小部位、嚴格執行停損。'
+                "空頭市場下風險較高，建議縮小部位、嚴格執行停損。"
                 if _h_regime == "bear"
-                else '資料可能不完整，以下個股技術條件仍達標（V8 策略獨立評估）。'
+                else "資料可能不完整，以下個股技術條件仍達標（V8 策略獨立評估）。"
             )
             _h_recs_note = (
                 '<div style="font-size:0.74rem;color:#5d4037;margin-top:6px;'
                 'background:rgba(255,255,255,0.5);border-radius:6px;padding:5px 10px">'
-                f'以下個股技術條件仍達標（V8 策略獨立評估）。{_recs_note_body}</div>'
+                f"以下個股技術條件仍達標（V8 策略獨立評估）。{_recs_note_body}</div>"
             )
         st.markdown(
             f"""
@@ -2357,13 +2361,10 @@ def page_today(selected_date: date) -> None:
     # actionable recommendations when the market guard is active.
     _guard_active = _rec_state["status"] == "data_unavailable"
     if _guard_active:
-        _guard_body = (
-            "正式推薦已由 MARKET_DATA_GUARD 抑制。"
-            + (
-                "以下存檔紀錄僅供歷史追蹤，今日大盤方向無法確認，**不得視為可執行進場依據**。"
-                if recs
-                else "日報及候選分析結果不代表正式推薦，不得視為進場依據。"
-            )
+        _guard_body = "正式推薦已由 MARKET_DATA_GUARD 抑制。" + (
+            "以下存檔紀錄僅供歷史追蹤，今日大盤方向無法確認，**不得視為可執行進場依據**。"
+            if recs
+            else "日報及候選分析結果不代表正式推薦，不得視為進場依據。"
         )
         st.error(
             "🔒 **大盤資料不足（DATA_UNAVAILABLE）**：0050 大盤方向無法可靠確認。"
@@ -2388,7 +2389,12 @@ def page_today(selected_date: date) -> None:
 
     # F11: AnalysisResult fallback — only shown when guard is NOT active
     analysis_fallback_recs: list = []
-    if not recs and not _guard_active and results_df is not None and not results_df.empty:
+    if (
+        not recs
+        and not _guard_active
+        and results_df is not None
+        and not results_df.empty
+    ):
         top_df = results_df.head(8)
         for _, row in top_df.iterrows():
             sid = row["stock_id"]
@@ -2418,7 +2424,9 @@ def page_today(selected_date: date) -> None:
         """共用：載入 regime/portfolio/live prices，分兩欄渲染 rec cards。"""
         # R3: for historical dates, do not inject today's live regime as fallback —
         # each card uses its stored signal_regime; None → render_rec_card falls back to "未記錄".
-        current_regime = load_current_regime() if selected_date >= date.today() else None
+        current_regime = (
+            load_current_regime() if selected_date >= date.today() else None
+        )
         try:
             from dashboard.loaders import load_portfolio_exposure as _lpe
 
@@ -2452,10 +2460,24 @@ def page_today(selected_date: date) -> None:
             _cl, _cr = st.columns(2)
             for _rec in _cols[0]:
                 with _cl:
-                    render_rec_card(_rec, current_regime, portfolio_exposure, _lp, _av, entry_blocked=_guard_active)
+                    render_rec_card(
+                        _rec,
+                        current_regime,
+                        portfolio_exposure,
+                        _lp,
+                        _av,
+                        entry_blocked=_guard_active,
+                    )
             for _rec in _cols[1]:
                 with _cr:
-                    render_rec_card(_rec, current_regime, portfolio_exposure, _lp, _av, entry_blocked=_guard_active)
+                    render_rec_card(
+                        _rec,
+                        current_regime,
+                        portfolio_exposure,
+                        _lp,
+                        _av,
+                        entry_blocked=_guard_active,
+                    )
 
         if _in_hours:
             try:
@@ -2473,7 +2495,9 @@ def page_today(selected_date: date) -> None:
                 f'<div class="section-title">歷史訊號存檔（{len(recs)} 檔，今日 DATA_UNAVAILABLE）</div>',
                 unsafe_allow_html=True,
             )
-            st.caption("⚠️ 以下為資料庫存檔訊號，大盤方向今日無法確認，不屬於可執行推薦，不得進場。")
+            st.caption(
+                "⚠️ 以下為資料庫存檔訊號，大盤方向今日無法確認，不屬於可執行推薦，不得進場。"
+            )
         else:
             # F11: only formal DB recs qualify as 核心推薦
             st.markdown(
@@ -2503,7 +2527,10 @@ def page_today(selected_date: date) -> None:
             "以下為分析分數最高的股票，僅供參考。"
         )
         _render_rec_list(analysis_fallback_recs)
-    elif not _guard_active and _rec_state["status"] not in ("not_scheduled", "query_failed"):
+    elif not _guard_active and _rec_state["status"] not in (
+        "not_scheduled",
+        "query_failed",
+    ):
         st.info("今日尚無分析資料，請先執行分析。")
 
     # ── 進場候選追蹤池 ────────────────────────────────────────
