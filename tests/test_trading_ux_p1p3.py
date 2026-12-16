@@ -732,3 +732,104 @@ class TestLoadersRecDbId:
         db_id_pos = content.find('"rec_db_id": r.id')
         name_pos = content.find('"name": getattr')
         assert db_id_pos < name_pos, "rec_db_id should appear before name in dict"
+
+
+class TestP1PortfolioOverview:
+    """P1: Portfolio summary + compact card header tests."""
+
+    def test_total_market_value_computed(self):
+        content = open("dashboard/_pages/position.py").read()
+        assert "total_market_value" in content
+
+    def test_summary_has_six_columns(self):
+        content = open("dashboard/_pages/position.py").read()
+        # 6-column summary: 持倉支數, 總成本, 總市值, 未實現損益, 已實現損益, 需注意
+        assert "c1, c2, c3, c4, c5, c6 = st.columns(6)" in content
+
+    def test_summary_includes_return_pct(self):
+        content = open("dashboard/_pages/position.py").read()
+        assert "total_ret_pct" in content
+
+    def test_summary_includes_alert_count(self):
+        content = open("dashboard/_pages/position.py").read()
+        assert "n_alert" in content
+        assert "_alert_codes" in content
+
+    def test_card_header_includes_td_and_price(self):
+        content = open("dashboard/_pages/position.py").read()
+        assert "td_label" in content
+        assert "price_str" in content
+
+    def test_card_header_includes_pnl(self):
+        content = open("dashboard/_pages/position.py").read()
+        assert "pnl_str_short" in content
+
+    def test_mwac_label_in_detail(self):
+        content = open("dashboard/_pages/position.py").read()
+        assert "MWAC" in content
+
+    def test_ma20_ma60_combined_metric(self):
+        content = open("dashboard/_pages/position.py").read()
+        assert "MA20 / MA60" in content
+
+
+class TestP2PriceChartInPosition:
+    """P2: Price chart injected into position detail."""
+
+    def test_price_pos_chart_html_imported_in_position(self):
+        content = open("dashboard/_pages/position.py").read()
+        assert "_price_pos_chart_html" in content
+
+    def test_chart_called_with_correct_args(self):
+        content = open("dashboard/_pages/position.py").read()
+        assert "price=e[\"avg_cost\"]" in content
+        assert "stop_p=_eff_stop" in content
+        assert "live_price=_cp" in content
+
+    def test_chart_conditional_on_price_and_plan(self):
+        content = open("dashboard/_pages/position.py").read()
+        # Only renders chart if current price exists AND plan has T1 or stop
+        assert "_cp and (_eff_t1 or _eff_stop)" in content
+
+    def test_original_plan_snapshot_still_shown(self):
+        content = open("dashboard/_pages/position.py").read()
+        # Snapshot expander must still exist
+        assert "原始 AI 交易計畫（唯讀快照）" in content
+
+
+class TestP0DataUnavailableStatus:
+    """P0: MARKET_DATA_GUARD DATA_UNAVAILABLE status in loaders + overview."""
+
+    def test_load_pipeline_status_returns_data_unavailable_string(self):
+        content = open("dashboard/loaders.py").read()
+        assert '"DATA_UNAVAILABLE"' in content or "'DATA_UNAVAILABLE'" in content
+
+    def test_load_pipeline_status_checks_data_unavailable_exec_log(self):
+        content = open("dashboard/loaders.py").read()
+        assert '"data_unavailable"' in content
+
+    def test_load_pipeline_status_docstring_updated(self):
+        content = open("dashboard/loaders.py").read()
+        # New docstring must document DATA_UNAVAILABLE
+        assert "DATA_UNAVAILABLE" in content
+        # Must document MARKET_DATA_GUARD
+        assert "MARKET_DATA_GUARD" in content
+
+    def test_overview_handles_data_unavailable_status(self):
+        content = open("dashboard/_pages/overview.py").read()
+        assert '"DATA_UNAVAILABLE"' in content or "'DATA_UNAVAILABLE'" in content
+
+    def test_overview_does_not_show_排程超時_for_data_unavailable(self):
+        content = open("dashboard/_pages/overview.py").read()
+        # The DATA_UNAVAILABLE branch must NOT use "排程超時"
+        # Find the DATA_UNAVAILABLE badge block
+        da_idx = content.find("DATA_UNAVAILABLE）</div></div>")
+        assert da_idx != -1, "DATA_UNAVAILABLE badge missing"
+        # Ensure "排程超時" does not appear in the DATA_UNAVAILABLE badge text
+        badge_block = content[max(0, da_idx - 300) : da_idx + 50]
+        assert "排程超時" not in badge_block
+
+    def test_overview_data_unavailable_warning_message(self):
+        content = open("dashboard/_pages/overview.py").read()
+        assert "MARKET_DATA_GUARD" in content
+        assert "0050 MA60" in content or "大盤資料不足" in content

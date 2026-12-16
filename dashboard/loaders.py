@@ -215,10 +215,11 @@ def load_latest_signal_date() -> "date | None":
 def load_pipeline_status_for_date(d: "date") -> str:
     """Returns pipeline execution status for date d.
 
-    'SUCCESS'         — execution_logs has status='success' for this date
-    'PARTIAL_TIMEOUT' — forward_signals exist but no success execution_log
-    'PENDING'         — no forward_signals found
-    'UNKNOWN'         — query error
+    'SUCCESS'          — execution_logs has status='success' for this date
+    'DATA_UNAVAILABLE' — execution_logs has status='data_unavailable' (MARKET_DATA_GUARD)
+    'PARTIAL_TIMEOUT'  — forward_signals exist but no terminal execution_log
+    'PENDING'          — no forward_signals found
+    'UNKNOWN'          — query error
     """
     try:
         from sqlalchemy import func, select
@@ -226,15 +227,18 @@ def load_pipeline_status_for_date(d: "date") -> str:
         from src.database import ExecutionLog, ForwardSignal, get_session
 
         s = get_session()
-        success_cnt = s.execute(
-            select(func.count())
-            .select_from(ExecutionLog)
+        exec_row = s.execute(
+            select(ExecutionLog.status)
             .where(ExecutionLog.date == d)
-            .where(ExecutionLog.status == "success")
+            .order_by(ExecutionLog.id.desc())
+            .limit(1)
         ).scalar()
-        if success_cnt and success_cnt > 0:
+        if exec_row == "success":
             s.close()
             return "SUCCESS"
+        if exec_row == "data_unavailable":
+            s.close()
+            return "DATA_UNAVAILABLE"
         fs_count = s.execute(
             select(func.count())
             .select_from(ForwardSignal)

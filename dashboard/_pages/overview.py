@@ -135,7 +135,9 @@ def _render_trading_reference(
         # PARTIAL_TIMEOUT: latest_date = last execution_log success (not daily_prices MAX);
         # label as "最近完整排程" to distinguish from sidebar's "股價庫截至" (MAX date)
         _price_source_label = (
-            "最近完整排程" if pipeline_status == "PARTIAL_TIMEOUT" else "股價資料"
+            "最近完整排程"
+            if pipeline_status in ("PARTIAL_TIMEOUT", "DATA_UNAVAILABLE")
+            else "股價資料"
         )
         data_freshness_banner(
             _price_as_of, _price_lag, source_label=_price_source_label, compact=True
@@ -300,6 +302,8 @@ def _render_trading_reference(
     else:
         if pipeline_status in ("UNKNOWN", "PENDING"):
             _no_rec_msg = "資料尚未就緒，請等待今日分析完成。"
+        elif pipeline_status == "DATA_UNAVAILABLE":
+            _no_rec_msg = "大盤資料不足（MARKET_DATA_GUARD），正式推薦暫停，僅供觀察。"
         elif pipeline_status == "PARTIAL_TIMEOUT":
             _no_rec_msg = "排程未完整執行，本日暫無推薦訊號，僅供觀察。"
         else:
@@ -317,8 +321,17 @@ def _render_trading_reference(
   ⚠️ 所有報價為前一日收盤，非盤中即時報價。進場前請確認當日市場報價。
 </div>"""
 
-    # Pre-compute PARTIAL badge to avoid inline conditional in f-string
-    if pipeline_status not in ("SUCCESS", "UNKNOWN", "PENDING"):
+    # Pre-compute pipeline status badge
+    if pipeline_status == "DATA_UNAVAILABLE":
+        _pt_badge = (
+            "<div>"
+            '<div style="font-size:15px;color:rgba(255,255,255,0.5);margin-bottom:5px">排程狀態</div>'
+            '<div style="font-size:13px;font-weight:700;color:#ef9a9a;'
+            "background:rgba(239,154,154,0.15);padding:3px 8px;border-radius:5px;"
+            'border:1px solid rgba(239,154,154,0.3);display:inline-block">'
+            "🔒 大盤資料不足（DATA_UNAVAILABLE）</div></div>"
+        )
+    elif pipeline_status not in ("SUCCESS", "UNKNOWN", "PENDING"):
         _pt_badge = (
             "<div>"
             '<div style="font-size:15px;color:rgba(255,255,255,0.5);margin-bottom:5px">排程狀態</div>'
@@ -2370,9 +2383,9 @@ def page_today(selected_date: date) -> None:
     )
 
     # Stats: 3 cards in plain Chinese.
-    # For PARTIAL_TIMEOUT: "已分析" = AR row count (what was saved), 通過條件 = "—" (unreliable).
+    # For PARTIAL_TIMEOUT / DATA_UNAVAILABLE: "已分析" = AR row count (what was saved), 通過條件 = "—".
     # For SUCCESS: use execution_log values.
-    if status == "PARTIAL_TIMEOUT":
+    if status in ("PARTIAL_TIMEOUT", "data_unavailable"):
         _analyzed_val = len(results_df) if not results_df.empty else 0
         _analyzed_lbl = "已分析"
         _qualified_display = "—"
@@ -2395,9 +2408,16 @@ def page_today(selected_date: date) -> None:
     if not report:
         _has_db_data = not results_df.empty or recs_cnt > 0
         if _has_db_data:
-            st.warning(
-                f"⚠️ **{selected_date} 排程未完整執行** — 以下 {len(results_df):,} 筆分析結果僅供觀察，非完整正式輸出。"
-            )
+            if _pipeline_status == "DATA_UNAVAILABLE":
+                st.warning(
+                    f"🔒 **{selected_date} 大盤資料不足（DATA_UNAVAILABLE）** — "
+                    f"MARKET_DATA_GUARD 偵測到 0050 MA60 資料缺口，正式推薦已抑制。"
+                    f"以下 {len(results_df):,} 筆分析結果僅供觀察，不得作為進場依據。"
+                )
+            else:
+                st.warning(
+                    f"⚠️ **{selected_date} 排程未完整執行** — 以下 {len(results_df):,} 筆分析結果僅供觀察，非完整正式輸出。"
+                )
             # Continue rendering from DB data (no return)
         elif _redirect_target and _redirect_target != selected_date:
             _status_note = (
@@ -2446,7 +2466,7 @@ def page_today(selected_date: date) -> None:
         final_rec = funnel.get("recommended", 0)
         # PARTIAL_TIMEOUT: daily_prices 649 ≠ 正式宇宙 724；不得標為「全市場」
         # 即使 SUCCESS，pipeline 分析的 universe 仍可能 < 正式宇宙，改用「今日分析標的」
-        if _pipeline_status == "PARTIAL_TIMEOUT":
+        if _pipeline_status in ("PARTIAL_TIMEOUT", "DATA_UNAVAILABLE"):
             _universe_label = f"今日股價庫（部分覆蓋）<b>{universe:,}</b>"
         else:
             _universe_label = f"今日分析標的 <b>{universe:,}</b> 檔"

@@ -212,22 +212,39 @@ def _render_actual_section() -> None:
 
     # ── 彙總摘要 ──
     total_cost = sum(e["total_cost_basis"] for e in enriched)
+    total_market_value = sum(
+        (e["remaining_shares"] or 0) * e["current_price"]
+        for e in enriched
+        if e.get("current_price") and e.get("remaining_shares")
+    )
     total_unrealized = sum(
         e["unrealized_pnl"] for e in enriched if e["unrealized_pnl"] is not None
     )
     total_realized = sum(e["realized_pnl"] for e in enriched)
     n_pos = len(enriched)
     n_stale = sum(1 for e in enriched if e["price_stale"] is True)
+    _alert_codes = {"STOP_TRIGGERED", "AT_T1", "AT_T2", "TREND_WEAK", "DATA_INSUFFICIENT"}
+    n_alert = sum(1 for e in enriched if e.get("status_code") in _alert_codes)
+    total_ret_pct = (
+        (total_market_value - total_cost) / total_cost * 100
+        if total_cost > 0 and total_market_value > 0
+        else None
+    )
 
-    c1, c2, c3, c4 = st.columns(4)
+    _mv_str = f"NT$ {total_market_value:,.0f}" if total_market_value else "—"
+    _ret_str = (
+        f"{total_unrealized:+,.0f}（{total_ret_pct:+.1f}%）"
+        if total_ret_pct is not None
+        else f"{total_unrealized:+,.0f}"
+    )
+
+    c1, c2, c3, c4, c5, c6 = st.columns(6)
     c1.metric("持倉支數", n_pos)
     c2.metric("總成本", f"NT$ {total_cost:,.0f}")
-    c3.metric(
-        "未實現損益",
-        f"{total_unrealized:+,.0f}",
-        help="依最新可取得股價計算；過期資料以 ⚠️ 標示",
-    )
-    c4.metric("已實現損益", f"{total_realized:+,.0f}")
+    c3.metric("總市值", _mv_str)
+    c4.metric("未實現損益", _ret_str, help="依最新可取得股價；過期以 ⚠️ 標示")
+    c5.metric("已實現損益", f"{total_realized:+,.0f}")
+    c6.metric("需注意", f"{n_alert} 支" if n_alert else "—", help="STOP/T1/T2/趨勢轉弱/資料不足")
 
     if n_stale > 0:
         st.warning(f"⚠️ {n_stale} 支股票的股價資料超過 5 天，未實現損益僅供參考。")
@@ -242,19 +259,21 @@ def _render_actual_section() -> None:
         )
         upnl = e["unrealized_pnl"]
         upct = e["unrealized_pct"]
-        stale_tag = " ⚠️" if e["price_stale"] is True else ""
-        pnl_label = (
-            f"未實現 {_pnl_str(upnl, upct)}{stale_tag}"
-            if upnl is not None
-            else "未實現 —（無股價資料）"
+        stale_tag = "⚠️" if e["price_stale"] is True else ""
+        td_label = f"{e.get('holding_td', '?')} TD" if e.get("holding_td") is not None else ""
+        price_str = f"{e['current_price']:.1f}{stale_tag}" if e.get("current_price") else "—"
+        pnl_str_short = (
+            f"{upnl:+,.0f}（{upct:+.1f}%）"
+            if upnl is not None and upct is not None
+            else ("—" if upnl is None else f"{upnl:+,.0f}")
         )
-
         _sl = e.get("status_label", "")
-        with st.expander(
-            f"{e.get('status_icon', status_icon)} {name}（{sid}）  {_sl}  ｜  {pnl_label}",
-            expanded=False,
-            key=f"actual_pos_{e['id']}",
-        ):
+        _sl_part = f"  {_sl}" if _sl else ""
+        _header = (
+            f"{e.get('status_icon', status_icon)} {name}（{sid}）"
+            f"  {td_label}  |  現 {price_str}  |  損益 {pnl_str_short}{_sl_part}"
+        )
+        with st.expander(_header, expanded=False, key=f"actual_pos_{e['id']}"):
             _render_actual_position_detail(e)
 
     st.divider()
@@ -271,57 +290,49 @@ def _render_actual_position_detail(e: dict) -> None:
     sid = e["stock_id"]
     name = e["stock_name"]
 
-    # ── Level 1：即時狀態摘要 ─────────────────────────────────────────────
-    c1, c2, c3, c4 = st.columns(4)
-    c1.metric("持股數量", e["remaining_shares"])
-    c2.metric("平均成本", f"{e['avg_cost']:.2f}")
-    price_label = f"{e['current_price']:.2f}" if e["current_price"] else "—"
+    # ── Level 1：核心數字（成本 / 市況 / 損益）────────────────────────────────
+    price_label = f"{e['current_price']:.2f}" if e.get("current_price") else "—"
     price_help = (
         f"資料日期：{e['price_date']}（{e['price_age_days']} 天前）"
-        if e["price_date"]
+        if e.get("price_date")
         else "無股價資料"
     )
     if e["price_stale"] is True:
         price_label += " ⚠️"
+
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("持股數量", f"{e['remaining_shares']:,} 股")
+    c2.metric(
+        "平均成本（MWAC）",
+        f"{e['avg_cost']:.2f}",
+        help="移動加權平均成本，含手續費",
+    )
     c3.metric("最新股價", price_label, help=price_help)
     c4.metric(
         "未實現損益",
-        (
-            _pnl_str(e["unrealized_pnl"], e["unrealized_pct"])
-            if e["unrealized_pnl"] is not None
-            else "—"
-        ),
-        delta_color="normal",
+        _pnl_str(e["unrealized_pnl"], e["unrealized_pct"]) if e["unrealized_pnl"] is not None else "—",
     )
 
-    r2c1, r2c2, r2c3 = st.columns(3)
-    r2c1.metric("已實現損益", f"{e['realized_pnl']:+,.0f}")
-    r2c2.metric(
-        "目標價",
-        f"{e['target_price']:.2f}" if e["target_price"] else "—",
-    )
-    r2c3.metric(
-        "停損價",
-        f"{e['stop_price']:.2f}" if e["stop_price"] else "—",
-    )
+    # ── Level 2：追蹤指標 ──────────────────────────────────────────────────────
+    _ma20_str = f"{e['ma20']:.1f}" if e.get("ma20") else "—"
+    _ma60_str = f"{e['ma60']:.1f}" if e.get("ma60") else "—"
+    _ma_dir = ""
+    if e.get("ma20") and e.get("ma60"):
+        _ma_dir = " ↑" if e["ma20"] > e["ma60"] else " ↓"
 
-    # ── 持股追蹤（P3 enrichment）─────────────────────────────────────────────
-    r3a, r3b, r3c, r3d = st.columns(4)
-    r3a.metric("持有交易日", f"{e.get('holding_td', '—')} TD")
-    r3b.metric(
-        "MA20",
-        f"{e['ma20']:.1f}" if e.get("ma20") else "—",
-        help="最近20交易日收盤均值" if e.get("ma20_valid") else "資料不足20TD",
+    r2a, r2b, r2c, r2d = st.columns(4)
+    r2a.metric("持有交易日", f"{e.get('holding_td', '—')} TD")
+    r2b.metric(
+        "MA20 / MA60",
+        f"{_ma20_str} / {_ma60_str}{_ma_dir}",
+        help=("MA20>MA60 多頭排列" if e.get("ma20") and e.get("ma60") and e["ma20"] > e["ma60"]
+              else "MA20≤MA60 空頭排列" if e.get("ma20") and e.get("ma60") else "資料不足"),
     )
-    r3c.metric(
-        "MA60",
-        f"{e['ma60']:.1f}" if e.get("ma60") else "—",
-        help="最近60交易日收盤均值" if e.get("ma60_valid") else "資料不足60TD",
-    )
+    r2c.metric("已實現損益", f"{e['realized_pnl']:+,.0f}")
     _rec_badge = "✅ 今日推薦" if e.get("is_in_today_rec") else "今日未推薦"
-    r3d.metric("今日推薦名單", _rec_badge)
+    r2d.metric("今日推薦名單", _rec_badge)
 
-    # Status warning banners
+    # ── 狀態警示橫幅 ──────────────────────────────────────────────────────────
     _sc = e.get("status_code", "ACTIVE")
     if _sc == "STOP_TRIGGERED":
         st.error(
@@ -339,92 +350,87 @@ def _render_actual_position_detail(e: dict) -> None:
     elif _sc == "DATA_INSUFFICIENT":
         st.warning("⚠️ 股價資料不足或過期，損益及狀態僅供參考。")
 
-    # ── 目前生效計畫 ──────────────────────────────────────────────────────────
+    # ── 生效計畫 + 距離 ────────────────────────────────────────────────────────
     _eff_t1 = e.get("effective_t1")
     _eff_t2 = e.get("effective_t2")
     _eff_stop = e.get("effective_stop")
     if _eff_t1 or _eff_stop:
-        st.markdown("**目前生效計畫**")
-        _pc1, _pc2, _pc3 = st.columns(3)
-        _pc1.metric("第一停利目標", f"{_eff_t1:.2f}" if _eff_t1 else "未設定")
-        _pc2.metric("第二停利目標", f"{_eff_t2:.2f}" if _eff_t2 else "未設定")
-        _pc3.metric("停損價", f"{_eff_stop:.2f}" if _eff_stop else "未設定")
-        cp = e.get("current_price")
-        if cp and any(
-            [e.get("dist_t1_pct"), e.get("dist_t2_pct"), e.get("dist_stop_pct")]
-        ):
-            _dist_parts = []
-            if e.get("dist_t1_pct") is not None:
-                _dist_parts.append(f"距 T1：{e['dist_t1_pct']:+.1f}%")
-            if e.get("dist_t2_pct") is not None:
-                _dist_parts.append(f"距 T2：{e['dist_t2_pct']:+.1f}%")
-            if e.get("dist_stop_pct") is not None:
-                _dist_parts.append(f"距停損：{e['dist_stop_pct']:+.1f}%")
-            st.caption("　".join(_dist_parts))
+        _plan_parts = []
+        if _eff_stop:
+            _d = f"（{e['dist_stop_pct']:+.1f}%）" if e.get("dist_stop_pct") is not None else ""
+            _plan_parts.append(f"停損 **{_eff_stop:.2f}**{_d}")
+        if _eff_t1:
+            _d = f"（{e['dist_t1_pct']:+.1f}%）" if e.get("dist_t1_pct") is not None else ""
+            _plan_parts.append(f"第一停利 **{_eff_t1:.2f}**{_d}")
+        if _eff_t2:
+            _d = f"（{e['dist_t2_pct']:+.1f}%）" if e.get("dist_t2_pct") is not None else ""
+            _plan_parts.append(f"第二停利 **{_eff_t2:.2f}**{_d}")
+        st.caption("生效計畫：" + "　|　".join(_plan_parts))
 
-    if e.get("original_plan") and e.get("current_price"):
-        snap = e["original_plan"]
-        orig_entry_low = snap.get("entry_low")
-        orig_entry_high = snap.get("entry_high")
-        cp = e["current_price"]
-        if orig_entry_low and orig_entry_high:
-            if cp < float(orig_entry_low):
-                st.caption(
-                    f"📊 現價 {cp:.1f} 低於原始進場區間（{orig_entry_low:.1f}–{orig_entry_high:.1f}）"
-                )
-            elif cp > float(orig_entry_high) * 1.10:
-                st.caption(
-                    f"📊 現價 {cp:.1f} 已明顯高於原始進場區間（{orig_entry_low:.1f}–{orig_entry_high:.1f}）"
-                )
-            else:
-                st.caption(
-                    f"📊 原始進場區間 {orig_entry_low:.1f}–{orig_entry_high:.1f}"
-                    "（現況資訊僅供參考，不代表計畫失效）"
-                )
-
-    # 原始交易計畫（AI 推薦時凍結）
+    # ── P2: 價格位置圖 ─────────────────────────────────────────────────────────
+    _snap = None
     if e.get("original_plan_snapshot"):
-        with st.expander("📋 原始 AI 交易計畫（唯讀）", expanded=False):
-            try:
-                snap = _json.loads(e["original_plan_snapshot"])
-                sc1, sc2, sc3 = st.columns(3)
-                sc1.metric("訊號評級", snap.get("rec_level") or "—")
-                sc2.metric("綜合評分", snap.get("total_score") or "—")
-                sc3.metric(
-                    "信心",
-                    (
-                        f"{snap.get('confidence', 0):.0f}%"
-                        if snap.get("confidence")
-                        else "—"
-                    ),
-                )
-                sc4, sc5, sc6 = st.columns(3)
-                sc4.metric(
-                    "進場區間",
-                    (
-                        f"{snap.get('entry_low', '—'):.1f}–{snap.get('entry_high', '—'):.1f}"
-                        if snap.get("entry_low")
-                        else "—"
-                    ),
-                )
-                sc5.metric(
-                    "原始停損",
-                    (
-                        f"{snap.get('stop_price', '—'):.1f}"
-                        if snap.get("stop_price")
-                        else "—"
-                    ),
-                )
-                sc6.metric(
-                    "目標 T1",
-                    f"{snap.get('target1', '—'):.1f}" if snap.get("target1") else "—",
-                )
-                if e.get("forward_signal_id"):
-                    st.caption(f"連結 ForwardSignal id={e['forward_signal_id']}")
-            except Exception:
-                st.code(e["original_plan_snapshot"])
+        try:
+            _snap = _json.loads(e["original_plan_snapshot"])
+        except Exception:
+            pass
 
-    # ── Level 2：查看成交明細 ─────────────────────────────────────────────
+    _cp = e.get("current_price")
+    if _cp and (_eff_t1 or _eff_stop):
+        try:
+            from dashboard._pages.overview import _price_pos_chart_html
+
+            _entry_low = _snap.get("entry_low") if _snap else None
+            _entry_high = _snap.get("entry_high") if _snap else None
+            _chart_html = _price_pos_chart_html(
+                price=e["avg_cost"],
+                stop_p=_eff_stop,
+                entry_low=_entry_low,
+                entry_high=_entry_high,
+                t1=_eff_t1,
+                t2=_eff_t2,
+                live_price=_cp,
+                price_date=e.get("price_date"),
+                source_label=f"持倉 {sid}",
+            )
+            if _chart_html:
+                st.html(_chart_html)
+        except Exception:
+            pass
+
+    # ── 原始 AI 計畫（唯讀快照）──────────────────────────────────────────────
+    if _snap:
+        with st.expander("📋 原始 AI 交易計畫（唯讀快照）", expanded=False):
+            sc1, sc2, sc3 = st.columns(3)
+            sc1.metric("訊號評級", _snap.get("rec_level") or "—")
+            sc2.metric("綜合評分", _snap.get("total_score") or "—")
+            _conf = _snap.get("confidence")
+            sc3.metric(
+                "模型信心分數",
+                f"{_conf:.0f}%" if _conf else "—",
+                help="模型信心分數 ≠ 獲利機率",
+            )
+            sc4, sc5, sc6 = st.columns(3)
+            sc4.metric(
+                "原始進場區間",
+                (
+                    f"{_snap.get('entry_low'):.1f}–{_snap.get('entry_high'):.1f}"
+                    if _snap.get("entry_low") and _snap.get("entry_high")
+                    else "—"
+                ),
+            )
+            sc5.metric(
+                "原始停損",
+                f"{_snap.get('stop_price'):.1f}" if _snap.get("stop_price") else "—",
+            )
+            sc6.metric(
+                "目標 T1",
+                f"{_snap.get('target1'):.1f}" if _snap.get("target1") else "—",
+            )
+            if e.get("forward_signal_id"):
+                st.caption(f"ForwardSignal id={e['forward_signal_id']}")
+
+    # ── 成交明細 ──────────────────────────────────────────────────────────────
     with st.expander("🧾 成交明細", expanded=False):
         try:
             s = get_session()
