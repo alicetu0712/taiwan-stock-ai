@@ -797,6 +797,62 @@ class TestP2PriceChartInPosition:
         assert "原始 AI 交易計畫（唯讀快照）" in content
 
 
+class TestP4ScenarioCalc:
+    """P4: Scenario P&L calculator offline tests."""
+
+    def test_p4_function_exists(self):
+        content = open("dashboard/_pages/position.py").read()
+        assert "_render_p4_scenario_calc" in content
+
+    def test_p4_uses_actual_shares_and_mwac(self):
+        content = open("dashboard/_pages/position.py").read()
+        # Must reference remaining_shares and avg_cost
+        assert "remaining_shares" in content
+        assert "avg_cost" in content
+
+    def test_p4_shows_stop_t1_t2_presets(self):
+        content = open("dashboard/_pages/position.py").read()
+        assert "第一停利（T1）" in content
+        assert "第二停利（T2）" in content
+
+    def test_p4_includes_net_pnl(self):
+        content = open("dashboard/_pages/position.py").read()
+        assert "估計淨損益" in content
+
+    def test_p4_no_win_rate_claim(self):
+        content = open("dashboard/_pages/position.py").read()
+        # Must not claim any probability
+        assert "機率" not in content.split("_render_p4_scenario_calc")[1].split("def ")[0]
+
+
+class TestP3DDailySummary:
+    """P3-D: Daily holding summary (5 questions)."""
+
+    def test_p3d_function_exists(self):
+        content = open("dashboard/_pages/position.py").read()
+        assert "_render_p3d_daily_summary" in content
+
+    def test_p3d_has_five_questions(self):
+        content = open("dashboard/_pages/position.py").read()
+        # All 5 Q labels present
+        for q in ["Q1 位置", "Q2 技術面", "Q3 推薦名單", "Q4 即時狀態", "Q5 觀察重點"]:
+            assert q in content
+
+    def test_p3d_no_unconditional_hold_verdict(self):
+        content = open("dashboard/_pages/position.py").read()
+        # Function should NOT contain unconditional "持有觀察" verdict
+        p3d_section = content.split("def _render_p3d_daily_summary")[1].split("def ")[0]
+        assert "繼續持有" not in p3d_section
+
+    def test_p3d_distinguishes_price_touch_from_fill(self):
+        content = open("dashboard/_pages/position.py").read()
+        assert "達到停損價格不等於已實際成交" in content
+
+    def test_p3d_handles_missing_price_gracefully(self):
+        content = open("dashboard/_pages/position.py").read()
+        assert "無法取得最新股價" in content
+
+
 class TestP5TradeOpsCleanup:
     """P5: Buy form price validation + source metadata + confidence label."""
 

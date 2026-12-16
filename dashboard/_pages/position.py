@@ -451,6 +451,14 @@ def _render_actual_position_detail(e: dict) -> None:
         except Exception as exc:
             st.error(f"讀取成交明細失敗：{exc}")
 
+    # ── P4: 情境損益試算 ───────────────────────────────────────────────────
+    with st.expander("🧮 情境損益試算", expanded=False):
+        _render_p4_scenario_calc(e)
+
+    # ── P3-D：每日持倉摘要（5 問）──────────────────────────────────────────
+    with st.expander("📋 今日持倉摘要", expanded=False):
+        _render_p3d_daily_summary(e)
+
     # ── Level 3：操作表單 ─────────────────────────────────────────────────
     op_tabs = st.tabs(["📈 加碼", "📉 部分賣出", "🚪 全部賣出", "✏️ 修改計畫"])
 
@@ -465,6 +473,191 @@ def _render_actual_position_detail(e: dict) -> None:
 
     with op_tabs[3]:
         _render_update_plan_form(pos_id, e["target_price"], e["stop_price"])
+
+
+def _render_p4_scenario_calc(e: dict) -> None:
+    """P4: Offline scenario P&L calculator.
+
+    Uses actual shares + avg_cost (MWAC). Shows gross + estimated net P&L.
+    No price predictions, no win-rate claims.
+    """
+    shares = e.get("remaining_shares") or 0
+    avg_cost = e.get("avg_cost")
+    _eff_stop = e.get("effective_stop")
+    _eff_t1 = e.get("effective_t1")
+    _eff_t2 = e.get("effective_t2")
+    cp = e.get("current_price")
+
+    if not shares or not avg_cost:
+        st.caption("無法計算：持股數量或成本資料不完整。")
+        return
+
+    st.caption(
+        f"基準：{shares:,} 股，均成本（MWAC）{avg_cost:.2f} 元。"
+        "試算為稅前毛損益，扣費參考值（手續費 0.1425%×2 + 交易稅 0.3%）非精確。"
+    )
+
+    # Preset scenarios
+    _scenarios: list[tuple[str, float | None]] = [
+        ("停損", _eff_stop),
+        ("第一停利（T1）", _eff_t1),
+        ("第二停利（T2）", _eff_t2),
+        ("現價", cp),
+    ]
+
+    custom_price = st.number_input(
+        "自訂價格試算（元）",
+        min_value=0.0,
+        value=0.0,
+        step=0.01,
+        format="%.2f",
+        key=f"p4_custom_{e['id']}",
+    )
+    if custom_price > 0:
+        _scenarios.append(("自訂價格", custom_price))
+
+    rows = []
+    for label, price in _scenarios:
+        if price is None or price <= 0:
+            continue
+        gross = (price - avg_cost) * shares
+        # Estimated transaction cost (buy already paid; this is sell side only)
+        fee_sell = price * shares * 0.001425
+        tax_sell = price * shares * 0.003
+        net = gross - fee_sell - tax_sell
+        rows.append(
+            {
+                "情境": label,
+                "賣出價": f"{price:.2f}",
+                "毛損益（元）": f"{gross:+,.0f}",
+                "毛報酬率": f"{gross / (avg_cost * shares) * 100:+.1f}%",
+                "估計淨損益": f"{net:+,.0f}",
+            }
+        )
+
+    if rows:
+        import pandas as pd
+
+        st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True)
+    else:
+        st.caption("請設定停損/停利計畫後再使用情境試算。")
+
+
+def _render_p3d_daily_summary(e: dict) -> None:
+    """P3-D: 5-question daily holding assessment using enriched data only.
+
+    Uses only pre-computed enrichment — no extra DB calls, no LLM.
+    Answers are objective descriptions, never unconditional 'hold/exit' verdicts.
+    """
+    cp = e.get("current_price")
+    avg_cost = e.get("avg_cost")
+    _eff_stop = e.get("effective_stop")
+    _eff_t1 = e.get("effective_t1")
+    _eff_t2 = e.get("effective_t2")
+    _sc = e.get("status_code", "ACTIVE")
+    ma20 = e.get("ma20")
+    ma60 = e.get("ma60")
+    ma20_valid = e.get("ma20_valid")
+    ma60_valid = e.get("ma60_valid")
+    td = e.get("holding_td")
+    is_in_rec = e.get("is_in_today_rec")
+    stale = e.get("price_stale") is True
+    price_date = e.get("price_date")
+
+    # ── Q1: 現在在哪個位置？──────────────────────────────────────────────────
+    if cp is None:
+        q1 = "⚠️ 無法取得最新股價，位置判斷不可用。"
+    elif stale:
+        q1 = f"⚠️ 最新股價資料已超過 5 天（{price_date}），位置判斷僅供參考。"
+    else:
+        _parts = []
+        if avg_cost:
+            _diff = (cp - avg_cost) / avg_cost * 100
+            _parts.append(f"現價 {cp:.2f}（vs 均成本 {avg_cost:.2f}，{_diff:+.1f}%）")
+        if _eff_stop:
+            _d = (cp - _eff_stop) / _eff_stop * 100
+            _parts.append(f"距停損 {_d:+.1f}%（停損 {_eff_stop:.2f}）")
+        if _eff_t1:
+            _d = (_eff_t1 - cp) / cp * 100
+            _parts.append(f"距第一停利 {_d:+.1f}%（T1 {_eff_t1:.2f}）")
+        if _eff_t2:
+            _d = (_eff_t2 - cp) / cp * 100
+            _parts.append(f"距第二停利 {_d:+.1f}%（T2 {_eff_t2:.2f}）")
+        q1 = "　".join(_parts) if _parts else f"現價 {cp:.2f}，尚未設定完整計畫。"
+
+    # ── Q2: 技術面怎麼說？────────────────────────────────────────────────────
+    if not ma20_valid and not ma60_valid:
+        q2 = "歷史資料不足（< 60 TD），MA 指標不可用。"
+    elif not ma20_valid:
+        q2 = "MA20 資料不足（< 20 TD），僅有 MA60 可參考。"
+    else:
+        _ma_parts = []
+        if ma20 and ma60 and ma60_valid:
+            _dir = "多頭排列（MA20 > MA60）" if ma20 > ma60 else "空頭排列（MA20 < MA60）"
+            _ma_parts.append(_dir)
+            if cp and ma20:
+                _gap = (cp - ma20) / ma20 * 100
+                _ma_parts.append(f"現價 vs MA20 乖離 {_gap:+.1f}%")
+        elif ma20:
+            if cp:
+                _gap = (cp - ma20) / ma20 * 100
+                _ma_parts.append(f"現價 vs MA20 乖離 {_gap:+.1f}%（MA60 資料不足）")
+        q2 = "　".join(_ma_parts) if _ma_parts else "MA 狀態無法判斷。"
+
+    # ── Q3: 今日是否在推薦名單？──────────────────────────────────────────────
+    if is_in_rec:
+        q3 = "✅ 今日仍在正式推薦名單（tier=recommend）。"
+    elif is_in_rec is False:
+        q3 = "今日不在正式推薦名單。這不等同 SELL 訊號，僅表示今日未被選出。"
+    else:
+        q3 = "今日推薦狀態無法確認。"
+
+    # ── Q4: 有沒有需要立刻處理的事？────────────────────────────────────────────
+    if _sc == "STOP_TRIGGERED":
+        q4 = (
+            f"🔴 停損條件已觸發（現價 {cp:.2f} ≤ 停損 {_eff_stop:.2f}）。"
+            "達到停損價格不等於已實際成交，需您自行決定是否下單出場。"
+        )
+    elif _sc == "AT_T1":
+        q4 = (
+            f"🎯 現價已觸及第一停利（{_eff_t1:.2f}）。"
+            "達到目標價格不等於已實際成交，需您自行決定是否減碼。"
+        )
+    elif _sc == "AT_T2":
+        q4 = (
+            f"🎯 現價已觸及第二停利（{_eff_t2:.2f}）。"
+            "達到目標價格不等於已實際成交，需您自行決定是否出場。"
+        )
+    elif not _eff_stop and not _eff_t1:
+        q4 = "尚未設定停損或停利計畫，無法判斷需要處理的事項。"
+    else:
+        q4 = "目前無即時觸發條件。"
+
+    # ── Q5: 明天要觀察什麼？──────────────────────────────────────────────────
+    _watch_parts = []
+    if _eff_stop and cp:
+        _d = (cp - _eff_stop) / _eff_stop * 100
+        if _d < 3:
+            _watch_parts.append(f"停損接近（{_d:+.1f}%），明日注意收盤是否跌破 {_eff_stop:.2f}。")
+    if _eff_t1 and cp:
+        _d = (_eff_t1 - cp) / cp * 100
+        if 0 < _d < 3:
+            _watch_parts.append(f"第一停利接近（{_d:+.1f}%），明日注意量能是否配合突破 {_eff_t1:.2f}。")
+    if ma20 and ma60 and ma20_valid and ma60_valid:
+        _gap = abs(ma20 - ma60) / ma60 * 100
+        if _gap < 1.5:
+            _watch_parts.append("MA20 與 MA60 接近（< 1.5% 差距），注意多空排列是否反轉。")
+    if not _watch_parts:
+        _watch_parts.append("持續觀察股價與計畫的相對位置，無特定即時觸發。")
+    q5 = "　".join(_watch_parts)
+
+    st.markdown(f"**Q1 位置**　{q1}")
+    st.markdown(f"**Q2 技術面**　{q2}")
+    st.markdown(f"**Q3 推薦名單**　{q3}")
+    st.markdown(f"**Q4 即時狀態**　{q4}")
+    st.markdown(f"**Q5 觀察重點**　{q5}")
+    if td is not None:
+        st.caption(f"已持有 {td} 個交易日（open_date: {e.get('open_date', '—')}）")
 
 
 def _render_add_buy_form(pos_id: int, sid: str, name: str) -> None:
