@@ -3,12 +3,12 @@ tests/test_trading_ux_p1p3.py — P1/P2/P3 Trading Workflow UX acceptance tests.
 
 All tests are offline (no DB, no Streamlit, no paid APIs).
 """
+
 from __future__ import annotations
 
 import json
-from datetime import date, timedelta
+from datetime import date
 from unittest.mock import MagicMock, patch
-
 
 # ─────────────────────────────────────────────────────────────
 # P1: _price_pos_chart_html label changes
@@ -65,9 +65,6 @@ class TestPriceChartLabels:
             "config": MagicMock(ENTRY_QUALITY={"chase_gap_pct": 5.0}),
         }
         with patch.dict(sys.modules, mods_to_stub):
-            # Import only the function; avoid heavy top-level side effects
-            import types
-
             source = open("dashboard/_pages/overview.py").read()
             # Extract function body by exec in minimal namespace
             ns: dict = {"__name__": "overview_test", "date": date}
@@ -177,7 +174,10 @@ def _get_op_plan_fn():
     st_stub.cache_data = lambda **kw: (lambda f: f)
     with patch.dict(
         sys.modules,
-        {"streamlit": st_stub, "config": MagicMock(ENTRY_QUALITY={"chase_gap_pct": 5.0})},
+        {
+            "streamlit": st_stub,
+            "config": MagicMock(ENTRY_QUALITY={"chase_gap_pct": 5.0}),
+        },
     ):
         source = open("dashboard/_pages/overview.py").read()
         ns: dict = {"__name__": "overview_test", "date": date}
@@ -238,7 +238,9 @@ class TestOpPlanHtml:
             triggers=None,
             signal="wait",
         )
-        assert "條件不足" in html or "尚未" in html or "WAIT" in html or "不建議" in html
+        assert (
+            "條件不足" in html or "尚未" in html or "WAIT" in html or "不建議" in html
+        )
 
     def test_buy_signal_not_ok_shows_buy_text(self):
         fn = self._fn()
@@ -477,7 +479,13 @@ class TestEnrichPositionsFull:
         pos.signal_source = "AI_SIGNAL"
         pos.forward_signal_id = 42
         pos.original_plan_snapshot = json.dumps(
-            {"target1": 950.0, "target2": 1000.0, "stop_price": 850.0, "entry_low": 880.0, "entry_high": 900.0}
+            {
+                "target1": 950.0,
+                "target2": 1000.0,
+                "stop_price": 850.0,
+                "entry_low": 880.0,
+                "entry_high": 900.0,
+            }
         )
         pos.status = "open"
         pos.open_date = date(2026, 12, 8)
@@ -498,7 +506,9 @@ class TestEnrichPositionsFull:
         dp_row = MagicMock()
         dp_row.close = close_price
         dp_row.date = date(2026, 12, 15)
-        session.query.return_value.filter_by.return_value.order_by.return_value.first.return_value = dp_row
+        session.query.return_value.filter_by.return_value.order_by.return_value.first.return_value = (
+            dp_row
+        )
 
         # For get_batch_ma — returns rows with close values
         ma_rows = [MagicMock(close=float(900 - i)) for i in range(65)]
@@ -519,15 +529,26 @@ class TestEnrichPositionsFull:
         pos = self._make_mock_position()
         session = self._make_mock_session()
 
-        with patch(
-            "src.services.actual_position_service.get_latest_price",
-            return_value=(900.0, date(2026, 12, 15), 1),
-        ), patch(
-            "src.services.actual_position_service.get_batch_ma",
-            return_value={"2330": {"ma20": 895.0, "ma20_valid": True, "ma60": 880.0, "ma60_valid": True}},
-        ), patch(
-            "src.services.actual_position_service.calc_holding_td",
-            return_value=5,
+        with (
+            patch(
+                "src.services.actual_position_service.get_latest_price",
+                return_value=(900.0, date(2026, 12, 15), 1),
+            ),
+            patch(
+                "src.services.actual_position_service.get_batch_ma",
+                return_value={
+                    "2330": {
+                        "ma20": 895.0,
+                        "ma20_valid": True,
+                        "ma60": 880.0,
+                        "ma60_valid": True,
+                    }
+                },
+            ),
+            patch(
+                "src.services.actual_position_service.calc_holding_td",
+                return_value=5,
+            ),
         ):
             result = enrich_positions_full(session, [pos], today=date(2026, 12, 16))
 
@@ -540,15 +561,26 @@ class TestEnrichPositionsFull:
         pos = self._make_mock_position()
         session = self._make_mock_session()
 
-        with patch(
-            "src.services.actual_position_service.get_latest_price",
-            return_value=(900.0, date(2026, 12, 15), 1),
-        ), patch(
-            "src.services.actual_position_service.get_batch_ma",
-            return_value={"2330": {"ma20": 895.0, "ma20_valid": True, "ma60": 880.0, "ma60_valid": True}},
-        ), patch(
-            "src.services.actual_position_service.calc_holding_td",
-            return_value=5,
+        with (
+            patch(
+                "src.services.actual_position_service.get_latest_price",
+                return_value=(900.0, date(2026, 12, 15), 1),
+            ),
+            patch(
+                "src.services.actual_position_service.get_batch_ma",
+                return_value={
+                    "2330": {
+                        "ma20": 895.0,
+                        "ma20_valid": True,
+                        "ma60": 880.0,
+                        "ma60_valid": True,
+                    }
+                },
+            ),
+            patch(
+                "src.services.actual_position_service.calc_holding_td",
+                return_value=5,
+            ),
         ):
             result = enrich_positions_full(session, [pos], today=date(2026, 12, 16))
 
@@ -561,22 +593,39 @@ class TestEnrichPositionsFull:
         pos = self._make_mock_position()
         session = self._make_mock_session()
 
-        with patch(
-            "src.services.actual_position_service.get_latest_price",
-            return_value=(900.0, date(2026, 12, 15), 1),
-        ), patch(
-            "src.services.actual_position_service.get_batch_ma",
-            return_value={"2330": {"ma20": 895.0, "ma20_valid": True, "ma60": 880.0, "ma60_valid": True}},
-        ), patch(
-            "src.services.actual_position_service.calc_holding_td",
-            return_value=5,
+        with (
+            patch(
+                "src.services.actual_position_service.get_latest_price",
+                return_value=(900.0, date(2026, 12, 15), 1),
+            ),
+            patch(
+                "src.services.actual_position_service.get_batch_ma",
+                return_value={
+                    "2330": {
+                        "ma20": 895.0,
+                        "ma20_valid": True,
+                        "ma60": 880.0,
+                        "ma60_valid": True,
+                    }
+                },
+            ),
+            patch(
+                "src.services.actual_position_service.calc_holding_td",
+                return_value=5,
+            ),
         ):
             result = enrich_positions_full(session, [pos], today=date(2026, 12, 16))
 
         assert "status_code" in result[0]
         assert result[0]["status_code"] in (
-            "ACTIVE", "ACTIVE_NO_PLAN", "AT_T1", "AT_T2",
-            "STOP_TRIGGERED", "TREND_WEAK", "DATA_INSUFFICIENT", "EXITED",
+            "ACTIVE",
+            "ACTIVE_NO_PLAN",
+            "AT_T1",
+            "AT_T2",
+            "STOP_TRIGGERED",
+            "TREND_WEAK",
+            "DATA_INSUFFICIENT",
+            "EXITED",
         )
 
     def test_enrichment_effective_t1_from_snapshot(self):
@@ -585,15 +634,26 @@ class TestEnrichPositionsFull:
         pos = self._make_mock_position()
         session = self._make_mock_session()
 
-        with patch(
-            "src.services.actual_position_service.get_latest_price",
-            return_value=(900.0, date(2026, 12, 15), 1),
-        ), patch(
-            "src.services.actual_position_service.get_batch_ma",
-            return_value={"2330": {"ma20": 895.0, "ma20_valid": True, "ma60": 880.0, "ma60_valid": True}},
-        ), patch(
-            "src.services.actual_position_service.calc_holding_td",
-            return_value=5,
+        with (
+            patch(
+                "src.services.actual_position_service.get_latest_price",
+                return_value=(900.0, date(2026, 12, 15), 1),
+            ),
+            patch(
+                "src.services.actual_position_service.get_batch_ma",
+                return_value={
+                    "2330": {
+                        "ma20": 895.0,
+                        "ma20_valid": True,
+                        "ma60": 880.0,
+                        "ma60_valid": True,
+                    }
+                },
+            ),
+            patch(
+                "src.services.actual_position_service.calc_holding_td",
+                return_value=5,
+            ),
         ):
             result = enrich_positions_full(session, [pos], today=date(2026, 12, 16))
 

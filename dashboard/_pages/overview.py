@@ -765,7 +765,8 @@ def _price_pos_chart_html(
     _src_line = "　".join(_src_parts)
     _src_html = (
         f'<div style="font-size:0.56rem;color:#9e9e9e;margin-top:2px">{_src_line}</div>'
-        if _src_line else ""
+        if _src_line
+        else ""
     )
 
     # In-zone caveat
@@ -774,7 +775,7 @@ def _price_pos_chart_html(
         if entry_low <= curr <= entry_high:
             _in_zone_warn = (
                 '<div style="font-size:0.56rem;color:#e65100;margin-top:1px">'
-                '現價位於進場區 ≠ 符合所有進場條件</div>'
+                "現價位於進場區 ≠ 符合所有進場條件</div>"
             )
 
     return f"""<div style='margin:4px 0 2px;padding:0 2px'>
@@ -927,7 +928,9 @@ def _register_buy_form(r: dict) -> None:
             )
             c3, c4 = st.columns(2)
             shares = c3.number_input("股數", min_value=1, step=1, value=1000)
-            fee = c4.number_input("手續費（元）", min_value=0.0, step=1.0, format="%.0f")
+            fee = c4.number_input(
+                "手續費（元）", min_value=0.0, step=1.0, format="%.0f"
+            )
             notes = st.text_input("備註（選填）")
             confirmed = st.checkbox("✅ 我確認已在券商實際成交，此為真實交易記錄")
 
@@ -1114,69 +1117,8 @@ def render_rec_card(
         else ""
     )
 
-    # ── Trading plan ──────────────────────────────────────────────
-    plan_html = ""
-    plan_label = "交易計畫" if effective_entry_ok else "確認後，怎麼交易"
-    plan_opacity = "1" if effective_entry_ok else "0.65"
-    if price and stop_p and t1:
-        risk_pts = price - stop_p
-        if risk_pts > 0:
-            rr = round((t1 - price) / risk_pts, 1)
-            rr_col = "#00897b" if rr >= 2.0 else "#ffb300" if rr >= 1.5 else "#e53935"
-            e_str = (
-                f"{entry_low:.1f}–{entry_high:.1f}"
-                if (entry_low and entry_high)
-                else f"~{price:.1f}"
-            )
-            t2_str = f" / {t2:.1f}" if t2 else ""
-            stop_pct = round((stop_p - price) / price * 100, 1)
-            t1_pct = round((t1 - price) / price * 100, 1)
-            plan_html = f"""
-<div style="opacity:{plan_opacity};background:#f8f9fa;border-radius:8px;padding:10px 12px;margin:10px 0">
-  <div style="font-size:0.62rem;font-weight:700;color:#78909c;letter-spacing:.05em;margin-bottom:6px">{plan_label}</div>
-  <div style="display:flex;gap:7px;flex-wrap:wrap">
-    <div style="flex:1;min-width:60px;background:#fff8e1;border-radius:6px;padding:5px 8px;text-align:center">
-      <div style="font-size:0.58rem;color:#f57f17;font-weight:600">進場</div>
-      <div style="font-size:0.84rem;font-weight:800;color:#f57f17">{e_str}</div>
-    </div>
-    <div style="flex:1;min-width:60px;background:#fce4ec;border-radius:6px;padding:5px 8px;text-align:center">
-      <div style="font-size:0.58rem;color:#c62828;font-weight:600">停損</div>
-      <div style="font-size:0.84rem;font-weight:800;color:#c62828">{stop_p:.1f}</div>
-      <div style="font-size:0.58rem;color:#c62828">{stop_pct}%</div>
-    </div>
-    <div style="flex:1;min-width:60px;background:#e8f5e9;border-radius:6px;padding:5px 8px;text-align:center">
-      <div style="font-size:0.58rem;color:#2e7d32;font-weight:600">目標</div>
-      <div style="font-size:0.84rem;font-weight:800;color:#2e7d32">{t1:.1f}{t2_str}</div>
-      <div style="font-size:0.58rem;color:#2e7d32">+{t1_pct}%</div>
-    </div>
-    <div style="flex:1;min-width:60px;background:#e3f2fd;border-radius:6px;padding:5px 8px;text-align:center">
-      <div style="font-size:0.58rem;color:#1565c0;font-weight:600">R/R</div>
-      <div style="font-size:0.84rem;font-weight:800;color:{rr_col}">{rr}x</div>
-    </div>
-  </div>
-</div>"""
-    elif entry_low and entry_high and effective_entry_ok:
-        plan_html = f"""
-<div style="background:#fff8e1;border-left:3px solid #f57f17;border-radius:0 6px 6px 0;padding:7px 11px;margin:8px 0">
-  <div style="font-size:0.62rem;font-weight:700;color:#e65100;margin-bottom:2px">進場區間</div>
-  <div style="font-size:0.95rem;font-weight:800;color:#e65100">NT$ {entry_low:.1f} – {entry_high:.1f}</div>
-  <div style="font-size:0.62rem;color:#bf360c;margin-top:2px">停損 / 目標數據待補全</div>
-</div>"""
-
-    # ── Invalidation ──────────────────────────────────────────────
-    inv_html = ""
+    # ── Invalidation items (passed to _op_plan_html) ─────────────
     inv_items = (thesis.get("invalidations") or []) if thesis else []
-    if inv_items:
-        inv_rows = "".join(
-            f'<div style="color:#c62828;font-size:0.75rem;padding:1px 0">❌ {inv}</div>'
-            for inv in inv_items
-        )
-        inv_html = f"""
-<div style="background:#fff8f8;border-left:3px solid #ef9a9a;padding:8px 12px;margin:10px 0;border-radius:0 6px 6px 0">
-  <div style="font-size:0.62rem;font-weight:700;color:#b71c1c;letter-spacing:.05em;margin-bottom:5px">什麼情況代表判斷錯了</div>
-  {inv_rows}
-  <div style="font-size:0.7rem;color:#888;margin-top:5px;font-style:italic">{card.invalidation_text}</div>
-</div>"""
 
     # ── Evidence 1-liner ──────────────────────────────────────────
     ev_summary_html = (
