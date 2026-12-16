@@ -451,6 +451,14 @@ def _render_actual_position_detail(e: dict) -> None:
         except Exception as exc:
             st.error(f"讀取成交明細失敗：{exc}")
 
+    # ── P3-B: 籌碼與基本面 ────────────────────────────────────────────────
+    with st.expander("📊 籌碼與基本面", expanded=False):
+        _render_p3b_chip_fundamental(sid)
+
+    # ── P3-C: 買進時 vs 現在比較 ──────────────────────────────────────────
+    with st.expander("🔄 買進時 vs 現在", expanded=False):
+        _render_p3c_then_vs_now(e, sid)
+
     # ── P4: 情境損益試算 ───────────────────────────────────────────────────
     with st.expander("🧮 情境損益試算", expanded=False):
         _render_p4_scenario_calc(e)
@@ -473,6 +481,264 @@ def _render_actual_position_detail(e: dict) -> None:
 
     with op_tabs[3]:
         _render_update_plan_form(pos_id, e["target_price"], e["stop_price"])
+
+
+def _render_p3c_then_vs_now(e: dict, sid: str) -> None:
+    """P3-C: Side-by-side comparison of original snapshot vs latest AnalysisResult.
+
+    Uses frozen snapshot only (never re-derives). If either side is missing
+    → show 無法比較. Never modifies AnalysisResult or ForwardSignal.
+    """
+    snap_raw = e.get("original_plan_snapshot")
+    if not snap_raw:
+        st.caption("原始計畫快照不存在，無法比較。")
+        return
+    try:
+        snap = _json.loads(snap_raw)
+    except Exception:
+        st.caption("原始快照解析失敗，無法比較。")
+        return
+
+    orig_date = snap.get("trade_date", "未知")
+
+    # Load current AnalysisResult
+    _cur = None
+    try:
+        from sqlalchemy import text as _t
+
+        from src.database import get_session
+
+        s = get_session()
+        _cur_row = s.execute(
+            _t(
+                "SELECT date, total_score, confidence, rec_level, setup_type, "
+                "ma20_gap, volume_ratio, trade_signal "
+                "FROM analysis_results WHERE stock_id=:sid AND is_valid IS NOT FALSE "
+                "ORDER BY date DESC LIMIT 1"
+            ),
+            {"sid": sid},
+        ).fetchone()
+        s.close()
+        if _cur_row:
+            _cur = {
+                "date": str(_cur_row[0]),
+                "total_score": _cur_row[1],
+                "confidence": _cur_row[2],
+                "rec_level": _cur_row[3],
+                "setup_type": _cur_row[4],
+                "ma20_gap": _cur_row[5],
+                "volume_ratio": _cur_row[6],
+                "trade_signal": _cur_row[7],
+            }
+    except Exception:
+        pass
+
+    if _cur is None:
+        st.caption(f"原始快照：{orig_date}；無最新 AnalysisResult，無法比較。")
+        _render_snapshot_only(snap)
+        return
+
+    _cur_date = _cur["date"]
+    st.caption(f"買進時：{orig_date}  →  最新分析：{_cur_date}")
+
+    def _classify(old, new, higher_is_better=True):
+        if old is None or new is None:
+            return "無法確認", "#888"
+        diff = new - old if higher_is_better else old - new
+        if diff > 0:
+            return "改善 ▲", "#2e7d32"
+        if diff < 0:
+            return "惡化 ▼", "#c62828"
+        return "維持 ─", "#555"
+
+    def _classify_text(old, new):
+        if old is None or new is None:
+            return "無法確認", "#888"
+        if old == new:
+            return "維持 ─", "#555"
+        return "變化 ~", "#e65100"
+
+    rows = []
+
+    # 1. 訊號等級
+    _lv = {"A+": 5, "A": 4, "B": 3, "C": 2, "D": 1}
+    _orig_lv = _lv.get(snap.get("rec_level"), 0)
+    _cur_lv = _lv.get(_cur["rec_level"], 0)
+    _cls, _clr = _classify(_orig_lv, _cur_lv)
+    rows.append(("訊號評級", snap.get("rec_level", "—"), _cur["rec_level"] or "—", _cls, _clr))
+
+    # 2. 綜合評分
+    _cls, _clr = _classify(snap.get("total_score"), _cur["total_score"])
+    rows.append((
+        "綜合評分",
+        f"{snap.get('total_score', '—'):.1f}" if snap.get("total_score") else "—",
+        f"{_cur['total_score']:.1f}" if _cur["total_score"] else "—",
+        _cls, _clr,
+    ))
+
+    # 3. 型態
+    _cls, _clr = _classify_text(None, None)  # always show, no direction
+    _orig_setup = snap.get("setup_type") or "—"
+    _cur_setup = _cur["setup_type"] or "—"
+    _setup_cls = "維持 ─" if _orig_setup == _cur_setup else "變化 ~"
+    _setup_clr = "#555" if _orig_setup == _cur_setup else "#e65100"
+    rows.append(("型態", _orig_setup, _cur_setup, _setup_cls, _setup_clr))
+
+    # 4. MA20 乖離率 (lower = closer to MA = less chasing)
+    _orig_ma = snap.get("ma20_gap") or snap.get("ma20_gap_pct")
+    _cur_ma = _cur["ma20_gap"]
+    if _orig_ma is not None and _cur_ma is not None:
+        _cls, _clr = _classify(abs(_orig_ma), abs(_cur_ma), higher_is_better=False)
+        rows.append((
+            "MA20 乖離率",
+            f"{_orig_ma:+.1f}%" if _orig_ma is not None else "—",
+            f"{_cur_ma:+.1f}%" if _cur_ma is not None else "—",
+            _cls, _clr,
+        ))
+
+    # 5. 量比
+    _orig_vr = snap.get("vol_ratio") or snap.get("volume_ratio")
+    _cur_vr = _cur["volume_ratio"]
+    if _orig_vr is not None and _cur_vr is not None:
+        _cls, _clr = _classify(_orig_vr, _cur_vr)
+        rows.append((
+            "量比",
+            f"{_orig_vr:.2f}x" if _orig_vr is not None else "—",
+            f"{_cur_vr:.2f}x" if _cur_vr is not None else "—",
+            _cls, _clr,
+        ))
+
+    if rows:
+        import pandas as pd
+
+        df = pd.DataFrame(rows, columns=["指標", "買進時", "現在", "變化", "顏色"])
+        # Format as plain text display (no color column)
+        display_df = df[["指標", "買進時", "現在", "變化"]]
+        st.dataframe(display_df, hide_index=True, use_container_width=True)
+
+    st.caption(
+        "⚠️ 此比較使用歷史凍結快照（唯讀）和最新 AnalysisResult（唯讀），"
+        "不代表持續有效的進場條件。"
+    )
+
+
+def _render_snapshot_only(snap: dict) -> None:
+    s1, s2, s3 = st.columns(3)
+    s1.metric("評級", snap.get("rec_level") or "—")
+    s2.metric("評分", f"{snap.get('total_score'):.1f}" if snap.get("total_score") else "—")
+    s3.metric("型態", snap.get("setup_type") or "—")
+
+
+def _render_p3b_chip_fundamental(sid: str) -> None:
+    """P3-B: Institutional chip data, monthly revenue, financials, events.
+
+    All data dates explicitly shown. Missing data shown as 無法判斷.
+    Read-only. No DB writes.
+    """
+    try:
+        from sqlalchemy import text as _t
+
+        from src.database import get_session
+
+        s = get_session()
+
+        # ── 三大法人（最近 10 TD）──────────────────────────────────────────
+        st.markdown("**三大法人買賣超（近 10 TD）**")
+        chip_rows = s.execute(
+            _t(
+                "SELECT date, foreign_net, trust_net, dealer_net, total_net "
+                "FROM institutional_data WHERE stock_id=:sid "
+                "ORDER BY date DESC LIMIT 10"
+            ),
+            {"sid": sid},
+        ).fetchall()
+        if chip_rows:
+            import pandas as pd
+
+            chip_df = pd.DataFrame(
+                chip_rows, columns=["日期", "外資", "投信", "自營商", "合計"]
+            )
+            chip_df["外資"] = chip_df["外資"].apply(
+                lambda x: f"{x/1000:+.0f}" if x is not None else "—"
+            )
+            chip_df["投信"] = chip_df["投信"].apply(
+                lambda x: f"{x/1000:+.0f}" if x is not None else "—"
+            )
+            chip_df["自營商"] = chip_df["自營商"].apply(
+                lambda x: f"{x/1000:+.0f}" if x is not None else "—"
+            )
+            chip_df["合計"] = chip_df["合計"].apply(
+                lambda x: f"{x/1000:+.0f}" if x is not None else "—"
+            )
+            st.dataframe(chip_df, hide_index=True, use_container_width=True)
+            st.caption("單位：千股。資料來源：institutional_data")
+        else:
+            st.caption("三大法人資料：無法判斷（無資料）")
+
+        # ── 月營收 ──────────────────────────────────────────────────────────
+        st.markdown("**月營收（近 6 月）**")
+        rev_rows = s.execute(
+            _t(
+                "SELECT year, month, revenue, yoy_growth FROM monthly_revenue "
+                "WHERE stock_id=:sid ORDER BY year DESC, month DESC LIMIT 6"
+            ),
+            {"sid": sid},
+        ).fetchall()
+        if rev_rows:
+            import pandas as pd
+
+            rev_df = pd.DataFrame(rev_rows, columns=["年", "月", "營收（百萬）", "YoY%"])
+            rev_df["YoY%"] = rev_df["YoY%"].apply(
+                lambda x: f"{x:+.1f}%" if x is not None else "—"
+            )
+            st.dataframe(rev_df, hide_index=True, use_container_width=True)
+            st.caption("資料來源：monthly_revenue")
+        else:
+            st.caption("月營收資料：無法判斷（無資料）")
+
+        # ── 最新財務指標 ─────────────────────────────────────────────────────
+        st.markdown("**財務指標（最新年報/季報）**")
+        fin_row = s.execute(
+            _t(
+                "SELECT year, quarter, eps, roe, gross_margin, op_margin, net_margin "
+                "FROM financial_quarters WHERE stock_id=:sid "
+                "ORDER BY year DESC, quarter DESC LIMIT 1"
+            ),
+            {"sid": sid},
+        ).fetchone()
+        if fin_row:
+            _yr, _q = fin_row[0], fin_row[1]
+            _period = f"{_yr} Q{_q}" if _q else f"{_yr}（年）"
+            fc1, fc2, fc3, fc4, fc5 = st.columns(5)
+            fc1.metric("期間", _period)
+            fc2.metric("EPS", f"{fin_row[2]:.2f}" if fin_row[2] else "—")
+            fc3.metric("ROE%", f"{fin_row[3]:.1f}%" if fin_row[3] else "—")
+            fc4.metric("毛利率%", f"{fin_row[4]:.1f}%" if fin_row[4] else "—")
+            fc5.metric("營業利益率%", f"{fin_row[5]:.1f}%" if fin_row[5] else "—")
+        else:
+            st.caption("財務指標：無法判斷（無資料）")
+
+        # ── 公司事件 ──────────────────────────────────────────────────────────
+        event_rows = s.execute(
+            _t(
+                "SELECT event_type, title, summary, effective_date "
+                "FROM company_events WHERE stock_id=:sid "
+                "ORDER BY effective_date DESC LIMIT 5"
+            ),
+            {"sid": sid},
+        ).fetchall()
+        if event_rows:
+            st.markdown("**公司事件（最近 5 筆）**")
+            for ev in event_rows:
+                st.markdown(f"- **{ev[3]}** [{ev[0]}] {ev[1]}")
+                if ev[2]:
+                    st.caption(f"  {ev[2][:200]}")
+        else:
+            st.caption("公司事件：無最近記錄")
+
+        s.close()
+    except Exception as exc:
+        st.caption(f"籌碼/基本面資料載入失敗：{exc}")
 
 
 def _render_p4_scenario_calc(e: dict) -> None:

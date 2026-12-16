@@ -797,6 +797,64 @@ class TestP2PriceChartInPosition:
         assert "原始 AI 交易計畫（唯讀快照）" in content
 
 
+class TestP3BChipFundamental:
+    """P3-B: Chip/fundamental data section."""
+
+    def test_p3b_function_exists(self):
+        content = open("dashboard/_pages/position.py").read()
+        assert "_render_p3b_chip_fundamental" in content
+
+    def test_p3b_shows_institutional_data(self):
+        content = open("dashboard/_pages/position.py").read()
+        assert "三大法人" in content
+        assert "institutional_data" in content
+
+    def test_p3b_shows_monthly_revenue(self):
+        content = open("dashboard/_pages/position.py").read()
+        assert "月營收" in content
+        assert "monthly_revenue" in content
+
+    def test_p3b_shows_financial_quarters(self):
+        content = open("dashboard/_pages/position.py").read()
+        assert "財務指標" in content
+
+    def test_p3b_handles_missing_data(self):
+        content = open("dashboard/_pages/position.py").read()
+        assert "無法判斷" in content
+
+
+class TestP3CThenVsNow:
+    """P3-C: Buy-then vs now comparison."""
+
+    def test_p3c_function_exists(self):
+        content = open("dashboard/_pages/position.py").read()
+        assert "_render_p3c_then_vs_now" in content
+
+    def test_p3c_uses_frozen_snapshot(self):
+        content = open("dashboard/_pages/position.py").read()
+        assert "original_plan_snapshot" in content
+
+    def test_p3c_reads_analysis_result(self):
+        content = open("dashboard/_pages/position.py").read()
+        assert "analysis_results" in content
+
+    def test_p3c_handles_missing_snapshot(self):
+        content = open("dashboard/_pages/position.py").read()
+        assert "原始計畫快照不存在" in content
+
+    def test_p3c_disclaimer_present(self):
+        content = open("dashboard/_pages/position.py").read()
+        assert "唯讀" in content
+        assert "不代表持續有效的進場條件" in content
+
+    def test_p3c_does_not_modify_analysis_result(self):
+        content = open("dashboard/_pages/position.py").read()
+        # P3-C section must not contain INSERT/UPDATE/DELETE
+        p3c = content.split("def _render_p3c_then_vs_now")[1].split("def ")[0]
+        assert "INSERT" not in p3c.upper()
+        assert "UPDATE" not in p3c.upper()
+
+
 class TestP4ScenarioCalc:
     """P4: Scenario P&L calculator offline tests."""
 
