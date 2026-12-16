@@ -216,7 +216,9 @@ def load_pipeline_status_for_date(d: "date") -> str:
     """Returns pipeline execution status for date d.
 
     'SUCCESS'          — execution_logs has status='success' for this date
-    'DATA_UNAVAILABLE' — execution_logs has status='data_unavailable' (MARKET_DATA_GUARD)
+    'DATA_UNAVAILABLE' — execution_logs has status='data_unavailable' (MARKET_DATA_GUARD v1.0:
+                         0050 SQLite missing dates or continuity gap in 60-TD window; see
+                         main.py Step 8 comment for full chain and Dec 16 2026 incident details)
     'PARTIAL_TIMEOUT'  — forward_signals exist but no terminal execution_log
     'PENDING'          — no forward_signals found
     'UNKNOWN'          — query error
@@ -723,6 +725,8 @@ def load_db_recommendations(target_date: date) -> list:
                     "signal_close": signal_close_map.get(r.stock_id),
                     # P0-B/C: pipeline regime at signal time (±3% MA60), None = 未記錄
                     "signal_regime": getattr(r, "market_regime", None),
+                    # D: traceability — model version for buy-form metadata
+                    "model_version": "v8.0",
                 }
             )
             _sanitize_trading_plan(result[-1])

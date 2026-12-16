@@ -174,6 +174,451 @@ def _pnl_str(v, pct=None) -> str:
     return s
 
 
+# ── P3-A Technical Analysis helpers ──────────────────────────────────────────
+
+
+def _compute_technical_analysis(sid: str) -> dict:
+    """Compute TA metrics from price data. Read-only; no DB writes."""
+
+    def _sf(x):
+        """Safe float: handles numpy scalars, pd.NA, NaN, None, sentinel values."""
+        if x is None:
+            return None
+        try:
+            f = float(x)
+            import math
+
+            return None if math.isnan(f) else f
+        except Exception:
+            return None
+
+    try:
+        from dashboard.loaders import load_price_chart_data
+
+        df_full = load_price_chart_data(sid, days=150)
+        if df_full.empty or len(df_full) < 10:
+            return {"available": False, "df_full": df_full}
+
+        for n in [5, 10, 20, 60]:
+            df_full[f"ma{n}"] = df_full["close"].rolling(n).mean()
+
+        close = _sf(df_full["close"].iloc[-1])
+        if close is None:
+            return {"available": False, "df_full": df_full}
+
+        ma20 = _sf(df_full["ma20"].iloc[-1])
+        ma60 = _sf(df_full["ma60"].iloc[-1])
+
+        ma20_gap = round((close - ma20) / ma20 * 100, 2) if ma20 else None
+        ma60_gap = round((close - ma60) / ma60 * 100, 2) if ma60 else None
+
+        ma20_slope = None
+        if len(df_full) >= 6:
+            prev = _sf(df_full["ma20"].iloc[-6])
+            if prev is not None and ma20 is not None:
+                if ma20 > prev * 1.0005:
+                    ma20_slope = "上揚"
+                elif ma20 < prev * 0.9995:
+                    ma20_slope = "下降"
+                else:
+                    ma20_slope = "持平"
+
+        ma_alignment = None
+        if ma20 and ma60:
+            ma_alignment = "多頭排列" if ma20 > ma60 else "空頭排列"
+
+        vol = _sf(df_full["volume"].iloc[-1]) or 0.0
+        avg_vol = _sf(df_full["volume"].rolling(20).mean().iloc[-1])
+        vol_ratio = round(vol / avg_vol, 2) if avg_vol and avg_vol > 0 else None
+
+        recent = df_full.iloc[-21:-1] if len(df_full) > 20 else df_full.iloc[:-1]
+        support = _sf(recent["low"].min()) if len(recent) > 0 else None
+        if support is not None:
+            support = round(support, 2)
+        resistance = _sf(recent["high"].max()) if len(recent) > 0 else None
+        if resistance is not None:
+            resistance = round(resistance, 2)
+
+        rs_vs_0050 = None
+        try:
+            df_0050 = load_price_chart_data("0050", days=30)
+            if not df_0050.empty and len(df_0050) >= 21 and len(df_full) >= 21:
+                prev_close = _sf(df_full["close"].iloc[-21])
+                e0050_now = _sf(df_0050["close"].iloc[-1])
+                e0050_prev = _sf(df_0050["close"].iloc[-21])
+                if prev_close and e0050_now and e0050_prev:
+                    stock_ret = (close / prev_close - 1) * 100
+                    etf_ret = (e0050_now / e0050_prev - 1) * 100
+                    rs_vs_0050 = round(stock_ret - etf_ret, 2)
+        except Exception:
+            pass
+
+        return {
+            "available": True,
+            "df_full": df_full,
+            "close": close,
+            "ma20": ma20,
+            "ma60": ma60,
+            "ma20_gap": ma20_gap,
+            "ma60_gap": ma60_gap,
+            "ma20_slope": ma20_slope,
+            "ma_alignment": ma_alignment,
+            "vol_ratio": vol_ratio,
+            "support": support,
+            "resistance": resistance,
+            "rs_vs_0050": rs_vs_0050,
+        }
+    except Exception as exc:
+        logger.warning("_compute_technical_analysis %s failed: %s", sid, exc)
+        return {"available": False, "error": str(exc), "df_full": None}
+
+
+def _build_position_kline_chart(
+    sid: str,
+    e: dict,
+    df_full,
+    window_td: int,
+    executions: list,
+):
+    """
+    Build Plotly K-line chart for a held position.
+    Taiwan convention: red=rising, green=falling.
+    Trade execution markers at real historical prices only — no fabricated K-lines.
+    Returns go.Figure or None on failure.
+    """
+    try:
+        import plotly.graph_objects as go
+        from plotly.subplots import make_subplots
+
+        if df_full is None or df_full.empty:
+            return None
+
+        df = df_full.iloc[-window_td:].reset_index(drop=True)
+        if df.empty:
+            return None
+
+        fig = make_subplots(
+            rows=2,
+            cols=1,
+            shared_xaxes=True,
+            row_heights=[0.72, 0.28],
+            vertical_spacing=0.02,
+        )
+
+        fig.add_trace(
+            go.Candlestick(
+                x=df["date"],
+                open=df["open"],
+                high=df["high"],
+                low=df["low"],
+                close=df["close"],
+                name="K線",
+                increasing_line_color="#c62828",
+                increasing_fillcolor="#c62828",
+                decreasing_line_color="#2e7d32",
+                decreasing_fillcolor="#2e7d32",
+                line_width=1,
+                showlegend=False,
+            ),
+            row=1,
+            col=1,
+        )
+
+        _MA_COLORS = {5: "#1565c0", 10: "#7b1fa2", 20: "#e65100", 60: "#00695c"}
+        _MA_WIDTHS = {5: 1.0, 10: 1.0, 20: 1.5, 60: 1.5}
+        for n, color in _MA_COLORS.items():
+            col_key = f"ma{n}"
+            if col_key not in df.columns:
+                continue
+            valid_idx = df[col_key].dropna().index
+            if len(valid_idx) > 0:
+                fig.add_trace(
+                    go.Scatter(
+                        x=df["date"].iloc[valid_idx],
+                        y=df[col_key].iloc[valid_idx],
+                        name=f"MA{n}",
+                        mode="lines",
+                        line=dict(color=color, width=_MA_WIDTHS[n]),
+                        showlegend=True,
+                    ),
+                    row=1,
+                    col=1,
+                )
+
+        vol_colors = [
+            "#c62828" if c >= o else "#2e7d32"
+            for c, o in zip(df["close"].tolist(), df["open"].tolist())
+        ]
+        fig.add_trace(
+            go.Bar(
+                x=df["date"],
+                y=df["volume"],
+                name="成交量",
+                marker_color=vol_colors,
+                opacity=0.6,
+                showlegend=False,
+            ),
+            row=2,
+            col=1,
+        )
+
+        avg_cost = e.get("avg_cost")
+        _eff_stop = e.get("effective_stop")
+        _eff_t1 = e.get("effective_t1")
+        _eff_t2 = e.get("effective_t2")
+
+        _snap = None
+        if e.get("original_plan_snapshot"):
+            try:
+                _snap = _json.loads(e["original_plan_snapshot"])
+            except Exception:
+                pass
+        entry_low = _snap.get("entry_low") if _snap else None
+        entry_high = _snap.get("entry_high") if _snap else None
+
+        _level_defs = [
+            (_eff_stop, "停損", "#c62828", "dash"),
+            (entry_low, "進場下限", "#f57f17", "dot"),
+            (entry_high, "進場上限", "#f57f17", "dot"),
+            (_eff_t1, "T1", "#2e7d32", "dash"),
+            (_eff_t2, "T2", "#66bb6a", "dashdot"),
+            (avg_cost, "均成本", "#1565c0", "dashdot"),
+        ]
+        for val, lbl, col, dash in _level_defs:
+            if val is not None:
+                fig.add_hline(
+                    y=val,
+                    row=1,
+                    col=1,
+                    line_color=col,
+                    line_dash=dash,
+                    line_width=1,
+                    annotation_text=f"{lbl} {val:.2f}",
+                    annotation_font_size=9,
+                    annotation_font_color=col,
+                    annotation_position="right",
+                )
+
+        if entry_low is not None and entry_high is not None:
+            fig.add_hrect(
+                y0=entry_low,
+                y1=entry_high,
+                fillcolor="rgba(249,168,37,0.08)",
+                line_width=0,
+                row=1,
+                col=1,
+            )
+
+        if executions:
+            df_dates = set(df["date"].tolist())
+            buy_xs, buy_ys, buy_texts = [], [], []
+            sell_xs, sell_ys, sell_texts = [], [], []
+            for ex in executions:
+                if ex.is_cancelled:
+                    continue
+                ex_date_str = str(ex.execution_date)
+                if ex_date_str not in df_dates:
+                    continue
+                px = float(ex.execution_price)
+                txt = f"{ex.side} {ex.shares:,}@{px:.1f}"
+                if ex.side == "BUY":
+                    buy_xs.append(ex_date_str)
+                    buy_ys.append(px)
+                    buy_texts.append(txt)
+                else:
+                    sell_xs.append(ex_date_str)
+                    sell_ys.append(px)
+                    sell_texts.append(txt)
+
+            if buy_xs:
+                fig.add_trace(
+                    go.Scatter(
+                        x=buy_xs,
+                        y=buy_ys,
+                        mode="markers+text",
+                        name="買入",
+                        marker=dict(
+                            symbol="triangle-up",
+                            size=12,
+                            color="#1565c0",
+                            line=dict(color="white", width=1),
+                        ),
+                        text=buy_texts,
+                        textposition="top center",
+                        textfont=dict(size=8, color="#1565c0"),
+                        showlegend=True,
+                    ),
+                    row=1,
+                    col=1,
+                )
+            if sell_xs:
+                fig.add_trace(
+                    go.Scatter(
+                        x=sell_xs,
+                        y=sell_ys,
+                        mode="markers+text",
+                        name="賣出",
+                        marker=dict(
+                            symbol="triangle-down",
+                            size=12,
+                            color="#e53935",
+                            line=dict(color="white", width=1),
+                        ),
+                        text=sell_texts,
+                        textposition="bottom center",
+                        textfont=dict(size=8, color="#e53935"),
+                        showlegend=True,
+                    ),
+                    row=1,
+                    col=1,
+                )
+
+        fig.update_layout(
+            height=460,
+            margin=dict(l=0, r=10, t=10, b=0),
+            legend=dict(orientation="h", y=-0.08, font=dict(size=10)),
+            plot_bgcolor="white",
+            paper_bgcolor="white",
+            xaxis_rangeslider_visible=False,
+            hovermode="x unified",
+            xaxis=dict(showgrid=False),
+            yaxis=dict(gridcolor="#f0f0f0", gridwidth=0.5),
+            xaxis2=dict(showgrid=False),
+            yaxis2=dict(gridcolor="#f0f0f0"),
+        )
+
+        return fig
+    except Exception as exc:
+        logger.warning("_build_position_kline_chart %s failed: %s", sid, exc)
+        return None
+
+
+def _render_p3a_tech_text(ta: dict) -> None:
+    """A2: Technical analysis text. No win-probability claims."""
+    if not ta.get("available"):
+        return
+
+    close = ta.get("close")
+    ma20 = ta.get("ma20")
+    ma60 = ta.get("ma60")
+    ma20_gap = ta.get("ma20_gap")
+    ma60_gap = ta.get("ma60_gap")
+    ma20_slope = ta.get("ma20_slope")
+    ma_alignment = ta.get("ma_alignment")
+    vol_ratio = ta.get("vol_ratio")
+    support = ta.get("support")
+    resistance = ta.get("resistance")
+    rs_vs_0050 = ta.get("rs_vs_0050")
+
+    parts = []
+
+    if ma20 and ma20_gap is not None:
+        _pos = "上方" if ma20_gap > 0 else "下方"
+        if abs(ma20_gap) < 2:
+            _pos = "接近"
+        parts.append(
+            f"**MA20（{ma20:.1f}）**：現價在 MA20 {_pos}，乖離率 {ma20_gap:+.1f}%"
+        )
+    if ma60 and ma60_gap is not None:
+        _pos = "上方" if ma60_gap > 0 else "下方"
+        if abs(ma60_gap) < 3:
+            _pos = "接近"
+        parts.append(
+            f"**MA60（{ma60:.1f}）**：現價在 MA60 {_pos}，乖離率 {ma60_gap:+.1f}%"
+        )
+    if ma20_slope:
+        parts.append(f"**MA20 方向**：近 5 TD {ma20_slope}")
+    if ma_alignment:
+        parts.append(f"**均線排列**：{ma_alignment}")
+
+    if vol_ratio is not None:
+        if vol_ratio >= 1.5:
+            vol_desc = f"明顯放量（{vol_ratio:.1f}× 20D均量）"
+        elif vol_ratio >= 1.1:
+            vol_desc = f"量能略增（{vol_ratio:.1f}× 20D均量）"
+        elif vol_ratio <= 0.6:
+            vol_desc = f"明顯縮量（{vol_ratio:.1f}× 20D均量）"
+        elif vol_ratio <= 0.9:
+            vol_desc = f"量能略減（{vol_ratio:.1f}× 20D均量）"
+        else:
+            vol_desc = f"量能正常（{vol_ratio:.1f}× 20D均量）"
+        parts.append(f"**成交量**：{vol_desc}")
+
+    if support and resistance and close:
+        _sr_note = ""
+        if abs(close - support) / close < 0.03:
+            _sr_note = "（現價接近支撐）"
+        elif abs(close - resistance) / close < 0.03:
+            _sr_note = "（現價接近壓力）"
+        parts.append(
+            f"**近 20TD 支撐 / 壓力**：{support:.2f} / {resistance:.2f}{_sr_note}"
+        )
+
+    if rs_vs_0050 is not None:
+        _rs_desc = (
+            "較強"
+            if rs_vs_0050 > 2
+            else "略強" if rs_vs_0050 > 0 else "略弱" if rs_vs_0050 > -2 else "較弱"
+        )
+        parts.append(f"**相對強弱 vs 0050（20D）**：{rs_vs_0050:+.1f}%（{_rs_desc}）")
+
+    if parts:
+        for p in parts:
+            st.markdown(p)
+
+    st.caption("⚠️ 以上為技術面描述，不代表買賣建議，不涉及勝率或未來走勢預測。")
+
+
+def _render_p3a_kline_chart(e: dict, sid: str, ta: dict) -> None:
+    """P3-A: Interactive K-line chart + technical analysis text.
+
+    台股 convention: red=up, green=down.
+    Trade markers at actual historical execution prices only — no fabricated K-lines.
+    """
+    if not ta.get("available"):
+        st.caption(f"K 線資料不可用（{ta.get('error', '無 DailyPrice 資料')}）。")
+        return
+
+    df_full = ta["df_full"]
+    max_td = len(df_full)
+
+    _window_opts = [w for w in [20, 60, 120] if w <= max_td]
+    if not _window_opts:
+        st.caption("資料筆數不足（< 20 TD），無法顯示 K 線圖。")
+        return
+
+    _window_labels = [f"{w} TD" for w in _window_opts]
+    _default_idx = min(1, len(_window_opts) - 1)  # default 60 TD if available
+    _window_key = f"p3a_window_{e['id']}"
+    _window_sel = st.radio(
+        "顯示區間",
+        _window_labels,
+        index=_default_idx,
+        horizontal=True,
+        key=_window_key,
+    )
+    window_td = int(_window_sel.split()[0])
+
+    executions = []
+    try:
+        import src.services.trade_service as _svc_ta
+        from src.database import get_session as _get_sess_ta
+
+        _s = _get_sess_ta()
+        executions = _svc_ta.get_executions(_s, e["id"], include_cancelled=True)
+        _s.close()
+    except Exception:
+        pass
+
+    fig = _build_position_kline_chart(sid, e, df_full, window_td, executions)
+    if fig is None:
+        st.caption("K 線圖建立失敗。")
+        return
+
+    st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
+    _render_p3a_tech_text(ta)
+
+
 # ── ACTUAL Section A ──────────────────────────────────────────────────────────
 
 
@@ -303,6 +748,9 @@ def _render_actual_position_detail(e: dict) -> None:
     pos_id = e["id"]
     sid = e["stock_id"]
     name = e["stock_name"]
+
+    # Compute technical analysis once; reused by P3-A chart and P3-D Q2.
+    ta = _compute_technical_analysis(sid)
 
     # ── Level 1：核心數字（成本 / 市況 / 損益）────────────────────────────────
     price_label = f"{e['current_price']:.2f}" if e.get("current_price") else "—"
@@ -463,6 +911,10 @@ def _render_actual_position_detail(e: dict) -> None:
             if e.get("forward_signal_id"):
                 st.caption(f"ForwardSignal id={e['forward_signal_id']}")
 
+    # ── P3-A: K 線圖與技術分析 ────────────────────────────────────────────────
+    with st.expander("📈 K 線圖與技術分析", expanded=False):
+        _render_p3a_kline_chart(e, sid, ta)
+
     # ── 成交明細 ──────────────────────────────────────────────────────────────
     with st.expander("🧾 成交明細", expanded=False):
         try:
@@ -498,7 +950,7 @@ def _render_actual_position_detail(e: dict) -> None:
 
     # ── P3-D：每日持倉摘要（5 問）──────────────────────────────────────────
     with st.expander("📋 今日持倉摘要", expanded=False):
-        _render_p3d_daily_summary(e)
+        _render_p3d_daily_summary(e, ta)
 
     # ── Level 3：操作表單 ─────────────────────────────────────────────────
     op_tabs = st.tabs(["📈 加碼", "📉 部分賣出", "🚪 全部賣出", "✏️ 修改計畫"])
@@ -857,10 +1309,11 @@ def _render_p4_scenario_calc(e: dict) -> None:
         st.caption("請設定停損/停利計畫後再使用情境試算。")
 
 
-def _render_p3d_daily_summary(e: dict) -> None:
+def _render_p3d_daily_summary(e: dict, ta: "dict | None" = None) -> None:
     """P3-D: 5-question daily holding assessment using enriched data only.
 
     Uses only pre-computed enrichment — no extra DB calls, no LLM.
+    ta dict (from _compute_technical_analysis) enriches Q2 when available.
     Answers are objective descriptions, never unconditional 'hold/exit' verdicts.
     """
     cp = e.get("current_price")
@@ -899,8 +1352,31 @@ def _render_p3d_daily_summary(e: dict) -> None:
             _parts.append(f"距第二停利 {_d:+.1f}%（T2 {_eff_t2:.2f}）")
         q1 = "　".join(_parts) if _parts else f"現價 {cp:.2f}，尚未設定完整計畫。"
 
-    # ── Q2: 技術面怎麼說？────────────────────────────────────────────────────
-    if not ma20_valid and not ma60_valid:
+    # ── Q2: 技術面怎麼說？（uses ta dict when available for richer context）────
+    if ta and ta.get("available"):
+        _ta_parts = []
+        _ma_align = ta.get("ma_alignment")
+        _ma20_gap = ta.get("ma20_gap")
+        _ma20_slope = ta.get("ma20_slope")
+        _vol_ratio = ta.get("vol_ratio")
+        _rs = ta.get("rs_vs_0050")
+        if _ma_align:
+            _ta_parts.append(_ma_align)
+        if _ma20_gap is not None:
+            _ta_parts.append(f"MA20 乖離 {_ma20_gap:+.1f}%")
+        if _ma20_slope:
+            _ta_parts.append(f"MA20 {_ma20_slope}")
+        if _vol_ratio is not None:
+            _ta_parts.append(f"量比 {_vol_ratio:.1f}×")
+        if _rs is not None:
+            _rs_desc = (
+                "較強"
+                if _rs > 2
+                else "略強" if _rs > 0 else "略弱" if _rs > -2 else "較弱"
+            )
+            _ta_parts.append(f"相對強弱 vs 0050: {_rs:+.1f}%（{_rs_desc}）")
+        q2 = "　".join(_ta_parts) if _ta_parts else "技術面資料無法判斷。"
+    elif not ma20_valid and not ma60_valid:
         q2 = "歷史資料不足（< 60 TD），MA 指標不可用。"
     elif not ma20_valid:
         q2 = "MA20 資料不足（< 20 TD），僅有 MA60 可參考。"

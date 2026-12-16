@@ -747,7 +747,6 @@ def run_pipeline(trade_date: date = None, dry_run: bool = False, force: bool = F
             from src.services.data_quality_guard import (
                 EFFECTIVE_DATE as _DQ_EFFECTIVE,
                 DQ_GUARD_VERSION as _DQ_VER,
-                TIER_FULL,
                 get_trading_calendar_from_db,
             )
             from sqlalchemy import text as _dq_text
@@ -916,6 +915,25 @@ def run_pipeline(trade_date: date = None, dry_run: bool = False, force: bool = F
         # 謹慎  (-3% ~ +3%) ：適度收縮（max 2 支，等級 B+，信心 ≥75%）
         # 空頭  (deviation < -3%)：防禦模式（max 1 支，等級 A/A+ 限定，信心 ≥75%）
         # ※ 此 ±3% 判斷與 dashboard get_current_regime()（斜率+位置雙條件）為兩套獨立邏輯
+        # DATA_UNAVAILABLE path — full pipeline chain:
+        #   Step 6b DQ Guard  → filters candidates to TIER_FULL stocks only (≥60 TD of price data)
+        #   Step 8 MARKET_DATA_GUARD v1.0 → queries 0050 SQLite for 60 consecutive valid closes
+        #     Checks: (R1a) most-recent close must be on trade_date, (R1b) no gaps in top-60 dates,
+        #             (R1c) at least 60 valid unique-date positive closes available
+        #   If any check fails → data_unavailable_mode=True, top_recs=[], R4 suppresses all tiers
+        #   ExecutionLog.status = 'data_unavailable' → loaders.load_pipeline_status_for_date()
+        #   returns 'DATA_UNAVAILABLE' → dashboard shows 🔒 大盤資料不足 badge, 0 recs displayed
+        #
+        # Dec 16 2026 incident (run_id: cron-2026-12-16-9e91efc1):
+        #   Root cause: 0050 SQLite missing 3 trading days — 2026-10-23, 2026-10-24, 2026-10-27.
+        #   R1b continuity check detected: prev_trading_day(2026-10-28) = 2026-10-27 ≠ 2026-10-22
+        #   (the actual next available row), triggering data_unavailable_mode.
+        #   128 stocks passed DQ Guard Step 6b but all suppressed; 178 excluded by DQ Guard.
+        #   0 recommendations saved. ExecutionLog.status = 'data_unavailable'.
+        #   Data source note: MARKET_DATA_GUARD reads 0050 from SQLite (operational DB);
+        #   Neon daily_price is a separate downstream store and does NOT affect this guard.
+        #   Self-resolving: ~2027-01-23 when 2026-10-28 exits the rolling 60-TD window.
+        #   Immediate fix: backfill 0050 2026-10-23/24/27 in SQLite (requires authorization).
         bear_mode = False
         caution_mode = False
         data_unavailable_mode = False

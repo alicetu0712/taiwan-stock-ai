@@ -19,6 +19,30 @@ import streamlit as st
 logger = logging.getLogger(__name__)
 
 
+def _post_market_status_label(ld, cur_price, rec, date_status) -> tuple:
+    """
+    Pure-presentation: derive after-hours entry status label from price vs zone.
+    Returns (label, bg_color, text_color, icon).
+    Does NOT affect effective entry status or strategy thresholds.
+    """
+    if date_status != "valid" or cur_price is None:
+        return "資料不足，無法判斷", "#f5f5f5", "#888", "⚪"
+
+    entry_low = (rec or {}).get("entry_low")
+    entry_high = (rec or {}).get("entry_high")
+
+    if entry_low is not None and entry_high is not None:
+        if entry_low <= cur_price <= entry_high:
+            return "收盤價位於進場區", "#e8f5e9", "#2e7d32", "🟢"
+        return "收盤價已超出進場區", "#fff3e0", "#e65100", "🟠"
+
+    # No entry zone (SELL/WAIT signals with no zone defined)
+    if ld.label == "可進場":
+        return "收盤價位於進場區", "#e8f5e9", "#2e7d32", "🟢"
+
+    return "等待進場確認", "#e3f2fd", "#1565c0", "🔵"
+
+
 def _effective_signal_date(sel_date: date) -> date:
     """
     Live Monitor 的 signal_date 解析：
@@ -399,14 +423,21 @@ def _live_cards(
         )
 
         # ── Level 1：精簡卡片（新順序：狀態 → 價格 → 計劃 → 量 → 條件 → 觀察）
-        # When not live, "可進場" reflects price position relative to plan — not an
-        # executable signal. Add a "(收盤後)" note to avoid implying actionable entry.
-        _post_mkt_note = (
-            '<span style="font-size:0.6rem;color:#78909c;margin-left:6px">'
-            "（收盤後觀察）</span>"
-            if (not is_live and ld.label == "可進場")
-            else ""
-        )
+        # After-hours: show price-vs-zone presentation label instead of live label.
+        # Presentation only — does not change effective entry status or thresholds.
+        if not is_live:
+            _pm_label, _pm_bg, _pm_color, _pm_icon = _post_market_status_label(
+                ld, cur_price, rec, date_status
+            )
+            _status_badge = (
+                f'<span style="display:inline-flex;align-items:center;gap:5px;'
+                f"background:{_pm_bg};color:{_pm_color};border-radius:16px;"
+                f'padding:4px 10px;font-size:0.78rem;font-weight:700">'
+                f"{_pm_icon} {_pm_label}</span>"
+            )
+        else:
+            _status_badge = card.status_badge_html
+
         html = f"""
 <div style="border:1px solid {card.border_color}33;border-left:4px solid {card.border_color};
             border-radius:10px;padding:14px 16px;background:#fff;margin-bottom:4px">
@@ -427,7 +458,7 @@ def _live_cards(
 
   <!-- 1. 目前進場狀態 + 2. 白話判斷原因 -->
   <div style="margin-bottom:8px">
-    {card.status_badge_html}{_post_mkt_note}
+    {_status_badge}
     <div style="font-size:0.72rem;color:#555;margin-top:4px;line-height:1.5">{card.reason}</div>
   </div>
 
