@@ -1,11 +1,12 @@
 """
-dashboard/app.py — Research Dashboard (5-tab structure)
+dashboard/app.py — Research Dashboard (6-tab structure)
 
 Tab 1  今日選股  overview.py          — 每日推薦 + 決策卡
 Tab 2  盤中觀察  live_monitor.py      — 盤中即時條件評估
-Tab 3  研究      research_backtest / evidence / entry_timing_research（未驗證）
+Tab 3  我的持股  my_positions.py      — 使用者真實持倉
 Tab 4  歷史      reports / scorecard
-Tab 5  設定      guide / data_health
+Tab 5  策略研究  research_backtest / evidence / entry_timing_research（未驗證）
+Tab 6  系統設定  guide / data_health / PAPER
 
 資料載入函數位於 dashboard/loaders.py
 DB 啟動邏輯位於 dashboard/db.py
@@ -406,14 +407,15 @@ def main() -> None:
             unsafe_allow_html=True,
         )
 
-    # ── Navigation: 5 tabs ──────────────────────────────────────────────────────
+    # ── Navigation: 6 tabs ──────────────────────────────────────────────────────
     tabs = st.tabs(
         [
             "📊 今日選股",
             "📡 盤中觀察",
-            "🔬 研究",
+            "💼 我的持股",
             "📋 歷史",
-            "⚙️ 設定",
+            "🔬 策略研究",
+            "⚙️ 系統設定",
         ]
     )
 
@@ -434,8 +436,35 @@ def main() -> None:
 
         _render(page_live_monitor, sel_date)
 
-    # ── Tab 2: 研究 ──────────────────────────────────────────────────────────
+    # ── Tab 2: 我的持股 ──────────────────────────────────────────────────────
     with tabs[2]:
+        from dashboard._pages.my_positions import page_my_positions
+
+        _render(page_my_positions)
+
+    # ── Tab 3: 歷史 ──────────────────────────────────────────────────────────
+    with tabs[3]:
+        history_page = st.selectbox(
+            "歷史模組",
+            [
+                "📋 近期推薦",
+                "🔍 個股查詢",
+                "📋 成績單",
+            ],
+            label_visibility="collapsed",
+            key="history_page_selector",
+        )
+        if history_page == "📋 近期推薦":
+            _render(page_history)
+        elif history_page == "🔍 個股查詢":
+            _render(page_search)
+        elif history_page == "📋 成績單":
+            from dashboard._pages.scorecard import page_scorecard
+
+            _render(page_scorecard)
+
+    # ── Tab 4: 策略研究 ───────────────────────────────────────────────────────
+    with tabs[4]:
         research_page = st.selectbox(
             "研究模組",
             [
@@ -466,29 +495,8 @@ def main() -> None:
 
             _render(page_entry_timing_research)
 
-    # ── Tab 3: 歷史 ──────────────────────────────────────────────────────────
-    with tabs[3]:
-        history_page = st.selectbox(
-            "歷史模組",
-            [
-                "📋 近期推薦",
-                "🔍 個股查詢",
-                "📋 成績單",
-            ],
-            label_visibility="collapsed",
-            key="history_page_selector",
-        )
-        if history_page == "📋 近期推薦":
-            _render(page_history)
-        elif history_page == "🔍 個股查詢":
-            _render(page_search)
-        elif history_page == "📋 成績單":
-            from dashboard._pages.scorecard import page_scorecard
-
-            _render(page_scorecard)
-
-    # ── Tab 4: 設定 ──────────────────────────────────────────────────────────
-    with tabs[4]:
+    # ── Tab 5: 系統設定 ───────────────────────────────────────────────────────
+    with tabs[5]:
         settings_page = st.selectbox(
             "設定模組",
             [
