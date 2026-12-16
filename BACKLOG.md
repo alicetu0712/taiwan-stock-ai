@@ -95,4 +95,27 @@
 
 ---
 
+---
+
+## BL-07：DQ Guard 狀態未持久化至 ExecutionLog（設計缺口）
+
+**現象**：Step 6b DQ Guard 失敗時（qualified_stocks=[]），`data_unavailable_mode` 不變，
+`ExecutionLog.status` 寫為 `"success"`，非 `"data_unavailable"`。
+結果：
+1. 盤中觀察的 `_lm_guard_active` 只讀 MARKET_DATA_GUARD（Step 8）狀態，DQ Guard（Step 6b）失敗時不顯示紅色警告。
+2. 今日選股的 overview 頁面，DQ Guard 失敗後會落入 `analysis_fallback_recs` 路徑，顯示「分析宇宙（N 檔，未達推薦門檻）」，明確標示「僅供參考、請勿據此做出交易決策」，不屬於正式推薦但仍可見。
+
+**今日（Dec 16）過渡期行為**：
+- Dec 16 盤中觀察使用 `signal_date = Dec 15`（前一交易日）→ 顯示 Dec 15 的推薦（2412 中華電），該推薦產生於 DQ Guard 生效（Dec 16）前，未經 DQ 篩選。
+- Dec 15 的 2412 經獨立查詢確認為 FULL_INDICATORS，在 DQ Guard 下亦會通過，故本次過渡期實際無差異。
+- Dec 17 起盤中觀察將使用 `signal_date = Dec 16`（DQ 篩選後）→ 完全生效。
+
+**待改善**（非封關必要，列為技術債）：
+- Step 6b 失敗時，應在 ExecutionLog 中加入 `dq_guard_blocked=True` 欄位或在 `errors` 中記錄，使 live_monitor 能正確顯示 DQ Guard 警告。
+- 目前依賴 `top_recs=[]` 的隱性結果，不如顯式狀態更可稽核。
+
+**PENDING 驗證**：今日 16:30 cron 執行後確認 Step 6b 日誌，Dec 17 確認盤中觀察使用 Dec 16 DQ 篩選後的訊號。
+
+---
+
 > 最後更新：2026-12-16 — DQ Guard 策略觀察期起點（待 16:30 CST cron 確認）
