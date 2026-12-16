@@ -733,6 +733,99 @@ def run_pipeline(trade_date: date = None, dry_run: bool = False, force: bool = F
         n_qualified = len(qualified_stocks)
         logger.info(f"[Step 6] Hard Filter 完成：{n_qualified}/{n_analyzed} 通過")
 
+        # ── Step 6b: DQ Guard filter (dq_v1.0, effective 2026-12-16) ───────────
+        # F1: Only TIER_FULL passes. MA20_ONLY excluded because MA60 is a required
+        #     V8 indicator (MA Structure max drops 12→8, MA Slope loses 0-3 pts,
+        #     deviation _near_ma60 logic absent). Using degraded defaults violates
+        #     the no-missing-indicator-default-for-formal-rec constraint.
+        # F2: Fail-closed. Per-stock failure → exclude that stock. Full guard
+        #     failure → all stocks blocked from formal recommendations.
+        # F3: Batch load — 2 SQL queries total (calendar + bulk price window)
+        #     instead of N×5 per-stock calls.
+        _dq_guard_ok = False  # True only after successful guard run
+        try:
+            from src.services.data_quality_guard import (
+                EFFECTIVE_DATE as _DQ_EFFECTIVE,
+                DQ_GUARD_VERSION as _DQ_VER,
+                TIER_FULL,
+                get_trading_calendar_from_db,
+            )
+            from sqlalchemy import text as _dq_text
+
+            if trade_date >= _DQ_EFFECTIVE:
+                # Query 1: trading calendar
+                _dq_cal = get_trading_calendar_from_db(session, trade_date)
+                # Last 90 trading days (enough for MA60 + gap check)
+                _dq_lookback = _dq_cal[-90:] if len(_dq_cal) >= 90 else _dq_cal
+                _dq_lookback_start = str(_dq_lookback[0]) if _dq_lookback else str(trade_date)
+
+                _q_sids = [e[0] for e in qualified_stocks]
+                # Query 2: bulk load close prices for all qualified stocks over lookback
+                _dq_rows = session.execute(
+                    _dq_text(
+                        "SELECT stock_id, date FROM daily_prices "
+                        "WHERE stock_id = ANY(:ids) "
+                        "  AND date >= :since AND date <= :trade_date "
+                        "  AND close IS NOT NULL AND close > 0 "
+                        "ORDER BY stock_id, date"
+                    ),
+                    {"ids": _q_sids, "since": _dq_lookback_start, "trade_date": str(trade_date)},
+                ).fetchall()
+
+                # Build per-stock date sets from batch result
+                _dq_stock_dates: dict = {}
+                for _r in _dq_rows:
+                    _dq_stock_dates.setdefault(str(_r[0]), set()).add(str(_r[1]))
+
+                _td_str = str(trade_date)
+                _cal_set = {str(d) for d in _dq_cal}
+                _last20 = {str(d) for d in _dq_cal[-20:]} if len(_dq_cal) >= 20 else _cal_set
+                _last60 = {str(d) for d in _dq_cal[-60:]} if len(_dq_cal) >= 60 else _cal_set
+
+                _dq_pass, _dq_excluded = [], 0
+                for _dq_entry in qualified_stocks:
+                    _sid = _dq_entry[0]
+                    _dates = _dq_stock_dates.get(_sid, set())
+                    try:
+                        # STALE: missing today's close
+                        if _td_str not in _dates:
+                            raise ValueError("STALE")
+                        # INELIGIBLE: too few rows
+                        if len(_dates) < 60:
+                            raise ValueError("INELIGIBLE_LT60")
+                        # NO_VALID_MA: gap in last 20 TD (MA20 invalid)
+                        if not _last20.issubset(_dates):
+                            raise ValueError("NO_VALID_MA")
+                        # MA20_ONLY: gap in last 60 TD (MA60 invalid) — excluded per F1
+                        if not _last60.issubset(_dates):
+                            raise ValueError("MA20_ONLY_NO_MA60")
+                        # FULL_INDICATORS: passes
+                        _dq_pass.append(_dq_entry)
+                    except ValueError as _tier_err:
+                        _dq_excluded += 1
+                        logger.info(
+                            f"[Step 6b] DQ Guard excluded {_sid}: {_tier_err}"
+                        )
+
+                qualified_stocks = _dq_pass
+                n_qualified = len(qualified_stocks)
+                _dq_guard_ok = True
+                logger.info(
+                    f"[Step 6b] DQ Guard {_DQ_VER}: {n_qualified} FULL pass, "
+                    f"{_dq_excluded} excluded (2 SQL queries, {len(_dq_rows)} rows loaded)"
+                )
+            else:
+                _dq_guard_ok = True  # before effective date, guard not yet active
+        except Exception as _dq_err:
+            # F2 fail-closed: guard exception → block ALL unverified stocks
+            logger.error(
+                f"[Step 6b] DQ Guard FAILED — blocking all {n_qualified} stocks "
+                f"from formal recommendations. Error: {_dq_err}"
+            )
+            qualified_stocks = []
+            n_qualified = 0
+            _dq_guard_ok = False
+
         # ── Step 7: 深度分析（通過篩選的股票）──────────────
         logger.info(f"[Step 7] Deep analysis on {n_qualified} qualified stocks...")
         candidates = []

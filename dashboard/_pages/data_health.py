@@ -1448,3 +1448,131 @@ def page_data_health() -> None:
                 "DailyPrice 含宇宙外資料屬正常設計（全市場資料庫）；"
                 "覆蓋率已修正為股票池內實際覆蓋數，不受全市場筆數影響。"
             )
+
+    st.markdown("---")
+
+    # ── 技術指標資料品質漏斗（DQ Guard dq_v1.0）─────────────────────────────
+    st.markdown("#### 🔎 技術指標資料品質漏斗")
+    st.caption(
+        "追蹤各交易日 MA20/MA60 有效性，確認哪些股票在交易日連續性檢查下"
+        "可提供完整技術指標。每 5 分鐘更新。"
+    )
+
+    @st.cache_data(ttl=300)
+    def _load_dq_funnel(trade_date_str: str) -> dict:
+        try:
+            from src.services.data_quality_guard import (
+                DQ_GUARD_VERSION as _DQ_VER,
+                get_pool_funnel,
+                get_trading_calendar_from_db,
+            )
+
+            _s = get_session()
+            _cal = get_trading_calendar_from_db(_s, date.fromisoformat(trade_date_str))
+            if not _cal:
+                _s.close()
+                return {}
+            _funnel = get_pool_funnel(_s, date.fromisoformat(trade_date_str), _cal)
+            _s.close()
+            return {
+                "version": _DQ_VER,
+                "formal_pool": _funnel.formal_pool,
+                "has_today_close": _funnel.has_today_close,
+                "has_today_close_pct": _funnel.has_today_close_pct,
+                "ma20_valid": _funnel.ma20_valid,
+                "ma20_contaminated": _funnel.ma20_contaminated,
+                "ma60_valid": _funnel.ma60_valid,
+                "ma60_contaminated": _funnel.ma60_contaminated,
+                "full_indicator_qualified": _funnel.full_indicator_qualified,
+                "signals_generated": _funnel.signals_generated,
+                "recommendations_generated": _funnel.recommendations_generated,
+            }
+        except Exception as e:
+            logger.warning(f"_load_dq_funnel: {e}")
+            return {}
+
+    _latest_price_date = _to_date(price_m.get("latest"))
+    _dq_date = _latest_price_date or date.today()
+    dq = _load_dq_funnel(str(_dq_date))
+
+    if not dq:
+        st.info("DQ Guard 資料尚未載入，請確認 data_quality_guard 模組已部署。")
+    else:
+        _dq_ver = dq.get("version", "—")
+        st.caption(
+            f"DQ_GUARD_VERSION: `{_dq_ver}` ／ 交易日：`{_dq_date}`"
+        )
+
+        _fp = dq.get("formal_pool", 0)
+        _tc = dq.get("has_today_close", 0)
+        _tc_pct = dq.get("has_today_close_pct", 0.0)
+        _ma20v = dq.get("ma20_valid", 0)
+        _ma20c = dq.get("ma20_contaminated", 0)
+        _ma60v = dq.get("ma60_valid", 0)
+        _ma60c = dq.get("ma60_contaminated", 0)
+        _fiq = dq.get("full_indicator_qualified", 0)
+        _sigs = dq.get("signals_generated", 0)
+        _recs = dq.get("recommendations_generated", 0)
+
+        _funnel_rows = [
+            ("L1 正式股票池", _fp, None, _GREEN),
+            ("L2 有今日收盤價", _tc, f"{_tc_pct:.1f}%", _GREEN if _tc_pct >= 90 else _YELLOW),
+            ("L3 MA20 連續（無缺口）", _ma20v, f"{_ma20v}/{_tc}", _GREEN if _ma20c == 0 else _YELLOW),
+            ("L4 MA60 連續（無缺口）", _ma60v, f"{_ma60v}/{_tc}", _GREEN if _ma60c == 0 else _YELLOW),
+            ("L5 完整指標合格（≥60筆+MA60）", _fiq, f"{_fiq}/{_tc}", _GREEN if _fiq >= _tc * 0.9 else _YELLOW),
+            ("L6 本日訊號 / 推薦", f"{_sigs} / {_recs}", None, _GREEN if _sigs > 0 else _GRAY),
+        ]
+
+        # Render funnel table
+        st.markdown(
+            '<table style="width:100%;border-collapse:collapse;font-size:0.85rem">'
+            '<tr style="border-bottom:1px solid #e0e0e0">'
+            '<th style="text-align:left;padding:6px 8px;color:#555">層級</th>'
+            '<th style="text-align:right;padding:6px 8px;color:#555">檔數</th>'
+            '<th style="text-align:right;padding:6px 8px;color:#555">比例</th>'
+            "</tr>"
+            + "".join(
+                f'<tr style="border-bottom:1px solid #f0f0f0">'
+                f'<td style="padding:5px 8px">{label}</td>'
+                f'<td style="text-align:right;padding:5px 8px;font-weight:600;color:{color}">{count}</td>'
+                f'<td style="text-align:right;padding:5px 8px;color:#777">{pct if pct else "—"}</td>'
+                f"</tr>"
+                for label, count, pct, color in _funnel_rows
+            )
+            + "</table>",
+            unsafe_allow_html=True,
+        )
+
+        st.markdown('<div style="margin-top:12px"></div>', unsafe_allow_html=True)
+
+        # Contamination warnings
+        if _ma20c > 0:
+            st.warning(
+                f"⚠️ **MA20 污染：** {_ma20c} 檔股票的 MA20 窗口存在交易日缺口，"
+                "技術指標不可靠。建議確認歷史股價資料完整性。"
+            )
+        if _ma60c > 0:
+            st.warning(
+                f"⚠️ **MA60 污染：** {_ma60c} 檔股票的 MA60 窗口存在交易日缺口，"
+                "MA60 值不可靠。"
+            )
+        if _ma20c == 0 and _ma60c == 0 and _fiq > 0:
+            st.success(f"✅ MA20/MA60 無缺口污染，{_fiq} 檔完整指標合格。")
+
+        with st.expander("🔧 DQ Guard 說明"):
+            st.caption(
+                f"**DQ_GUARD_VERSION: {_dq_ver}** — 生效日期 2026-12-16\n\n"
+                "dq-R01: 正式池成員（is_excluded = False）\n"
+                "dq-R02: latest_date == 最近交易日（使用 0050 代理日曆）\n"
+                "dq-R03: MA20 無缺口（最近 20 筆 = 最近 20 交易日）\n"
+                "dq-R04: MA60 無缺口（最近 60 筆 = 最近 60 交易日）\n"
+                "dq-R05: 窗口內無無效收盤價（close ≤ 0 或 NULL）\n"
+                "dq-R06: 窗口內無重複日期\n\n"
+                "FULL_INDICATORS: R01–R06 全部通過；"
+                "MA20_ONLY: R04 未通過（MA60 有缺口）；"
+                "NO_VALID_MA: MA20 也有缺口；"
+                "STALE: 無今日收盤價；"
+                "INELIGIBLE: 不在池中或資料不足。\n\n"
+                "此模組為唯讀，不修改任何 DB 資料或選股邏輯。"
+                "未來績效研究可依 DQ_GUARD_VERSION 分組比較。"
+            )
