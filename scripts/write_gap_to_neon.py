@@ -54,8 +54,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from sqlalchemy import text
 
-TOOL_VERSION = "1.1.0"
-DEFAULT_STAGING_PATH = "/private/tmp/claude-501/-Users-alicetu-Desktop-Antigravity/0ed6b121-c38d-423d-aede-7d6ae302e9fc/scratchpad/gap_recovery_staging.db"
+TOOL_VERSION = "1.1.1"
+# Staging DB path — specify with --staging-db; this default is intentionally invalid
+# to prevent accidental writes without an explicit path argument.
+DEFAULT_STAGING_PATH = "/tmp/gap_recovery_staging.db"
 MANIFEST_DIR = Path(__file__).resolve().parent.parent / "data" / "recovery_manifests"
 
 GAP_START = "2026-10-12"
