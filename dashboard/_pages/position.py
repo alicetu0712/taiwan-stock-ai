@@ -223,7 +223,13 @@ def _render_actual_section() -> None:
     total_realized = sum(e["realized_pnl"] for e in enriched)
     n_pos = len(enriched)
     n_stale = sum(1 for e in enriched if e["price_stale"] is True)
-    _alert_codes = {"STOP_TRIGGERED", "AT_T1", "AT_T2", "TREND_WEAK", "DATA_INSUFFICIENT"}
+    _alert_codes = {
+        "STOP_TRIGGERED",
+        "AT_T1",
+        "AT_T2",
+        "TREND_WEAK",
+        "DATA_INSUFFICIENT",
+    }
     n_alert = sum(1 for e in enriched if e.get("status_code") in _alert_codes)
     total_ret_pct = (
         (total_market_value - total_cost) / total_cost * 100
@@ -244,7 +250,11 @@ def _render_actual_section() -> None:
     c3.metric("總市值", _mv_str)
     c4.metric("未實現損益", _ret_str, help="依最新可取得股價；過期以 ⚠️ 標示")
     c5.metric("已實現損益", f"{total_realized:+,.0f}")
-    c6.metric("需注意", f"{n_alert} 支" if n_alert else "—", help="STOP/T1/T2/趨勢轉弱/資料不足")
+    c6.metric(
+        "需注意",
+        f"{n_alert} 支" if n_alert else "—",
+        help="STOP/T1/T2/趨勢轉弱/資料不足",
+    )
 
     if n_stale > 0:
         st.warning(f"⚠️ {n_stale} 支股票的股價資料超過 5 天，未實現損益僅供參考。")
@@ -260,8 +270,12 @@ def _render_actual_section() -> None:
         upnl = e["unrealized_pnl"]
         upct = e["unrealized_pct"]
         stale_tag = "⚠️" if e["price_stale"] is True else ""
-        td_label = f"{e.get('holding_td', '?')} TD" if e.get("holding_td") is not None else ""
-        price_str = f"{e['current_price']:.1f}{stale_tag}" if e.get("current_price") else "—"
+        td_label = (
+            f"{e.get('holding_td', '?')} TD" if e.get("holding_td") is not None else ""
+        )
+        price_str = (
+            f"{e['current_price']:.1f}{stale_tag}" if e.get("current_price") else "—"
+        )
         pnl_str_short = (
             f"{upnl:+,.0f}（{upct:+.1f}%）"
             if upnl is not None and upct is not None
@@ -310,7 +324,11 @@ def _render_actual_position_detail(e: dict) -> None:
     c3.metric("最新股價", price_label, help=price_help)
     c4.metric(
         "未實現損益",
-        _pnl_str(e["unrealized_pnl"], e["unrealized_pct"]) if e["unrealized_pnl"] is not None else "—",
+        (
+            _pnl_str(e["unrealized_pnl"], e["unrealized_pct"])
+            if e["unrealized_pnl"] is not None
+            else "—"
+        ),
     )
 
     # ── Level 2：追蹤指標 ──────────────────────────────────────────────────────
@@ -325,8 +343,11 @@ def _render_actual_position_detail(e: dict) -> None:
     r2b.metric(
         "MA20 / MA60",
         f"{_ma20_str} / {_ma60_str}{_ma_dir}",
-        help=("MA20>MA60 多頭排列" if e.get("ma20") and e.get("ma60") and e["ma20"] > e["ma60"]
-              else "MA20≤MA60 空頭排列" if e.get("ma20") and e.get("ma60") else "資料不足"),
+        help=(
+            "MA20>MA60 多頭排列"
+            if e.get("ma20") and e.get("ma60") and e["ma20"] > e["ma60"]
+            else "MA20≤MA60 空頭排列" if e.get("ma20") and e.get("ma60") else "資料不足"
+        ),
     )
     r2c.metric("已實現損益", f"{e['realized_pnl']:+,.0f}")
     _rec_badge = "✅ 今日推薦" if e.get("is_in_today_rec") else "今日未推薦"
@@ -357,13 +378,25 @@ def _render_actual_position_detail(e: dict) -> None:
     if _eff_t1 or _eff_stop:
         _plan_parts = []
         if _eff_stop:
-            _d = f"（{e['dist_stop_pct']:+.1f}%）" if e.get("dist_stop_pct") is not None else ""
+            _d = (
+                f"（{e['dist_stop_pct']:+.1f}%）"
+                if e.get("dist_stop_pct") is not None
+                else ""
+            )
             _plan_parts.append(f"停損 **{_eff_stop:.2f}**{_d}")
         if _eff_t1:
-            _d = f"（{e['dist_t1_pct']:+.1f}%）" if e.get("dist_t1_pct") is not None else ""
+            _d = (
+                f"（{e['dist_t1_pct']:+.1f}%）"
+                if e.get("dist_t1_pct") is not None
+                else ""
+            )
             _plan_parts.append(f"第一停利 **{_eff_t1:.2f}**{_d}")
         if _eff_t2:
-            _d = f"（{e['dist_t2_pct']:+.1f}%）" if e.get("dist_t2_pct") is not None else ""
+            _d = (
+                f"（{e['dist_t2_pct']:+.1f}%）"
+                if e.get("dist_t2_pct") is not None
+                else ""
+            )
             _plan_parts.append(f"第二停利 **{_eff_t2:.2f}**{_d}")
         st.caption("生效計畫：" + "　|　".join(_plan_parts))
 
@@ -565,16 +598,21 @@ def _render_p3c_then_vs_now(e: dict, sid: str) -> None:
     _orig_lv = _lv.get(snap.get("rec_level"), 0)
     _cur_lv = _lv.get(_cur["rec_level"], 0)
     _cls, _clr = _classify(_orig_lv, _cur_lv)
-    rows.append(("訊號評級", snap.get("rec_level", "—"), _cur["rec_level"] or "—", _cls, _clr))
+    rows.append(
+        ("訊號評級", snap.get("rec_level", "—"), _cur["rec_level"] or "—", _cls, _clr)
+    )
 
     # 2. 綜合評分
     _cls, _clr = _classify(snap.get("total_score"), _cur["total_score"])
-    rows.append((
-        "綜合評分",
-        f"{snap.get('total_score', '—'):.1f}" if snap.get("total_score") else "—",
-        f"{_cur['total_score']:.1f}" if _cur["total_score"] else "—",
-        _cls, _clr,
-    ))
+    rows.append(
+        (
+            "綜合評分",
+            f"{snap.get('total_score', '—'):.1f}" if snap.get("total_score") else "—",
+            f"{_cur['total_score']:.1f}" if _cur["total_score"] else "—",
+            _cls,
+            _clr,
+        )
+    )
 
     # 3. 型態
     _cls, _clr = _classify_text(None, None)  # always show, no direction
@@ -589,24 +627,30 @@ def _render_p3c_then_vs_now(e: dict, sid: str) -> None:
     _cur_ma = _cur["ma20_gap"]
     if _orig_ma is not None and _cur_ma is not None:
         _cls, _clr = _classify(abs(_orig_ma), abs(_cur_ma), higher_is_better=False)
-        rows.append((
-            "MA20 乖離率",
-            f"{_orig_ma:+.1f}%" if _orig_ma is not None else "—",
-            f"{_cur_ma:+.1f}%" if _cur_ma is not None else "—",
-            _cls, _clr,
-        ))
+        rows.append(
+            (
+                "MA20 乖離率",
+                f"{_orig_ma:+.1f}%" if _orig_ma is not None else "—",
+                f"{_cur_ma:+.1f}%" if _cur_ma is not None else "—",
+                _cls,
+                _clr,
+            )
+        )
 
     # 5. 量比
     _orig_vr = snap.get("vol_ratio") or snap.get("volume_ratio")
     _cur_vr = _cur["volume_ratio"]
     if _orig_vr is not None and _cur_vr is not None:
         _cls, _clr = _classify(_orig_vr, _cur_vr)
-        rows.append((
-            "量比",
-            f"{_orig_vr:.2f}x" if _orig_vr is not None else "—",
-            f"{_cur_vr:.2f}x" if _cur_vr is not None else "—",
-            _cls, _clr,
-        ))
+        rows.append(
+            (
+                "量比",
+                f"{_orig_vr:.2f}x" if _orig_vr is not None else "—",
+                f"{_cur_vr:.2f}x" if _cur_vr is not None else "—",
+                _cls,
+                _clr,
+            )
+        )
 
     if rows:
         import pandas as pd
@@ -625,7 +669,9 @@ def _render_p3c_then_vs_now(e: dict, sid: str) -> None:
 def _render_snapshot_only(snap: dict) -> None:
     s1, s2, s3 = st.columns(3)
     s1.metric("評級", snap.get("rec_level") or "—")
-    s2.metric("評分", f"{snap.get('total_score'):.1f}" if snap.get("total_score") else "—")
+    s2.metric(
+        "評分", f"{snap.get('total_score'):.1f}" if snap.get("total_score") else "—"
+    )
     s3.metric("型態", snap.get("setup_type") or "—")
 
 
@@ -687,7 +733,9 @@ def _render_p3b_chip_fundamental(sid: str) -> None:
         if rev_rows:
             import pandas as pd
 
-            rev_df = pd.DataFrame(rev_rows, columns=["年", "月", "營收（百萬）", "YoY%"])
+            rev_df = pd.DataFrame(
+                rev_rows, columns=["年", "月", "營收（百萬）", "YoY%"]
+            )
             rev_df["YoY%"] = rev_df["YoY%"].apply(
                 lambda x: f"{x:+.1f}%" if x is not None else "—"
             )
@@ -859,7 +907,9 @@ def _render_p3d_daily_summary(e: dict) -> None:
     else:
         _ma_parts = []
         if ma20 and ma60 and ma60_valid:
-            _dir = "多頭排列（MA20 > MA60）" if ma20 > ma60 else "空頭排列（MA20 < MA60）"
+            _dir = (
+                "多頭排列（MA20 > MA60）" if ma20 > ma60 else "空頭排列（MA20 < MA60）"
+            )
             _ma_parts.append(_dir)
             if cp and ma20:
                 _gap = (cp - ma20) / ma20 * 100
@@ -904,15 +954,21 @@ def _render_p3d_daily_summary(e: dict) -> None:
     if _eff_stop and cp:
         _d = (cp - _eff_stop) / _eff_stop * 100
         if _d < 3:
-            _watch_parts.append(f"停損接近（{_d:+.1f}%），明日注意收盤是否跌破 {_eff_stop:.2f}。")
+            _watch_parts.append(
+                f"停損接近（{_d:+.1f}%），明日注意收盤是否跌破 {_eff_stop:.2f}。"
+            )
     if _eff_t1 and cp:
         _d = (_eff_t1 - cp) / cp * 100
         if 0 < _d < 3:
-            _watch_parts.append(f"第一停利接近（{_d:+.1f}%），明日注意量能是否配合突破 {_eff_t1:.2f}。")
+            _watch_parts.append(
+                f"第一停利接近（{_d:+.1f}%），明日注意量能是否配合突破 {_eff_t1:.2f}。"
+            )
     if ma20 and ma60 and ma20_valid and ma60_valid:
         _gap = abs(ma20 - ma60) / ma60 * 100
         if _gap < 1.5:
-            _watch_parts.append("MA20 與 MA60 接近（< 1.5% 差距），注意多空排列是否反轉。")
+            _watch_parts.append(
+                "MA20 與 MA60 接近（< 1.5% 差距），注意多空排列是否反轉。"
+            )
     if not _watch_parts:
         _watch_parts.append("持續觀察股價與計畫的相對位置，無特定即時觸發。")
     q5 = "　".join(_watch_parts)
