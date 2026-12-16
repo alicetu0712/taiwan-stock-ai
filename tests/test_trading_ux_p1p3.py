@@ -797,6 +797,50 @@ class TestP2PriceChartInPosition:
         assert "原始 AI 交易計畫（唯讀快照）" in content
 
 
+class TestP5TradeOpsCleanup:
+    """P5: Buy form price validation + source metadata + confidence label."""
+
+    def test_buy_form_price_default_zero(self):
+        content = open("dashboard/_pages/overview.py").read()
+        # value=0.0 means user must type a real price (no silent 0.01 default)
+        assert "value=0.0" in content
+
+    def test_buy_form_min_zero(self):
+        content = open("dashboard/_pages/overview.py").read()
+        # min_value=0.0 so we can default to 0 and validate explicitly
+        assert "min_value=0.0," in content
+
+    def test_buy_form_validation_message_updated(self):
+        content = open("dashboard/_pages/overview.py").read()
+        assert "不可為 0" in content
+
+    def test_buy_form_shows_rec_id_metadata(self):
+        content = open("dashboard/_pages/overview.py").read()
+        assert "rec_id=" in content
+        assert "signal_date=" in content
+
+    def test_confidence_label_uses_model_score_not_probability(self):
+        content = open("dashboard/_pages/position.py").read()
+        assert "模型信心分數 ≠ 獲利機率" in content
+
+
+class TestP6LiveMonitorFixes:
+    """P6: Live monitor 收盤後/進場標籤一致性。"""
+
+    def test_post_market_note_added_for_可進場(self):
+        content = open("dashboard/_pages/live_monitor.py").read()
+        assert "收盤後觀察" in content
+
+    def test_post_market_note_conditional_on_not_live(self):
+        content = open("dashboard/_pages/live_monitor.py").read()
+        assert "not is_live" in content
+
+    def test_t1_label_uses_第一停利_in_presenter(self):
+        content = open("src/presentation/live_presenter.py").read()
+        assert "第一停利" in content
+        assert '"T1 ' not in content
+
+
 class TestP0DataUnavailableStatus:
     """P0: MARKET_DATA_GUARD DATA_UNAVAILABLE status in loaders + overview."""
 

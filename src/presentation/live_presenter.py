@@ -727,5 +727,5 @@ class LivePresenter:
         if stop_p:
             parts.append(f"停損 {stop_p:.1f}")
         if t1:
-            parts.append(f"T1 {t1:.1f}")
+            parts.append(f"第一停利 {t1:.1f}")
         return "　".join(parts) if parts else "交易計劃待補"

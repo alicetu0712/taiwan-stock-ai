@@ -399,6 +399,14 @@ def _live_cards(
         )
 
         # ── Level 1：精簡卡片（新順序：狀態 → 價格 → 計劃 → 量 → 條件 → 觀察）
+        # When not live, "可進場" reflects price position relative to plan — not an
+        # executable signal. Add a "(收盤後)" note to avoid implying actionable entry.
+        _post_mkt_note = (
+            '<span style="font-size:0.6rem;color:#78909c;margin-left:6px">'
+            "（收盤後觀察）</span>"
+            if (not is_live and ld.label == "可進場")
+            else ""
+        )
         html = f"""
 <div style="border:1px solid {card.border_color}33;border-left:4px solid {card.border_color};
             border-radius:10px;padding:14px 16px;background:#fff;margin-bottom:4px">
@@ -419,7 +427,7 @@ def _live_cards(
 
   <!-- 1. 目前進場狀態 + 2. 白話判斷原因 -->
   <div style="margin-bottom:8px">
-    {card.status_badge_html}
+    {card.status_badge_html}{_post_mkt_note}
     <div style="font-size:0.72rem;color:#555;margin-top:4px;line-height:1.5">{card.reason}</div>
   </div>
 

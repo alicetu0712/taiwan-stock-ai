@@ -929,15 +929,28 @@ def _register_buy_form(r: dict) -> None:
             "登記前請確認您已在券商實際買進。</div>",
             unsafe_allow_html=True,
         )
+        # Source metadata (transparency)
+        _src_meta = []
+        if rec_db_id:
+            _src_meta.append(f"rec_id={rec_db_id}")
+        if signal_date:
+            _src_meta.append(f"signal_date={signal_date}")
+        _model_ver = r.get("strategy_version") or r.get("model_version") or ""
+        if _model_ver:
+            _src_meta.append(f"model={_model_ver}")
+        if _src_meta:
+            st.caption("訊號來源：" + "　".join(_src_meta))
+
         with st.form(key=f"reg_buy_{sid}_{signal_date}", clear_on_submit=True):
             c1, c2 = st.columns(2)
             exec_date = c1.date_input("實際成交日期", value=date.today())
             exec_price = c2.number_input(
                 "實際成交均價（元）",
-                min_value=0.01,
+                min_value=0.0,
+                value=0.0,
                 step=0.01,
                 format="%.2f",
-                help="填入實際成交均價，不自動帶入推薦價格",
+                help="填入券商實際成交均價（必填，不可為 0）",
             )
             c3, c4 = st.columns(2)
             shares = c3.number_input("股數", min_value=1, step=1, value=1000)
@@ -951,7 +964,7 @@ def _register_buy_form(r: dict) -> None:
                 if not confirmed:
                     st.error("請勾選確認已實際成交")
                 elif exec_price <= 0:
-                    st.error("請填寫實際成交價格")
+                    st.error("請填寫實際成交均價（不可為 0）")
                 else:
                     try:
                         from decimal import Decimal

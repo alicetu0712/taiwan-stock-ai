@@ -372,13 +372,13 @@ def test_plan_str_full():
     s = LivePresenter.plan_str_from_rec(98.0, 102.0, 95.0, 115.0)
     assert "進場 98.0–102.0" in s
     assert "停損 95.0" in s
-    assert "T1 115.0" in s
+    assert "第一停利 115.0" in s
 
 
 def test_plan_str_no_entry():
     s = LivePresenter.plan_str_from_rec(None, None, 95.0, 115.0)
     assert "停損 95.0" in s
-    assert "T1 115.0" in s
+    assert "第一停利 115.0" in s
 
 
 def test_plan_str_empty_falls_back():
