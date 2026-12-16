@@ -61,6 +61,7 @@ def _select_live_signals(signal_date: date) -> "tuple[list, dict]":
     s = get_session()
     all_rows = (
         s.query(
+            Recommendation.id,
             Recommendation.stock_id,
             Recommendation.stock_name,
             Recommendation.trade_signal,
@@ -122,6 +123,8 @@ def _select_live_signals(signal_date: date) -> "tuple[list, dict]":
             "stop_price": r.stop_price,
             "target1": r.target1,
             "setup_type": r.setup_type,
+            "rec_db_id": r.id,
+            "rec_date": signal_date,
         }
         for r in buy_rows
         if r.tier == "recommend"
@@ -409,7 +412,7 @@ def _live_cards(
     <div style="text-align:right">
       <div style="font-size:1.1rem;font-weight:900;color:{card.signal_color}">
         {card.signal_label}
-        <span style="font-size:0.65rem;color:#aaa;font-weight:400">研究觀察訊號</span>
+        <span style="font-size:0.65rem;color:#2e7d32;font-weight:600">正式推薦</span>
       </div>
     </div>
   </div>
@@ -484,6 +487,15 @@ def _live_cards(
                         st.caption(
                             f"量比計算：{rel_vol:.2f}x（當日量/20D日均量 {avg_vol_20d:,.0f}千股）"
                         )
+
+            # ── 登記買入（永遠顯示，不受進場狀態/收盤/WAIT 限制）──────────
+            # 此按鈕登記使用者已完成的實際成交，非系統發出買進指令。
+            try:
+                from dashboard._pages.overview import _register_buy_form
+
+                _register_buy_form(rec)
+            except Exception:
+                pass
 
 
 def page_live_monitor(sel_date: date) -> None:
