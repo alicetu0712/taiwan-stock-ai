@@ -158,35 +158,35 @@ def dry_run_report() -> None:
             f" {r['close']:>7.2f}  {r['volume']:>12,.3f}"
         )
 
-    print(f"\nDELETE — 1 phantom holiday row:")
+    print("\nDELETE — 1 phantom holiday row:")
     print(
         f"  stock_id='{STOCK_ID}', date='{DELETE_PHANTOM_DATE}' (國慶日補假, TWSE has no data)"
     )
 
-    print(f"\nExpected guard result after fix (trade_date=2026-12-16):")
-    print(f"  R1a: PASS (Dec 16 = trade_date)")
-    print(f"  R1b: PASS (no gaps in top-60 consecutive trading days)")
-    print(f"  R1c: PASS (>60 valid unique closes)")
-    print(f"  Mode: 空頭 (0050 ~-15% from MA60), A/A+ tier only")
+    print("\nExpected guard result after fix (trade_date=2026-12-16):")
+    print("  R1a: PASS (Dec 16 = trade_date)")
+    print("  R1b: PASS (no gaps in top-60 consecutive trading days)")
+    print("  R1c: PASS (>60 valid unique closes)")
+    print("  Mode: 空頭 (0050 ~-15% from MA60), A/A+ tier only")
 
-    print(f"\nCalendar status (NO changes needed):")
-    print(f"  trading_calendar.py is CORRECT:")
-    print(f"    Oct 09 = 國慶日補假 (HOLIDAY) ✓")
-    print(f"    Oct 23 = 颱風休市 (HOLIDAY) ✓")
-    print(f"    Oct 24 = Saturday (WEEKEND) ✓")
-    print(f"    Oct 26 = 颱風橋接 (HOLIDAY) ✓")
+    print("\nCalendar status (NO changes needed):")
+    print("  trading_calendar.py is CORRECT:")
+    print("    Oct 09 = 國慶日補假 (HOLIDAY) ✓")
+    print("    Oct 23 = 颱風休市 (HOLIDAY) ✓")
+    print("    Oct 24 = Saturday (WEEKEND) ✓")
+    print("    Oct 26 = 颱風橋接 (HOLIDAY) ✓")
 
     print(
-        f"\nAdditional data quality issues (NOT blocking guard, requires separate auth):"
+        "\nAdditional data quality issues (NOT blocking guard, requires separate auth):"
     )
     print(
-        f"  Oct 08: Neon C=116.50 (copy of Oct 06), TWSE C=114.95 (affects MA60 accuracy)"
+        "  Oct 08: Neon C=116.50 (copy of Oct 06), TWSE C=114.95 (affects MA60 accuracy)"
     )
     print(
-        f"  Oct 13: Neon C=114.80 (copy of Oct 12), TWSE C=112.40 (affects MA60 accuracy)"
+        "  Oct 13: Neon C=114.80 (copy of Oct 12), TWSE C=112.40 (affects MA60 accuracy)"
     )
 
-    print(f"\nTo authorize: python3 scripts/backfill_0050_missing_dates.py --commit")
+    print("\nTo authorize: python3 scripts/backfill_0050_missing_dates.py --commit")
     print("=" * 60)
 
 
@@ -197,7 +197,7 @@ def fetch_report() -> None:
 
     twse_map = {r["date"]: r for r in all_rows}
 
-    print(f"\nTWSE data for target INSERT dates:")
+    print("\nTWSE data for target INSERT dates:")
     print(
         f"{'Date':<13} {'Open':>7} {'High':>7} {'Low':>7} {'Close':>7}  {'Vol(千股)':>12}  Match?"
     )
@@ -219,16 +219,16 @@ def fetch_report() -> None:
             f" {twse['close']:>7.2f}  {twse['volume']:>12,.3f}  {ok}"
         )
 
-    print(f"\nOct 09 (phantom, should NOT be in TWSE):")
+    print("\nOct 09 (phantom, should NOT be in TWSE):")
     if "2026-10-09" not in twse_map:
-        print(f"  2026-10-09  NOT IN TWSE ✓ (correctly absent as holiday)")
+        print("  2026-10-09  NOT IN TWSE ✓ (correctly absent as holiday)")
     else:
-        print(f"  2026-10-09  UNEXPECTED IN TWSE ← INVESTIGATE")
+        print("  2026-10-09  UNEXPECTED IN TWSE ← INVESTIGATE")
 
     if all_match:
-        print(f"\nTWSE data MATCHES planned BACKFILL_ROWS ✓")
+        print("\nTWSE data MATCHES planned BACKFILL_ROWS ✓")
     else:
-        print(f"\nWARNING: Some mismatches found — review before --commit")
+        print("\nWARNING: Some mismatches found — review before --commit")
 
 
 def live_run() -> None:
@@ -237,7 +237,7 @@ def live_run() -> None:
 
     sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
     from src.database import get_session, DailyPrice
-    from sqlalchemy import select, text
+    from sqlalchemy import select
 
     s = get_session()
     try:

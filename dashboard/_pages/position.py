@@ -198,7 +198,6 @@ def _compute_position_status(e: dict, ta: dict) -> dict:
     t2 = e.get("effective_t2")
     ma20 = e.get("ma20")
     ma60 = e.get("ma60")
-    sid = e.get("stock_id", "")
 
     def _d(price):
         if price and cp:
