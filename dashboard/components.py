@@ -11,9 +11,70 @@ DESIGN CONSTRAINTS:
 
 from __future__ import annotations
 
-from datetime import date as _date
+from datetime import date as _date, datetime as _datetime
+from typing import Literal
 
 import streamlit as st
+
+# ── Snapshot freshness configuration ────────────────────────────────────────
+# Configurable schedule window for daily position snapshot cron.
+SNAPSHOT_SCHEDULE_START: tuple[int, int] = (16, 30)   # (hour, minute) CST
+SNAPSHOT_SCHEDULE_COMPLETE: tuple[int, int] = (17, 30)  # (hour, minute) CST
+
+SnapshotFreshnessState = Literal[
+    "not_yet_update_time",
+    "scheduler_running",
+    "snapshot_not_updated",
+    "holiday",
+    "cannot_confirm",
+]
+
+_FRESHNESS_ICON: dict[str, str] = {
+    "not_yet_update_time": "⏳",
+    "scheduler_running": "🔄",
+    "snapshot_not_updated": "⚠️",
+    "holiday": "📅",
+    "cannot_confirm": "❓",
+}
+
+
+def snapshot_freshness_state(
+    latest_snapshot_date: _date | None,
+    today: _date,
+    now_taiwan: _datetime,
+    is_trading_day: bool | None,
+    *,
+    schedule_start: tuple[int, int] = SNAPSHOT_SCHEDULE_START,
+    schedule_complete: tuple[int, int] = SNAPSHOT_SCHEDULE_COMPLETE,
+) -> tuple[SnapshotFreshnessState, str]:
+    """Return (state_key, caption) for today's position snapshot status.
+
+    is_trading_day=None means the trading calendar could not be queried.
+    latest_snapshot_date=None means no snapshot exists yet.
+    Call only when today's snapshot is not already present.
+    """
+    if is_trading_day is None:
+        return "cannot_confirm", "❓ 快照狀態無法確認（日曆服務不可用）"
+
+    if not is_trading_day:
+        return "holiday", "📅 非交易日，快照更新於下一交易日"
+
+    now_hm = (now_taiwan.hour, now_taiwan.minute)
+
+    if now_hm < schedule_start:
+        h, m = schedule_start
+        return "not_yet_update_time", f"⏳ 排程尚未開始（預計 {h:02d}:{m:02d} 後更新）"
+
+    if now_hm < schedule_complete:
+        sh, sm = schedule_start
+        eh, em = schedule_complete
+        return "scheduler_running", f"🔄 排程執行中（約 {sh:02d}:{sm:02d}–{eh:02d}:{em:02d}）"
+
+    # After schedule_complete — snapshot should exist but doesn't
+    if latest_snapshot_date is None:
+        return "snapshot_not_updated", "⚠️ 今日持倉快照未更新（尚無任何快照紀錄）"
+    last_str = latest_snapshot_date.strftime("%Y-%m-%d")
+    return "snapshot_not_updated", f"⚠️ 今日持倉快照未更新（最後更新：{last_str}）"
 
 _CSS_INJECTED = False
 
