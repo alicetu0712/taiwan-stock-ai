@@ -882,7 +882,9 @@ class TestP4ScenarioCalc:
     def test_p4_no_win_rate_claim(self):
         content = open("dashboard/_pages/position.py").read()
         # Must not claim any probability
-        assert "機率" not in content.split("_render_p4_scenario_calc")[1].split("def ")[0]
+        assert (
+            "機率" not in content.split("_render_p4_scenario_calc")[1].split("def ")[0]
+        )
 
 
 class TestP3DDailySummary:
@@ -1025,7 +1027,9 @@ class TestP3AKlineChart:
 
     def test_p3a_expander_in_position_detail(self):
         content = open("dashboard/_pages/position.py").read()
-        assert "K 線圖與技術分析" in content  # label in _render_actual_position_detail expander
+        assert (
+            "K 線圖與技術分析" in content
+        )  # label in _render_actual_position_detail expander
 
     def test_taiwan_convention_colors(self):
         """Red = rising (up), green = falling (down)."""
@@ -1038,7 +1042,12 @@ class TestP3AKlineChart:
     def test_ma_lines_all_four(self):
         content = open("dashboard/_pages/position.py").read()
         # MA periods iterated via _MA_COLORS dict {5:..., 10:..., 20:..., 60:...}
-        assert "5: " in content and "10: " in content and "20: " in content and "60: " in content
+        assert (
+            "5: " in content
+            and "10: " in content
+            and "20: " in content
+            and "60: " in content
+        )
         assert "_MA_COLORS" in content
 
     def test_volume_bars_in_chart(self):
@@ -1087,7 +1096,9 @@ class TestP3AKlineChart:
     def test_compute_ta_called_in_detail(self):
         """_compute_technical_analysis must be called at start of _render_actual_position_detail."""
         content = open("dashboard/_pages/position.py").read()
-        detail_section = content[content.index("def _render_actual_position_detail"):][:500]
+        detail_section = content[content.index("def _render_actual_position_detail") :][
+            :500
+        ]
         assert "_compute_technical_analysis" in detail_section
 
     def test_ta_passed_to_p3d(self):
@@ -1150,7 +1161,9 @@ class TestP3AKlineChart:
 
         import pandas as pd
 
-        with patch("dashboard.loaders.load_price_chart_data", return_value=pd.DataFrame()):
+        with patch(
+            "dashboard.loaders.load_price_chart_data", return_value=pd.DataFrame()
+        ):
             from dashboard._pages.position import _compute_technical_analysis
 
             result = _compute_technical_analysis("9999")
@@ -1169,9 +1182,7 @@ class TestP3AKlineChart:
 
         from dashboard._pages.position import _build_position_kline_chart
 
-        result = _build_position_kline_chart(
-            "2330", {}, pd.DataFrame(), 60, []
-        )
+        result = _build_position_kline_chart("2330", {}, pd.DataFrame(), 60, [])
         assert result is None
 
     def test_build_chart_returns_figure_with_data(self):
@@ -1200,7 +1211,13 @@ class TestP3AKlineChart:
                 "ma60": [100.0] * 70,
             }
         )
-        e = {"avg_cost": 98.0, "effective_stop": 90.0, "effective_t1": 115.0, "effective_t2": None, "id": 1}
+        e = {
+            "avg_cost": 98.0,
+            "effective_stop": 90.0,
+            "effective_t1": 115.0,
+            "effective_t2": None,
+            "id": 1,
+        }
 
         from dashboard._pages.position import _build_position_kline_chart
 
@@ -1231,7 +1248,9 @@ class TestBLiveMonitorStatusLabels:
         fn = self._import_fn()
         ld = MagicMock()
         ld.label = "可進場"
-        label, bg, color, icon = fn(ld, 100.0, {"entry_low": 98.0, "entry_high": 102.0}, "valid")
+        label, bg, color, icon = fn(
+            ld, 100.0, {"entry_low": 98.0, "entry_high": 102.0}, "valid"
+        )
         assert label == "收盤價位於進場區"
         assert icon == "🟢"
 
@@ -1239,7 +1258,9 @@ class TestBLiveMonitorStatusLabels:
         fn = self._import_fn()
         ld = MagicMock()
         ld.label = "觀望"
-        label, bg, color, icon = fn(ld, 110.0, {"entry_low": 98.0, "entry_high": 102.0}, "valid")
+        label, bg, color, icon = fn(
+            ld, 110.0, {"entry_low": 98.0, "entry_high": 102.0}, "valid"
+        )
         assert label == "收盤價已超出進場區"
         assert icon == "🟠"
 
@@ -1247,7 +1268,9 @@ class TestBLiveMonitorStatusLabels:
         fn = self._import_fn()
         ld = MagicMock()
         ld.label = "觀望"
-        label, bg, color, icon = fn(ld, 90.0, {"entry_low": 98.0, "entry_high": 102.0}, "valid")
+        label, bg, color, icon = fn(
+            ld, 90.0, {"entry_low": 98.0, "entry_high": 102.0}, "valid"
+        )
         assert label == "收盤價已超出進場區"
 
     def test_no_entry_zone_non_可進場_returns_等待進場確認(self):
@@ -1262,14 +1285,18 @@ class TestBLiveMonitorStatusLabels:
         fn = self._import_fn()
         ld = MagicMock()
         ld.label = "可進場"
-        label, bg, color, icon = fn(ld, None, {"entry_low": 98.0, "entry_high": 102.0}, "valid")
+        label, bg, color, icon = fn(
+            ld, None, {"entry_low": 98.0, "entry_high": 102.0}, "valid"
+        )
         assert label == "資料不足，無法判斷"
 
     def test_stale_date_status_returns_資料不足(self):
         fn = self._import_fn()
         ld = MagicMock()
         ld.label = "可進場"
-        label, bg, color, icon = fn(ld, 100.0, {"entry_low": 98.0, "entry_high": 102.0}, "stale")
+        label, bg, color, icon = fn(
+            ld, 100.0, {"entry_low": 98.0, "entry_high": 102.0}, "stale"
+        )
         assert label == "資料不足，無法判斷"
         assert icon == "⚪"
 

@@ -55,25 +55,37 @@ STOCK_ID = "0050"
 BACKFILL_ROWS: list[dict] = [
     {
         "date": "2026-10-15",
-        "open": 110.15, "high": 110.15, "low": 108.55, "close": 108.90,
-        "volume": 453386.198,   # TWSE: 453,386,198 shares → ÷1000
-        "amount": 49538.386,    # TWSE: 49,538,386,174 NT → ÷1,000,000
+        "open": 110.15,
+        "high": 110.15,
+        "low": 108.55,
+        "close": 108.90,
+        "volume": 453386.198,  # TWSE: 453,386,198 shares → ÷1000
+        "amount": 49538.386,  # TWSE: 49,538,386,174 NT → ÷1,000,000
     },
     {
         "date": "2026-10-19",
-        "open": 107.45, "high": 108.30, "low": 107.10, "close": 108.15,
+        "open": 107.45,
+        "high": 108.30,
+        "low": 107.10,
+        "close": 108.15,
         "volume": 165406.652,
         "amount": 17785.038,
     },
     {
         "date": "2026-10-20",
-        "open": 107.65, "high": 108.30, "low": 107.05, "close": 107.25,
+        "open": 107.65,
+        "high": 108.30,
+        "low": 107.05,
+        "close": 107.25,
         "volume": 123086.544,
         "amount": 13246.672,
     },
     {
         "date": "2026-10-27",
-        "open": 107.10, "high": 107.55, "low": 105.80, "close": 106.60,
+        "open": 107.10,
+        "high": 107.55,
+        "low": 105.80,
+        "close": 106.60,
         "volume": 153499.719,
         "amount": 16370.192,
     },
@@ -112,17 +124,19 @@ def _fetch_from_twse(year: int, month: int) -> list[dict]:
         def _i(s: str) -> int:
             return int(s.replace(",", ""))
 
-        rows.append({
-            "date": d_str,
-            "open": _p(record[3]),
-            "high": _p(record[4]),
-            "low": _p(record[5]),
-            "close": _p(record[6]),
-            "volume_raw": _i(record[1]),       # raw shares
-            "amount_raw": _i(record[2]),        # raw NT dollars
-            "volume": _i(record[1]) / 1000.0,  # 千股
-            "amount": _i(record[2]) / 1_000_000.0,  # 百萬
-        })
+        rows.append(
+            {
+                "date": d_str,
+                "open": _p(record[3]),
+                "high": _p(record[4]),
+                "low": _p(record[5]),
+                "close": _p(record[6]),
+                "volume_raw": _i(record[1]),  # raw shares
+                "amount_raw": _i(record[2]),  # raw NT dollars
+                "volume": _i(record[1]) / 1000.0,  # 千股
+                "amount": _i(record[2]) / 1_000_000.0,  # 百萬
+            }
+        )
         time.sleep(0.05)
     return rows
 
@@ -132,8 +146,12 @@ def dry_run_report() -> None:
     print("\n" + "=" * 60)
     print("P0 BACKFILL DRY-RUN MANIFEST (no DB writes)")
     print("=" * 60)
-    print(f"\nINSERT — {len(BACKFILL_ROWS)} rows into Neon daily_prices (stock_id='{STOCK_ID}'):")
-    print(f"{'Date':<13} {'Open':>7} {'High':>7} {'Low':>7} {'Close':>7}  {'Vol(千股)':>12}")
+    print(
+        f"\nINSERT — {len(BACKFILL_ROWS)} rows into Neon daily_prices (stock_id='{STOCK_ID}'):"
+    )
+    print(
+        f"{'Date':<13} {'Open':>7} {'High':>7} {'Low':>7} {'Close':>7}  {'Vol(千股)':>12}"
+    )
     for r in BACKFILL_ROWS:
         print(
             f"  {r['date']}  {r['open']:>7.2f} {r['high']:>7.2f} {r['low']:>7.2f}"
@@ -141,7 +159,9 @@ def dry_run_report() -> None:
         )
 
     print(f"\nDELETE — 1 phantom holiday row:")
-    print(f"  stock_id='{STOCK_ID}', date='{DELETE_PHANTOM_DATE}' (國慶日補假, TWSE has no data)")
+    print(
+        f"  stock_id='{STOCK_ID}', date='{DELETE_PHANTOM_DATE}' (國慶日補假, TWSE has no data)"
+    )
 
     print(f"\nExpected guard result after fix (trade_date=2026-12-16):")
     print(f"  R1a: PASS (Dec 16 = trade_date)")
@@ -156,9 +176,15 @@ def dry_run_report() -> None:
     print(f"    Oct 24 = Saturday (WEEKEND) ✓")
     print(f"    Oct 26 = 颱風橋接 (HOLIDAY) ✓")
 
-    print(f"\nAdditional data quality issues (NOT blocking guard, requires separate auth):")
-    print(f"  Oct 08: Neon C=116.50 (copy of Oct 06), TWSE C=114.95 (affects MA60 accuracy)")
-    print(f"  Oct 13: Neon C=114.80 (copy of Oct 12), TWSE C=112.40 (affects MA60 accuracy)")
+    print(
+        f"\nAdditional data quality issues (NOT blocking guard, requires separate auth):"
+    )
+    print(
+        f"  Oct 08: Neon C=116.50 (copy of Oct 06), TWSE C=114.95 (affects MA60 accuracy)"
+    )
+    print(
+        f"  Oct 13: Neon C=114.80 (copy of Oct 12), TWSE C=112.40 (affects MA60 accuracy)"
+    )
 
     print(f"\nTo authorize: python3 scripts/backfill_0050_missing_dates.py --commit")
     print("=" * 60)
@@ -172,7 +198,9 @@ def fetch_report() -> None:
     twse_map = {r["date"]: r for r in all_rows}
 
     print(f"\nTWSE data for target INSERT dates:")
-    print(f"{'Date':<13} {'Open':>7} {'High':>7} {'Low':>7} {'Close':>7}  {'Vol(千股)':>12}  Match?")
+    print(
+        f"{'Date':<13} {'Open':>7} {'High':>7} {'Low':>7} {'Close':>7}  {'Vol(千股)':>12}  Match?"
+    )
     all_match = True
     for planned in BACKFILL_ROWS:
         d = planned["date"]
@@ -206,6 +234,7 @@ def fetch_report() -> None:
 def live_run() -> None:
     """Execute INSERT + DELETE against Neon (requires explicit authorization)."""
     import os
+
     sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
     from src.database import get_session, DailyPrice
     from sqlalchemy import select, text
@@ -224,7 +253,9 @@ def live_run() -> None:
 
         if phantom:
             s.delete(phantom)
-            print(f"  DELETE {DELETE_PHANTOM_DATE} (holiday phantom, C={float(phantom.close):.2f})")
+            print(
+                f"  DELETE {DELETE_PHANTOM_DATE} (holiday phantom, C={float(phantom.close):.2f})"
+            )
         else:
             print(f"  SKIP DELETE {DELETE_PHANTOM_DATE} (not found — already removed)")
 
@@ -239,7 +270,9 @@ def live_run() -> None:
                 )
             ).scalar_one_or_none()
             if existing:
-                print(f"  SKIP INSERT {r['date']} (already exists: C={float(existing.close):.2f})")
+                print(
+                    f"  SKIP INSERT {r['date']} (already exists: C={float(existing.close):.2f})"
+                )
                 skipped += 1
                 continue
 
@@ -254,11 +287,15 @@ def live_run() -> None:
                 amount=r.get("amount"),
             )
             s.add(dp)
-            print(f"  INSERT {r['date']}  C={r['close']:.2f}  Vol={r['volume']:.3f}千股")
+            print(
+                f"  INSERT {r['date']}  C={r['close']:.2f}  Vol={r['volume']:.3f}千股"
+            )
             inserted += 1
 
         s.commit()
-        print(f"\nDone: {inserted} inserted, {skipped} skipped, 1 phantom deleted (if existed)")
+        print(
+            f"\nDone: {inserted} inserted, {skipped} skipped, 1 phantom deleted (if existed)"
+        )
         print("Re-run dry-run to verify guard state:")
         print("  python3 scripts/backfill_0050_missing_dates.py")
 
@@ -271,11 +308,19 @@ def live_run() -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="P0: Fix 0050 Neon gaps for MARKET_DATA_GUARD")
-    parser.add_argument("--fetch", action="store_true",
-                        help="Fetch TWSE Oct 2026 and compare with planned rows (read-only)")
-    parser.add_argument("--commit", action="store_true",
-                        help="Write INSERT+DELETE to Neon (requires explicit authorization)")
+    parser = argparse.ArgumentParser(
+        description="P0: Fix 0050 Neon gaps for MARKET_DATA_GUARD"
+    )
+    parser.add_argument(
+        "--fetch",
+        action="store_true",
+        help="Fetch TWSE Oct 2026 and compare with planned rows (read-only)",
+    )
+    parser.add_argument(
+        "--commit",
+        action="store_true",
+        help="Write INSERT+DELETE to Neon (requires explicit authorization)",
+    )
     args = parser.parse_args()
 
     if args.commit:

@@ -756,7 +756,9 @@ def run_pipeline(trade_date: date = None, dry_run: bool = False, force: bool = F
                 _dq_cal = get_trading_calendar_from_db(session, trade_date)
                 # Last 90 trading days (enough for MA60 + gap check)
                 _dq_lookback = _dq_cal[-90:] if len(_dq_cal) >= 90 else _dq_cal
-                _dq_lookback_start = str(_dq_lookback[0]) if _dq_lookback else str(trade_date)
+                _dq_lookback_start = (
+                    str(_dq_lookback[0]) if _dq_lookback else str(trade_date)
+                )
 
                 _q_sids = [e[0] for e in qualified_stocks]
                 # Query 2: bulk load close prices for all qualified stocks over lookback
@@ -768,7 +770,11 @@ def run_pipeline(trade_date: date = None, dry_run: bool = False, force: bool = F
                         "  AND close IS NOT NULL AND close > 0 "
                         "ORDER BY stock_id, date"
                     ),
-                    {"ids": _q_sids, "since": _dq_lookback_start, "trade_date": str(trade_date)},
+                    {
+                        "ids": _q_sids,
+                        "since": _dq_lookback_start,
+                        "trade_date": str(trade_date),
+                    },
                 ).fetchall()
 
                 # Build per-stock date sets from batch result
@@ -778,8 +784,12 @@ def run_pipeline(trade_date: date = None, dry_run: bool = False, force: bool = F
 
                 _td_str = str(trade_date)
                 _cal_set = {str(d) for d in _dq_cal}
-                _last20 = {str(d) for d in _dq_cal[-20:]} if len(_dq_cal) >= 20 else _cal_set
-                _last60 = {str(d) for d in _dq_cal[-60:]} if len(_dq_cal) >= 60 else _cal_set
+                _last20 = (
+                    {str(d) for d in _dq_cal[-20:]} if len(_dq_cal) >= 20 else _cal_set
+                )
+                _last60 = (
+                    {str(d) for d in _dq_cal[-60:]} if len(_dq_cal) >= 60 else _cal_set
+                )
 
                 _dq_pass, _dq_excluded = [], 0
                 for _dq_entry in qualified_stocks:
@@ -802,9 +812,7 @@ def run_pipeline(trade_date: date = None, dry_run: bool = False, force: bool = F
                         _dq_pass.append(_dq_entry)
                     except ValueError as _tier_err:
                         _dq_excluded += 1
-                        logger.info(
-                            f"[Step 6b] DQ Guard excluded {_sid}: {_tier_err}"
-                        )
+                        logger.info(f"[Step 6b] DQ Guard excluded {_sid}: {_tier_err}")
 
                 qualified_stocks = _dq_pass
                 n_qualified = len(qualified_stocks)
@@ -953,7 +961,9 @@ def run_pipeline(trade_date: date = None, dry_run: bool = False, force: bool = F
             # F8: collect valid, unique-date, positive, finite close prices (desc order)
             _dates_seen: set = set()
             _valid_closes: list = []
-            _valid_dates: list = []  # R1: parallel date list for freshness + continuity checks
+            _valid_dates: list = (
+                []
+            )  # R1: parallel date list for freshness + continuity checks
             for _row in rows_0050:
                 if _row.date in _dates_seen:
                     continue  # deduplicate same-date DB entries
@@ -1036,7 +1046,9 @@ def run_pipeline(trade_date: date = None, dry_run: bool = False, force: bool = F
                 "正式推薦已抑制，候選分析結果保留"
             )
         else:
-            market_regime = "bear" if bear_mode else ("neutral" if caution_mode else "bull")
+            market_regime = (
+                "bear" if bear_mode else ("neutral" if caution_mode else "bull")
+            )
             top_recs, no_rec_reason = decision.select_top_n(
                 candidates, bear_mode=bear_mode, caution_mode=caution_mode
             )
@@ -1066,7 +1078,9 @@ def run_pipeline(trade_date: date = None, dry_run: bool = False, force: bool = F
                 )
                 logger.info(f"[Step 8] New Opportunities {len(opp_recs)} 檔：{opp_str}")
             else:
-                logger.info("[Step 8] New Opportunities：無（無符合動能條件的非冷卻標的）")
+                logger.info(
+                    "[Step 8] New Opportunities：無（無符合動能條件的非冷卻標的）"
+                )
 
             watch_recs = decision.select_watchlist(candidates, exclude_ids=rec_ids)
             if watch_recs:
@@ -1405,9 +1419,7 @@ def run_pipeline(trade_date: date = None, dry_run: bool = False, force: bool = F
                 f"[Step 9g] company_events: fetched={ev['fetched']} inserted={ev['inserted']}"
             )
         except Exception as _ev_err:
-            logger.error(
-                f"[Step 9g] company_events failed (non-blocking): {_ev_err}"
-            )
+            logger.error(f"[Step 9g] company_events failed (non-blocking): {_ev_err}")
 
         # ── Step 9h: TWSE monthly revenue bulk collector ──────────────────────
         # Non-blocking. Publishes on the 10th of next month; runs daily to auto-detect.
@@ -1421,9 +1433,7 @@ def run_pipeline(trade_date: date = None, dry_run: bool = False, force: bool = F
                 f"[Step 9h] twse_revenue: fetched={_rev['fetched']} upserted={_rev['upserted']}"
             )
         except Exception as _rev_err:
-            logger.error(
-                f"[Step 9h] twse_revenue failed (non-blocking): {_rev_err}"
-            )
+            logger.error(f"[Step 9h] twse_revenue failed (non-blocking): {_rev_err}")
 
         # ── Step 9i: TWSE margin trading bulk collector ────────────────────────
         # Non-blocking. Replaces FinMind per-stock approach (~1,320 stocks).
@@ -1437,9 +1447,7 @@ def run_pipeline(trade_date: date = None, dry_run: bool = False, force: bool = F
                 f"[Step 9i] twse_margin: fetched={_mg['fetched']} upserted={_mg['upserted']}"
             )
         except Exception as _mg_err:
-            logger.error(
-                f"[Step 9i] twse_margin failed (non-blocking): {_mg_err}"
-            )
+            logger.error(f"[Step 9i] twse_margin failed (non-blocking): {_mg_err}")
 
         # ── Step 10: 產生報告 ────────────────────────────────
         logger.info("[Step 10] Generating daily report...")

@@ -240,9 +240,11 @@ def _compute_position_status(e: dict, ta: dict) -> dict:
             ],
             "next_watch": [
                 f"停損 {stop:.2f}（原始計畫出場點）",
-                f"均成本 {mwac:.2f}（回本需 {(mwac - cp) / cp * 100:+.1f}%）"
-                if mwac
-                else "",
+                (
+                    f"均成本 {mwac:.2f}（回本需 {(mwac - cp) / cp * 100:+.1f}%）"
+                    if mwac
+                    else ""
+                ),
             ],
             "exit_trigger": f"已觸發：現價 {cp:.2f} ≤ 停損 {stop:.2f}",
         }
@@ -310,18 +312,32 @@ def _compute_position_status(e: dict, ta: dict) -> dict:
                 "此為技術觀察，不等同正式 SELL 訊號，不得視為經驗證的減碼策略。"
             ),
             "favorable": [
-                f"停損 {stop:.2f} 仍有 {(cp - stop) / stop * 100:+.1f}% 距離" if stop else "",
+                (
+                    f"停損 {stop:.2f} 仍有 {(cp - stop) / stop * 100:+.1f}% 距離"
+                    if stop
+                    else ""
+                ),
                 f"現價 {cp:.2f} 高於均成本" if mwac and cp >= mwac else "",
             ],
             "risk": [
-                f"MA20 {ma20:.1f} 跌破 MA60 {ma60:.1f}（空頭排列）" if ma20 and ma60 else "",
-                f"現價低於均成本 {(cp - mwac) / mwac * 100:+.1f}%" if mwac and cp < mwac else "",
+                (
+                    f"MA20 {ma20:.1f} 跌破 MA60 {ma60:.1f}（空頭排列）"
+                    if ma20 and ma60
+                    else ""
+                ),
+                (
+                    f"現價低於均成本 {(cp - mwac) / mwac * 100:+.1f}%"
+                    if mwac and cp < mwac
+                    else ""
+                ),
             ],
             "next_watch": [
                 f"觀察 MA20 是否重新站回 MA60（{ma60:.1f}）" if ma60 else "",
                 f"停損 {stop:.2f}（保護線）" if stop else "",
             ],
-            "exit_trigger": f"停損條件：現價跌至 {stop:.2f}" if stop else "依原始計畫停損",
+            "exit_trigger": (
+                f"停損條件：現價跌至 {stop:.2f}" if stop else "依原始計畫停損"
+            ),
         }
 
     # ACTIVE: T1/T2 not hit, stop not hit, MA20≥MA60
@@ -342,8 +358,16 @@ def _compute_position_status(e: dict, ta: dict) -> dict:
                 "MA 多頭排列，趨勢結構維持。"
             ),
             "favorable": [
-                f"現價高於均成本 {pct_from_cost:+.1f}%" if pct_from_cost is not None else "",
-                f"MA20 {ma20:.1f} ≥ MA60 {ma60:.1f}（多頭排列）" if ma20 and ma60 else "",
+                (
+                    f"現價高於均成本 {pct_from_cost:+.1f}%"
+                    if pct_from_cost is not None
+                    else ""
+                ),
+                (
+                    f"MA20 {ma20:.1f} ≥ MA60 {ma60:.1f}（多頭排列）"
+                    if ma20 and ma60
+                    else ""
+                ),
                 f"停損緩衝 {(cp - stop) / stop * 100:.1f}%" if stop else "",
             ],
             "risk": [
@@ -353,7 +377,9 @@ def _compute_position_status(e: dict, ta: dict) -> dict:
                 f"T1 {t1:.2f}{_d(t1)}" if t1 else "",
                 f"停損 {stop:.2f}{_d(stop)}" if stop else "",
             ],
-            "exit_trigger": f"停損條件：現價跌至 {stop:.2f}" if stop else "依原始計畫停損",
+            "exit_trigger": (
+                f"停損條件：現價跌至 {stop:.2f}" if stop else "依原始計畫停損"
+            ),
         }
 
     return {
@@ -368,11 +394,23 @@ def _compute_position_status(e: dict, ta: dict) -> dict:
             "持有計畫內，停損條件尚未觸發。今日未推薦不等於應賣出。"
         ),
         "favorable": [
-            f"停損緩衝 {(cp - stop) / stop * 100:.1f}%（現價仍高於停損）" if stop else "",
-            f"MA20 {ma20:.1f} ≥ MA60 {ma60:.1f}（多頭排列）" if ma20 and ma60 and ma20 >= ma60 else "",
+            (
+                f"停損緩衝 {(cp - stop) / stop * 100:.1f}%（現價仍高於停損）"
+                if stop
+                else ""
+            ),
+            (
+                f"MA20 {ma20:.1f} ≥ MA60 {ma60:.1f}（多頭排列）"
+                if ma20 and ma60 and ma20 >= ma60
+                else ""
+            ),
         ],
         "risk": [
-            f"現價低於均成本 {pct_from_cost:+.1f}%" if pct_from_cost is not None else "",
+            (
+                f"現價低於均成本 {pct_from_cost:+.1f}%"
+                if pct_from_cost is not None
+                else ""
+            ),
         ],
         "next_watch": [
             f"均成本 {mwac:.2f}（回本線）" if mwac else "",
@@ -908,7 +946,10 @@ def _render_position_factors(si: dict) -> None:
         )
         if favorable:
             for f in favorable:
-                st.markdown(f'<div style="font-size:0.82rem">• {f}</div>', unsafe_allow_html=True)
+                st.markdown(
+                    f'<div style="font-size:0.82rem">• {f}</div>',
+                    unsafe_allow_html=True,
+                )
         else:
             st.caption("無明顯有利因素")
     with _ri_col:
@@ -919,7 +960,10 @@ def _render_position_factors(si: dict) -> None:
         )
         if risk:
             for r in risk:
-                st.markdown(f'<div style="font-size:0.82rem">• {r}</div>', unsafe_allow_html=True)
+                st.markdown(
+                    f'<div style="font-size:0.82rem">• {r}</div>',
+                    unsafe_allow_html=True,
+                )
         else:
             st.caption("無明顯風險因素")
     with _nw_col:
@@ -930,7 +974,10 @@ def _render_position_factors(si: dict) -> None:
         )
         if next_watch:
             for n in next_watch:
-                st.markdown(f'<div style="font-size:0.82rem">• {n}</div>', unsafe_allow_html=True)
+                st.markdown(
+                    f'<div style="font-size:0.82rem">• {n}</div>',
+                    unsafe_allow_html=True,
+                )
         else:
             st.caption("無具體觀察條件")
     if exit_trigger:
@@ -1035,7 +1082,7 @@ def _position_price_chart_html_v2(e: dict, ta: dict) -> "str | None":
         d_label = "" if is_current else f" {dist(price)}"
         return (
             f'<div style="position:absolute;left:{left:.1f}%;transform:translateX(-50%);'
-            f"bottom:0;text-align:center;{weight}{size}color:{color}\">"
+            f'bottom:0;text-align:center;{weight}{size}color:{color}">'
             f"{pin}<br>{label}<br><span style='font-size:0.72rem'>{price:.2f}{d_label}</span>"
             f"</div>"
         )
