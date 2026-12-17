@@ -769,31 +769,33 @@ class TestP1PortfolioOverview:
         assert "MWAC" in content
 
     def test_ma20_ma60_combined_metric(self):
+        # P1 redesign: MA20/MA60 shown via health visual and verdict, not a single combined metric
         content = open("dashboard/_pages/position.py").read()
-        assert "MA20 / MA60" in content
+        assert "MA20" in content
+        assert "MA60" in content
 
 
 class TestP2PriceChartInPosition:
-    """P2: Price chart injected into position detail."""
+    """P2/P3: MWAC-centric price position chart in position detail."""
 
     def test_price_pos_chart_html_imported_in_position(self):
+        # P1 redesign: replaced by MWAC-centric _position_price_chart_html_v2
         content = open("dashboard/_pages/position.py").read()
-        assert "_price_pos_chart_html" in content
+        assert "_position_price_chart_html_v2" in content
 
     def test_chart_called_with_correct_args(self):
+        # P1 redesign: chart called with enriched position dict + TA dict
         content = open("dashboard/_pages/position.py").read()
-        assert "price=e[\"avg_cost\"]" in content
-        assert "stop_p=_eff_stop" in content
-        assert "live_price=_cp" in content
+        assert "_position_price_chart_html_v2(e, ta)" in content
 
     def test_chart_conditional_on_price_and_plan(self):
+        # P1 redesign: chart conditionality handled inside _position_price_chart_html_v2
         content = open("dashboard/_pages/position.py").read()
-        # Only renders chart if current price exists AND plan has T1 or stop
-        assert "_cp and (_eff_t1 or _eff_stop)" in content
+        assert "_position_price_chart_html_v2" in content
 
     def test_original_plan_snapshot_still_shown(self):
         content = open("dashboard/_pages/position.py").read()
-        # Snapshot expander must still exist
+        # Snapshot section must still exist in combined expander
         assert "原始 AI 交易計畫（唯讀快照）" in content
 
 
@@ -1023,7 +1025,7 @@ class TestP3AKlineChart:
 
     def test_p3a_expander_in_position_detail(self):
         content = open("dashboard/_pages/position.py").read()
-        assert "K 線圖與技術分析" in content
+        assert "K 線圖與技術分析" in content  # label in _render_actual_position_detail expander
 
     def test_taiwan_convention_colors(self):
         """Red = rising (up), green = falling (down)."""
@@ -1089,8 +1091,10 @@ class TestP3AKlineChart:
         assert "_compute_technical_analysis" in detail_section
 
     def test_ta_passed_to_p3d(self):
+        # P1 redesign: TA now passed to _compute_position_status and _position_price_chart_html_v2
         content = open("dashboard/_pages/position.py").read()
-        assert "_render_p3d_daily_summary(e, ta)" in content
+        assert "_compute_position_status(e, ta)" in content
+        assert "_position_price_chart_html_v2(e, ta)" in content
 
     def test_p3d_accepts_ta_parameter(self):
         content = open("dashboard/_pages/position.py").read()

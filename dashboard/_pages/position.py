@@ -174,6 +174,215 @@ def _pnl_str(v, pct=None) -> str:
     return s
 
 
+# ── P2: Position status computation ──────────────────────────────────────────
+
+
+def _compute_position_status(e: dict, ta: dict) -> dict:
+    """
+    Maps existing computed status_code + TA to 6 user-visible states.
+    Does NOT add new trading rules — only presents existing computed status.
+
+    States:
+      趨勢維持  — ACTIVE, MA20≥MA60, cp≥mwac
+      持有觀察  — ACTIVE, MA20≥MA60, cp<mwac
+      減碼評估  — TREND_WEAK (MA20<MA60); note: research observation, not official exit rule
+      停利條件觸發 — AT_T1 or AT_T2
+      停損條件觸發 — STOP_TRIGGERED
+      資料不足  — DATA_INSUFFICIENT or stale price
+    """
+    sc = e.get("status_code", "ACTIVE")
+    cp = e.get("current_price")
+    mwac = e.get("avg_cost")
+    stop = e.get("effective_stop")
+    t1 = e.get("effective_t1")
+    t2 = e.get("effective_t2")
+    ma20 = e.get("ma20")
+    ma60 = e.get("ma60")
+    sid = e.get("stock_id", "")
+
+    def _d(price):
+        if price and cp:
+            return f"（距現價 {(price - cp) / cp * 100:+.1f}%）"
+        return ""
+
+    if sc == "DATA_INSUFFICIENT" or cp is None or e.get("price_stale") is True:
+        return {
+            "label": "資料不足",
+            "code": "DATA_INSUFFICIENT",
+            "color": "#888",
+            "bg": "#f5f5f5",
+            "icon": "⚪",
+            "summary": "股價資料不足或超過 5 天未更新，損益及條件判斷暫無法評估。",
+            "favorable": [],
+            "risk": ["股價資料不足，無法評估持股狀況"],
+            "next_watch": ["等待股價資料更新後重新評估"],
+            "exit_trigger": "依原始交易計畫執行；資料恢復後重新確認條件",
+        }
+
+    if sc == "STOP_TRIGGERED" or (stop and cp <= stop):
+        dist = f"{(cp - stop) / stop * 100:+.1f}%" if stop else ""
+        return {
+            "label": "停損條件觸發",
+            "code": "STOP_TRIGGERED",
+            "color": "#c62828",
+            "bg": "#ffebee",
+            "icon": "🔴",
+            "summary": (
+                f"現價 {cp:.2f} 已觸及或跌破停損 {stop:.2f}（{dist}）。"
+                "停損條件達到，需您自行決定是否依原始計畫出場。"
+                if stop
+                else f"現價 {cp:.2f} 觸及停損條件。"
+            ),
+            "favorable": [],
+            "risk": [
+                f"現價低於原始停損價 {stop:.2f}" if stop else "停損條件觸發",
+                "繼續持有承受超過原始風險敞口",
+            ],
+            "next_watch": [
+                f"停損 {stop:.2f}（原始計畫出場點）",
+                f"均成本 {mwac:.2f}（回本需 {(mwac - cp) / cp * 100:+.1f}%）"
+                if mwac
+                else "",
+            ],
+            "exit_trigger": f"已觸發：現價 {cp:.2f} ≤ 停損 {stop:.2f}",
+        }
+
+    if sc == "AT_T2" or (t2 and cp >= t2):
+        return {
+            "label": "停利條件觸發",
+            "code": "AT_T2",
+            "color": "#1b5e20",
+            "bg": "#e8f5e9",
+            "icon": "🏆",
+            "summary": (
+                f"第二停利 T2 {t2:.2f} 已達到（現價 {cp:.2f}）。"
+                "依原始交易計畫可考慮全部出場。"
+                if t2
+                else "第二停利條件已達到。"
+            ),
+            "favorable": [
+                f"T2 {t2:.2f} 達到{_d(t2)}" if t2 else "停利目標達到",
+                f"持倉獲利 {(cp - mwac) / mwac * 100:+.1f}%（vs MWAC）" if mwac else "",
+            ],
+            "risk": ["達到目標後可能反轉，需確認是否出場"],
+            "next_watch": [f"T2 {t2:.2f} 是原始最終目標"],
+            "exit_trigger": f"已觸發：現價 {cp:.2f} ≥ T2 {t2:.2f}",
+        }
+
+    if sc == "AT_T1" or (t1 and cp >= t1):
+        return {
+            "label": "停利條件觸發",
+            "code": "AT_T1",
+            "color": "#2e7d32",
+            "bg": "#e8f5e9",
+            "icon": "🎯",
+            "summary": (
+                f"第一停利 T1 {t1:.2f} 已達到（現價 {cp:.2f}）。"
+                "依原始計畫可考慮部分出場，剩餘持倉目標 T2。"
+                if t1
+                else "第一停利條件已達到。"
+            ),
+            "favorable": [
+                f"T1 {t1:.2f} 達到{_d(t1)}" if t1 else "第一停利目標達到",
+                f"持倉獲利 {(cp - mwac) / mwac * 100:+.1f}%（vs MWAC）" if mwac else "",
+            ],
+            "risk": [
+                f"T2 {t2:.2f} 仍需再漲 {(t2 - cp) / cp * 100:+.1f}%" if t2 else "",
+                "部分出場後剩餘持倉仍面臨停損風險",
+            ],
+            "next_watch": [
+                f"T2 {t2:.2f}（下一目標）" if t2 else "",
+                f"停損 {stop:.2f}（剩餘持倉保護）" if stop else "",
+            ],
+            "exit_trigger": f"T1已觸發；T2目標 {t2:.2f}" if t2 else "T1已觸發",
+        }
+
+    if sc == "TREND_WEAK" or (ma20 and ma60 and ma20 < ma60):
+        pct_from_cost = (cp - mwac) / mwac * 100 if mwac else None
+        return {
+            "label": "減碼評估",
+            "code": "TREND_WEAK",
+            "color": "#e65100",
+            "bg": "#fff3e0",
+            "icon": "📉",
+            "summary": (
+                f"MA20（{ma20:.1f}）< MA60（{ma60:.1f}）：技術面顯示短期動能弱於中期均線。"
+                "此為技術觀察，不等同正式 SELL 訊號，不得視為經驗證的減碼策略。"
+            ),
+            "favorable": [
+                f"停損 {stop:.2f} 仍有 {(cp - stop) / stop * 100:+.1f}% 距離" if stop else "",
+                f"現價 {cp:.2f} 高於均成本" if mwac and cp >= mwac else "",
+            ],
+            "risk": [
+                f"MA20 {ma20:.1f} 跌破 MA60 {ma60:.1f}（空頭排列）" if ma20 and ma60 else "",
+                f"現價低於均成本 {(cp - mwac) / mwac * 100:+.1f}%" if mwac and cp < mwac else "",
+            ],
+            "next_watch": [
+                f"觀察 MA20 是否重新站回 MA60（{ma60:.1f}）" if ma60 else "",
+                f"停損 {stop:.2f}（保護線）" if stop else "",
+            ],
+            "exit_trigger": f"停損條件：現價跌至 {stop:.2f}" if stop else "依原始計畫停損",
+        }
+
+    # ACTIVE: T1/T2 not hit, stop not hit, MA20≥MA60
+    pct_from_cost = (cp - mwac) / mwac * 100 if mwac else None
+    dist_to_t1 = f"，距 T1 {(t1 - cp) / cp * 100:+.1f}%" if t1 else ""
+    dist_to_stop = f"，距停損 {(cp - stop) / stop * 100:+.1f}%" if stop else ""
+
+    if mwac and cp >= mwac:
+        return {
+            "label": "趨勢維持",
+            "code": "TREND_OK",
+            "color": "#1565c0",
+            "bg": "#e3f2fd",
+            "icon": "🟢",
+            "summary": (
+                f"現價 {cp:.2f} 高於均成本 {mwac:.2f}（+{pct_from_cost:.1f}%）"
+                f"{dist_to_t1}{dist_to_stop}。"
+                "MA 多頭排列，趨勢結構維持。"
+            ),
+            "favorable": [
+                f"現價高於均成本 {pct_from_cost:+.1f}%" if pct_from_cost is not None else "",
+                f"MA20 {ma20:.1f} ≥ MA60 {ma60:.1f}（多頭排列）" if ma20 and ma60 else "",
+                f"停損緩衝 {(cp - stop) / stop * 100:.1f}%" if stop else "",
+            ],
+            "risk": [
+                f"距 T1 仍需再漲 {(t1 - cp) / cp * 100:.1f}%" if t1 else "",
+            ],
+            "next_watch": [
+                f"T1 {t1:.2f}{_d(t1)}" if t1 else "",
+                f"停損 {stop:.2f}{_d(stop)}" if stop else "",
+            ],
+            "exit_trigger": f"停損條件：現價跌至 {stop:.2f}" if stop else "依原始計畫停損",
+        }
+
+    return {
+        "label": "持有觀察",
+        "code": "HOLD_OBSERVE",
+        "color": "#6a1b9a",
+        "bg": "#f3e5f5",
+        "icon": "🔵",
+        "summary": (
+            f"現價 {cp:.2f} 低於均成本 {mwac:.2f}（{pct_from_cost:+.1f}%）"
+            f"{dist_to_stop}。"
+            "持有計畫內，停損條件尚未觸發。今日未推薦不等於應賣出。"
+        ),
+        "favorable": [
+            f"停損緩衝 {(cp - stop) / stop * 100:.1f}%（現價仍高於停損）" if stop else "",
+            f"MA20 {ma20:.1f} ≥ MA60 {ma60:.1f}（多頭排列）" if ma20 and ma60 and ma20 >= ma60 else "",
+        ],
+        "risk": [
+            f"現價低於均成本 {pct_from_cost:+.1f}%" if pct_from_cost is not None else "",
+        ],
+        "next_watch": [
+            f"均成本 {mwac:.2f}（回本線）" if mwac else "",
+            f"T1 {t1:.2f}{_d(t1)}" if t1 else "",
+            f"停損 {stop:.2f}{_d(stop)}" if stop else "",
+        ],
+        "exit_trigger": f"停損條件：現價跌至 {stop:.2f}" if stop else "依原始計畫停損",
+    }
+
+
 # ── P3-A Technical Analysis helpers ──────────────────────────────────────────
 
 
@@ -326,21 +535,35 @@ def _build_position_kline_chart(
 
         _MA_COLORS = {5: "#1565c0", 10: "#7b1fa2", 20: "#e65100", 60: "#00695c"}
         _MA_WIDTHS = {5: 1.0, 10: 1.0, 20: 1.5, 60: 1.5}
+        _last_date = str(df["date"].iloc[-1])
         for n, color in _MA_COLORS.items():
             col_key = f"ma{n}"
             if col_key not in df.columns:
                 continue
             valid_idx = df[col_key].dropna().index
             if len(valid_idx) > 0:
+                ma_last_val = df[col_key].iloc[valid_idx[-1]]
                 fig.add_trace(
                     go.Scatter(
                         x=df["date"].iloc[valid_idx],
                         y=df[col_key].iloc[valid_idx],
-                        name=f"MA{n}",
+                        name=f"MA{n} {ma_last_val:.1f}",
                         mode="lines",
                         line=dict(color=color, width=_MA_WIDTHS[n]),
                         showlegend=True,
                     ),
+                    row=1,
+                    col=1,
+                )
+                # Right-edge value annotation
+                fig.add_annotation(
+                    x=_last_date,
+                    y=float(ma_last_val),
+                    text=f"{ma_last_val:.1f}",
+                    xanchor="left",
+                    showarrow=False,
+                    font=dict(size=8, color=color),
+                    xshift=4,
                     row=1,
                     col=1,
                 )
@@ -619,6 +842,237 @@ def _render_p3a_kline_chart(e: dict, sid: str, ta: dict) -> None:
     _render_p3a_tech_text(ta)
 
 
+# ── P1: Position decision center rendering ───────────────────────────────────
+
+
+def _render_position_verdict(e: dict, si: dict) -> None:
+    """P1-1: Status badge + white-text judgment summary. Always visible."""
+    icon = si.get("icon", "⚪")
+    label = si.get("label", "—")
+    color = si.get("color", "#888")
+    bg = si.get("bg", "#f5f5f5")
+    summary = si.get("summary", "")
+    cp = e.get("current_price")
+    mwac = e.get("avg_cost")
+    price_date = e.get("price_date", "")
+    price_stale = e.get("price_stale") is True
+
+    badge_html = (
+        f'<span style="background:{bg};color:{color};border-radius:16px;'
+        f'padding:4px 12px;font-size:0.85rem;font-weight:700;display:inline-block">'
+        f"{icon} {label}</span>"
+    )
+    st.html(
+        f'<div style="margin-bottom:4px">{badge_html}</div>'
+        f'<div style="font-size:0.9rem;color:#333;line-height:1.5;margin-bottom:8px">'
+        f"{summary}</div>"
+    )
+
+    # Key metrics inline (more prominent than pure text)
+    _c1, _c2, _c3, _c4 = st.columns(4)
+    pricetag = f"{cp:.2f}{'⚠️' if price_stale else ''}" if cp else "—"
+    _c1.metric("持股數量", f"{e.get('remaining_shares', 0):,} 股")
+    _c2.metric(
+        "平均成本（MWAC）",
+        f"{mwac:.2f}" if mwac else "—",
+        help="移動加權平均成本，含手續費",
+    )
+    _c3.metric(
+        "最新股價",
+        pricetag,
+        help=f"資料日期：{price_date}" if price_date else "無日期",
+    )
+    _c4.metric(
+        "未實現損益",
+        (
+            _pnl_str(e.get("unrealized_pnl"), e.get("unrealized_pct"))
+            if e.get("unrealized_pnl") is not None
+            else "—"
+        ),
+    )
+
+
+def _render_position_factors(si: dict) -> None:
+    """P1-2: Favorable factors / Risk factors / Next observation — always visible."""
+    favorable = [f for f in si.get("favorable", []) if f]
+    risk = [r for r in si.get("risk", []) if r]
+    next_watch = [n for n in si.get("next_watch", []) if n]
+    exit_trigger = si.get("exit_trigger", "")
+
+    _fa_col, _ri_col, _nw_col = st.columns(3)
+    with _fa_col:
+        st.markdown(
+            '<div style="font-size:0.78rem;font-weight:700;color:#2e7d32;margin-bottom:4px">'
+            "✅ 有利因素</div>",
+            unsafe_allow_html=True,
+        )
+        if favorable:
+            for f in favorable:
+                st.markdown(f'<div style="font-size:0.82rem">• {f}</div>', unsafe_allow_html=True)
+        else:
+            st.caption("無明顯有利因素")
+    with _ri_col:
+        st.markdown(
+            '<div style="font-size:0.78rem;font-weight:700;color:#c62828;margin-bottom:4px">'
+            "⚠️ 風險因素</div>",
+            unsafe_allow_html=True,
+        )
+        if risk:
+            for r in risk:
+                st.markdown(f'<div style="font-size:0.82rem">• {r}</div>', unsafe_allow_html=True)
+        else:
+            st.caption("無明顯風險因素")
+    with _nw_col:
+        st.markdown(
+            '<div style="font-size:0.78rem;font-weight:700;color:#1565c0;margin-bottom:4px">'
+            "🔭 下一步觀察</div>",
+            unsafe_allow_html=True,
+        )
+        if next_watch:
+            for n in next_watch:
+                st.markdown(f'<div style="font-size:0.82rem">• {n}</div>', unsafe_allow_html=True)
+        else:
+            st.caption("無具體觀察條件")
+    if exit_trigger:
+        st.caption(f"退場觸發條件：{exit_trigger}")
+
+
+def _render_position_health_visual(e: dict) -> None:
+    """P1-3: Position health — distances to key levels as labelled progress-style display."""
+    cp = e.get("current_price")
+    mwac = e.get("avg_cost")
+    stop = e.get("effective_stop")
+    t1 = e.get("effective_t1")
+    t2 = e.get("effective_t2")
+    holding_td = e.get("holding_td")
+    realized = e.get("realized_pnl", 0)
+
+    if not cp:
+        return
+
+    rows = []
+    if stop:
+        pct = (cp - stop) / stop * 100
+        status = "🟢" if pct > 10 else "🟡" if pct > 3 else "🔴"
+        rows.append(("停損緩衝", stop, pct, status, "距停損"))
+    if mwac:
+        pct = (cp - mwac) / mwac * 100
+        status = "🟢" if pct > 0 else "🔴"
+        rows.append(("回本距離", mwac, pct, status, "vs 均成本"))
+    if t1:
+        pct = (t1 - cp) / cp * 100
+        status = "🏆" if pct <= 0 else "🟡" if pct < 5 else "🔵"
+        rows.append(("第一停利", t1, pct, status, "距 T1"))
+    if t2:
+        pct = (t2 - cp) / cp * 100
+        status = "🏆" if pct <= 0 else "🔵"
+        rows.append(("第二停利", t2, pct, status, "距 T2"))
+
+    if not rows:
+        return
+
+    n_cols = min(len(rows) + 1, 5)
+    cols = st.columns(n_cols)
+    for i, (name, price, pct, icon, label) in enumerate(rows):
+        with cols[i]:
+            delta_str = f"{pct:+.1f}%" if pct is not None else "—"
+            st.markdown(
+                f'<div style="font-size:0.72rem;color:#666;margin-bottom:2px">{name}</div>'
+                f'<div style="font-size:0.95rem;font-weight:700">{icon} {price:.2f}</div>'
+                f'<div style="font-size:0.78rem;color:#555">{label} {delta_str}</div>',
+                unsafe_allow_html=True,
+            )
+    with cols[len(rows)]:
+        td_str = f"{holding_td} TD" if holding_td is not None else "—"
+        st.markdown(
+            f'<div style="font-size:0.72rem;color:#666;margin-bottom:2px">持有時間</div>'
+            f'<div style="font-size:0.95rem;font-weight:700">📅 {td_str}</div>'
+            f'<div style="font-size:0.78rem;color:#555">已實現 {realized:+,.0f}</div>',
+            unsafe_allow_html=True,
+        )
+
+
+def _position_price_chart_html_v2(e: dict, ta: dict) -> "str | None":
+    """
+    P3: MWAC-centric price position chart for position management.
+    Shows all key levels with distances from CURRENT PRICE (not cost).
+    MA20 included when available from enriched data.
+    Uses precise 2-decimal values to avoid collapsing nearby levels.
+    """
+    cp = e.get("current_price")
+    mwac = e.get("avg_cost")
+    stop = e.get("effective_stop")
+    t1 = e.get("effective_t1")
+    t2 = e.get("effective_t2")
+    ma20 = e.get("ma20") or (ta.get("ma20") if ta.get("available") else None)
+    price_date = e.get("price_date", "")
+
+    if not cp:
+        return None
+
+    # Collect all levels
+    all_prices = {v for v in [cp, mwac, stop, t1, t2, ma20] if v is not None}
+    if len(all_prices) < 2:
+        return None
+
+    lo = min(all_prices) * 0.96
+    hi = max(all_prices) * 1.04
+    span = hi - lo
+    if span < 0.001:
+        return None
+
+    def pct_pos(price):
+        return max(0.0, min(100.0, (price - lo) / span * 100))
+
+    def dist(price):
+        return f"{(price - cp) / cp * 100:+.1f}%"
+
+    def marker(price, label, color, bold=False, is_current=False):
+        left = pct_pos(price)
+        weight = "font-weight:700;" if bold else ""
+        size = "font-size:0.78rem;" if not is_current else "font-size:0.84rem;"
+        pin = "▼" if is_current else "▲"
+        d_label = "" if is_current else f" {dist(price)}"
+        return (
+            f'<div style="position:absolute;left:{left:.1f}%;transform:translateX(-50%);'
+            f"bottom:0;text-align:center;{weight}{size}color:{color}\">"
+            f"{pin}<br>{label}<br><span style='font-size:0.72rem'>{price:.2f}{d_label}</span>"
+            f"</div>"
+        )
+
+    markers_html = ""
+    if stop:
+        markers_html += marker(stop, "停損", "#c62828")
+    if ma20:
+        markers_html += marker(ma20, "MA20", "#e65100")
+    if mwac:
+        markers_html += marker(mwac, "均成本", "#1565c0", bold=True)
+    markers_html += marker(cp, "現價", "#333", bold=True, is_current=True)
+    if t1:
+        markers_html += marker(t1, "T1", "#2e7d32")
+    if t2:
+        markers_html += marker(t2, "T2", "#66bb6a")
+
+    # Build gradient background bar
+    bg = "linear-gradient(to right, #ffebee 0%, #fff3e0 30%, #f1f8e9 70%, #e8f5e9 100%)"
+    date_note = f"資料日期：{price_date}" if price_date else ""
+
+    return f"""
+<div style="position:relative;margin:16px 4px 60px 4px">
+  <div style="height:12px;border-radius:6px;background:{bg};
+              border:1px solid #ddd;position:relative">
+    <!-- reference line for current price -->
+    <div style="position:absolute;left:{pct_pos(cp):.1f}%;top:-2px;bottom:-2px;
+                width:2px;background:#333;transform:translateX(-50%)"></div>
+  </div>
+  <div style="position:relative;height:60px;margin-top:2px">
+    {markers_html}
+  </div>
+</div>
+<div style="font-size:0.72rem;color:#888;text-align:right">{date_note}</div>
+"""
+
+
 # ── ACTUAL Section A ──────────────────────────────────────────────────────────
 
 
@@ -741,7 +1195,7 @@ def _render_actual_section() -> None:
 
 
 def _render_actual_position_detail(e: dict) -> None:
-    """單一 ACTUAL 持倉的詳細資訊與操作表單。"""
+    """P1 持倉決策中心：判斷→因素→健康→圖→K線→籌碼→比較→試算→明細+計畫→操作"""
     import src.services.trade_service as svc
     from src.database import get_session
 
@@ -749,178 +1203,55 @@ def _render_actual_position_detail(e: dict) -> None:
     sid = e["stock_id"]
     name = e["stock_name"]
 
-    # Compute technical analysis once; reused by P3-A chart and P3-D Q2.
+    # TA computed once; shared by _compute_position_status + _position_price_chart_html_v2
     ta = _compute_technical_analysis(sid)
 
-    # ── Level 1：核心數字（成本 / 市況 / 損益）────────────────────────────────
-    price_label = f"{e['current_price']:.2f}" if e.get("current_price") else "—"
-    price_help = (
-        f"資料日期：{e['price_date']}（{e['price_age_days']} 天前）"
-        if e.get("price_date")
-        else "無股價資料"
-    )
-    if e["price_stale"] is True:
-        price_label += " ⚠️"
+    # P2: status mapping
+    si = _compute_position_status(e, ta)
 
-    c1, c2, c3, c4 = st.columns(4)
-    c1.metric("持股數量", f"{e['remaining_shares']:,} 股")
-    c2.metric(
-        "平均成本（MWAC）",
-        f"{e['avg_cost']:.2f}",
-        help="移動加權平均成本，含手續費",
-    )
-    c3.metric("最新股價", price_label, help=price_help)
-    c4.metric(
-        "未實現損益",
-        (
-            _pnl_str(e["unrealized_pnl"], e["unrealized_pct"])
-            if e["unrealized_pnl"] is not None
-            else "—"
-        ),
-    )
+    # ── 1. 今日判斷與摘要 ──────────────────────────────────────────────────────
+    _render_position_verdict(e, si)
 
-    # ── Level 2：追蹤指標 ──────────────────────────────────────────────────────
-    _ma20_str = f"{e['ma20']:.1f}" if e.get("ma20") else "—"
-    _ma60_str = f"{e['ma60']:.1f}" if e.get("ma60") else "—"
-    _ma_dir = ""
-    if e.get("ma20") and e.get("ma60"):
-        _ma_dir = " ↑" if e["ma20"] > e["ma60"] else " ↓"
+    # ── 2. 有利 / 風險 / 下一步觀察 ───────────────────────────────────────────
+    _render_position_factors(si)
 
-    r2a, r2b, r2c, r2d = st.columns(4)
-    r2a.metric("持有交易日", f"{e.get('holding_td', '—')} TD")
-    r2b.metric(
-        "MA20 / MA60",
-        f"{_ma20_str} / {_ma60_str}{_ma_dir}",
-        help=(
-            "MA20>MA60 多頭排列"
-            if e.get("ma20") and e.get("ma60") and e["ma20"] > e["ma60"]
-            else "MA20≤MA60 空頭排列" if e.get("ma20") and e.get("ma60") else "資料不足"
-        ),
-    )
-    r2c.metric("已實現損益", f"{e['realized_pnl']:+,.0f}")
-    _rec_badge = "✅ 今日推薦" if e.get("is_in_today_rec") else "今日未推薦"
-    r2d.metric("今日推薦名單", _rec_badge)
+    st.divider()
 
-    # ── 狀態警示橫幅 ──────────────────────────────────────────────────────────
-    _sc = e.get("status_code", "ACTIVE")
-    if _sc == "STOP_TRIGGERED":
-        st.error(
-            f"🔴 停損條件觸發：現價 {e.get('current_price', '-')} ≤ 停損 "
-            f"{e.get('effective_stop', '-')}。"
-            "達到價格不等於實際成交，需您自行決定是否出場。"
+    # ── 3. 持股健康條件視覺化 ─────────────────────────────────────────────────
+    _render_position_health_visual(e)
+
+    st.divider()
+
+    # ── 4. 持股價格位置圖（MWAC-centric）────────────────────────────────────
+    _chart_v2 = _position_price_chart_html_v2(e, ta)
+    if _chart_v2:
+        st.html(_chart_v2)
+
+    # ── MARKET_DATA_GUARD note: 今日未推薦 ≠ 應賣出 ──────────────────────────
+    if not e.get("is_in_today_rec"):
+        st.caption(
+            "ℹ️ 今日未在推薦名單 — MARKET_DATA_GUARD 阻擋新推薦不影響既有持倉的停損停利條件。"
         )
-    elif _sc in ("AT_T1", "AT_T2"):
-        st.success(
-            f"🎯 {e.get('status_label', '停利目標')}。"
-            "達到價格不等於實際成交，需您自行決定是否減碼出場。"
-        )
-    elif _sc == "TREND_WEAK":
-        st.warning("📉 趨勢轉弱（MA20 < MA60）。此為技術面描述，不等同正式 SELL 訊號。")
-    elif _sc == "DATA_INSUFFICIENT":
-        st.warning("⚠️ 股價資料不足或過期，損益及狀態僅供參考。")
 
-    # ── 生效計畫 + 距離 ────────────────────────────────────────────────────────
-    _eff_t1 = e.get("effective_t1")
-    _eff_t2 = e.get("effective_t2")
-    _eff_stop = e.get("effective_stop")
-    if _eff_t1 or _eff_stop:
-        _plan_parts = []
-        if _eff_stop:
-            _d = (
-                f"（{e['dist_stop_pct']:+.1f}%）"
-                if e.get("dist_stop_pct") is not None
-                else ""
-            )
-            _plan_parts.append(f"停損 **{_eff_stop:.2f}**{_d}")
-        if _eff_t1:
-            _d = (
-                f"（{e['dist_t1_pct']:+.1f}%）"
-                if e.get("dist_t1_pct") is not None
-                else ""
-            )
-            _plan_parts.append(f"第一停利 **{_eff_t1:.2f}**{_d}")
-        if _eff_t2:
-            _d = (
-                f"（{e['dist_t2_pct']:+.1f}%）"
-                if e.get("dist_t2_pct") is not None
-                else ""
-            )
-            _plan_parts.append(f"第二停利 **{_eff_t2:.2f}**{_d}")
-        st.caption("生效計畫：" + "　|　".join(_plan_parts))
-
-    # ── P2: 價格位置圖 ─────────────────────────────────────────────────────────
-    _snap = None
-    if e.get("original_plan_snapshot"):
-        try:
-            _snap = _json.loads(e["original_plan_snapshot"])
-        except Exception:
-            pass
-
-    _cp = e.get("current_price")
-    if _cp and (_eff_t1 or _eff_stop):
-        try:
-            from dashboard._pages.overview import _price_pos_chart_html
-
-            _entry_low = _snap.get("entry_low") if _snap else None
-            _entry_high = _snap.get("entry_high") if _snap else None
-            _chart_html = _price_pos_chart_html(
-                price=e["avg_cost"],
-                stop_p=_eff_stop,
-                entry_low=_entry_low,
-                entry_high=_entry_high,
-                t1=_eff_t1,
-                t2=_eff_t2,
-                live_price=_cp,
-                price_date=e.get("price_date"),
-                source_label=f"持倉 {sid}",
-            )
-            if _chart_html:
-                st.html(_chart_html)
-        except Exception:
-            pass
-
-    # ── 原始 AI 計畫（唯讀快照）──────────────────────────────────────────────
-    if _snap:
-        with st.expander("📋 原始 AI 交易計畫（唯讀快照）", expanded=False):
-            sc1, sc2, sc3 = st.columns(3)
-            sc1.metric("訊號評級", _snap.get("rec_level") or "—")
-            sc2.metric("綜合評分", _snap.get("total_score") or "—")
-            _conf = _snap.get("confidence")
-            sc3.metric(
-                "模型信心分數",
-                f"{_conf:.0f}%" if _conf else "—",
-                help="模型信心分數 ≠ 獲利機率",
-            )
-            sc4, sc5, sc6 = st.columns(3)
-            sc4.metric(
-                "原始進場區間",
-                (
-                    f"{_snap.get('entry_low'):.1f}–{_snap.get('entry_high'):.1f}"
-                    if _snap.get("entry_low") and _snap.get("entry_high")
-                    else "—"
-                ),
-            )
-            sc5.metric(
-                "原始停損",
-                f"{_snap.get('stop_price'):.1f}" if _snap.get("stop_price") else "—",
-            )
-            sc6.metric(
-                "目標 T1",
-                f"{_snap.get('target1'):.1f}" if _snap.get("target1") else "—",
-            )
-            if e.get("forward_signal_id"):
-                st.caption(f"ForwardSignal id={e['forward_signal_id']}")
-
-    # ── P3-A: K 線圖與技術分析 ────────────────────────────────────────────────
-    with st.expander("📈 K 線圖與技術分析", expanded=False):
+    # ── 5. K線及技術分析 ──────────────────────────────────────────────────────
+    with st.expander("📈 K 線圖與技術分析（20/60/120 TD）", expanded=False):
         _render_p3a_kline_chart(e, sid, ta)
 
-    # ── 成交明細 ──────────────────────────────────────────────────────────────
-    with st.expander("🧾 成交明細", expanded=False):
+    # ── 6. 籌碼與基本面 ──────────────────────────────────────────────────────
+    with st.expander("📊 籌碼與基本面", expanded=False):
+        _render_p3b_chip_fundamental(sid)
+
+    # ── 7. 買進時 vs 現在 ────────────────────────────────────────────────────
+    with st.expander("🔄 買進時 vs 現在比較", expanded=False):
+        _render_p3c_then_vs_now(e, sid)
+
+    # ── 8. 成交明細 + 原始 AI 交易計畫 ─────────────────────────────────────
+    with st.expander("🧾 成交明細與原始 AI 交易計畫", expanded=False):
+        # Trade executions
         try:
-            s = get_session()
-            execs = svc.get_executions(s, pos_id, include_cancelled=True)
-            s.close()
+            _s = get_session()
+            execs = svc.get_executions(_s, pos_id, include_cancelled=True)
+            _s.close()
             if not execs:
                 st.caption("尚無成交記錄")
             else:
@@ -929,30 +1260,64 @@ def _render_actual_position_detail(e: dict) -> None:
                     st.markdown(
                         f"{'🟢' if ex.side == 'BUY' else '🔴'} "
                         f"**{ex.side}** {ex.shares:,} 股 @ {float(ex.execution_price):.2f}"
-                        f"　{ex.execution_date}"
-                        f"　手續費 {float(ex.actual_fee):.0f}"
+                        f"　{ex.execution_date}　手續費 {float(ex.actual_fee):.0f}"
                         f"{cancel_tag}"
                     )
         except Exception as exc:
             st.error(f"讀取成交明細失敗：{exc}")
 
-    # ── P3-B: 籌碼與基本面 ────────────────────────────────────────────────
-    with st.expander("📊 籌碼與基本面", expanded=False):
-        _render_p3b_chip_fundamental(sid)
+        # Original AI plan snapshot (read-only)
+        _snap = None
+        if e.get("original_plan_snapshot"):
+            try:
+                _snap = _json.loads(e["original_plan_snapshot"])
+            except Exception:
+                pass
+        if _snap:
+            st.markdown("---")
+            st.markdown("**原始 AI 交易計畫（唯讀快照）**")
+            _sc1, _sc2, _sc3 = st.columns(3)
+            _sc1.metric("訊號評級", _snap.get("rec_level") or "—")
+            _sc2.metric("綜合評分", _snap.get("total_score") or "—")
+            _conf = _snap.get("confidence")
+            _sc3.metric(
+                "模型信心分數",
+                f"{_conf:.0f}%" if _conf else "—",
+                help="模型信心分數 ≠ 獲利機率",
+            )
+            _sc4, _sc5, _sc6 = st.columns(3)
+            _sc4.metric(
+                "原始進場區間",
+                (
+                    f"{_snap.get('entry_low'):.2f}–{_snap.get('entry_high'):.2f}"
+                    if _snap.get("entry_low") and _snap.get("entry_high")
+                    else "—"
+                ),
+            )
+            _sc5.metric(
+                "原始停損",
+                f"{_snap.get('stop_price'):.2f}" if _snap.get("stop_price") else "—",
+            )
+            _sc6.metric(
+                "目標 T1 / T2",
+                (
+                    f"{_snap.get('target1'):.2f} / {_snap.get('target2'):.2f}"
+                    if _snap.get("target1") and _snap.get("target2")
+                    else f"{_snap.get('target1'):.2f}" if _snap.get("target1") else "—"
+                ),
+            )
+            if e.get("forward_signal_id"):
+                st.caption(
+                    f"ForwardSignal id={e['forward_signal_id']}　"
+                    "計畫唯讀，不隨每日分析自動覆蓋。"
+                )
 
-    # ── P3-C: 買進時 vs 現在比較 ──────────────────────────────────────────
-    with st.expander("🔄 買進時 vs 現在", expanded=False):
-        _render_p3c_then_vs_now(e, sid)
-
-    # ── P4: 情境損益試算 ───────────────────────────────────────────────────
+    # ── 9. 情境損益試算 ──────────────────────────────────────────────────────
     with st.expander("🧮 情境損益試算", expanded=False):
         _render_p4_scenario_calc(e)
 
-    # ── P3-D：每日持倉摘要（5 問）──────────────────────────────────────────
-    with st.expander("📋 今日持倉摘要", expanded=False):
-        _render_p3d_daily_summary(e, ta)
-
-    # ── Level 3：操作表單 ─────────────────────────────────────────────────
+    # ── 操作表單 ─────────────────────────────────────────────────────────────
+    st.markdown("---")
     op_tabs = st.tabs(["📈 加碼", "📉 部分賣出", "🚪 全部賣出", "✏️ 修改計畫"])
 
     with op_tabs[0]:

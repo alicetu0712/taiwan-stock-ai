@@ -917,23 +917,22 @@ def run_pipeline(trade_date: date = None, dry_run: bool = False, force: bool = F
         # ※ 此 ±3% 判斷與 dashboard get_current_regime()（斜率+位置雙條件）為兩套獨立邏輯
         # DATA_UNAVAILABLE path — full pipeline chain:
         #   Step 6b DQ Guard  → filters candidates to TIER_FULL stocks only (≥60 TD of price data)
-        #   Step 8 MARKET_DATA_GUARD v1.0 → queries 0050 SQLite for 60 consecutive valid closes
+        #   Step 8 MARKET_DATA_GUARD v1.0 → queries 0050 from NEON via get_session()
         #     Checks: (R1a) most-recent close must be on trade_date, (R1b) no gaps in top-60 dates,
         #             (R1c) at least 60 valid unique-date positive closes available
         #   If any check fails → data_unavailable_mode=True, top_recs=[], R4 suppresses all tiers
         #   ExecutionLog.status = 'data_unavailable' → loaders.load_pipeline_status_for_date()
         #   returns 'DATA_UNAVAILABLE' → dashboard shows 🔒 大盤資料不足 badge, 0 recs displayed
         #
-        # Dec 16 2026 incident (run_id: cron-2026-12-16-9e91efc1):
-        #   Root cause: 0050 SQLite missing 3 trading days — 2026-10-23, 2026-10-24, 2026-10-27.
-        #   R1b continuity check detected: prev_trading_day(2026-10-28) = 2026-10-27 ≠ 2026-10-22
-        #   (the actual next available row), triggering data_unavailable_mode.
-        #   128 stocks passed DQ Guard Step 6b but all suppressed; 178 excluded by DQ Guard.
-        #   0 recommendations saved. ExecutionLog.status = 'data_unavailable'.
-        #   Data source note: MARKET_DATA_GUARD reads 0050 from SQLite (operational DB);
-        #   Neon daily_price is a separate downstream store and does NOT affect this guard.
-        #   Self-resolving: ~2027-01-23 when 2026-10-28 exits the rolling 60-TD window.
-        #   Immediate fix: backfill 0050 2026-10-23/24/27 in SQLite (requires authorization).
+        # Persistent DATA_UNAVAILABLE root cause (confirmed 2026-12-17):
+        #   Neon daily_prices for 0050 has 4 missing trading days + 1 phantom holiday row:
+        #     MISSING: Oct 15, Oct 19, Oct 20, Oct 27 (real trading days, absent from Neon)
+        #     PHANTOM: Oct 09 (國慶日補假 = HOLIDAY, Neon has copy of Oct 07 data → R1b gap)
+        #   trading_calendar.py is CORRECT (Oct 09/23/24/26 all correctly marked HOLIDAY/WEEKEND).
+        #   R1b fails at: prev_trading_day(Oct 28)=Oct 27 ≠ Neon next row Oct 22.
+        #   Fix script: scripts/backfill_0050_missing_dates.py (dry-run; --commit to apply)
+        #   After fix: R1a/R1b/R1c PASS; mode = 空頭 (0050 ~-15% from MA60), A/A+ tier only.
+        #   Secondary data quality (non-blocking): Oct 08/Oct 13 have wrong closes (prev-day copy).
         bear_mode = False
         caution_mode = False
         data_unavailable_mode = False
