@@ -71,6 +71,108 @@ def _today_exec_log_status(session, d: _date) -> str | None:
         return None
 
 
+def _get_expected_snapshot_date(today: _date, now_taiwan: _datetime) -> _date | None:
+    """The snapshot date that all open positions should have as their latest.
+
+    Returns today if today is a trading day and the pipeline window has closed
+    (i.e., now_taiwan >= SNAPSHOT_SCHEDULE_COMPLETE); otherwise returns the
+    most recent completed trading day before today.
+    """
+    try:
+        from dashboard.components import SNAPSHOT_SCHEDULE_COMPLETE
+
+        hh, mm = SNAPSHOT_SCHEDULE_COMPLETE
+        after_pipeline = (now_taiwan.hour, now_taiwan.minute) >= (hh, mm)
+    except Exception:
+        after_pipeline = False
+    is_td = _is_trading_day(today)
+    if is_td and after_pipeline:
+        return today
+    return _last_expected_trading_day(today)
+
+
+def resolve_per_position_freshness(
+    positions: list,
+    today: _date,
+    session,
+    now_taiwan: _datetime | None = None,
+) -> dict:
+    """Per-position snapshot freshness status.
+
+    Shared by the position list page and the live-monitor page.  Unlike
+    resolve_snapshot_freshness() (which uses a single max-date), this function
+    checks each position independently and counts how many are current.
+
+    Only positions with remaining_shares > 0 (or remaining_shares=None,
+    treated as fully open) are counted — partial exits with remaining_shares=0
+    are excluded.
+
+    Returns:
+        {
+            "expected_date": date | None,
+            "by_position": {
+                position_id: {
+                    "snapshot_date": date | None,
+                    "is_current": bool,
+                    "stock_id": str,
+                }
+            },
+            "updated": int,
+            "total": int,
+        }
+    """
+    from src.services.position_snapshot_service import get_latest_snapshot
+
+    if now_taiwan is None:
+        now_taiwan = _datetime.now(_CST)
+
+    expected = _get_expected_snapshot_date(today, now_taiwan)
+
+    res: dict = {
+        "expected_date": expected,
+        "by_position": {},
+        "updated": 0,
+        "total": 0,
+    }
+
+    for pos in positions:
+        pid = pos.get("id")
+        if pid is None:
+            continue
+        remaining = pos.get("remaining_shares")
+        if remaining is not None and remaining <= 0:
+            continue
+
+        res["total"] += 1
+
+        snap_date: _date | None = None
+        try:
+            snap = get_latest_snapshot(session, pid)
+            if snap and snap.get("snapshot_date"):
+                snap_date = _date.fromisoformat(str(snap["snapshot_date"])[:10])
+        except Exception as exc:
+            logger.debug(
+                "resolve_per_position_freshness: cannot load snapshot pos_id=%s: %s",
+                pid,
+                exc,
+            )
+
+        is_current = (
+            expected is not None
+            and snap_date is not None
+            and snap_date >= expected
+        )
+        res["by_position"][pid] = {
+            "snapshot_date": snap_date,
+            "is_current": is_current,
+            "stock_id": pos.get("stock_id", ""),
+        }
+        if is_current:
+            res["updated"] += 1
+
+    return res
+
+
 def resolve_snapshot_freshness(
     latest_snapshot_date: _date | None,
     today: _date,

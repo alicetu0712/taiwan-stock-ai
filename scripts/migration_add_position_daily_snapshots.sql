@@ -55,22 +55,22 @@ CREATE TABLE IF NOT EXISTS position_daily_snapshots (
     status_changed         BOOLEAN DEFAULT FALSE,
     price_change_pct       NUMERIC(6, 2),
 
-    -- Analysis content (JSONB for Neon; Text in SQLite models)
+    -- Analysis content (TEXT — stored as JSON strings; matches ORM Text columns)
     decision_rule_version  VARCHAR(20) DEFAULT 'v2.0',
-    reason_codes           TEXT[],          -- e.g. ARRAY['NEAR_STOP', 'MA_BEARISH']
-    evidence               JSONB,           -- {current_price, stop_price, ma20, ...}
+    reason_codes           TEXT,            -- JSON array string: '["NEAR_STOP","MA_BEARISH"]'
+    evidence               TEXT,            -- JSON object string
     summary                TEXT,
-    risk_factors           TEXT[],
-    next_observation       TEXT[],
+    risk_factors           TEXT,            -- JSON array string
+    next_observation       TEXT,            -- JSON array string
     original_thesis_status VARCHAR(30),
 
     -- Data quality
     data_quality_status    VARCHAR(30),
     price_stale            BOOLEAN DEFAULT FALSE,
-    source_dates           JSONB,           -- {"price": "2026-12-17", "chip": "2026-12-16"}
+    source_dates           TEXT,            -- JSON object string: '{"price":"2026-12-17",...}'
 
     -- Frozen plan at this date
-    plan_snapshot          JSONB,           -- snapshot of original_plan_snapshot
+    plan_snapshot          TEXT,            -- JSON object string
 
     -- Metadata
     computed_at            TIMESTAMPTZ DEFAULT NOW()
@@ -95,7 +95,7 @@ CREATE TABLE IF NOT EXISTS position_snapshot_revisions (
                 REFERENCES position_daily_snapshots(id) ON DELETE RESTRICT,
     revised_at  TIMESTAMPTZ DEFAULT NOW(),
     reason      TEXT NOT NULL,
-    changes     JSONB        -- before/after values of corrected fields
+    changes     TEXT         -- JSON object string: before/after values of corrected fields
 );
 
 CREATE INDEX IF NOT EXISTS idx_snapshot_revisions_snapshot_id

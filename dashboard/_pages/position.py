@@ -1227,6 +1227,26 @@ def _render_actual_section() -> None:
     if n_stale > 0:
         st.warning(f"⚠️ {n_stale} 支股票的股價資料超過 5 天，未實現損益僅供參考。")
 
+    # Per-position snapshot freshness summary (shared logic with 盤中觀察 page).
+    try:
+        from dashboard.freshness import resolve_per_position_freshness as _rpf
+        from src.database import get_session as _get_session
+
+        _snap_sess = _get_session()
+        try:
+            _snap_sum = _rpf(enriched, today=date.today(), session=_snap_sess)
+            _upd = _snap_sum["updated"]
+            _tot = _snap_sum["total"]
+            _exp = _snap_sum.get("expected_date")
+            _cap = f"📸 快照：{_upd}/{_tot} 已更新"
+            if _exp:
+                _cap += f"（截至 {_exp}）"
+        finally:
+            _snap_sess.close()
+        st.caption(_cap)
+    except Exception:
+        pass  # fail-soft; freshness is non-critical display
+
     st.divider()
 
     for e in enriched:

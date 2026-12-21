@@ -675,33 +675,27 @@ def page_live_monitor(sel_date: date) -> None:
             "即時確認停損 / 停利條件是否觸發。停損條件觸發不等於自動成交，需您自行操作。"
         )
 
-        # Snapshot freshness (shared resolver — identical logic to 我的持股 page, C2).
+        # Per-position snapshot freshness (shared resolver — identical logic to 我的持股 page).
         try:
-            from dashboard.freshness import resolve_snapshot_freshness as _rsf
-            from src.services.position_snapshot_service import get_latest_snapshot
+            from dashboard.freshness import resolve_per_position_freshness as _rpf
+            from src.database import get_session as _get_session
 
-            _fs = get_session()
+            _fs = _get_session()
             try:
-                _latest_snap = None
-                for _e in _actual_positions:
-                    _pid = _e.get("id")
-                    if _pid is None:
-                        continue
-                    _snap = get_latest_snapshot(_fs, _pid)
-                    if _snap and _snap.get("snapshot_date"):
-                        _sd = date.fromisoformat(str(_snap["snapshot_date"])[:10])
-                        if _latest_snap is None or _sd > _latest_snap:
-                            _latest_snap = _sd
-                _lm_state, _lm_caption = _rsf(
-                    latest_snapshot_date=_latest_snap,
-                    today=date.today(),
-                    session=_fs,
+                _lm_snap_sum = _rpf(
+                    _actual_positions, today=date.today(), session=_fs
                 )
-                st.caption(_lm_caption)
+                _lm_upd = _lm_snap_sum["updated"]
+                _lm_tot = _lm_snap_sum["total"]
+                _lm_exp = _lm_snap_sum.get("expected_date")
+                _lm_cap = f"📸 持倉快照：{_lm_upd}/{_lm_tot} 已更新"
+                if _lm_exp:
+                    _lm_cap += f"（截至 {_lm_exp}）"
+                st.caption(_lm_cap)
             finally:
                 _fs.close()
         except Exception as _lm_fr_err:
-            logger.debug("live_monitor freshness unavailable: %s", _lm_fr_err)
+            logger.debug("live_monitor per-position freshness unavailable: %s", _lm_fr_err)
 
         # selectbox 在 fragment 外
         col_ap1, col_ap2, _ = st.columns([2, 2, 4])
