@@ -1008,6 +1008,105 @@ class PositionPlanChange(Base):
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
 
 
+class PositionDailySnapshot(Base):
+    """
+    每日盤後 ACTUAL 持倉狀態快照（append-only）。
+
+    設計原則：
+      - 每個 (position_id, snapshot_date) 只有一筆 initial snapshot（UQ 保護）。
+      - Initial snapshot 建立後不得覆蓋（idempotent: 重複執行 → skip，not UPSERT）。
+      - 若需修正，使用 PositionSnapshotRevision 建立修訂紀錄。
+      - 不回填虛構歷史判斷：snapshot_date 不得早於 created_at 超過 2 天。
+      - decision_rule_version 標記計算邏輯版本，供歷史比較。
+      - plan_snapshot 凍結當日的 original_plan_snapshot（計畫可能事後修改）。
+      - source_dates JSON 記錄每項資料的實際日期，提供可溯源性。
+    """
+
+    __tablename__ = "position_daily_snapshots"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    position_id = Column(
+        Integer,
+        ForeignKey("actual_positions.id", ondelete="RESTRICT"),
+        nullable=False,
+        index=True,
+    )
+    snapshot_date = Column(Date, nullable=False, index=True)
+
+    # --- Position state ---
+    remaining_shares = Column(Integer)
+    status_code = Column(String(30))
+    current_price = Column(Numeric(10, 2, asdecimal=False))
+    avg_cost = Column(Numeric(10, 2, asdecimal=False))
+    unrealized_pct = Column(Numeric(6, 2, asdecimal=False))
+
+    # --- Plan prices (snapshot of values at this date) ---
+    stop_price = Column(Numeric(10, 2, asdecimal=False))
+    t1_price = Column(Numeric(10, 2, asdecimal=False))
+    t2_price = Column(Numeric(10, 2, asdecimal=False))
+
+    # --- Distance metrics ---
+    dist_stop_pct = Column(Numeric(6, 2, asdecimal=False))
+    dist_t1_pct = Column(Numeric(6, 2, asdecimal=False))
+    dist_t2_pct = Column(Numeric(6, 2, asdecimal=False))
+
+    # --- Technical ---
+    ma20 = Column(Numeric(10, 2, asdecimal=False))
+    ma60 = Column(Numeric(10, 2, asdecimal=False))
+
+    # --- Delta vs yesterday ---
+    prev_status_code = Column(String(30))
+    status_changed = Column(Boolean, default=False)
+    price_change_pct = Column(Numeric(6, 2, asdecimal=False))
+
+    # --- Analysis content ---
+    # JSON arrays/objects stored as Text for SQLite compat; Neon migration uses JSONB/ARRAY
+    decision_rule_version = Column(String(20), default="v2.0")
+    reason_codes = Column(Text)  # JSON array string: ["NEAR_STOP", ...]
+    evidence = Column(Text)  # JSON object string
+    summary = Column(Text)
+    risk_factors = Column(Text)  # JSON array string
+    next_observation = Column(Text)  # JSON array string
+    original_thesis_status = Column(String(30))
+
+    # --- Data quality ---
+    data_quality_status = Column(String(30))
+    price_stale = Column(Boolean, default=False)
+    source_dates = Column(Text)  # JSON object string: {"price": "2026-12-17", ...}
+
+    # --- Frozen plan at this date ---
+    plan_snapshot = Column(Text)  # JSON object string
+
+    # --- Metadata ---
+    computed_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+
+    __table_args__ = (
+        UniqueConstraint("position_id", "snapshot_date", name="uq_pos_snapshot_date"),
+    )
+
+
+class PositionSnapshotRevision(Base):
+    """
+    持倉快照修訂紀錄（append-only）。
+
+    Initial snapshot 不可修改；若發現計算錯誤需要修正，
+    在此建立 revision 紀錄，並記錄 changes 及 reason。
+    """
+
+    __tablename__ = "position_snapshot_revisions"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    snapshot_id = Column(
+        Integer,
+        ForeignKey("position_daily_snapshots.id", ondelete="RESTRICT"),
+        nullable=False,
+        index=True,
+    )
+    revised_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+    reason = Column(Text, nullable=False)
+    changes = Column(Text)  # JSON object string; Neon migration uses JSONB
+
+
 class CompanyEvent(Base):
     """公司事件（重訊公告）。"""
 
