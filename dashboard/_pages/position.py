@@ -271,18 +271,41 @@ def _compute_position_status(e: dict, ta: dict) -> dict:
         }
 
     if sc == "AT_T1" or (t1 and cp >= t1):
+        # C3: distinguish T1 sub-states using existing status field (display-only).
+        # "partially_closed" = DB records confirm partial exit already executed.
+        # "open" = price hit T1 but no exit records yet.
+        # "T1 fully completed" cannot be asserted without explicit plan evidence — not shown.
+        _has_partial = e.get("status") == "partially_closed"
+        # C3 label: "partially_closed" only means DB exit records exist, NOT that those
+        # exits correspond to T1. Cannot assert T1 completion without plan attribution.
+        _t1_label = (
+            "T1 價格已觸及；有部分出場紀錄（未確認是否為 T1 出場）"
+            if _has_partial
+            else "T1 價格已觸及；尚無部分出場紀錄"
+        )
+        _t1_summary = (
+            (
+                f"第一停利 T1 {t1:.2f} 已達到（現價 {cp:.2f}）。"
+                + (
+                    "資料庫有部分出場紀錄，但無法確認是否為 T1 出場；剩餘持倉依原始計畫目標 T2。"
+                    if _has_partial
+                    else "尚無部分出場紀錄。依原始計畫可考慮部分出場，剩餘持倉目標 T2。"
+                )
+            )
+            if t1
+            else (
+                "第一停利條件已達到。有部分出場紀錄（未確認是否為 T1 出場）。"
+                if _has_partial
+                else "第一停利條件已達到。尚無部分出場紀錄。"
+            )
+        )
         return {
-            "label": "停利條件觸發",
+            "label": _t1_label,
             "code": "AT_T1",
             "color": "#2e7d32",
             "bg": "#e8f5e9",
             "icon": "🎯",
-            "summary": (
-                f"第一停利 T1 {t1:.2f} 已達到（現價 {cp:.2f}）。"
-                "依原始計畫可考慮部分出場，剩餘持倉目標 T2。"
-                if t1
-                else "第一停利條件已達到。"
-            ),
+            "summary": _t1_summary,
             "favorable": [
                 f"T1 {t1:.2f} 達到{_d(t1)}" if t1 else "第一停利目標達到",
                 f"持倉獲利 {(cp - mwac) / mwac * 100:+.1f}%（vs MWAC）" if mwac else "",
@@ -1204,6 +1227,26 @@ def _render_actual_section() -> None:
     if n_stale > 0:
         st.warning(f"⚠️ {n_stale} 支股票的股價資料超過 5 天，未實現損益僅供參考。")
 
+    # Per-position snapshot freshness summary (shared logic with 盤中觀察 page).
+    try:
+        from dashboard.freshness import resolve_per_position_freshness as _rpf
+        from src.database import get_session as _get_session
+
+        _snap_sess = _get_session()
+        try:
+            _snap_sum = _rpf(enriched, today=date.today(), session=_snap_sess)
+            _upd = _snap_sum["updated"]
+            _tot = _snap_sum["total"]
+            _exp = _snap_sum.get("expected_date")
+            _cap = f"📸 快照：{_upd}/{_tot} 已更新"
+            if _exp:
+                _cap += f"（截至 {_exp}）"
+        finally:
+            _snap_sess.close()
+        st.caption(_cap)
+    except Exception:
+        pass  # fail-soft; freshness is non-critical display
+
     st.divider()
 
     for e in enriched:
@@ -1240,58 +1283,150 @@ def _render_actual_section() -> None:
         _render_manual_add_form()
 
 
+def _state_to_si(state) -> dict:
+    """Convert PositionState dataclass to dict compatible with _render_position_verdict / _render_position_factors."""
+    return {
+        "code": state.code,
+        "label": state.label,
+        "icon": state.icon,
+        "color": state.color,
+        "bg": state.bg,
+        "summary": state.summary,
+        "favorable": state.favorable,
+        "risk": state.risk,
+        "next_watch": state.next_watch,
+        "exit_trigger": state.exit_trigger,
+    }
+
+
 def _render_actual_position_detail(e: dict) -> None:
-    """P1 持倉決策中心：判斷→因素→健康→圖→K線→籌碼→比較→試算→明細+計畫→操作"""
+    """P3 持倉決策中心 v2：A判斷→B因素→C健康→D圖→E每日快照→F歷史→K線→籌碼→比較→試算→明細+計畫→操作"""
     import src.services.trade_service as svc
     from src.database import get_session
+    from src.services.position_analysis_engine import compute_position_state
+    from src.services.position_snapshot_service import (
+        get_latest_snapshot,
+        get_snapshots_for_position,
+    )
 
     pos_id = e["id"]
     sid = e["stock_id"]
     name = e["stock_name"]
+    today = date.today()
 
-    # TA computed once; shared by _compute_position_status + _position_price_chart_html_v2
+    # TA computed once; shared across all sections
     ta = _compute_technical_analysis(sid)
 
-    # P2: status mapping
-    si = _compute_position_status(e, ta)
+    # Load previous snapshot for delta (fail-soft: snapshot table may not exist yet)
+    prev_snapshot = None
+    try:
+        _s = get_session()
+        prev_snapshot = get_latest_snapshot(_s, pos_id)
+        _s.close()
+    except Exception as _exc:
+        logger.debug("Could not load prev_snapshot for pos_id=%d: %s", pos_id, _exc)
 
-    # ── 1. 今日判斷與摘要 ──────────────────────────────────────────────────────
+    # P2: use engine for state (8-state machine, calendar-aware freshness)
+    state = compute_position_state(
+        e,
+        ta=ta if ta.get("available") else None,
+        today=today,
+        prev_snapshot=prev_snapshot,
+    )
+    si = _state_to_si(state)
+
+    # ── A. 今日判斷與摘要 ─────────────────────────────────────────────────────
     _render_position_verdict(e, si)
 
-    # ── 2. 有利 / 風險 / 下一步觀察 ───────────────────────────────────────────
+    # State-change badge (shown when state changed from previous snapshot)
+    if state.state_changed and state.prev_code:
+        st.caption(f"📌 狀態變化：{state.prev_code} → {state.code}")
+
+    # ── B. 有利 / 風險 / 下一步觀察 ──────────────────────────────────────────
     _render_position_factors(si)
 
     st.divider()
 
-    # ── 3. 持股健康條件視覺化 ─────────────────────────────────────────────────
+    # ── C. 持股健康條件視覺化 ────────────────────────────────────────────────
     _render_position_health_visual(e)
 
     st.divider()
 
-    # ── 4. 持股價格位置圖（MWAC-centric）────────────────────────────────────
+    # ── D. 持股價格位置圖（MWAC-centric）───────────────────────────────────
     _chart_v2 = _position_price_chart_html_v2(e, ta)
     if _chart_v2:
         st.html(_chart_v2)
 
-    # ── MARKET_DATA_GUARD note: 今日未推薦 ≠ 應賣出 ──────────────────────────
+    # ── MARKET_DATA_GUARD note: 今日未推薦 ≠ 應賣出 ─────────────────────────
     if not e.get("is_in_today_rec"):
         st.caption(
             "ℹ️ 今日未在推薦名單 — MARKET_DATA_GUARD 阻擋新推薦不影響既有持倉的停損停利條件。"
         )
 
-    # ── 5. K線及技術分析 ──────────────────────────────────────────────────────
+    # ── E. 每日狀態快照（前一交易日）────────────────────────────────────────
+    if prev_snapshot:
+        with st.expander(
+            f"📅 昨日快照（{prev_snapshot.get('snapshot_date', '—')}）· 狀態：{prev_snapshot.get('status_code', '—')}",
+            expanded=False,
+        ):
+            _render_snapshot_summary(prev_snapshot)
+
+    # Freshness caption: show today's snapshot status (shared resolver — C2).
+    _snap_latest_date = None
+    if prev_snapshot:
+        _sd = prev_snapshot.get("snapshot_date")
+        if _sd:
+            _snap_latest_date = (
+                _sd if isinstance(_sd, date) else date.fromisoformat(str(_sd)[:10])
+            )
+    try:
+        from dashboard.freshness import resolve_snapshot_freshness as _rsf
+
+        _fsession = None
+        try:
+            _fsession = get_session()
+            _fstate, _fcaption = _rsf(
+                latest_snapshot_date=_snap_latest_date,
+                today=today,
+                session=_fsession,
+            )
+        finally:
+            if _fsession is not None:
+                _fsession.close()
+        st.caption(_fcaption)
+    except Exception as _fr_err:  # fail-soft: never break the page on a freshness read
+        logger.debug("freshness caption unavailable: %s", _fr_err)
+
+    # ── F. 歷史狀態趨勢（最近 30 筆）────────────────────────────────────────
+    _snapshots: list = []
+    try:
+        _s2 = get_session()
+        _snapshots = get_snapshots_for_position(_s2, pos_id, limit=30)
+        _s2.close()
+    except Exception as _exc2:
+        logger.debug("Could not load snapshot history for pos_id=%d: %s", pos_id, _exc2)
+
+    if len(_snapshots) >= 2:
+        with st.expander(f"📈 狀態歷史（{len(_snapshots)} 筆快照）", expanded=False):
+            _render_snapshot_history(_snapshots)
+
+    # ── Freshness dates ──────────────────────────────────────────────────────
+    _chip_date = e.get("chip_latest_date")
+    _chip_label = f"籌碼 {_chip_date}" if _chip_date else "籌碼 無資料"
+
+    # ── K線及技術分析 ────────────────────────────────────────────────────────
     with st.expander("📈 K 線圖與技術分析（20/60/120 TD）", expanded=False):
         _render_p3a_kline_chart(e, sid, ta)
 
-    # ── 6. 籌碼與基本面 ──────────────────────────────────────────────────────
-    with st.expander("📊 籌碼與基本面", expanded=False):
+    # ── 籌碼與基本面 ────────────────────────────────────────────────────────
+    with st.expander(f"📊 籌碼與基本面（{_chip_label}）", expanded=False):
         _render_p3b_chip_fundamental(sid)
 
-    # ── 7. 買進時 vs 現在 ────────────────────────────────────────────────────
+    # ── 買進時 vs 現在 ──────────────────────────────────────────────────────
     with st.expander("🔄 買進時 vs 現在比較", expanded=False):
         _render_p3c_then_vs_now(e, sid)
 
-    # ── 8. 成交明細 + 原始 AI 交易計畫 ─────────────────────────────────────
+    # ── 成交明細 + 原始 AI 交易計畫 ─────────────────────────────────────────
     with st.expander("🧾 成交明細與原始 AI 交易計畫", expanded=False):
         # Trade executions
         try:
@@ -1536,6 +1671,69 @@ def _render_snapshot_only(snap: dict) -> None:
         "評分", f"{snap.get('total_score'):.1f}" if snap.get("total_score") else "—"
     )
     s3.metric("型態", snap.get("setup_type") or "—")
+
+
+def _render_snapshot_summary(snap: dict) -> None:
+    """E: Render a single PositionDailySnapshot dict as a compact summary."""
+    c1, c2, c3, c4 = st.columns(4)
+    cp = snap.get("current_price")
+    mwac = snap.get("avg_cost")
+    upct = snap.get("unrealized_pct")
+    dist_stop = snap.get("dist_stop_pct")
+    c1.metric("快照日股價", f"{float(cp):.2f}" if cp else "—")
+    c2.metric("均成本", f"{float(mwac):.2f}" if mwac else "—")
+    c3.metric(
+        "未實現損益",
+        f"{float(upct):+.1f}%" if upct is not None else "—",
+    )
+    c4.metric(
+        "距停損",
+        f"{float(dist_stop):+.1f}%" if dist_stop is not None else "—",
+    )
+
+    summary = snap.get("summary") or ""
+    if summary:
+        st.caption(summary)
+
+    risk = snap.get("risk_factors") or []
+    if risk:
+        st.markdown(
+            "**⚠️ 當日風險**： " + "；".join(r for r in risk if r),
+            unsafe_allow_html=False,
+        )
+
+    dq = snap.get("data_quality_status")
+    drv = snap.get("decision_rule_version")
+    st.caption(
+        f"資料品質：{dq or '—'}　規則版本：{drv or '—'}　運算時間：{snap.get('computed_at') or '—'}"
+    )
+
+
+def _render_snapshot_history(snapshots: list) -> None:
+    """F: Render a compact table of snapshot history (newest first)."""
+    import pandas as pd
+
+    rows = []
+    for s in snapshots:
+        cp = s.get("current_price")
+        upct = s.get("unrealized_pct")
+        dist_stop = s.get("dist_stop_pct")
+        rows.append(
+            {
+                "日期": s.get("snapshot_date", "—"),
+                "狀態": s.get("status_code", "—"),
+                "股價": f"{float(cp):.2f}" if cp else "—",
+                "損益%": f"{float(upct):+.1f}%" if upct is not None else "—",
+                "距停損%": (
+                    f"{float(dist_stop):+.1f}%" if dist_stop is not None else "—"
+                ),
+                "狀態變": "✓" if s.get("status_changed") else "",
+            }
+        )
+
+    if rows:
+        df = pd.DataFrame(rows)
+        st.dataframe(df, hide_index=True, use_container_width=True)
 
 
 def _render_p3b_chip_fundamental(sid: str) -> None:

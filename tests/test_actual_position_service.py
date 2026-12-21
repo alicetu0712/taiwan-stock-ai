@@ -147,9 +147,12 @@ class TestEnrichPositions:
         from src.services.actual_position_service import enrich_positions
 
         session = _make_session()
+        price_date = date.today() - timedelta(days=1)
         pos = _make_position(session, "2330", buy_price=100.0, shares=1000)
-        _add_price(session, "2330", date.today() - timedelta(days=1), 120.0)
-        enriched = enrich_positions(session, [pos])
+        _add_price(session, "2330", price_date, 120.0)
+        # Pass today=price_date so the reference "today" equals the price date.
+        # This makes the price exactly on the expected date regardless of wall-clock time.
+        enriched = enrich_positions(session, [pos], today=price_date)
         e = enriched[0]
         assert e["current_price"] == 120.0
         assert e["unrealized_pnl"] == pytest.approx(20000.0)

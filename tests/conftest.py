@@ -82,6 +82,77 @@ def _install_dotenv_sanitizer() -> None:
 _install_dotenv_sanitizer()
 _strip_production_secrets()  # strip anything already loaded before conftest
 
+
+# ---------------------------------------------------------------------------
+# Production-DB fail-closed guard (B/C/D test-safety requirement #2).
+#
+# The SQLite Isolation Guard (below) only covers sqlite3.connect. Production
+# uses Neon (PostgreSQL via psycopg2), which bypasses the SQLite guard entirely.
+# config.py resolves DATABASE_URL from .env (USE_NEON=true) at import time, so a
+# test that imports config + SQLAlchemy could open a live psycopg2 connection to
+# the production database. These two mechanisms close that gap:
+#
+#   1. _assert_no_production_db_url(): fail-closed abort of the ENTIRE test
+#      session if, after sanitization, DATABASE_URL / NEON_URL still point to a
+#      production host. Raised at conftest import time (before any test runs).
+#   2. _install_psycopg2_guard(): wraps psycopg2.connect so any attempt to open a
+#      connection whose DSN names a production host is blocked, even if a URL slips
+#      past #1. Localhost / embedded-postgres (CI) connections remain allowed.
+# ---------------------------------------------------------------------------
+_PROD_DB_HOST_PATTERNS = ("neon.tech",)
+_DB_URL_ENV_KEYS = ("DATABASE_URL", "NEON_URL")
+
+
+def _looks_like_production_db(value: str) -> bool:
+    v = (value or "").lower()
+    return any(pat in v for pat in _PROD_DB_HOST_PATTERNS)
+
+
+def _assert_no_production_db_url() -> None:
+    """Fail-closed: abort the test session if any prod DB URL survives sanitization."""
+    for _key in _DB_URL_ENV_KEYS:
+        _val = os.environ.get(_key, "")
+        if _looks_like_production_db(_val):
+            raise RuntimeError(
+                f"PRODUCTION-DB GUARD: {_key} points to a production host "
+                f"({', '.join(_PROD_DB_HOST_PATTERNS)}). Refusing to run tests "
+                "(fail-closed). Tests must never touch the production database."
+            )
+
+
+def _install_psycopg2_guard() -> None:
+    """Wrap psycopg2.connect to block connections to production hosts (fail-closed).
+
+    Idempotent. If psycopg2 is not installed, there is nothing to guard.
+    Non-production DSNs (localhost, 127.0.0.1, embedded-postgres) pass through.
+    """
+    try:
+        import psycopg2
+    except Exception:
+        return
+
+    if getattr(psycopg2.connect, "_prod_db_guarded", False):
+        return
+
+    _orig_connect = psycopg2.connect
+
+    def _guarded_pg_connect(*args, **kwargs):
+        dsn = args[0] if args else kwargs.get("dsn", "")
+        host = str(kwargs.get("host", ""))
+        if _looks_like_production_db(str(dsn)) or _looks_like_production_db(host):
+            raise RuntimeError(
+                "PRODUCTION-DB GUARD: blocked psycopg2 connection to a production "
+                f"host ({', '.join(_PROD_DB_HOST_PATTERNS)}) during tests (fail-closed)."
+            )
+        return _orig_connect(*args, **kwargs)
+
+    _guarded_pg_connect._prod_db_guarded = True  # type: ignore[attr-defined]
+    psycopg2.connect = _guarded_pg_connect
+
+
+_install_psycopg2_guard()
+_assert_no_production_db_url()
+
 from src.research.market_source_verification_s50 import (  # noqa: E402
     build_backfill_candidate_manifest,
     build_verified_historical_source_matrix,
@@ -656,6 +727,16 @@ def ci_guard_identity():
     Guard liveness check in _block_production_sqlite_paths.
     """
     return get_active_guard()
+
+
+@pytest.fixture()
+def prod_db_guard_api():
+    """Expose production-DB guard internals for PG tests (conftest is not importable)."""
+    return {
+        "looks_like_production_db": _looks_like_production_db,
+        "assert_no_production_db_url": _assert_no_production_db_url,
+        "host_patterns": _PROD_DB_HOST_PATTERNS,
+    }
 
 
 @pytest.fixture(scope="session", autouse=True)
