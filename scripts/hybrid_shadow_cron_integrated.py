@@ -169,6 +169,54 @@ def _alert(trade_date: date, alert_type: str, message: str) -> None:
         _log(f"[alert] ERROR recording {alert_type}: {exc}")
 
 
+def _start_caffeinate() -> Optional["subprocess.Popen[bytes]"]:
+    """
+    Launch `caffeinate -i -w <OUR_PID>` as a background process to prevent the
+    system from sleeping during the entire cron script execution.
+
+    The `-w <PID>` flag causes caffeinate to exit automatically when this
+    process exits — covering normal exit, exception, and SIGKILL.  caffeinate
+    never acquires a persistent power assertion; it disappears the moment we do.
+
+    Returns the Popen object (unused; kept only for diagnostics), or None when
+    caffeinate is not available (non-macOS or unit-test environment).
+    """
+    import shutil
+
+    if shutil.which("caffeinate") is None:
+        _log("[caffeinate] not found — sleep prevention skipped")
+        return None
+    try:
+        my_pid = os.getpid()
+        proc = subprocess.Popen(
+            ["caffeinate", "-i", "-w", str(my_pid)],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        _log(f"[caffeinate] started PID={proc.pid} watching parent PID={my_pid} (PreventUserIdleSystemSleep)")
+        return proc
+    except Exception as exc:
+        _log(f"[caffeinate] failed to start: {exc}")
+        return None
+
+
+def _log_power_source() -> None:
+    """Log whether the machine is on AC or battery at pipeline start."""
+    try:
+        r = subprocess.run(
+            ["pmset", "-g", "batt"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        for line in r.stdout.splitlines()[:3]:
+            stripped = line.strip()
+            if stripped:
+                _log(f"[power] {stripped}")
+    except Exception as exc:
+        _log(f"[power] pmset query failed: {exc}")
+
+
 def _load_neon_url_from_env_file() -> str:
     """Read NEON_URL from .env file without loading the whole environment."""
     env_file = Path(__file__).resolve().parent.parent / ".env"
@@ -913,6 +961,9 @@ def _cli() -> None:
         sys.exit(0)
 
     trigger_source = "manual" if sys.stdout.isatty() else "cron_scheduled"
+
+    _log_power_source()
+    _start_caffeinate()
 
     result = run_cron_pipeline(execute=args.execute, skip_backup=args.skip_backup)
 
