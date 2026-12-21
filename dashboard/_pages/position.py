@@ -276,19 +276,25 @@ def _compute_position_status(e: dict, ta: dict) -> dict:
         # "open" = price hit T1 but no exit records yet.
         # "T1 fully completed" cannot be asserted without explicit plan evidence — not shown.
         _has_partial = e.get("status") == "partially_closed"
-        _t1_label = "停利條件觸發（已有部分出場）" if _has_partial else "停利條件觸發（尚未部分出場）"
+        # C3 label: "partially_closed" only means DB exit records exist, NOT that those
+        # exits correspond to T1. Cannot assert T1 completion without plan attribution.
+        _t1_label = (
+            "T1 價格已觸及；有部分出場紀錄（未確認是否為 T1 出場）"
+            if _has_partial
+            else "T1 價格已觸及；尚無部分出場紀錄"
+        )
         _t1_summary = (
             (
                 f"第一停利 T1 {t1:.2f} 已達到（現價 {cp:.2f}）。"
                 + (
-                    "已有部分出場紀錄；剩餘持倉依原始計畫目標 T2。"
+                    "資料庫有部分出場紀錄，但無法確認是否為 T1 出場；剩餘持倉依原始計畫目標 T2。"
                     if _has_partial
                     else "尚無部分出場紀錄。依原始計畫可考慮部分出場，剩餘持倉目標 T2。"
                 )
             )
             if t1
             else (
-                "第一停利條件已達到（已有部分出場紀錄）。"
+                "第一停利條件已達到。有部分出場紀錄（未確認是否為 T1 出場）。"
                 if _has_partial
                 else "第一停利條件已達到。尚無部分出場紀錄。"
             )
@@ -1260,15 +1266,15 @@ def _render_actual_section() -> None:
 def _state_to_si(state) -> dict:
     """Convert PositionState dataclass to dict compatible with _render_position_verdict / _render_position_factors."""
     return {
-        "code":         state.code,
-        "label":        state.label,
-        "icon":         state.icon,
-        "color":        state.color,
-        "bg":           state.bg,
-        "summary":      state.summary,
-        "favorable":    state.favorable,
-        "risk":         state.risk,
-        "next_watch":   state.next_watch,
+        "code": state.code,
+        "label": state.label,
+        "icon": state.icon,
+        "color": state.color,
+        "bg": state.bg,
+        "summary": state.summary,
+        "favorable": state.favorable,
+        "risk": state.risk,
+        "next_watch": state.next_watch,
         "exit_trigger": state.exit_trigger,
     }
 
@@ -1301,7 +1307,12 @@ def _render_actual_position_detail(e: dict) -> None:
         logger.debug("Could not load prev_snapshot for pos_id=%d: %s", pos_id, _exc)
 
     # P2: use engine for state (8-state machine, calendar-aware freshness)
-    state = compute_position_state(e, ta=ta if ta.get("available") else None, today=today, prev_snapshot=prev_snapshot)
+    state = compute_position_state(
+        e,
+        ta=ta if ta.get("available") else None,
+        today=today,
+        prev_snapshot=prev_snapshot,
+    )
     si = _state_to_si(state)
 
     # ── A. 今日判斷與摘要 ─────────────────────────────────────────────────────
@@ -1345,7 +1356,9 @@ def _render_actual_position_detail(e: dict) -> None:
     if prev_snapshot:
         _sd = prev_snapshot.get("snapshot_date")
         if _sd:
-            _snap_latest_date = _sd if isinstance(_sd, date) else date.fromisoformat(str(_sd)[:10])
+            _snap_latest_date = (
+                _sd if isinstance(_sd, date) else date.fromisoformat(str(_sd)[:10])
+            )
     try:
         from dashboard.freshness import resolve_snapshot_freshness as _rsf
 
@@ -1384,7 +1397,7 @@ def _render_actual_position_detail(e: dict) -> None:
     _rev_label = f"月營收 {_rev_month}" if _rev_month else "月營收 無資料"
 
     # ── K線及技術分析 ────────────────────────────────────────────────────────
-    with st.expander(f"📈 K 線圖與技術分析（20/60/120 TD）", expanded=False):
+    with st.expander("📈 K 線圖與技術分析（20/60/120 TD）", expanded=False):
         _render_p3a_kline_chart(e, sid, ta)
 
     # ── 籌碼與基本面 ────────────────────────────────────────────────────────
@@ -1649,8 +1662,6 @@ def _render_snapshot_summary(snap: dict) -> None:
     mwac = snap.get("avg_cost")
     upct = snap.get("unrealized_pct")
     dist_stop = snap.get("dist_stop_pct")
-    code = snap.get("status_code", "—")
-
     c1.metric("快照日股價", f"{float(cp):.2f}" if cp else "—")
     c2.metric("均成本", f"{float(mwac):.2f}" if mwac else "—")
     c3.metric(
@@ -1675,7 +1686,9 @@ def _render_snapshot_summary(snap: dict) -> None:
 
     dq = snap.get("data_quality_status")
     drv = snap.get("decision_rule_version")
-    st.caption(f"資料品質：{dq or '—'}　規則版本：{drv or '—'}　運算時間：{snap.get('computed_at') or '—'}")
+    st.caption(
+        f"資料品質：{dq or '—'}　規則版本：{drv or '—'}　運算時間：{snap.get('computed_at') or '—'}"
+    )
 
 
 def _render_snapshot_history(snapshots: list) -> None:
@@ -1687,14 +1700,18 @@ def _render_snapshot_history(snapshots: list) -> None:
         cp = s.get("current_price")
         upct = s.get("unrealized_pct")
         dist_stop = s.get("dist_stop_pct")
-        rows.append({
-            "日期": s.get("snapshot_date", "—"),
-            "狀態": s.get("status_code", "—"),
-            "股價": f"{float(cp):.2f}" if cp else "—",
-            "損益%": f"{float(upct):+.1f}%" if upct is not None else "—",
-            "距停損%": f"{float(dist_stop):+.1f}%" if dist_stop is not None else "—",
-            "狀態變": "✓" if s.get("status_changed") else "",
-        })
+        rows.append(
+            {
+                "日期": s.get("snapshot_date", "—"),
+                "狀態": s.get("status_code", "—"),
+                "股價": f"{float(cp):.2f}" if cp else "—",
+                "損益%": f"{float(upct):+.1f}%" if upct is not None else "—",
+                "距停損%": (
+                    f"{float(dist_stop):+.1f}%" if dist_stop is not None else "—"
+                ),
+                "狀態變": "✓" if s.get("status_changed") else "",
+            }
+        )
 
     if rows:
         df = pd.DataFrame(rows)

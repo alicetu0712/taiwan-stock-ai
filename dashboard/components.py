@@ -11,14 +11,15 @@ DESIGN CONSTRAINTS:
 
 from __future__ import annotations
 
-from datetime import date as _date, datetime as _datetime
+from datetime import date as _date
+from datetime import datetime as _datetime
 from typing import Literal
 
 import streamlit as st
 
 # ── Snapshot freshness configuration ────────────────────────────────────────
 # Configurable schedule window for daily position snapshot cron.
-SNAPSHOT_SCHEDULE_START: tuple[int, int] = (16, 30)   # (hour, minute) CST
+SNAPSHOT_SCHEDULE_START: tuple[int, int] = (16, 30)  # (hour, minute) CST
 SNAPSHOT_SCHEDULE_COMPLETE: tuple[int, int] = (17, 30)  # (hour, minute) CST
 
 SnapshotFreshnessState = Literal[
@@ -88,12 +89,9 @@ def snapshot_freshness_state(
 
     if not is_trading_day:
         # Non-trading day — but a prior trading day's snapshot may still be missing.
-        if (
-            last_expected_trading_day is not None
-            and (
-                latest_snapshot_date is None
-                or latest_snapshot_date < last_expected_trading_day
-            )
+        if last_expected_trading_day is not None and (
+            latest_snapshot_date is None
+            or latest_snapshot_date < last_expected_trading_day
         ):
             exp = last_expected_trading_day.strftime("%Y-%m-%d")
             last_str = (
@@ -140,6 +138,7 @@ def snapshot_freshness_state(
         "waiting_or_running_unconfirmed",
         "⏳ 等待排程或執行中（無法確認；今日尚無 ExecutionLog 完成紀錄）",
     )
+
 
 _CSS_INJECTED = False
 

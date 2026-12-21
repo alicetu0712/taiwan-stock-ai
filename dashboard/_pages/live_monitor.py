@@ -537,7 +537,9 @@ def _live_cards(
                 pass
 
 
-def _live_actual_cards(enriched_positions: list, market_map: dict, interval: int = 10) -> None:
+def _live_actual_cards(
+    enriched_positions: list, market_map: dict, interval: int = 10
+) -> None:
     """
     P5: Intraday monitoring cards for all ACTUAL open positions.
     Uses fetch_intraday + compute_position_state; shows stop/T1/T2 warnings.
@@ -546,7 +548,11 @@ def _live_actual_cards(enriched_positions: list, market_map: dict, interval: int
     import zoneinfo
     from datetime import datetime
 
-    from src.collectors.intraday_collector import best_price, fetch_intraday, quote_date_status
+    from src.collectors.intraday_collector import (
+        best_price,
+        fetch_intraday,
+        quote_date_status,
+    )
     from src.services.position_analysis_engine import Code, compute_position_state
 
     if not enriched_positions:
@@ -579,7 +585,12 @@ def _live_actual_cards(enriched_positions: list, market_map: dict, interval: int
         state = compute_position_state(pos)
 
         # Choose background color based on severity
-        _ALERT_CODES = {Code.STOP_TRIGGERED, Code.AT_T2, Code.AT_T1, Code.ELEVATED_ALERT}
+        _ALERT_CODES = {
+            Code.STOP_TRIGGERED,
+            Code.AT_T2,
+            Code.AT_T1,
+            Code.ELEVATED_ALERT,
+        }
         is_alert = state.code in _ALERT_CODES
 
         with cols[idx % 2]:
@@ -652,11 +663,7 @@ def page_live_monitor(sel_date: date) -> None:
         if _ap_rows:
             _actual_positions = enrich_positions_full(_as, _ap_rows)
             _ap_stock_ids = [e["stock_id"] for e in _actual_positions]
-            _stk_rows = (
-                _as.query(Stock)
-                .filter(Stock.stock_id.in_(_ap_stock_ids))
-                .all()
-            )
+            _stk_rows = _as.query(Stock).filter(Stock.stock_id.in_(_ap_stock_ids)).all()
             _actual_market_map = {s.stock_id: s.market for s in _stk_rows}
         _as.close()
     except Exception as _exc:
@@ -664,7 +671,9 @@ def page_live_monitor(sel_date: date) -> None:
 
     if _actual_positions:
         st.markdown("#### 💼 持倉盤中監控（ACTUAL 開倉）")
-        st.caption("即時確認停損 / 停利條件是否觸發。停損條件觸發不等於自動成交，需您自行操作。")
+        st.caption(
+            "即時確認停損 / 停利條件是否觸發。停損條件觸發不等於自動成交，需您自行操作。"
+        )
 
         # Snapshot freshness (shared resolver — identical logic to 我的持股 page, C2).
         try:
@@ -709,7 +718,9 @@ def page_live_monitor(sel_date: date) -> None:
 
         @st.fragment(run_every=f"{ap_refresh}s")
         def _actual_auto_refresh():
-            _live_actual_cards(_actual_positions, _actual_market_map, interval=ap_refresh)
+            _live_actual_cards(
+                _actual_positions, _actual_market_map, interval=ap_refresh
+            )
 
         _actual_auto_refresh()
 

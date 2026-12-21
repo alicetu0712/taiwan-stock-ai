@@ -19,7 +19,8 @@ Design:
 from __future__ import annotations
 
 import logging
-from datetime import date as _date, datetime as _datetime
+from datetime import date as _date
+from datetime import datetime as _datetime
 from zoneinfo import ZoneInfo as _ZoneInfo
 
 from dashboard.components import snapshot_freshness_state

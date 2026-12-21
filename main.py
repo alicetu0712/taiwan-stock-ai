@@ -744,12 +744,11 @@ def run_pipeline(trade_date: date = None, dry_run: bool = False, force: bool = F
         #     instead of N×5 per-stock calls.
         _dq_guard_ok = False  # True only after successful guard run
         try:
-            from src.services.data_quality_guard import (
-                EFFECTIVE_DATE as _DQ_EFFECTIVE,
-                DQ_GUARD_VERSION as _DQ_VER,
-                get_trading_calendar_from_db,
-            )
             from sqlalchemy import text as _dq_text
+
+            from src.services.data_quality_guard import DQ_GUARD_VERSION as _DQ_VER
+            from src.services.data_quality_guard import EFFECTIVE_DATE as _DQ_EFFECTIVE
+            from src.services.data_quality_guard import get_trading_calendar_from_db
 
             if trade_date >= _DQ_EFFECTIVE:
                 # Query 1: trading calendar

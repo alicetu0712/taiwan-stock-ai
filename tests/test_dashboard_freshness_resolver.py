@@ -9,6 +9,7 @@ raised and defaulted every day to cannot_confirm).
 No production DB is used: ExecutionLog reads go through a passed-in session=None or
 an in-memory session, and the calendar is a pure in-process computation.
 """
+
 from __future__ import annotations
 
 from datetime import date, datetime
@@ -75,16 +76,22 @@ class TestResolverWithExecLog:
     def _mem_session_with_execlog(self, status: str, d: date):
         from sqlalchemy import create_engine
         from sqlalchemy.orm import sessionmaker
+
         from src.database import Base, ExecutionLog
 
         engine = create_engine("sqlite:///:memory:", future=True)
         Base.metadata.create_all(engine)
         s = sessionmaker(bind=engine, future=True)()
-        s.add(ExecutionLog(
-            date=d, start_time=datetime(d.year, d.month, d.day, 16, 30),
-            status=status, total_stocks=648, qualified_stocks=1,
-            recommended_stocks=0,
-        ))
+        s.add(
+            ExecutionLog(
+                date=d,
+                start_time=datetime(d.year, d.month, d.day, 16, 30),
+                status=status,
+                total_stocks=648,
+                qualified_stocks=1,
+                recommended_stocks=0,
+            )
+        )
         s.commit()
         return s
 
@@ -93,7 +100,9 @@ class TestResolverWithExecLog:
         s = self._mem_session_with_execlog("failed", d)
         try:
             state, _ = resolve_snapshot_freshness(
-                latest_snapshot_date=None, today=d, session=s,
+                latest_snapshot_date=None,
+                today=d,
+                session=s,
                 now_taiwan=datetime(2026, 12, 17, 17, 0, tzinfo=CST),
             )
             assert state == "scheduler_failed"
@@ -105,7 +114,9 @@ class TestResolverWithExecLog:
         s = self._mem_session_with_execlog("success", d)
         try:
             state, _ = resolve_snapshot_freshness(
-                latest_snapshot_date=None, today=d, session=s,
+                latest_snapshot_date=None,
+                today=d,
+                session=s,
                 now_taiwan=datetime(2026, 12, 17, 18, 0, tzinfo=CST),
             )
             assert state == "snapshot_not_updated"
@@ -117,7 +128,9 @@ class TestResolverWithExecLog:
         s = self._mem_session_with_execlog("success", d)
         try:
             state, _ = resolve_snapshot_freshness(
-                latest_snapshot_date=d, today=d, session=s,
+                latest_snapshot_date=d,
+                today=d,
+                session=s,
                 now_taiwan=datetime(2026, 12, 17, 18, 0, tzinfo=CST),
             )
             assert state == "snapshot_updated"

@@ -52,10 +52,21 @@ class TestReadAfterCommit:
 
         # Main-pipeline session writes current-day price + an open position, commits.
         main_s = SM()
-        main_s.add(DailyPrice(stock_id="2412", date=date(2026, 12, 17),
-                              close=171.0, volume=11004.0))
-        main_s.add(ActualPosition(stock_id="2412", status="open", signal_source="MANUAL", open_date=date(2026, 12, 16),
-                                  remaining_shares=60, avg_cost_per_share=174.47))
+        main_s.add(
+            DailyPrice(
+                stock_id="2412", date=date(2026, 12, 17), close=171.0, volume=11004.0
+            )
+        )
+        main_s.add(
+            ActualPosition(
+                stock_id="2412",
+                status="open",
+                signal_source="MANUAL",
+                open_date=date(2026, 12, 16),
+                remaining_shares=60,
+                avg_cost_per_share=174.47,
+            )
+        )
         main_s.commit()
         main_s.close()
 
@@ -69,8 +80,9 @@ class TestReadAfterCommit:
             )
             price = (
                 snap_s.query(DailyPrice)
-                .filter(DailyPrice.stock_id == "2412",
-                        DailyPrice.date == date(2026, 12, 17))
+                .filter(
+                    DailyPrice.stock_id == "2412", DailyPrice.date == date(2026, 12, 17)
+                )
                 .one()
             )
             assert len(positions) == 1
@@ -87,8 +99,16 @@ class TestReadAfterCommit:
         SM = _sessionmaker(engine)
 
         main_s = SM()
-        main_s.add(ActualPosition(stock_id="2330", status="open", signal_source="MANUAL", open_date=date(2026, 12, 16),
-                                  remaining_shares=10, avg_cost_per_share=2000.0))
+        main_s.add(
+            ActualPosition(
+                stock_id="2330",
+                status="open",
+                signal_source="MANUAL",
+                open_date=date(2026, 12, 16),
+                remaining_shares=10,
+                avg_cost_per_share=2000.0,
+            )
+        )
         # NOTE: no commit.
 
         snap_s = SM()
@@ -127,23 +147,42 @@ class TestFailureIsolation:
 
         # Main session with real work pending (stands in for Step 10/11 writes).
         main_s = SM()
-        main_s.add(ActualPosition(stock_id="2412", status="open", signal_source="MANUAL", open_date=date(2026, 12, 16),
-                                  remaining_shares=60, avg_cost_per_share=174.47))
+        main_s.add(
+            ActualPosition(
+                stock_id="2412",
+                status="open",
+                signal_source="MANUAL",
+                open_date=date(2026, 12, 16),
+                remaining_shares=60,
+                avg_cost_per_share=174.47,
+            )
+        )
         main_s.commit()
 
-        enriched = [{
-            "id": 1, "stock_id": "2412", "current_price": 171.0,
-            "ma20": 165.8, "ma60": 157.1, "effective_stop": 164.07,
-            "effective_t1": 183.03, "effective_t2": 192.0, "price_stale": False,
-        }]
+        enriched = [
+            {
+                "id": 1,
+                "stock_id": "2412",
+                "current_price": 171.0,
+                "ma20": 165.8,
+                "ma60": 157.1,
+                "effective_stop": 164.07,
+                "effective_t1": 183.03,
+                "effective_t2": 192.0,
+                "price_stale": False,
+            }
+        ]
 
         # ---- Step 9j pattern: independent session, fail-soft + rollback + close ----
         snap_s = SM()
         snap_failed = False
         try:
-            res = record_daily_snapshots(snap_s, enriched,
-                                         snapshot_date=date(2026, 12, 17),
-                                         today=date(2026, 12, 17))
+            res = record_daily_snapshots(
+                snap_s,
+                enriched,
+                snapshot_date=date(2026, 12, 17),
+                today=date(2026, 12, 17),
+            )
             # Missing table → fail-soft counts the failure (no re-raise).
             assert res["failed"] == 1
             snap_s.commit()  # may raise PendingRollback on a real aborted tx
@@ -154,11 +193,20 @@ class TestFailureIsolation:
             snap_s.close()
 
         # The main session is unaffected: it can still query and commit new work.
-        main_s.add(ActualPosition(stock_id="2330", status="open", signal_source="MANUAL", open_date=date(2026, 12, 16),
-                                  remaining_shares=5, avg_cost_per_share=2090.0))
+        main_s.add(
+            ActualPosition(
+                stock_id="2330",
+                status="open",
+                signal_source="MANUAL",
+                open_date=date(2026, 12, 16),
+                remaining_shares=5,
+                avg_cost_per_share=2090.0,
+            )
+        )
         main_s.commit()
-        count = main_s.query(ActualPosition).filter(
-            ActualPosition.status == "open").count()
+        count = (
+            main_s.query(ActualPosition).filter(ActualPosition.status == "open").count()
+        )
         assert count == 2  # both the pre- and post-9j inserts survived
         main_s.close()
         # snap_failed may be True or False depending on driver; either way main is clean.
@@ -172,8 +220,17 @@ class TestFailureIsolation:
 
         # Seed one position so a duplicate PK insert triggers IntegrityError.
         seed = SM()
-        seed.add(ActualPosition(id=1, stock_id="2412", status="open", signal_source="MANUAL", open_date=date(2026, 12, 16),
-                                remaining_shares=60, avg_cost_per_share=174.47))
+        seed.add(
+            ActualPosition(
+                id=1,
+                stock_id="2412",
+                status="open",
+                signal_source="MANUAL",
+                open_date=date(2026, 12, 16),
+                remaining_shares=60,
+                avg_cost_per_share=174.47,
+            )
+        )
         seed.commit()
         seed.close()
 
@@ -181,8 +238,17 @@ class TestFailureIsolation:
         snap_s = SM()
         try:
             # Force a PK collision on the snapshot session.
-            snap_s.add(ActualPosition(id=1, stock_id="DUP", status="open", signal_source="MANUAL", open_date=date(2026, 12, 16),
-                                      remaining_shares=1, avg_cost_per_share=1.0))
+            snap_s.add(
+                ActualPosition(
+                    id=1,
+                    stock_id="DUP",
+                    status="open",
+                    signal_source="MANUAL",
+                    open_date=date(2026, 12, 16),
+                    remaining_shares=1,
+                    avg_cost_per_share=1.0,
+                )
+            )
             with pytest.raises(Exception):
                 snap_s.commit()
             snap_s.rollback()
@@ -190,8 +256,17 @@ class TestFailureIsolation:
             snap_s.close()
 
         # Main session still works after the snapshot session's failure+rollback.
-        main_s.add(ActualPosition(id=2, stock_id="2330", status="open", signal_source="MANUAL", open_date=date(2026, 12, 16),
-                                  remaining_shares=5, avg_cost_per_share=2090.0))
+        main_s.add(
+            ActualPosition(
+                id=2,
+                stock_id="2330",
+                status="open",
+                signal_source="MANUAL",
+                open_date=date(2026, 12, 16),
+                remaining_shares=5,
+                avg_cost_per_share=2090.0,
+            )
+        )
         main_s.commit()
         assert main_s.query(ActualPosition).count() == 2
         main_s.close()

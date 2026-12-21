@@ -28,15 +28,15 @@ import pytest
 class TestEnvSanitization:
     def test_PG01_neon_url_absent_after_conftest(self, prod_db_guard_api):
         looks_prod = prod_db_guard_api["looks_like_production_db"]
-        assert not looks_prod(os.environ.get("NEON_URL", "")), (
-            "NEON_URL still points to a production host after conftest sanitization."
-        )
+        assert not looks_prod(
+            os.environ.get("NEON_URL", "")
+        ), "NEON_URL still points to a production host after conftest sanitization."
 
     def test_PG02_database_url_not_production(self, prod_db_guard_api):
         looks_prod = prod_db_guard_api["looks_like_production_db"]
-        assert not looks_prod(os.environ.get("DATABASE_URL", "")), (
-            "DATABASE_URL still points to a production host after conftest sanitization."
-        )
+        assert not looks_prod(
+            os.environ.get("DATABASE_URL", "")
+        ), "DATABASE_URL still points to a production host after conftest sanitization."
 
     def test_PG03_assert_guard_raises_on_injected_prod_url(
         self, monkeypatch, prod_db_guard_api
@@ -58,13 +58,14 @@ class TestDotenvLoadStaysClean:
 
         monkeypatch.setenv("USE_NEON", "true")
         monkeypatch.setenv("NEON_URL", "postgresql://u:p@ep-xyz.neon.tech/db")
-        assert getattr(dotenv.load_dotenv, "_secrets_sanitized", False), (
-            "dotenv.load_dotenv is not the sanitizing wrapper installed by conftest."
-        )
+        assert getattr(
+            dotenv.load_dotenv, "_secrets_sanitized", False
+        ), "dotenv.load_dotenv is not the sanitizing wrapper installed by conftest."
         dotenv.load_dotenv()
-        assert os.environ.get("NEON_URL") in (None, ""), (
-            "NEON_URL leaked into os.environ after a sanitized load_dotenv()."
-        )
+        assert os.environ.get("NEON_URL") in (
+            None,
+            "",
+        ), "NEON_URL leaked into os.environ after a sanitized load_dotenv()."
 
     def test_PG05_config_resolves_to_non_production(
         self, monkeypatch, prod_db_guard_api
@@ -78,9 +79,9 @@ class TestDotenvLoadStaysClean:
 
         importlib.reload(config)
         looks_prod = prod_db_guard_api["looks_like_production_db"]
-        assert not looks_prod(config.DATABASE_URL), (
-            f"config.DATABASE_URL resolved to a production host: {config.DATABASE_URL!r}"
-        )
+        assert not looks_prod(
+            config.DATABASE_URL
+        ), f"config.DATABASE_URL resolved to a production host: {config.DATABASE_URL!r}"
 
 
 # ---------------------------------------------------------------------------
@@ -89,9 +90,9 @@ class TestDotenvLoadStaysClean:
 class TestPsycopg2Guard:
     def test_PG06_psycopg2_connect_to_neon_blocked(self):
         psycopg2 = pytest.importorskip("psycopg2")
-        assert getattr(psycopg2.connect, "_prod_db_guarded", False), (
-            "psycopg2.connect is not the guarded wrapper installed by conftest."
-        )
+        assert getattr(
+            psycopg2.connect, "_prod_db_guarded", False
+        ), "psycopg2.connect is not the guarded wrapper installed by conftest."
         with pytest.raises(RuntimeError, match="PRODUCTION-DB GUARD"):
             psycopg2.connect("postgresql://u:p@ep-xyz.neon.tech/db")
 

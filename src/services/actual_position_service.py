@@ -3,23 +3,116 @@ actual_position_service.py — ACTUAL 持倉輔助服務（唯讀）
 
 此模組只做計算與查詢，不寫入資料（寫入全透過 trade_service）。
 重用 daily_prices 表取得最新可用股價；不建立額外行情抓取流程。
+
+Freshness policy（v2）:
+  - 股價：依交易日曆計算「今日應有資料日」，優先使用交易日曆而非固定 N 天。
+    盤後 (≥16:30 CST)：today 若為交易日則應有今日收盤；otherwise prev_trading_day。
+    盤中 (<16:30)：expected = prev_trading_day(today)。
+  - 法人資料：institutional_data 為 T+1 公布，expected = prev_trading_day(today)。
+  - 月營收：每月 10 日前公布上月資料，staleness = 若最新已公布月份距 today > 45 天。
+  - 財務季報：每季公布，staleness = 若最新已公布期間距 today > 100 天。
+  - AnalysisResult：明確標記日期，不再以 "今日分析" 展示。
 """
 
-from datetime import date, timedelta
+import logging
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 
-_STALE_THRESHOLD_DAYS = 5  # 超過此天數視為股價資料過期（含週末）
+logger = logging.getLogger(__name__)
+
+# ── Freshness helpers ──────────────────────────────────────────────────────────
+
+_MARKET_CLOSE_HOUR_CST = 16
+_MARKET_CLOSE_MINUTE_CST = 30
 
 
-def get_latest_price(session, stock_id: str):
+def _expected_price_date(today: date) -> date:
+    """
+    Return the date on which daily close data should exist in Neon.
+    Before 16:30 CST: previous trading day.
+    After 16:30 CST: today if trading day, else previous trading day.
+    """
+    try:
+        import zoneinfo
+
+        from src.core.trading_calendar import TaiwanTradingCalendar, prev_trading_day
+
+        cal = TaiwanTradingCalendar()
+        now_cst = datetime.now(zoneinfo.ZoneInfo("Asia/Taipei"))
+        post_close = now_cst.hour > _MARKET_CLOSE_HOUR_CST or (
+            now_cst.hour == _MARKET_CLOSE_HOUR_CST
+            and now_cst.minute >= _MARKET_CLOSE_MINUTE_CST
+        )
+        if post_close and cal.is_trading_day(today):
+            return today
+        return prev_trading_day(today)
+    except Exception:
+        return today - timedelta(days=1)
+
+
+def _is_price_stale(price_date: date | None, today: date) -> bool | None:
+    """
+    True = stale, False = fresh, None = no data.
+    Uses trading-calendar-aware expected date instead of fixed 5-day window.
+    """
+    if price_date is None:
+        return None
+    expected = _expected_price_date(today)
+    return price_date < expected
+
+
+def _chip_expected_date(today: date) -> date:
+    """Institutional data (chip) published T+1; expected = prev_trading_day."""
+    try:
+        from src.core.trading_calendar import prev_trading_day
+
+        return prev_trading_day(today)
+    except Exception:
+        return today - timedelta(days=1)
+
+
+def _chip_stale(chip_date: date | None, today: date) -> bool:
+    """True if chip data is older than expected T+1 date."""
+    if chip_date is None:
+        return True
+    return chip_date < _chip_expected_date(today)
+
+
+def _revenue_stale(rev_year: int | None, rev_month: int | None, today: date) -> bool:
+    """True if latest revenue report is more than 45 days old."""
+    if rev_year is None or rev_month is None:
+        return True
+    import calendar
+
+    last_day = calendar.monthrange(rev_year, rev_month)[1]
+    report_month_end = date(rev_year, rev_month, last_day)
+    return (today - report_month_end).days > 45
+
+
+def _fin_stale(fin_year: int | None, fin_quarter: int | None, today: date) -> bool:
+    """True if latest financial report is more than 100 days old."""
+    if fin_year is None or fin_quarter is None:
+        return True
+    quarter_end_month = fin_quarter * 3
+    import calendar
+
+    last_day = calendar.monthrange(fin_year, quarter_end_month)[1]
+    quarter_end = date(fin_year, quarter_end_month, last_day)
+    return (today - quarter_end).days > 100
+
+
+def get_latest_price(session, stock_id: str, today: date | None = None):
     """
     從 daily_prices 取得指定股票最新收盤價。
     回傳 (close: float | None, price_date: date | None, age_days: int | None)
 
     age_days 為 None 表示完全無資料。
-    age_days > _STALE_THRESHOLD_DAYS 表示資料可能過期，呼叫方應警示。
+    Staleness 依交易日曆判定（see _is_price_stale）。
     """
     from src.database import DailyPrice
+
+    if today is None:
+        today = date.today()
 
     row = (
         session.query(DailyPrice)
@@ -29,7 +122,7 @@ def get_latest_price(session, stock_id: str):
     )
     if row is None:
         return None, None, None
-    age = (date.today() - row.date).days
+    age = (today - row.date).days
     return row.close, row.date, age
 
 
@@ -47,18 +140,22 @@ def calc_unrealized_pnl(
     return (cp - avg_cost_per_share) * remaining_shares
 
 
-def enrich_positions(session, positions) -> list:
+def enrich_positions(session, positions, today: date | None = None) -> list:
     """
     給定 ActualPosition list，加入最新股價、未實現損益與資料新鮮度。
     回傳 list of dict（純 Python 型別，可供 st.cache_data 序列化）。
 
-    price_stale=True：age_days > _STALE_THRESHOLD_DAYS，
-      此時 unrealized_pnl 僅供參考，不應視為即時市值。
+    price_stale=True：依交易日曆判定過期（非固定 5 天）。
     price_stale=None：完全無資料。
     """
+    if today is None:
+        today = date.today()
+
     result = []
     for pos in positions:
-        price, price_date, age_days = get_latest_price(session, pos.stock_id)
+        price, price_date, age_days = get_latest_price(
+            session, pos.stock_id, today=today
+        )
 
         unrealized_pnl = None
         unrealized_pct = None
@@ -71,11 +168,8 @@ def enrich_positions(session, positions) -> list:
             if avg > 0:
                 unrealized_pct = (price - avg) / avg * 100
 
-        # None = no data at all; True/False = data exists, stale or fresh
-        if age_days is None:
-            price_stale = None
-        else:
-            price_stale = age_days > _STALE_THRESHOLD_DAYS
+        # Calendar-aware stale check
+        price_stale = _is_price_stale(price_date, today)
 
         result.append(
             {
@@ -232,22 +326,106 @@ _STATUS_LABEL: dict = {
 }
 
 
+def _get_batch_freshness(session, stock_ids: list, today: date) -> dict:
+    """
+    Batch load chip/revenue/fin latest dates for freshness display.
+    Returns {stock_id: {chip_date, chip_stale, rev_year, rev_month, rev_stale,
+                        fin_year, fin_quarter, fin_stale}}
+    """
+    from sqlalchemy import text as _t
+
+    result = {sid: {} for sid in stock_ids}
+    if not stock_ids:
+        return result
+
+    placeholders = ", ".join(f":sid{i}" for i in range(len(stock_ids)))
+    bind = {f"sid{i}": sid for i, sid in enumerate(stock_ids)}
+
+    # Chip: latest date per stock
+    try:
+        chip_rows = session.execute(
+            _t(
+                f"SELECT stock_id, MAX(date) AS latest_date "
+                f"FROM institutional_data WHERE stock_id IN ({placeholders}) "
+                f"GROUP BY stock_id"
+            ),
+            bind,
+        ).fetchall()
+        for r in chip_rows:
+            sid, d = r[0], r[1]
+            if sid in result:
+                result[sid]["chip_date"] = d
+                result[sid]["chip_stale"] = _chip_stale(d, today)
+                result[sid]["chip_latest_date"] = str(d) if d else None
+    except Exception as exc:
+        logger.debug("batch chip freshness failed: %s", exc)
+
+    # Revenue: latest (year, month) per stock
+    try:
+        rev_rows = session.execute(
+            _t(
+                f"SELECT stock_id, year, month FROM monthly_revenue "
+                f"WHERE stock_id IN ({placeholders}) "
+                f"ORDER BY stock_id, year DESC, month DESC"
+            ),
+            bind,
+        ).fetchall()
+        seen = set()
+        for r in rev_rows:
+            sid, yr, mo = r[0], r[1], r[2]
+            if sid not in seen and sid in result:
+                seen.add(sid)
+                result[sid]["rev_year"] = yr
+                result[sid]["rev_month"] = mo
+                result[sid]["rev_stale"] = _revenue_stale(yr, mo, today)
+                result[sid]["rev_latest_month"] = (
+                    f"{yr}-{mo:02d}" if yr and mo else None
+                )
+    except Exception as exc:
+        logger.debug("batch rev freshness failed: %s", exc)
+
+    # Financials: latest (year, quarter) per stock
+    try:
+        fin_rows = session.execute(
+            _t(
+                f"SELECT stock_id, year, quarter FROM financial_quarters "
+                f"WHERE stock_id IN ({placeholders}) "
+                f"ORDER BY stock_id, year DESC, quarter DESC"
+            ),
+            bind,
+        ).fetchall()
+        seen_f = set()
+        for r in fin_rows:
+            sid, yr, q = r[0], r[1], r[2]
+            if sid not in seen_f and sid in result:
+                seen_f.add(sid)
+                result[sid]["fin_year"] = yr
+                result[sid]["fin_quarter"] = q
+                result[sid]["fin_stale"] = _fin_stale(yr, q, today)
+                result[sid]["fin_latest_period"] = f"{yr} Q{q}" if yr and q else None
+    except Exception as exc:
+        logger.debug("batch fin freshness failed: %s", exc)
+
+    return result
+
+
 def enrich_positions_full(session, positions, today: date | None = None) -> list:
     """
     Extended enrichment: adds MA20/MA60, holding TD, today rec status,
-    white-label status. Batch queries all data at once.
+    white-label status, and data freshness metadata. Batch queries all data.
     """
     import json
 
     if today is None:
         today = date.today()
 
-    base = enrich_positions(session, positions)
+    base = enrich_positions(session, positions, today=today)
     stock_ids = [e["stock_id"] for e in base]
     if not stock_ids:
         return base
 
     ma_map = get_batch_ma(session, stock_ids, today)
+    freshness_map = _get_batch_freshness(session, stock_ids, today)
 
     from src.database import Recommendation
 
@@ -273,6 +451,7 @@ def enrich_positions_full(session, positions, today: date | None = None) -> list
 
         holding_td = calc_holding_td(open_date, today)
         ma_data = ma_map.get(sid, {})
+        fresh = freshness_map.get(sid, {})
         in_rec = sid in today_rec_set
 
         snap = None
@@ -290,6 +469,15 @@ def enrich_positions_full(session, positions, today: date | None = None) -> list
         e["ma60_valid"] = ma_data.get("ma60_valid", False)
         e["is_in_today_rec"] = in_rec
         e["original_plan"] = snap
+
+        # Freshness metadata for UI display
+        e["chip_latest_date"] = fresh.get("chip_latest_date")
+        e["chip_stale"] = fresh.get("chip_stale", True)
+        e["rev_latest_month"] = fresh.get("rev_latest_month")
+        e["rev_stale"] = fresh.get("rev_stale", True)
+        e["fin_latest_period"] = fresh.get("fin_latest_period")
+        e["fin_stale"] = fresh.get("fin_stale", True)
+        e["expected_price_date"] = str(_expected_price_date(today))
 
         t1 = e.get("target_price") or (snap.get("target1") if snap else None)
         t2 = snap.get("target2") if snap else None
