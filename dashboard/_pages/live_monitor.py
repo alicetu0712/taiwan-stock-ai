@@ -537,6 +537,71 @@ def _live_cards(
                 pass
 
 
+def _live_actual_cards(enriched_positions: list, market_map: dict, interval: int = 10) -> None:
+    """
+    P5: Intraday monitoring cards for all ACTUAL open positions.
+    Uses fetch_intraday + compute_position_state; shows stop/T1/T2 warnings.
+    Does NOT write to DB; read-only intraday display.
+    """
+    import zoneinfo
+    from datetime import datetime
+
+    from src.collectors.intraday_collector import best_price, fetch_intraday, quote_date_status
+    from src.services.position_analysis_engine import Code, compute_position_state
+
+    if not enriched_positions:
+        st.caption("無開倉持倉")
+        return
+
+    stock_ids = [e["stock_id"] for e in enriched_positions]
+    quotes = fetch_intraday(stock_ids, market_map=market_map)
+
+    now_cst = datetime.now(zoneinfo.ZoneInfo("Asia/Taipei")).strftime("%H:%M:%S")
+    st.caption(f"最後更新：{now_cst}　每 {interval} 秒自動刷新")
+
+    cols = st.columns(2)
+    for idx, e in enumerate(enriched_positions):
+        sid = e["stock_id"]
+        name = e.get("stock_name", sid)
+        quote = quotes.get(sid)
+        cur_price = best_price(quote) if quote else None
+        date_status = quote_date_status(quote) if quote else "unknown"
+
+        # Merge intraday price into enriched dict (non-destructive copy)
+        pos = dict(e)
+        if cur_price is not None and date_status == "valid":
+            pos["current_price"] = cur_price
+            pos["price_stale"] = False
+        elif cur_price is not None:
+            pos["current_price"] = cur_price
+            pos["price_stale"] = True  # date unknown — treat as potentially stale
+
+        state = compute_position_state(pos)
+
+        # Choose background color based on severity
+        _ALERT_CODES = {Code.STOP_TRIGGERED, Code.AT_T2, Code.AT_T1, Code.ELEVATED_ALERT}
+        is_alert = state.code in _ALERT_CODES
+
+        with cols[idx % 2]:
+            border_color = state.color if is_alert else "#e0e0e0"
+            st.markdown(
+                f'<div style="border:2px solid {border_color};border-radius:8px;'
+                f'padding:10px 12px;margin-bottom:8px;background:{state.bg}">'
+                f'<div style="font-weight:700;font-size:0.9rem">{name}（{sid}）</div>'
+                f'<div style="font-size:0.8rem;color:{state.color};margin-top:4px">'
+                f"{state.icon} {state.label}</div>"
+                f'<div style="font-size:0.78rem;color:#555;margin-top:4px;line-height:1.4">'
+                f"{state.summary[:120] + '…' if len(state.summary) > 120 else state.summary}"
+                f"</div>"
+                f'<div style="font-size:0.72rem;color:#888;margin-top:4px">'
+                f"現價：{cur_price:.2f} | 均成本：{e.get('avg_cost') or '—'} | "
+                f"停損：{e.get('effective_stop') or '—'}"
+                f"</div>"
+                f"</div>",
+                unsafe_allow_html=True,
+            )
+
+
 def page_live_monitor(sel_date: date) -> None:
     st.markdown("### 📡 Live Decision Monitor")
     st.caption("AI 訊號每日收盤後固定。盤中只更新「現在能不能執行」的即時判斷。")
@@ -569,6 +634,86 @@ def page_live_monitor(sel_date: date) -> None:
         st.caption(f"🗓 監控 {signal_date} 訊號（execution_date = {sel_date}）")
 
     _render_signal_diagnostics(sel_date, signal_date, diag)
+
+    # ── P5: ACTUAL 持倉盤中監控 ─────────────────────────────────────────────
+    _actual_positions: list = []
+    _actual_market_map: dict = {}
+    try:
+        from src.database import ActualPosition, Stock, get_session
+        from src.services.actual_position_service import enrich_positions_full
+
+        _as = get_session()
+        _ap_rows = (
+            _as.query(ActualPosition)
+            .filter(ActualPosition.status == "open")
+            .order_by(ActualPosition.open_date.desc())
+            .all()
+        )
+        if _ap_rows:
+            _actual_positions = enrich_positions_full(_as, _ap_rows)
+            _ap_stock_ids = [e["stock_id"] for e in _actual_positions]
+            _stk_rows = (
+                _as.query(Stock)
+                .filter(Stock.stock_id.in_(_ap_stock_ids))
+                .all()
+            )
+            _actual_market_map = {s.stock_id: s.market for s in _stk_rows}
+        _as.close()
+    except Exception as _exc:
+        logger.error("P5 ACTUAL load failed: %s", _exc, exc_info=True)
+
+    if _actual_positions:
+        st.markdown("#### 💼 持倉盤中監控（ACTUAL 開倉）")
+        st.caption("即時確認停損 / 停利條件是否觸發。停損條件觸發不等於自動成交，需您自行操作。")
+
+        # Snapshot freshness (shared resolver — identical logic to 我的持股 page, C2).
+        try:
+            from dashboard.freshness import resolve_snapshot_freshness as _rsf
+            from src.services.position_snapshot_service import get_latest_snapshot
+
+            _fs = get_session()
+            try:
+                _latest_snap = None
+                for _e in _actual_positions:
+                    _pid = _e.get("id")
+                    if _pid is None:
+                        continue
+                    _snap = get_latest_snapshot(_fs, _pid)
+                    if _snap and _snap.get("snapshot_date"):
+                        _sd = date.fromisoformat(str(_snap["snapshot_date"])[:10])
+                        if _latest_snap is None or _sd > _latest_snap:
+                            _latest_snap = _sd
+                _lm_state, _lm_caption = _rsf(
+                    latest_snapshot_date=_latest_snap,
+                    today=date.today(),
+                    session=_fs,
+                )
+                st.caption(_lm_caption)
+            finally:
+                _fs.close()
+        except Exception as _lm_fr_err:
+            logger.debug("live_monitor freshness unavailable: %s", _lm_fr_err)
+
+        # selectbox 在 fragment 外
+        col_ap1, col_ap2, _ = st.columns([2, 2, 4])
+        with col_ap1:
+            ap_refresh = st.selectbox(
+                "持倉刷新頻率",
+                options=[10, 30, 60],
+                index=0,
+                format_func=lambda x: f"每 {x} 秒",
+                key="lm_ap_refresh",
+            )
+        with col_ap2:
+            st.metric("監控持倉數", len(_actual_positions))
+
+        @st.fragment(run_every=f"{ap_refresh}s")
+        def _actual_auto_refresh():
+            _live_actual_cards(_actual_positions, _actual_market_map, interval=ap_refresh)
+
+        _actual_auto_refresh()
+
+        st.markdown("---")
 
     if not buy_recs:
         if diag["total_recs"] == 0:

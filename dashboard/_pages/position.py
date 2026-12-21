@@ -271,18 +271,35 @@ def _compute_position_status(e: dict, ta: dict) -> dict:
         }
 
     if sc == "AT_T1" or (t1 and cp >= t1):
+        # C3: distinguish T1 sub-states using existing status field (display-only).
+        # "partially_closed" = DB records confirm partial exit already executed.
+        # "open" = price hit T1 but no exit records yet.
+        # "T1 fully completed" cannot be asserted without explicit plan evidence — not shown.
+        _has_partial = e.get("status") == "partially_closed"
+        _t1_label = "停利條件觸發（已有部分出場）" if _has_partial else "停利條件觸發（尚未部分出場）"
+        _t1_summary = (
+            (
+                f"第一停利 T1 {t1:.2f} 已達到（現價 {cp:.2f}）。"
+                + (
+                    "已有部分出場紀錄；剩餘持倉依原始計畫目標 T2。"
+                    if _has_partial
+                    else "尚無部分出場紀錄。依原始計畫可考慮部分出場，剩餘持倉目標 T2。"
+                )
+            )
+            if t1
+            else (
+                "第一停利條件已達到（已有部分出場紀錄）。"
+                if _has_partial
+                else "第一停利條件已達到。尚無部分出場紀錄。"
+            )
+        )
         return {
-            "label": "停利條件觸發",
+            "label": _t1_label,
             "code": "AT_T1",
             "color": "#2e7d32",
             "bg": "#e8f5e9",
             "icon": "🎯",
-            "summary": (
-                f"第一停利 T1 {t1:.2f} 已達到（現價 {cp:.2f}）。"
-                "依原始計畫可考慮部分出場，剩餘持倉目標 T2。"
-                if t1
-                else "第一停利條件已達到。"
-            ),
+            "summary": _t1_summary,
             "favorable": [
                 f"T1 {t1:.2f} 達到{_d(t1)}" if t1 else "第一停利目標達到",
                 f"持倉獲利 {(cp - mwac) / mwac * 100:+.1f}%（vs MWAC）" if mwac else "",
@@ -1323,32 +1340,29 @@ def _render_actual_position_detail(e: dict) -> None:
         ):
             _render_snapshot_summary(prev_snapshot)
 
-    # Freshness caption: show today's snapshot status
+    # Freshness caption: show today's snapshot status (shared resolver — C2).
     _snap_latest_date = None
     if prev_snapshot:
         _sd = prev_snapshot.get("snapshot_date")
         if _sd:
             _snap_latest_date = _sd if isinstance(_sd, date) else date.fromisoformat(str(_sd)[:10])
-    # Determine trading-day status (fail-soft)
-    _is_td: bool | None = None
     try:
-        from src.core.trading_calendar import MarketStatus as _MS, market_status as _ms
-        _is_td = _ms(today) == _MS.TRADING
-    except Exception:
-        pass
-    # Only show freshness when today's snapshot is not present
-    if _snap_latest_date is None or _snap_latest_date < today:
-        from datetime import datetime as _dt
-        from zoneinfo import ZoneInfo as _ZI
-        from dashboard.components import snapshot_freshness_state as _sfs
-        _now_tw = _dt.now(_ZI("Asia/Taipei"))
-        _fstate, _fcaption = _sfs(
-            latest_snapshot_date=_snap_latest_date,
-            today=today,
-            now_taiwan=_now_tw,
-            is_trading_day=_is_td,
-        )
+        from dashboard.freshness import resolve_snapshot_freshness as _rsf
+
+        _fsession = None
+        try:
+            _fsession = get_session()
+            _fstate, _fcaption = _rsf(
+                latest_snapshot_date=_snap_latest_date,
+                today=today,
+                session=_fsession,
+            )
+        finally:
+            if _fsession is not None:
+                _fsession.close()
         st.caption(_fcaption)
+    except Exception as _fr_err:  # fail-soft: never break the page on a freshness read
+        logger.debug("freshness caption unavailable: %s", _fr_err)
 
     # ── F. 歷史狀態趨勢（最近 30 筆）────────────────────────────────────────
     _snapshots: list = []

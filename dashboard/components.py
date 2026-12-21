@@ -24,15 +24,27 @@ SNAPSHOT_SCHEDULE_COMPLETE: tuple[int, int] = (17, 30)  # (hour, minute) CST
 SnapshotFreshnessState = Literal[
     "not_yet_update_time",
     "scheduler_running",
+    "waiting_or_running_unconfirmed",
+    "snapshot_updated",
     "snapshot_not_updated",
+    "scheduler_failed",
     "holiday",
     "cannot_confirm",
 ]
 
+# ExecutionLog.status values the pipeline actually writes (plus synthetic "running").
+# "running" is only produced if a caller explicitly records an in-progress state;
+# the pipeline writes status at completion, so in practice it is None/success/
+# failed/data_unavailable.
+ExecLogStatus = Literal["running", "success", "failed", "data_unavailable"]
+
 _FRESHNESS_ICON: dict[str, str] = {
     "not_yet_update_time": "⏳",
     "scheduler_running": "🔄",
+    "waiting_or_running_unconfirmed": "⏳",
+    "snapshot_updated": "✓",
     "snapshot_not_updated": "⚠️",
+    "scheduler_failed": "⛔",
     "holiday": "📅",
     "cannot_confirm": "❓",
 }
@@ -43,21 +55,61 @@ def snapshot_freshness_state(
     today: _date,
     now_taiwan: _datetime,
     is_trading_day: bool | None,
+    exec_log_status: str | None = None,
     *,
+    last_expected_trading_day: _date | None = None,
     schedule_start: tuple[int, int] = SNAPSHOT_SCHEDULE_START,
     schedule_complete: tuple[int, int] = SNAPSHOT_SCHEDULE_COMPLETE,
 ) -> tuple[SnapshotFreshnessState, str]:
     """Return (state_key, caption) for today's position snapshot status.
 
-    is_trading_day=None means the trading calendar could not be queried.
-    latest_snapshot_date=None means no snapshot exists yet.
-    Call only when today's snapshot is not already present.
+    Inputs (all supplied by the caller — this function performs no DB/HTTP access):
+      latest_snapshot_date   Most recent PositionDailySnapshot date, or None.
+      today                  Caller's notion of "today" (trade date).
+      now_taiwan             Current CST datetime (for schedule-window checks).
+      is_trading_day         True / False / None (None = calendar unavailable).
+      exec_log_status        Today's ExecutionLog.status, or None if no row exists.
+                             One of: running / success / failed / data_unavailable.
+      last_expected_trading_day
+                             On a holiday, the most recent trading day whose snapshot
+                             should already exist — used to flag a missing back-snapshot.
+
+    Decision rules (B/C/D C2):
+      * "排程執行中" is claimed ONLY when ExecutionLog says so (status="running").
+        The 16:30–17:30 clock window alone is NOT sufficient — during the window with
+        no confirming ExecutionLog we report "等待排程或執行中（無法確認）".
+      * "排程失敗" is driven ONLY by a written ExecutionLog failure status.
+      * "排程完成但快照未更新" requires ExecutionLog success/data_unavailable + no snapshot.
+      * On a holiday we still check whether the last expected trading day's snapshot is
+        missing and surface that, rather than unconditionally saying "非交易日".
     """
     if is_trading_day is None:
         return "cannot_confirm", "❓ 快照狀態無法確認（日曆服務不可用）"
 
     if not is_trading_day:
+        # Non-trading day — but a prior trading day's snapshot may still be missing.
+        if (
+            last_expected_trading_day is not None
+            and (
+                latest_snapshot_date is None
+                or latest_snapshot_date < last_expected_trading_day
+            )
+        ):
+            exp = last_expected_trading_day.strftime("%Y-%m-%d")
+            last_str = (
+                latest_snapshot_date.strftime("%Y-%m-%d")
+                if latest_snapshot_date
+                else "無"
+            )
+            return (
+                "snapshot_not_updated",
+                f"⚠️ 非交易日；最近應更新交易日（{exp}）快照仍缺（最後更新：{last_str}）",
+            )
         return "holiday", "📅 非交易日，快照更新於下一交易日"
+
+    # ── Trading day ──────────────────────────────────────────────────────────
+    if latest_snapshot_date is not None and latest_snapshot_date >= today:
+        return "snapshot_updated", "✓ 今日持倉快照已更新"
 
     now_hm = (now_taiwan.hour, now_taiwan.minute)
 
@@ -65,16 +117,29 @@ def snapshot_freshness_state(
         h, m = schedule_start
         return "not_yet_update_time", f"⏳ 排程尚未開始（預計 {h:02d}:{m:02d} 後更新）"
 
-    if now_hm < schedule_complete:
-        sh, sm = schedule_start
-        eh, em = schedule_complete
-        return "scheduler_running", f"🔄 排程執行中（約 {sh:02d}:{sm:02d}–{eh:02d}:{em:02d}）"
+    # In or after the schedule window, today's snapshot still absent.
+    norm = (exec_log_status or "").strip().lower()
 
-    # After schedule_complete — snapshot should exist but doesn't
-    if latest_snapshot_date is None:
-        return "snapshot_not_updated", "⚠️ 今日持倉快照未更新（尚無任何快照紀錄）"
-    last_str = latest_snapshot_date.strftime("%Y-%m-%d")
-    return "snapshot_not_updated", f"⚠️ 今日持倉快照未更新（最後更新：{last_str}）"
+    if norm == "failed":
+        return "scheduler_failed", "⛔ 今日排程執行失敗（ExecutionLog 回報 failed）"
+
+    if norm in ("success", "data_unavailable"):
+        last_str = (
+            latest_snapshot_date.strftime("%Y-%m-%d") if latest_snapshot_date else "無"
+        )
+        return (
+            "snapshot_not_updated",
+            f"⚠️ 排程已完成但今日持倉快照未更新（最後更新：{last_str}）",
+        )
+
+    if norm == "running":
+        return "scheduler_running", "🔄 排程執行中（ExecutionLog 回報 running）"
+
+    # No conclusive ExecutionLog — do NOT infer "running" from the clock alone.
+    return (
+        "waiting_or_running_unconfirmed",
+        "⏳ 等待排程或執行中（無法確認；今日尚無 ExecutionLog 完成紀錄）",
+    )
 
 _CSS_INJECTED = False
 

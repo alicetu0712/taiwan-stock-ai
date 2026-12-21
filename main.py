@@ -1449,6 +1449,68 @@ def run_pipeline(trade_date: date = None, dry_run: bool = False, force: bool = F
         except Exception as _mg_err:
             logger.error(f"[Step 9i] twse_margin failed (non-blocking): {_mg_err}")
 
+        # ── Step 9j: 每日持倉快照（ACTUAL open positions）────────────────────
+        # 獨立於推薦數量與 MARKET_DATA_GUARD：無論今日是否有推薦，
+        # 每日盤後均記錄所有 ACTUAL 開倉的狀態快照。
+        #
+        # Transaction isolation (C1): Step 9j 使用「獨立 session」，不共用主管線
+        # session。理由：snapshot 寫入可能觸發 ProgrammingError（表未 migration）或
+        # IntegrityError；若共用主 session，這類例外會使主 session 進入
+        # PendingRollback 狀態，污染後續 Step 10/11 的寫入。獨立 session 使 9j 的
+        # 任何失敗都被侷限在自己的 transaction 內。
+        #
+        # 讀取可行性：9j 所需資料在現有 commit 順序下均已提交——
+        #   • 當日 daily_prices 於 Step 1 已 commit（本函式稍早）。
+        #   • ActualPosition 開倉為使用者既有資料（dashboard 先前已 commit）。
+        # 因此獨立 session 能讀到正確的當日資料，毋需新增主管線 commit 或改變
+        # 既有 transaction 邊界。
+        #
+        # Crash-safe: position_daily_snapshots 表不存在時（migration 尚未執行）跳過，
+        # 失敗時 rollback 自己的 transaction 並關閉 session，絕不影響 Step 10/11。
+        _snap_session = None
+        try:
+            from src.database import ActualPosition, get_session
+            from src.services.actual_position_service import enrich_positions_full
+            from src.services.position_snapshot_service import record_daily_snapshots
+
+            _snap_session = get_session()
+            _ap_rows = (
+                _snap_session.query(ActualPosition)
+                .filter(ActualPosition.status == "open")
+                .all()
+            )
+            if _ap_rows:
+                _enriched = enrich_positions_full(
+                    _snap_session, _ap_rows, today=trade_date
+                )
+                _snap_result = record_daily_snapshots(
+                    _snap_session, _enriched, snapshot_date=trade_date, today=trade_date
+                )
+                _snap_session.commit()
+                logger.info(
+                    f"[Step 9j] position_snapshots: total={_snap_result['total']} "
+                    f"inserted={_snap_result['inserted']} "
+                    f"skipped={_snap_result['skipped']} "
+                    f"failed={_snap_result['failed']}"
+                )
+            else:
+                logger.info("[Step 9j] position_snapshots: no open ACTUAL positions")
+        except Exception as _sj_err:
+            # Roll back the independent session so its failed transaction never
+            # leaks into the main pipeline session (which owns Step 10/11).
+            if _snap_session is not None:
+                try:
+                    _snap_session.rollback()
+                except Exception as _rb_err:
+                    logger.error(f"[Step 9j] snapshot session rollback failed: {_rb_err}")
+            logger.error(f"[Step 9j] position_snapshots failed (non-blocking): {_sj_err}")
+        finally:
+            if _snap_session is not None:
+                try:
+                    _snap_session.close()
+                except Exception as _cl_err:
+                    logger.error(f"[Step 9j] snapshot session close failed: {_cl_err}")
+
         # ── Step 10: 產生報告 ────────────────────────────────
         logger.info("[Step 10] Generating daily report...")
         watch_list_data = [
