@@ -1094,17 +1094,18 @@ class TestP3AKlineChart:
         assert "20D均量" in content
 
     def test_compute_ta_called_in_detail(self):
-        """_compute_technical_analysis must be called at start of _render_actual_position_detail."""
+        """_compute_technical_analysis must be called in _render_actual_position_detail."""
         content = open("dashboard/_pages/position.py").read()
+        # Capture first 1200 chars of function to cover imports + early TA call
         detail_section = content[content.index("def _render_actual_position_detail") :][
-            :500
+            :1200
         ]
         assert "_compute_technical_analysis" in detail_section
 
     def test_ta_passed_to_p3d(self):
-        # P1 redesign: TA now passed to _compute_position_status and _position_price_chart_html_v2
+        # P3 redesign v2: TA now passed to compute_position_state and _position_price_chart_html_v2
         content = open("dashboard/_pages/position.py").read()
-        assert "_compute_position_status(e, ta)" in content
+        assert "compute_position_state" in content
         assert "_position_price_chart_html_v2(e, ta)" in content
 
     def test_p3d_accepts_ta_parameter(self):

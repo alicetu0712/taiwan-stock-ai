@@ -1392,9 +1392,7 @@ def _render_actual_position_detail(e: dict) -> None:
 
     # ── Freshness dates ──────────────────────────────────────────────────────
     _chip_date = e.get("chip_latest_date")
-    _rev_month = e.get("rev_latest_month")
     _chip_label = f"籌碼 {_chip_date}" if _chip_date else "籌碼 無資料"
-    _rev_label = f"月營收 {_rev_month}" if _rev_month else "月營收 無資料"
 
     # ── K線及技術分析 ────────────────────────────────────────────────────────
     with st.expander("📈 K 線圖與技術分析（20/60/120 TD）", expanded=False):
