@@ -255,9 +255,17 @@ def run_pipeline(trade_date: date = None, dry_run: bool = False, force: bool = F
             source_price_date = trade_date  # 回補模式：DB 資料日期即為 trade_date
             logger.info(f"[Step 1] 回補：讀取 {len(price_df)} 筆歷史股價")
         else:
+            # Close idle session before external price fetch (~3-5 min normal, up
+            # to 3 hours during Yahoo fallback) to prevent Neon idle connection
+            # timeout.  Reopen a fresh session after the fetch completes so all
+            # subsequent Steps (1b, chip_persist, 9i, 9j) start with a live
+            # connection.
+            session.close()
+            session = None
             price_df, source_price_date = fetch_all_prices(trade_date)
             market_summary_raw = fetch_market_summary()
             market_summary = {**market_summary_raw}
+            session = get_session(engine)
             # ── Date/Data Quality Gate ──────────────────────────
             if source_price_date and source_price_date != trade_date:
                 logger.error(
@@ -1594,7 +1602,8 @@ def run_pipeline(trade_date: date = None, dry_run: bool = False, force: bool = F
             0,
             str(e),
         )
-        session.close()
+        if session is not None:
+            session.close()
         return None
 
 
