@@ -250,6 +250,11 @@ def main():
         action="store_true",
         help="同步所有股票的 daily_prices（不限推薦股票；用於補齊歷史 gap）",
     )
+    parser.add_argument(
+        "--prices-only",
+        action="store_true",
+        help="僅同步 daily_prices（INSERT-only）；跳過所有其他資料表及 sequence reset",
+    )
     args = parser.parse_args()
 
     neon_url = args.db_url or os.environ.get("NEON_URL", "")
@@ -286,10 +291,12 @@ def main():
 
     # 在 Neon 建立所有資料表並執行 migration（若尚未建立或欠缺欄位）
     # allow_ddl=True: sync_to_neon 是有意為之的 DDL 工具，允許建立全部資料表。
-    from src.database import init_db
+    # --prices-only 模式：跳過 DDL，daily_prices 表已存在，無需建立。
+    if not args.prices_only:
+        from src.database import init_db
 
-    init_db(neon_engine, allow_ddl=True)
-    logger.info("✓ Neon 資料表及 schema migration 確認完成")
+        init_db(neon_engine, allow_ddl=True)
+        logger.info("✓ Neon 資料表及 schema migration 確認完成")
 
     from sqlalchemy.orm import sessionmaker
 
@@ -317,152 +324,157 @@ def main():
 
     try:
         # stocks 表（不限日期）
-        # 用 raw SQL 查現有 stock_id 集合，避免 Neon stocks 表有本機 ORM 未定義的欄位
-        # (已知 Neon 有 ks_updated_at 欄位，本機 ORM 無此欄 → ORM query 會觸發 NoSuchColumnError)
-        from sqlalchemy import text as _text
+        if not args.prices_only:
+            # 用 raw SQL 查現有 stock_id 集合，避免 Neon stocks 表有本機 ORM 未定義的欄位
+            # (已知 Neon 有 ks_updated_at 欄位，本機 ORM 無此欄 → ORM query 會觸發 NoSuchColumnError)
+            from sqlalchemy import text as _text
 
-        existing_sids = {
-            row[0]
-            for row in neon_s.execute(_text("SELECT stock_id FROM stocks")).fetchall()
-        }
-        stocks = local_s.query(Stock).all()
-        s_ins = 0
-        for row in stocks:
-            if row.stock_id not in existing_sids:
-                neon_s.add(
-                    Stock(
-                        stock_id=row.stock_id,
-                        name=row.name,
-                        market=row.market,
-                        industry=row.industry,
+            existing_sids = {
+                row[0]
+                for row in neon_s.execute(_text("SELECT stock_id FROM stocks")).fetchall()
+            }
+            stocks = local_s.query(Stock).all()
+            s_ins = 0
+            for row in stocks:
+                if row.stock_id not in existing_sids:
+                    neon_s.add(
+                        Stock(
+                            stock_id=row.stock_id,
+                            name=row.name,
+                            market=row.market,
+                            industry=row.industry,
+                        )
                     )
-                )
-                s_ins += 1
-        neon_s.commit()
-        logger.info(f"  stocks: 新增 {s_ins}")
+                    s_ins += 1
+            neon_s.commit()
+            logger.info(f"  stocks: 新增 {s_ins}")
 
         # 有日期的資料表
-        total += sync_table(
-            local_s,
-            neon_s,
-            AnalysisResult,
-            key_fields=["stock_id", "date"],
-            days=args.days,
-        )
-        total += sync_table(
-            local_s,
-            neon_s,
-            Recommendation,
-            key_fields=["stock_id", "date"],
-            days=args.days,
-        )
-        total += sync_table(
-            local_s, neon_s, DailyReport, key_fields=["date"], days=args.days
-        )
-        total += sync_table(
-            local_s, neon_s, ExecutionLog, key_fields=["date"], days=args.days
-        )
-        total += sync_table(
-            local_s,
-            neon_s,
-            InstitutionalData,
-            key_fields=["stock_id", "date"],
-            days=args.days,
-        )
+        if not args.prices_only:
+            total += sync_table(
+                local_s,
+                neon_s,
+                AnalysisResult,
+                key_fields=["stock_id", "date"],
+                days=args.days,
+            )
+            total += sync_table(
+                local_s,
+                neon_s,
+                Recommendation,
+                key_fields=["stock_id", "date"],
+                days=args.days,
+            )
+            total += sync_table(
+                local_s, neon_s, DailyReport, key_fields=["date"], days=args.days
+            )
+            total += sync_table(
+                local_s, neon_s, ExecutionLog, key_fields=["date"], days=args.days
+            )
+            total += sync_table(
+                local_s,
+                neon_s,
+                InstitutionalData,
+                key_fields=["stock_id", "date"],
+                days=args.days,
+            )
 
         # position_monitor（全量同步：持倉狀態隨時更新，不限日期）
-        # 用 raw SQL 取得 Neon 現有 id set，避免 ORM SELECT 觸發 schema 欄位不符
-        from sqlalchemy import inspect as _inspect
-        from sqlalchemy import text as _text_pm
+        if not args.prices_only:
+            # 用 raw SQL 取得 Neon 現有 id set，避免 ORM SELECT 觸發 schema 欄位不符
+            from sqlalchemy import inspect as _inspect
+            from sqlalchemy import text as _text_pm
 
-        existing_pm_ids = {
-            row[0]
-            for row in neon_s.execute(
-                _text_pm("SELECT id FROM position_monitor")
-            ).fetchall()
-        }
-        pm_rows = local_s.query(PositionMonitor).all()
-        pm_ins = pm_upd = 0
-        pm_cols = [c.key for c in _inspect(PositionMonitor).columns]
-        for row in pm_rows:
-            if row.id in existing_pm_ids:
-                # UPDATE: 用 raw SQL 避開 Neon schema 欄位不符的 ORM SELECT
-                update_pairs = ", ".join(
-                    f"{col} = :{col}" for col in pm_cols if col != "id"
-                )
-                neon_s.execute(
-                    _text_pm(
-                        f"UPDATE position_monitor SET {update_pairs} WHERE id = :id"
-                    ),
-                    {col: getattr(row, col) for col in pm_cols},
-                )
-                pm_upd += 1
-            else:
-                # Keep explicit id: dedup uses 'row.id in existing_pm_ids' as match key.
-                # _reset_pg_sequences() fixes sequence drift after sync completes.
-                kwargs = {col: getattr(row, col) for col in pm_cols}
-                neon_s.add(PositionMonitor(**kwargs))
-                pm_ins += 1
-        neon_s.commit()
-        logger.info(f"  position_monitor: 新增 {pm_ins}，更新 {pm_upd}")
-        total += pm_ins + pm_upd
-
-        # forward_signals（官方 v8.0 生產信號；使用 trade_date 欄）
-        # Dedup by (trade_date, stock_id) — the operative unique constraint in SQLite.
-        # Outcome fields (fwd_return_*, alpha_*, stop_triggered_day, etc.) are updated
-        # on each sync as they mature; feature fields are immutable so updates are no-ops.
-        from sqlalchemy import inspect as _insp_fs
-        from sqlalchemy import text as _text_fs
-
-        since_fs = date.today() - timedelta(days=args.days)
-        fs_rows = (
-            local_s.query(ForwardSignal)
-            .filter(ForwardSignal.trade_date >= since_fs)
-            .all()
-        )
-        if fs_rows:
-            fs_cols = [c.key for c in _insp_fs(ForwardSignal).columns]
-            existing_fs_keys = {
-                (r[0], r[1])
-                for r in neon_s.execute(
-                    _text_fs(
-                        "SELECT trade_date, stock_id FROM forward_signals "
-                        "WHERE trade_date >= :since"
-                    ),
-                    {"since": since_fs},
+            existing_pm_ids = {
+                row[0]
+                for row in neon_s.execute(
+                    _text_pm("SELECT id FROM position_monitor")
                 ).fetchall()
             }
-            fs_ins = fs_upd = 0
-            for row in fs_rows:
-                key = (row.trade_date, row.stock_id)
-                if key in existing_fs_keys:
+            pm_rows = local_s.query(PositionMonitor).all()
+            pm_ins = pm_upd = 0
+            pm_cols = [c.key for c in _inspect(PositionMonitor).columns]
+            for row in pm_rows:
+                if row.id in existing_pm_ids:
+                    # UPDATE: 用 raw SQL 避開 Neon schema 欄位不符的 ORM SELECT
                     update_pairs = ", ".join(
-                        f"{col} = :{col}"
-                        for col in fs_cols
-                        if col not in ("id", "trade_date", "stock_id")
+                        f"{col} = :{col}" for col in pm_cols if col != "id"
                     )
                     neon_s.execute(
-                        _text_fs(
-                            f"UPDATE forward_signals SET {update_pairs} "
-                            "WHERE trade_date = :trade_date AND stock_id = :stock_id"
+                        _text_pm(
+                            f"UPDATE position_monitor SET {update_pairs} WHERE id = :id"
                         ),
-                        {col: getattr(row, col) for col in fs_cols},
+                        {col: getattr(row, col) for col in pm_cols},
                     )
-                    fs_upd += 1
+                    pm_upd += 1
                 else:
-                    kwargs = {col: getattr(row, col) for col in fs_cols if col != "id"}
-                    neon_s.add(ForwardSignal(**kwargs))
-                    fs_ins += 1
+                    # Keep explicit id: dedup uses 'row.id in existing_pm_ids' as match key.
+                    # _reset_pg_sequences() fixes sequence drift after sync completes.
+                    kwargs = {col: getattr(row, col) for col in pm_cols}
+                    neon_s.add(PositionMonitor(**kwargs))
+                    pm_ins += 1
             neon_s.commit()
-            logger.info(f"  forward_signals: 新增 {fs_ins}，更新 {fs_upd}")
-            total += fs_ins + fs_upd
-        else:
-            logger.info(f"  forward_signals: 本機無近 {args.days} 天資料，略過")
+            logger.info(f"  position_monitor: 新增 {pm_ins}，更新 {pm_upd}")
+            total += pm_ins + pm_upd
+
+        # forward_signals（官方 v8.0 生產信號；使用 trade_date 欄）
+        if not args.prices_only:
+            # Dedup by (trade_date, stock_id) — the operative unique constraint in SQLite.
+            # Outcome fields (fwd_return_*, alpha_*, stop_triggered_day, etc.) are updated
+            # on each sync as they mature; feature fields are immutable so updates are no-ops.
+            from sqlalchemy import inspect as _insp_fs
+            from sqlalchemy import text as _text_fs
+
+            since_fs = date.today() - timedelta(days=args.days)
+            fs_rows = (
+                local_s.query(ForwardSignal)
+                .filter(ForwardSignal.trade_date >= since_fs)
+                .all()
+            )
+            if fs_rows:
+                fs_cols = [c.key for c in _insp_fs(ForwardSignal).columns]
+                existing_fs_keys = {
+                    (r[0], r[1])
+                    for r in neon_s.execute(
+                        _text_fs(
+                            "SELECT trade_date, stock_id FROM forward_signals "
+                            "WHERE trade_date >= :since"
+                        ),
+                        {"since": since_fs},
+                    ).fetchall()
+                }
+                fs_ins = fs_upd = 0
+                for row in fs_rows:
+                    key = (row.trade_date, row.stock_id)
+                    if key in existing_fs_keys:
+                        update_pairs = ", ".join(
+                            f"{col} = :{col}"
+                            for col in fs_cols
+                            if col not in ("id", "trade_date", "stock_id")
+                        )
+                        neon_s.execute(
+                            _text_fs(
+                                f"UPDATE forward_signals SET {update_pairs} "
+                                "WHERE trade_date = :trade_date AND stock_id = :stock_id"
+                            ),
+                            {col: getattr(row, col) for col in fs_cols},
+                        )
+                        fs_upd += 1
+                    else:
+                        kwargs = {col: getattr(row, col) for col in fs_cols if col != "id"}
+                        neon_s.add(ForwardSignal(**kwargs))
+                        fs_ins += 1
+                neon_s.commit()
+                logger.info(f"  forward_signals: 新增 {fs_ins}，更新 {fs_upd}")
+                total += fs_ins + fs_upd
+            else:
+                logger.info(f"  forward_signals: 本機無近 {args.days} 天資料，略過")
 
         # v2_shadow_signals（研究用 Shadow 信號；本機表不存在時自動略過）
-        total += _sync_v2_shadow_signals(
-            local_s, neon_s, local_engine, neon_engine, args.days
-        )
+        if not args.prices_only:
+            total += _sync_v2_shadow_signals(
+                local_s, neon_s, local_engine, neon_engine, args.days
+            )
 
         # DailyPrice
         # --skip-prices: 略過（每日 Cron 用）
@@ -529,129 +541,134 @@ def main():
                 )
                 total += dp_ins
 
-        # UserTrade（全量同步，確保本機與雲端一致）
-        from sqlalchemy import inspect as _insp_ut
+        # UserTrade, monthly_revenue, financial_quarters, margin_trading, research_status
+        if not args.prices_only:
+            from sqlalchemy import inspect as _insp_ut
 
-        ut_cols = [c.key for c in _insp_ut(UserTrade).columns]
-        ut_rows = local_s.query(UserTrade).all()
-        ut_ins = ut_upd = 0
-        for row in ut_rows:
-            existing = neon_s.query(UserTrade).filter_by(id=row.id).first()
-            if existing:
-                for col in ut_cols:
-                    if col != "id":
-                        setattr(existing, col, getattr(row, col))
-                ut_upd += 1
-            else:
-                neon_s.add(UserTrade(**{col: getattr(row, col) for col in ut_cols}))
-                ut_ins += 1
-        neon_s.commit()
-        logger.info(f"  user_trades: 新增 {ut_ins}，更新 {ut_upd}")
-        total += ut_ins + ut_upd
+            ut_cols = [c.key for c in _insp_ut(UserTrade).columns]
+            ut_rows = local_s.query(UserTrade).all()
+            ut_ins = ut_upd = 0
+            for row in ut_rows:
+                existing = neon_s.query(UserTrade).filter_by(id=row.id).first()
+                if existing:
+                    for col in ut_cols:
+                        if col != "id":
+                            setattr(existing, col, getattr(row, col))
+                    ut_upd += 1
+                else:
+                    neon_s.add(UserTrade(**{col: getattr(row, col) for col in ut_cols}))
+                    ut_ins += 1
+            neon_s.commit()
+            logger.info(f"  user_trades: 新增 {ut_ins}，更新 {ut_upd}")
+            total += ut_ins + ut_upd
 
-        # monthly_revenue（近 2 年；無 date 欄，用 year 篩選）
-        from src.database import FinancialQuarter, MarginTrading, MonthlyRevenue
+            from src.database import FinancialQuarter, MarginTrading, MonthlyRevenue
 
-        mr_cutoff = date.today().year - 2
-        mr_rows = (
-            local_s.query(MonthlyRevenue).filter(MonthlyRevenue.year >= mr_cutoff).all()
-        )
-        mr_ins = mr_upd = 0
-        for row in mr_rows:
-            existing = (
-                neon_s.query(MonthlyRevenue)
-                .filter_by(stock_id=row.stock_id, year=row.year, month=row.month)
-                .first()
+            # monthly_revenue（近 2 年；無 date 欄，用 year 篩選）
+            mr_cutoff = date.today().year - 2
+            mr_rows = (
+                local_s.query(MonthlyRevenue)
+                .filter(MonthlyRevenue.year >= mr_cutoff)
+                .all()
             )
-            if existing:
-                existing.revenue = row.revenue
-                existing.yoy_growth = row.yoy_growth
-                mr_upd += 1
-            else:
-                neon_s.add(
-                    MonthlyRevenue(
-                        stock_id=row.stock_id,
-                        year=row.year,
-                        month=row.month,
-                        revenue=row.revenue,
-                        yoy_growth=row.yoy_growth,
-                    )
+            mr_ins = mr_upd = 0
+            for row in mr_rows:
+                existing = (
+                    neon_s.query(MonthlyRevenue)
+                    .filter_by(stock_id=row.stock_id, year=row.year, month=row.month)
+                    .first()
                 )
-                mr_ins += 1
-        neon_s.commit()
-        logger.info(f"  monthly_revenue: 新增 {mr_ins}，更新 {mr_upd}")
-        total += mr_ins + mr_upd
-
-        # financial_quarters quarterly（quarter!=0；近 3 年）
-        fq_cutoff = date.today().year - 3
-        fq_rows = (
-            local_s.query(FinancialQuarter)
-            .filter(
-                FinancialQuarter.quarter != 0,
-                FinancialQuarter.year >= fq_cutoff,
-            )
-            .all()
-        )
-        fq_ins = fq_upd = 0
-        for row in fq_rows:
-            existing = (
-                neon_s.query(FinancialQuarter)
-                .filter_by(stock_id=row.stock_id, year=row.year, quarter=row.quarter)
-                .first()
-            )
-            if existing:
-                for attr in ("eps", "gross_margin", "op_margin", "net_margin"):
-                    if getattr(row, attr) is not None:
-                        setattr(existing, attr, getattr(row, attr))
-                fq_upd += 1
-            else:
-                neon_s.add(
-                    FinancialQuarter(
-                        stock_id=row.stock_id,
-                        year=row.year,
-                        quarter=row.quarter,
-                        eps=row.eps,
-                        gross_margin=row.gross_margin,
-                        op_margin=row.op_margin,
-                        net_margin=row.net_margin,
+                if existing:
+                    existing.revenue = row.revenue
+                    existing.yoy_growth = row.yoy_growth
+                    mr_upd += 1
+                else:
+                    neon_s.add(
+                        MonthlyRevenue(
+                            stock_id=row.stock_id,
+                            year=row.year,
+                            month=row.month,
+                            revenue=row.revenue,
+                            yoy_growth=row.yoy_growth,
+                        )
                     )
-                )
-                fq_ins += 1
-        neon_s.commit()
-        logger.info(f"  financial_quarters (quarterly): 新增 {fq_ins}，更新 {fq_upd}")
-        total += fq_ins + fq_upd
+                    mr_ins += 1
+            neon_s.commit()
+            logger.info(f"  monthly_revenue: 新增 {mr_ins}，更新 {mr_upd}")
+            total += mr_ins + mr_upd
 
-        # margin_trading（近 90 天；有 date 欄）
-        total += sync_table(
-            local_s,
-            neon_s,
-            MarginTrading,
-            key_fields=["stock_id", "date"],
-            days=90,
-        )
-        # ResearchStatus（無日期欄位，全量同步）
-        rs_rows = local_s.query(ResearchStatus).all()
-        rs_upd = 0
-        for row in rs_rows:
-            existing = (
-                neon_s.query(ResearchStatus).filter_by(stock_id=row.stock_id).first()
-            )
-            if existing:
-                existing.status = row.status
-                existing.status_reason = row.status_reason
-                existing.last_rec_date = row.last_rec_date
-            else:
-                neon_s.add(
-                    ResearchStatus(
-                        stock_id=row.stock_id,
-                        status=row.status,
-                        status_reason=row.status_reason,
-                        last_rec_date=row.last_rec_date,
-                    )
+            # financial_quarters quarterly（quarter!=0；近 3 年）
+            fq_cutoff = date.today().year - 3
+            fq_rows = (
+                local_s.query(FinancialQuarter)
+                .filter(
+                    FinancialQuarter.quarter != 0,
+                    FinancialQuarter.year >= fq_cutoff,
                 )
-            rs_upd += 1
-        neon_s.commit()
-        logger.info(f"  research_status: 同步 {rs_upd} 筆")
+                .all()
+            )
+            fq_ins = fq_upd = 0
+            for row in fq_rows:
+                existing = (
+                    neon_s.query(FinancialQuarter)
+                    .filter_by(
+                        stock_id=row.stock_id, year=row.year, quarter=row.quarter
+                    )
+                    .first()
+                )
+                if existing:
+                    for attr in ("eps", "gross_margin", "op_margin", "net_margin"):
+                        if getattr(row, attr) is not None:
+                            setattr(existing, attr, getattr(row, attr))
+                    fq_upd += 1
+                else:
+                    neon_s.add(
+                        FinancialQuarter(
+                            stock_id=row.stock_id,
+                            year=row.year,
+                            quarter=row.quarter,
+                            eps=row.eps,
+                            gross_margin=row.gross_margin,
+                            op_margin=row.op_margin,
+                            net_margin=row.net_margin,
+                        )
+                    )
+                    fq_ins += 1
+            neon_s.commit()
+            logger.info(f"  financial_quarters (quarterly): 新增 {fq_ins}，更新 {fq_upd}")
+            total += fq_ins + fq_upd
+
+            # margin_trading（近 90 天；有 date 欄）
+            total += sync_table(
+                local_s,
+                neon_s,
+                MarginTrading,
+                key_fields=["stock_id", "date"],
+                days=90,
+            )
+            # ResearchStatus（無日期欄位，全量同步）
+            rs_rows = local_s.query(ResearchStatus).all()
+            rs_upd = 0
+            for row in rs_rows:
+                existing = (
+                    neon_s.query(ResearchStatus).filter_by(stock_id=row.stock_id).first()
+                )
+                if existing:
+                    existing.status = row.status
+                    existing.status_reason = row.status_reason
+                    existing.last_rec_date = row.last_rec_date
+                else:
+                    neon_s.add(
+                        ResearchStatus(
+                            stock_id=row.stock_id,
+                            status=row.status,
+                            status_reason=row.status_reason,
+                            last_rec_date=row.last_rec_date,
+                        )
+                    )
+                rs_upd += 1
+            neon_s.commit()
+            logger.info(f"  research_status: 同步 {rs_upd} 筆")
 
     except Exception as e:
         logger.error(f"同步失敗：{e}")
@@ -663,7 +680,9 @@ def main():
 
     # Reset PG sequences so the next auto-increment INSERT doesn't conflict
     # with rows that were inserted with explicit IDs during this sync.
-    if neon_engine.dialect.name == "postgresql":
+    # --prices-only: skip — daily_prices uses Neon-assigned id (no explicit id passed),
+    # so no sequence drift is introduced and no reset is needed.
+    if not args.prices_only and neon_engine.dialect.name == "postgresql":
         try:
             _reset_pg_sequences(neon_engine)
             logger.info("  sequences: reset complete")

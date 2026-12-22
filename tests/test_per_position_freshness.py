@@ -7,10 +7,8 @@ All tests use SQLite in-memory; no Neon connection required.
 
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timezone
 from zoneinfo import ZoneInfo
-
-import pytest
 
 CST = ZoneInfo("Asia/Taipei")
 
@@ -20,9 +18,9 @@ _TD_DEC16 = date(2026, 12, 16)  # Wednesday, trading day
 _TD_DEC15 = date(2026, 12, 15)  # Tuesday, trading day
 _NON_TD_DEC20 = date(2026, 12, 20)  # Saturday, non-trading day
 
-_BEFORE_PIPELINE = datetime(2026, 12, 17, 15, 0, 0, tzinfo=CST)   # 15:00 < 16:30
-_IN_WINDOW = datetime(2026, 12, 17, 17, 0, 0, tzinfo=CST)          # 17:00 in [16:30,17:30]
-_AFTER_PIPELINE = datetime(2026, 12, 17, 18, 0, 0, tzinfo=CST)     # 18:00 > 17:30
+_BEFORE_PIPELINE = datetime(2026, 12, 17, 15, 0, 0, tzinfo=CST)  # 15:00 < 16:30
+_IN_WINDOW = datetime(2026, 12, 17, 17, 0, 0, tzinfo=CST)  # 17:00 in [16:30,17:30]
+_AFTER_PIPELINE = datetime(2026, 12, 17, 18, 0, 0, tzinfo=CST)  # 18:00 > 17:30
 
 
 # ── Fixture helpers ────────────────────────────────────────────────────────────
@@ -65,7 +63,6 @@ class TestOrmTimezoneAlignment:
     def test_computed_at_roundtrip(self):
         """computed_at: write tz-aware UTC datetime, read back non-None value."""
         s = _make_session()
-        before = datetime.now(timezone.utc)
         row = _insert_snapshot(s, position_id=1, snap_date=_TD_DEC17)
         s.commit()
 
@@ -80,8 +77,9 @@ class TestOrmTimezoneAlignment:
         _insert_snapshot(s, position_id=1, snap_date=_TD_DEC17)
         s.commit()
 
-        from src.database import PositionDailySnapshot, PositionSnapshotRevision
         import json
+
+        from src.database import PositionDailySnapshot, PositionSnapshotRevision
 
         snap = s.query(PositionDailySnapshot).first()
         rev = PositionSnapshotRevision(
@@ -102,7 +100,9 @@ class TestOrmTimezoneAlignment:
 
 class TestResolvePerPositionFreshness:
 
-    def _call(self, positions, snap_date_by_pid=None, today=_TD_DEC17, now=_AFTER_PIPELINE):
+    def _call(
+        self, positions, snap_date_by_pid=None, today=_TD_DEC17, now=_AFTER_PIPELINE
+    ):
         """
         Helper: build in-memory session, optionally insert snapshots, then call resolver.
         snap_date_by_pid: {position_id: date | None}  — None means no snapshot inserted.
@@ -115,7 +115,9 @@ class TestResolvePerPositionFreshness:
                 if d is not None:
                     _insert_snapshot(s, pid, d)
             s.commit()
-        result = resolve_per_position_freshness(positions, today=today, session=s, now_taiwan=now)
+        result = resolve_per_position_freshness(
+            positions, today=today, session=s, now_taiwan=now
+        )
         s.close()
         return result
 
@@ -170,14 +172,18 @@ class TestResolvePerPositionFreshness:
 
     def test_multiple_positions_all_current(self):
         pos = [_make_pos(1), _make_pos(2, "2330")]
-        res = self._call(pos, snap_date_by_pid={1: _TD_DEC17, 2: _TD_DEC17}, now=_AFTER_PIPELINE)
+        res = self._call(
+            pos, snap_date_by_pid={1: _TD_DEC17, 2: _TD_DEC17}, now=_AFTER_PIPELINE
+        )
         assert res["total"] == 2
         assert res["updated"] == 2
 
     def test_multiple_positions_partial_update(self):
         """2 positions, only 1 has current snapshot → updated=1/2."""
         pos = [_make_pos(1), _make_pos(2, "2330")]
-        res = self._call(pos, snap_date_by_pid={1: _TD_DEC17, 2: None}, now=_AFTER_PIPELINE)
+        res = self._call(
+            pos, snap_date_by_pid={1: _TD_DEC17, 2: None}, now=_AFTER_PIPELINE
+        )
         assert res["total"] == 2
         assert res["updated"] == 1
         assert res["by_position"][1]["is_current"] is True
@@ -185,7 +191,9 @@ class TestResolvePerPositionFreshness:
 
     def test_multiple_positions_none_current(self):
         pos = [_make_pos(1), _make_pos(2, "2330")]
-        res = self._call(pos, snap_date_by_pid={1: _TD_DEC15, 2: _TD_DEC15}, now=_AFTER_PIPELINE)
+        res = self._call(
+            pos, snap_date_by_pid={1: _TD_DEC15, 2: _TD_DEC15}, now=_AFTER_PIPELINE
+        )
         assert res["total"] == 2
         assert res["updated"] == 0
 
@@ -218,8 +226,12 @@ class TestResolvePerPositionFreshness:
         sat_now = datetime(2026, 12, 20, 10, 0, 0, tzinfo=CST)
         pos = [_make_pos(1)]
         # Insert snapshot for Dec 18 (last trading day before Dec 20 weekend)
-        res = self._call(pos, snap_date_by_pid={1: date(2026, 12, 18)},
-                         today=_NON_TD_DEC20, now=sat_now)
+        res = self._call(
+            pos,
+            snap_date_by_pid={1: date(2026, 12, 18)},
+            today=_NON_TD_DEC20,
+            now=sat_now,
+        )
         # expected = dec 18 or dec 19 (depending on calendar); either way Dec 18 >= expected
         assert res["expected_date"] is not None
         # On a Saturday, expected <= Dec 19 (prev trading day)

@@ -243,7 +243,9 @@ def _run_neon_sync(trade_date: date) -> dict:
     """
     Incremental SQLite → Neon sync after a successful pipeline run.
 
-    Syncs daily_prices (--all-prices --days 2) plus all other dashboard tables.
+    Syncs only daily_prices via --prices-only --all-prices --days 2.
+    Other tables (monthly_revenue, margin_trading, institutional_data) are written
+    directly to Neon by main.py (USE_NEON=true); no sync needed from SQLite.
     Reads NEON_URL from environment; falls back to .env file for scheduler context
     (launchd/cron do not source shell profiles).
     Never exposes credential value in logs, result dict, or state file.
@@ -264,7 +266,7 @@ def _run_neon_sync(trade_date: date) -> dict:
     env["NEON_URL"] = neon_url  # explicit pass; value never logged
     try:
         proc = subprocess.run(
-            [PYTHON, str(sync_script), "--all-prices", "--days", "2"],
+            [PYTHON, str(sync_script), "--prices-only", "--all-prices", "--days", "2"],
             capture_output=True,
             text=True,
             timeout=300,

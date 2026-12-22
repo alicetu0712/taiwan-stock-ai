@@ -682,9 +682,7 @@ def page_live_monitor(sel_date: date) -> None:
 
             _fs = _get_session()
             try:
-                _lm_snap_sum = _rpf(
-                    _actual_positions, today=date.today(), session=_fs
-                )
+                _lm_snap_sum = _rpf(_actual_positions, today=date.today(), session=_fs)
                 _lm_upd = _lm_snap_sum["updated"]
                 _lm_tot = _lm_snap_sum["total"]
                 _lm_exp = _lm_snap_sum.get("expected_date")
@@ -695,7 +693,9 @@ def page_live_monitor(sel_date: date) -> None:
             finally:
                 _fs.close()
         except Exception as _lm_fr_err:
-            logger.debug("live_monitor per-position freshness unavailable: %s", _lm_fr_err)
+            logger.debug(
+                "live_monitor per-position freshness unavailable: %s", _lm_fr_err
+            )
 
         # selectbox 在 fragment 外
         col_ap1, col_ap2, _ = st.columns([2, 2, 4])

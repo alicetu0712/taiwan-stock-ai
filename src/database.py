@@ -1078,7 +1078,9 @@ class PositionDailySnapshot(Base):
     plan_snapshot = Column(Text)  # JSON object string
 
     # --- Metadata ---
-    computed_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    computed_at = Column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
 
     __table_args__ = (
         UniqueConstraint("position_id", "snapshot_date", name="uq_pos_snapshot_date"),
@@ -1102,7 +1104,9 @@ class PositionSnapshotRevision(Base):
         nullable=False,
         index=True,
     )
-    revised_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    revised_at = Column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
     reason = Column(Text, nullable=False)
     changes = Column(Text)  # JSON object string
 

@@ -158,9 +158,7 @@ def resolve_per_position_freshness(
             )
 
         is_current = (
-            expected is not None
-            and snap_date is not None
-            and snap_date >= expected
+            expected is not None and snap_date is not None and snap_date >= expected
         )
         res["by_position"][pid] = {
             "snapshot_date": snap_date,
