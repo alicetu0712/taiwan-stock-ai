@@ -23,7 +23,6 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pandas as pd
-import pytest
 
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
@@ -114,9 +113,9 @@ def test_SL01_orig_close_before_fetch():
     log, _, _ = _run_live_pipeline_to_fetch()
     assert "orig.close" in log, "orig_session.close() was never called"
     assert "fetch_all_prices" in log
-    assert log.index("orig.close") < log.index("fetch_all_prices"), (
-        f"close must precede fetch. log={log}"
-    )
+    assert log.index("orig.close") < log.index(
+        "fetch_all_prices"
+    ), f"close must precede fetch. log={log}"
 
 
 # ---------------------------------------------------------------------------
@@ -129,9 +128,9 @@ def test_SL02_new_session_after_fetch():
     log, _, _ = _run_live_pipeline_to_fetch()
     assert "get_session(2)" in log, "New session was never opened"
     assert "fetch_all_prices" in log
-    assert log.index("fetch_all_prices") < log.index("get_session(2)"), (
-        f"fetch must precede new session open. log={log}"
-    )
+    assert log.index("fetch_all_prices") < log.index(
+        "get_session(2)"
+    ), f"fetch must precede new session open. log={log}"
 
 
 # ---------------------------------------------------------------------------
@@ -142,10 +141,12 @@ def test_SL02_new_session_after_fetch():
 def test_SL03_orig_close_exactly_once():
     """orig_session.close() should fire exactly once (before fetch)."""
     log, _, _ = _run_live_pipeline_to_fetch()
-    closes_before_fetch = [e for e in log[:log.index("fetch_all_prices")] if e == "orig.close"]
-    assert len(closes_before_fetch) == 1, (
-        f"Expected exactly 1 orig.close before fetch, got {closes_before_fetch}. log={log}"
-    )
+    closes_before_fetch = [
+        e for e in log[: log.index("fetch_all_prices")] if e == "orig.close"
+    ]
+    assert (
+        len(closes_before_fetch) == 1
+    ), f"Expected exactly 1 orig.close before fetch, got {closes_before_fetch}. log={log}"
 
 
 # ---------------------------------------------------------------------------
@@ -163,9 +164,7 @@ def test_SL04_full_sequence():
     for ev in expected:
         assert ev in log, f"Expected '{ev}' in log. log={log}"
     indices = [log.index(ev) for ev in expected]
-    assert indices == sorted(indices), (
-        f"Events not in expected order. log={log}"
-    )
+    assert indices == sorted(indices), f"Events not in expected order. log={log}"
 
 
 # ---------------------------------------------------------------------------
@@ -243,9 +242,9 @@ def test_SL06_dry_run_no_fetch():
         MockDV.return_value.validate_price_data.return_value = (False, "abort")
         m.run_pipeline(trade_date=date(2026, 12, 22), dry_run=True)
 
-    assert not fetch_calls, (
-        f"fetch_all_prices must not be called in dry_run mode. calls={fetch_calls}"
-    )
+    assert (
+        not fetch_calls
+    ), f"fetch_all_prices must not be called in dry_run mode. calls={fetch_calls}"
 
 
 # ---------------------------------------------------------------------------
@@ -262,7 +261,6 @@ def test_SL07_exception_during_fetch_no_crash():
 
     log: list[str] = []
     orig_session = _make_session("orig", log)
-    new_session = _make_session("new", log)
     call_n = [0]
 
     def _get_session(eng=None):
@@ -291,7 +289,9 @@ def test_SL07_exception_during_fetch_no_crash():
         result = m.run_pipeline(trade_date=date(2026, 12, 22), dry_run=False)
 
     assert result is None, "Pipeline must return None on exception"
-    assert "orig.close" in log, "orig_session must have been closed before the fetch attempt"
+    assert (
+        "orig.close" in log
+    ), "orig_session must have been closed before the fetch attempt"
 
 
 # ---------------------------------------------------------------------------
@@ -344,6 +344,6 @@ def test_SL08_new_session_receives_save_call():
     assert "new.add" in log, f"new_session.add must be called. log={log}"
     # orig_session must not receive DB calls after it was closed
     if "orig.close" in log and "orig.add" in log:
-        assert log.index("orig.add") < log.index("orig.close"), (
-            "orig_session.add must not be called after close. log={log}"
-        )
+        assert log.index("orig.add") < log.index(
+            "orig.close"
+        ), "orig_session.add must not be called after close. log={log}"
