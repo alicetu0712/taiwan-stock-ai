@@ -25,7 +25,6 @@ sys.path.insert(0, str(ROOT))
 
 import scripts.hybrid_shadow_cron_integrated as cron
 
-
 # ---------------------------------------------------------------------------
 # CA01  caffeinate Popen called with correct args
 # ---------------------------------------------------------------------------

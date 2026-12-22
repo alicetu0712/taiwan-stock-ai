@@ -80,8 +80,9 @@ class TestOrmTimezoneAlignment:
         _insert_snapshot(s, position_id=1, snap_date=_TD_DEC17)
         s.commit()
 
-        from src.database import PositionDailySnapshot, PositionSnapshotRevision
         import json
+
+        from src.database import PositionDailySnapshot, PositionSnapshotRevision
 
         snap = s.query(PositionDailySnapshot).first()
         rev = PositionSnapshotRevision(
