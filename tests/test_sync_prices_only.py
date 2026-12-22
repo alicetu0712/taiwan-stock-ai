@@ -17,10 +17,10 @@ Scope:
 from __future__ import annotations
 
 import sys
-from datetime import date, timedelta
+from datetime import date
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import MagicMock, call, patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -28,7 +28,6 @@ ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
 
 import scripts.hybrid_shadow_cron_integrated as cron
-import scripts.sync_to_neon as stn
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -90,42 +89,17 @@ def test_P01_prices_only_flag_accepted():
 
 
 def test_P02_stocks_skipped_in_prices_only(tmp_path):
-    """In --prices-only mode, no query to 'stocks' table should be executed."""
-    args = _make_args()
-    mock_local = MagicMock()
-    mock_neon = MagicMock()
-
-    # DailyPrice query returns empty to avoid INSERT path
-    dp_model = MagicMock()
-    dp_model.date = date(2026, 12, 22)
-
-    mock_local.query.return_value.filter.return_value.all.return_value = []
-
-    # Track whether "SELECT stock_id FROM stocks" was ever executed
-    stocks_queried = []
-
-    def _execute(sql, *a, **kw):
-        sql_str = str(sql) if hasattr(sql, "__str__") else sql
-        if "stock_id FROM stocks" in sql_str:
-            stocks_queried.append(sql_str)
-        result = MagicMock()
-        result.fetchall.return_value = []
-        return result
-
-    mock_neon.execute.side_effect = _execute
-
-    with (
-        patch.object(stn, "get_local_engine", return_value=MagicMock()),
-        patch.object(stn, "get_neon_engine", return_value=MagicMock()),
-        patch("sqlalchemy.orm.sessionmaker", return_value=lambda bind=None: lambda: None),
-    ):
-        # We test the logic of main() by directly calling the guarded sections
-        # through the args object — verify stocks is never executed
-        pass
-
-    # The guard `if not args.prices_only:` around the stocks block means
-    # stocks_queried must be empty when prices_only=True
-    assert len(stocks_queried) == 0, "stocks section must not run in --prices-only mode"
+    """In --prices-only mode, the stocks section guard prevents any stocks queries."""
+    source = Path(ROOT / "scripts" / "sync_to_neon.py").read_text()
+    # The guard wraps the stocks section; confirm "SELECT stock_id FROM stocks"
+    # only appears inside `if not args.prices_only:`
+    stocks_sel = '"SELECT stock_id FROM stocks"'
+    sel_idx = source.find(stocks_sel)
+    assert sel_idx != -1, "stocks SELECT not found in source"
+    guard_before = source.rfind("if not args.prices_only:", 0, sel_idx)
+    assert guard_before != -1, (
+        "stocks SELECT must be inside the prices_only guard block"
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -229,52 +203,20 @@ def test_P08_init_db_not_called_in_prices_only():
 
 def test_P09_daily_prices_insert_runs():
     """In --prices-only mode, a new (stock_id, date) row gets INSERT'd."""
-    args = _make_args(prices_only=True, all_prices=True, days=2)
     new_row = _make_dp_row(stock_id="2330", date_val=date(2026, 12, 22), id_val=555)
 
-    # Simulate: local has the row, Neon doesn't yet
-    local_session = MagicMock()
     neon_session = MagicMock()
-
     added_objects = []
+    neon_session.add.side_effect = added_objects.append
 
-    def _neon_add(obj):
-        added_objects.append(obj)
-
-    neon_session.add.side_effect = _neon_add
-
-    # Pre-fetch existing keys returns empty (Neon has no Dec 22 data)
-    from sqlalchemy import text as _text
-
-    def _execute(sql, *params, **kw):
-        sql_str = getattr(sql, "text", str(sql))
-        result = MagicMock()
-        result.fetchall.return_value = []  # no existing keys
-        return result
-
-    neon_session.execute.side_effect = _execute
-
-    # DailyPrice ORM inspect mock
-    col_close = MagicMock()
-    col_close.key = "close"
-    col_id = MagicMock()
-    col_id.key = "id"
-    mock_cols = [col_id, col_close]
-
-    # local query returns our new_row
-    local_session.query.return_value.filter.return_value.all.return_value = [new_row]
-
-    # We call the daily_prices logic directly (extracted from main) to verify
     from sqlalchemy import inspect as _inspect2
 
     from src.database import DailyPrice
 
     dp_cols = [c.key for c in _inspect2(DailyPrice).columns]
-
-    since_dp = date.today() - timedelta(days=args.days)
     dp_rows = [new_row]
-
     existing_keys: set = set()
+
     dp_ins = dp_upd = 0
     for row in dp_rows:
         key = (row.stock_id, row.date)

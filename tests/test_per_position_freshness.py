@@ -7,10 +7,8 @@ All tests use SQLite in-memory; no Neon connection required.
 
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timezone
 from zoneinfo import ZoneInfo
-
-import pytest
 
 CST = ZoneInfo("Asia/Taipei")
 
@@ -65,7 +63,6 @@ class TestOrmTimezoneAlignment:
     def test_computed_at_roundtrip(self):
         """computed_at: write tz-aware UTC datetime, read back non-None value."""
         s = _make_session()
-        before = datetime.now(timezone.utc)
         row = _insert_snapshot(s, position_id=1, snap_date=_TD_DEC17)
         s.commit()
 
