@@ -30,9 +30,10 @@ import scripts.hybrid_shadow_cron_integrated as cron
 
 def test_CA01_popen_args_correct():
     """`caffeinate -i -w <OUR_PID>` must be the exact Popen arguments."""
-    with patch("shutil.which", return_value="/usr/bin/caffeinate"), patch(
-        "subprocess.Popen"
-    ) as mock_popen:
+    with (
+        patch("shutil.which", return_value="/usr/bin/caffeinate"),
+        patch("subprocess.Popen") as mock_popen,
+    ):
         mock_proc = MagicMock()
         mock_proc.pid = 99999
         mock_popen.return_value = mock_proc
@@ -62,17 +63,18 @@ def test_CA02_watches_current_pid():
         m.pid = 12345
         return m
 
-    with patch("shutil.which", return_value="/usr/bin/caffeinate"), patch(
-        "subprocess.Popen", side_effect=_fake_popen
+    with (
+        patch("shutil.which", return_value="/usr/bin/caffeinate"),
+        patch("subprocess.Popen", side_effect=_fake_popen),
     ):
         cron._start_caffeinate()
 
     assert captured_args, "Popen was not called"
     args = captured_args[0]
     w_idx = args.index("-w")
-    assert args[w_idx + 1] == str(os.getpid()), (
-        f"Expected PID={os.getpid()}, got {args[w_idx + 1]}"
-    )
+    assert args[w_idx + 1] == str(
+        os.getpid()
+    ), f"Expected PID={os.getpid()}, got {args[w_idx + 1]}"
 
 
 # ---------------------------------------------------------------------------
@@ -82,9 +84,10 @@ def test_CA02_watches_current_pid():
 
 def test_CA03_devnull_pipes():
     """caffeinate stdout/stderr must be DEVNULL to prevent pipe blocking."""
-    with patch("shutil.which", return_value="/usr/bin/caffeinate"), patch(
-        "subprocess.Popen"
-    ) as mock_popen:
+    with (
+        patch("shutil.which", return_value="/usr/bin/caffeinate"),
+        patch("subprocess.Popen") as mock_popen,
+    ):
         m = MagicMock()
         m.pid = 11111
         mock_popen.return_value = m
@@ -103,9 +106,10 @@ def test_CA03_devnull_pipes():
 
 def test_CA04_caffeinate_not_found_returns_none():
     """When caffeinate is not in PATH, _start_caffeinate must return None gracefully."""
-    with patch("shutil.which", return_value=None), patch(
-        "subprocess.Popen"
-    ) as mock_popen:
+    with (
+        patch("shutil.which", return_value=None),
+        patch("subprocess.Popen") as mock_popen,
+    ):
         result = cron._start_caffeinate()
 
     assert result is None
@@ -119,8 +123,9 @@ def test_CA04_caffeinate_not_found_returns_none():
 
 def test_CA05_popen_exception_handled():
     """If Popen raises OSError, _start_caffeinate must return None, not propagate."""
-    with patch("shutil.which", return_value="/usr/bin/caffeinate"), patch(
-        "subprocess.Popen", side_effect=OSError("permission denied")
+    with (
+        patch("shutil.which", return_value="/usr/bin/caffeinate"),
+        patch("subprocess.Popen", side_effect=OSError("permission denied")),
     ):
         result = cron._start_caffeinate()
 
@@ -137,8 +142,9 @@ def test_CA06_returns_popen_on_success():
     mock_proc = MagicMock()
     mock_proc.pid = 55555
 
-    with patch("shutil.which", return_value="/usr/bin/caffeinate"), patch(
-        "subprocess.Popen", return_value=mock_proc
+    with (
+        patch("shutil.which", return_value="/usr/bin/caffeinate"),
+        patch("subprocess.Popen", return_value=mock_proc),
     ):
         result = cron._start_caffeinate()
 
@@ -155,8 +161,9 @@ def test_CA07_power_source_calls_pmset():
     mock_result = MagicMock()
     mock_result.stdout = "Now drawing from 'AC Power'\n -InternalBattery-0 100%\n"
 
-    with patch("subprocess.run", return_value=mock_result) as mock_run, patch(
-        "scripts.hybrid_shadow_cron_integrated._log"
+    with (
+        patch("subprocess.run", return_value=mock_result) as mock_run,
+        patch("scripts.hybrid_shadow_cron_integrated._log"),
     ):
         cron._log_power_source()
 
@@ -172,9 +179,10 @@ def test_CA07_power_source_calls_pmset():
 
 def test_CA08_power_source_exception_handled():
     """If pmset is unavailable or raises, _log_power_source must not propagate."""
-    with patch(
-        "subprocess.run", side_effect=FileNotFoundError("pmset not found")
-    ), patch("scripts.hybrid_shadow_cron_integrated._log"):
+    with (
+        patch("subprocess.run", side_effect=FileNotFoundError("pmset not found")),
+        patch("scripts.hybrid_shadow_cron_integrated._log"),
+    ):
         cron._log_power_source()  # must not raise
 
 
@@ -213,12 +221,12 @@ def test_CA09_cli_calls_power_and_caffeinate_before_pipeline():
     assert "power" in call_order
     assert "caffeinate" in call_order
     assert "pipeline" in call_order
-    assert call_order.index("power") < call_order.index("pipeline"), (
-        f"_log_power_source must precede run_cron_pipeline. order={call_order}"
-    )
-    assert call_order.index("caffeinate") < call_order.index("pipeline"), (
-        f"_start_caffeinate must precede run_cron_pipeline. order={call_order}"
-    )
+    assert call_order.index("power") < call_order.index(
+        "pipeline"
+    ), f"_log_power_source must precede run_cron_pipeline. order={call_order}"
+    assert call_order.index("caffeinate") < call_order.index(
+        "pipeline"
+    ), f"_start_caffeinate must precede run_cron_pipeline. order={call_order}"
 
 
 # ---------------------------------------------------------------------------
@@ -244,6 +252,6 @@ def test_CA10_caffeinate_not_called_in_status_path():
         except SystemExit:
             pass
 
-    assert not caffeinate_called, (
-        "_start_caffeinate must not be called in --status path"
-    )
+    assert (
+        not caffeinate_called
+    ), "_start_caffeinate must not be called in --status path"

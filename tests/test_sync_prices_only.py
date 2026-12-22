@@ -97,9 +97,9 @@ def test_P02_stocks_skipped_in_prices_only(tmp_path):
     sel_idx = source.find(stocks_sel)
     assert sel_idx != -1, "stocks SELECT not found in source"
     guard_before = source.rfind("if not args.prices_only:", 0, sel_idx)
-    assert guard_before != -1, (
-        "stocks SELECT must be inside the prices_only guard block"
-    )
+    assert (
+        guard_before != -1
+    ), "stocks SELECT must be inside the prices_only guard block"
 
 
 # ---------------------------------------------------------------------------
@@ -151,12 +151,14 @@ def test_P06_user_trades_guarded():
     # the combined guard for the post-dp section
     ut_guard_comment = "# UserTrade, monthly_revenue, financial_quarters"
     assert ut_guard_comment in source
-    guard_line_idx = source.find("if not args.prices_only:", source.find(ut_guard_comment) - 100)
+    guard_line_idx = source.find(
+        "if not args.prices_only:", source.find(ut_guard_comment) - 100
+    )
     # "neon_s.query(UserTrade)" must appear after the guard
     ut_query_idx = source.find("neon_s.query(UserTrade)", source.find(ut_guard_comment))
-    assert ut_query_idx > guard_line_idx, (
-        "user_trades query must be inside the prices_only guard block"
-    )
+    assert (
+        ut_query_idx > guard_line_idx
+    ), "user_trades query must be inside the prices_only guard block"
 
 
 # ---------------------------------------------------------------------------
@@ -177,9 +179,9 @@ def test_P07_reset_sequences_not_called():
     )
     # Confirm there is exactly one real call site (not two unguarded ones)
     second_call_idx = source.find(real_call, reset_call_idx + 1)
-    assert second_call_idx == -1, (
-        f"Unexpected second call to _reset_pg_sequences(neon_engine) at char {second_call_idx}"
-    )
+    assert (
+        second_call_idx == -1
+    ), f"Unexpected second call to _reset_pg_sequences(neon_engine) at char {second_call_idx}"
 
 
 # ---------------------------------------------------------------------------
@@ -193,7 +195,9 @@ def test_P08_init_db_not_called_in_prices_only():
     init_call_idx = source.find("init_db(neon_engine")
     assert init_call_idx != -1, "init_db call not found"
     guard_before = source.rfind("if not args.prices_only", 0, init_call_idx)
-    assert guard_before != -1, "init_db must be guarded by prices_only check (no DDL in prices-only)"
+    assert (
+        guard_before != -1
+    ), "init_db must be guarded by prices_only check (no DDL in prices-only)"
 
 
 # ---------------------------------------------------------------------------
@@ -364,16 +368,19 @@ def test_P14_cron_passes_prices_only_flag():
         return result
 
     with (
-        patch("os.environ.get", side_effect=lambda k, d="": "postgresql://test" if k == "NEON_URL" else d),
+        patch(
+            "os.environ.get",
+            side_effect=lambda k, d="": "postgresql://test" if k == "NEON_URL" else d,
+        ),
         patch.object(cron, "_load_neon_url_from_env_file", return_value=""),
         patch("pathlib.Path.exists", return_value=True),
         patch("subprocess.run", side_effect=_fake_run),
     ):
         result = cron._run_neon_sync(date(2026, 12, 22))
 
-    assert "--prices-only" in captured_cmd, (
-        f"--prices-only must be passed to sync_to_neon.py. Got: {captured_cmd}"
-    )
+    assert (
+        "--prices-only" in captured_cmd
+    ), f"--prices-only must be passed to sync_to_neon.py. Got: {captured_cmd}"
     assert "--all-prices" in captured_cmd
     assert "--days" in captured_cmd
     assert "2" in captured_cmd
@@ -408,9 +415,9 @@ def test_P15_no_fk_constraint_on_stock_id():
 
     # stock_id must NOT have a foreign key
     fk_col_names = [name for name, _ in fk_cols]
-    assert "stock_id" not in fk_col_names, (
-        f"DailyPrice.stock_id must not have a FK constraint. FK cols found: {fk_cols}"
-    )
+    assert (
+        "stock_id" not in fk_col_names
+    ), f"DailyPrice.stock_id must not have a FK constraint. FK cols found: {fk_cols}"
 
 
 def test_P15b_prices_only_does_not_add_stocks():
@@ -422,6 +429,6 @@ def test_P15b_prices_only_does_not_add_stocks():
     stocks_add_idx = source.find(stocks_add)
     assert stocks_add_idx != -1, "Stock INSERT not found in source"
     guard_before = source.rfind("if not args.prices_only:", 0, stocks_add_idx)
-    assert guard_before != -1, (
-        f"Stock INSERT at char {stocks_add_idx} must be inside a prices_only guard"
-    )
+    assert (
+        guard_before != -1
+    ), f"Stock INSERT at char {stocks_add_idx} must be inside a prices_only guard"
