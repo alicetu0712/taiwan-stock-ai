@@ -27,9 +27,8 @@ import pytest
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
 
-import scripts.sync_to_neon as stn
 import scripts.hybrid_shadow_cron_integrated as cron
-
+import scripts.sync_to_neon as stn
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -266,8 +265,9 @@ def test_P09_daily_prices_insert_runs():
     local_session.query.return_value.filter.return_value.all.return_value = [new_row]
 
     # We call the daily_prices logic directly (extracted from main) to verify
-    from src.database import DailyPrice
     from sqlalchemy import inspect as _inspect2
+
+    from src.database import DailyPrice
 
     dp_cols = [c.key for c in _inspect2(DailyPrice).columns]
 
@@ -297,8 +297,9 @@ def test_P09_daily_prices_insert_runs():
 
 def test_P10_existing_row_skipped():
     """In --prices-only mode, a row already in Neon must NOT be overwritten."""
-    from src.database import DailyPrice
     from sqlalchemy import inspect as _inspect2
+
+    from src.database import DailyPrice
 
     dp_cols = [c.key for c in _inspect2(DailyPrice).columns]
 
@@ -329,8 +330,9 @@ def test_P10_existing_row_skipped():
 
 def test_P11_rerun_idempotent():
     """Second run with same data: dp_ins=0, dp_upd=existing count."""
-    from src.database import DailyPrice
     from sqlalchemy import inspect as _inspect2
+
+    from src.database import DailyPrice
 
     dp_cols = [c.key for c in _inspect2(DailyPrice).columns]
 
@@ -364,8 +366,9 @@ def test_P11_rerun_idempotent():
 
 def test_P12_id_excluded_from_insert_kwargs():
     """The 'id' column must be excluded from INSERT kwargs (Neon assigns its own PK)."""
-    from src.database import DailyPrice
     from sqlalchemy import inspect as _inspect2
+
+    from src.database import DailyPrice
 
     dp_cols = [c.key for c in _inspect2(DailyPrice).columns]
     row = _make_dp_row(stock_id="2330", date_val=date(2026, 12, 22), id_val=999_999)
@@ -433,3 +436,50 @@ def test_P14_cron_passes_prices_only_flag():
     assert "--days" in captured_cmd
     assert "2" in captured_cmd
     assert result["success"] is True
+
+
+# ---------------------------------------------------------------------------
+# P15  FK safety: daily_prices has no FK on stock_id; unknown stock_id is safe
+# ---------------------------------------------------------------------------
+
+
+def test_P15_no_fk_constraint_on_stock_id():
+    """
+    DailyPrice.stock_id has no ForeignKey constraint in the ORM schema.
+    Therefore --prices-only mode skipping the stocks section cannot trigger
+    a FK violation, and no partial write failure can occur due to FK.
+
+    Actual behavior when stock_id absent from Neon stocks:
+      - INSERT into daily_prices succeeds (no DB-level FK to enforce)
+      - Row is non-breaking; dashboard JOINs simply skip that stock_id
+      - Full sync (non-prices-only) will add the missing stocks entry later
+    """
+    from sqlalchemy import inspect as _inspect3
+
+    from src.database import DailyPrice
+
+    mapper = _inspect3(DailyPrice)
+    fk_cols = []
+    for col in mapper.columns:
+        if col.foreign_keys:
+            fk_cols.append((col.key, [str(fk) for fk in col.foreign_keys]))
+
+    # stock_id must NOT have a foreign key
+    fk_col_names = [name for name, _ in fk_cols]
+    assert "stock_id" not in fk_col_names, (
+        f"DailyPrice.stock_id must not have a FK constraint. FK cols found: {fk_cols}"
+    )
+
+
+def test_P15b_prices_only_does_not_add_stocks():
+    """In --prices-only mode, the stocks INSERT block is guarded; no stocks rows are added."""
+    source = Path(ROOT / "scripts" / "sync_to_neon.py").read_text()
+    # The guard `if not args.prices_only:` must wrap the stocks section
+    # (confirmed by P02, reinforced here with a more explicit anchor)
+    stocks_add = "neon_s.add(\n                        Stock("
+    stocks_add_idx = source.find(stocks_add)
+    assert stocks_add_idx != -1, "Stock INSERT not found in source"
+    guard_before = source.rfind("if not args.prices_only:", 0, stocks_add_idx)
+    assert guard_before != -1, (
+        f"Stock INSERT at char {stocks_add_idx} must be inside a prices_only guard"
+    )
