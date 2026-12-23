@@ -60,14 +60,21 @@ def _make_session(name: str, log: list[str]) -> MagicMock:
     return s
 
 
-def _run_live_pipeline_to_fetch(trade_date: date = date(2026, 12, 22)):
+def _run_live_pipeline_to_fetch(trade_date: date = None):
     """
     Call run_pipeline in live (non-dry-run) mode; abort after the price-validation
     step (DataValidator returns failure) so we don't execute the full pipeline.
 
+    trade_date defaults to date.today() so the pipeline always takes the live
+    (non-backfill) path regardless of when the test is run.  force=True bypasses
+    the market-status and DATA_READY guards which would otherwise block before 15:30.
+
     Returns the call_log that records session lifecycle events.
     """
     import main as m
+
+    if trade_date is None:
+        trade_date = date.today()
 
     log: list[str] = []
     orig_session = _make_session("orig", log)
@@ -98,7 +105,7 @@ def _run_live_pipeline_to_fetch(trade_date: date = date(2026, 12, 22)):
         patch("src.validators.data_validator.DataValidator") as MockDV,
     ):
         MockDV.return_value.validate_price_data.return_value = (False, "abort_in_test")
-        m.run_pipeline(trade_date=trade_date, dry_run=False)
+        m.run_pipeline(trade_date=trade_date, dry_run=False, force=True)
 
     return log, orig_session, new_session
 
@@ -223,10 +230,11 @@ def test_SL06_dry_run_no_fetch():
     import main as m
 
     fetch_calls: list[str] = []
+    today = date.today()
 
     def _fake_fetch(*a, **kw):
         fetch_calls.append("called")
-        return _dummy_df(), date(2026, 12, 22)
+        return _dummy_df(), today
 
     with (
         patch("src.database.connect_db", return_value=MagicMock()),
@@ -240,7 +248,7 @@ def test_SL06_dry_run_no_fetch():
     ):
         MockSample.return_value = (_dummy_df(), {})
         MockDV.return_value.validate_price_data.return_value = (False, "abort")
-        m.run_pipeline(trade_date=date(2026, 12, 22), dry_run=True)
+        m.run_pipeline(trade_date=today, dry_run=True)
 
     assert (
         not fetch_calls
@@ -256,6 +264,7 @@ def test_SL07_exception_during_fetch_no_crash():
     """
     If fetch_all_prices raises, session may remain None.
     The except block must guard session.close() to prevent AttributeError.
+    force=True bypasses DATA_READY guard so this test is not date-sensitive.
     """
     import main as m
 
@@ -286,7 +295,7 @@ def test_SL07_exception_during_fetch_no_crash():
             return_value=_MARKET_SUMMARY,
         ),
     ):
-        result = m.run_pipeline(trade_date=date(2026, 12, 22), dry_run=False)
+        result = m.run_pipeline(trade_date=date.today(), dry_run=False, force=True)
 
     assert result is None, "Pipeline must return None on exception"
     assert (
@@ -338,7 +347,7 @@ def test_SL08_new_session_receives_save_call():
         patch("src.validators.data_validator.DataValidator") as MockDV,
     ):
         MockDV.return_value.validate_price_data.return_value = (False, "abort_test")
-        m.run_pipeline(trade_date=date(2026, 12, 22), dry_run=False)
+        m.run_pipeline(trade_date=date.today(), dry_run=False, force=True)
 
     # _save_execution_log writes to the new session
     assert "new.add" in log, f"new_session.add must be called. log={log}"
