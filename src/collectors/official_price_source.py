@@ -37,7 +37,7 @@ from typing import List, Optional, Tuple
 import pandas as pd
 import requests
 
-from config import TPEX_API, TWSE_API, HTTP_HEADERS, HTTP_RETRY, HTTP_TIMEOUT
+from config import HTTP_HEADERS, HTTP_RETRY, HTTP_TIMEOUT, TPEX_API, TWSE_API
 from src.core.trading_calendar import TaiwanTradingCalendar
 
 logger = logging.getLogger(__name__)
