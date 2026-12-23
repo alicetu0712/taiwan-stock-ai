@@ -23,9 +23,14 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pandas as pd
+from freezegun import freeze_time
 
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
+
+# Fixed known Taiwan trading day with SQLite data.  freeze_time ensures
+# date.today() == _FIXED_TRADE_DATE inside tests, so is_backfill stays False.
+_FIXED_TRADE_DATE = date(2026, 12, 22)
 
 _MARKET_SUMMARY = {
     "index_close": None,
@@ -60,10 +65,15 @@ def _make_session(name: str, log: list[str]) -> MagicMock:
     return s
 
 
-def _run_live_pipeline_to_fetch(trade_date: date = date(2026, 12, 22)):
+@freeze_time("2026-12-22")
+def _run_live_pipeline_to_fetch(trade_date: date = _FIXED_TRADE_DATE):
     """
     Call run_pipeline in live (non-dry-run) mode; abort after the price-validation
     step (DataValidator returns failure) so we don't execute the full pipeline.
+
+    Time is frozen to _FIXED_TRADE_DATE so date.today() == trade_date, keeping
+    is_backfill=False on any calendar day (weekday, weekend, or holiday).
+    force=True additionally bypasses the DATA_READY (pre-15:30 CST) guard.
 
     Returns the call_log that records session lifecycle events.
     """
@@ -98,7 +108,7 @@ def _run_live_pipeline_to_fetch(trade_date: date = date(2026, 12, 22)):
         patch("src.validators.data_validator.DataValidator") as MockDV,
     ):
         MockDV.return_value.validate_price_data.return_value = (False, "abort_in_test")
-        m.run_pipeline(trade_date=trade_date, dry_run=False)
+        m.run_pipeline(trade_date=trade_date, dry_run=False, force=True)
 
     return log, orig_session, new_session
 
@@ -252,10 +262,12 @@ def test_SL06_dry_run_no_fetch():
 # ---------------------------------------------------------------------------
 
 
+@freeze_time("2026-12-22")
 def test_SL07_exception_during_fetch_no_crash():
     """
     If fetch_all_prices raises, session may remain None.
     The except block must guard session.close() to prevent AttributeError.
+    force=True + frozen time keeps is_backfill=False on any calendar day.
     """
     import main as m
 
@@ -286,7 +298,7 @@ def test_SL07_exception_during_fetch_no_crash():
             return_value=_MARKET_SUMMARY,
         ),
     ):
-        result = m.run_pipeline(trade_date=date(2026, 12, 22), dry_run=False)
+        result = m.run_pipeline(trade_date=_FIXED_TRADE_DATE, dry_run=False, force=True)
 
     assert result is None, "Pipeline must return None on exception"
     assert (
@@ -299,10 +311,12 @@ def test_SL07_exception_during_fetch_no_crash():
 # ---------------------------------------------------------------------------
 
 
+@freeze_time("2026-12-22")
 def test_SL08_new_session_receives_save_call():
     """
     _save_execution_log must use the new session (not the closed orig session).
     Verified by checking that new_session.add() is called, orig_session.add() is not.
+    force=True + frozen time keeps is_backfill=False on any calendar day.
     """
     import main as m
 
@@ -338,7 +352,7 @@ def test_SL08_new_session_receives_save_call():
         patch("src.validators.data_validator.DataValidator") as MockDV,
     ):
         MockDV.return_value.validate_price_data.return_value = (False, "abort_test")
-        m.run_pipeline(trade_date=date(2026, 12, 22), dry_run=False)
+        m.run_pipeline(trade_date=_FIXED_TRADE_DATE, dry_run=False, force=True)
 
     # _save_execution_log writes to the new session
     assert "new.add" in log, f"new_session.add must be called. log={log}"
