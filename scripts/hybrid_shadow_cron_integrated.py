@@ -79,6 +79,9 @@ LOCK_FILE = Path(__file__).parent.parent / "data" / ".cron.lock"
 BACKUP_DIR = Path(__file__).parent.parent / "data" / "backups"
 LOG_DIR = Path(__file__).parent.parent / "logs"
 STATE_FILE = Path(__file__).parent.parent / "data" / ".cron_state.json"
+# Dry-run uses a separate state file so it cannot overwrite a WRITE_COMMITTED
+# or BACKFILL_FAILED state written by an execute run on the same day.
+STATE_FILE_DRYRUN = Path(__file__).parent.parent / "data" / ".cron_state_dryrun.json"
 
 BACKUP_KEEP_N = 7
 MIN_BACKUP_SIZE_BYTES = 100_000
@@ -547,7 +550,14 @@ def run_cron_pipeline(
     Injection parameters (_*_override) are for offline testing ONLY.
     Pass None (default) for all production runs.
     """
-    effective_state_file = _state_file_override or STATE_FILE
+    # Dry-run and execute runs use separate state files so a dry-run cannot
+    # overwrite a WRITE_COMMITTED or BACKFILL_FAILED state from the same day.
+    if _state_file_override is not None:
+        effective_state_file = _state_file_override
+    elif execute:
+        effective_state_file = STATE_FILE
+    else:
+        effective_state_file = STATE_FILE_DRYRUN
     effective_lock_file = _lock_file_override or LOCK_FILE
     effective_db_path = _db_path_override or str(DB_PATH)
 
@@ -734,6 +744,11 @@ def run_cron_pipeline(
             _save_state(result, effective_state_file)
             return result
 
+        # ── Step 4b: Post-write re-validation — confirm api_date + row quality ──
+        # Endpoint readiness (Step 3b) checked the endpoint BEFORE backfill; this
+        # step verifies that the data actually written to SQLite has the correct
+        # trade_date and meets the full-market freshness threshold.  Preserves all
+        # existing DQ / MARKET_DATA_GUARD thresholds — does not relax any gate.
         # ── Step 4b: Full-market freshness verification (with retry) ─────────
         for _retry_attempt in range(RETRY_MAX + 1):
             if _freshness_checker is not None:
@@ -1043,7 +1058,9 @@ def _cli() -> None:
     exit_code = 0 if result["status"] in clean_statuses else 1
     result["exit_code"] = exit_code
     result["trigger_source"] = trigger_source
-    _save_state(result)
+    # Mirror run_cron_pipeline()'s state-file selection: dry-run → separate file.
+    final_state_file = STATE_FILE if args.execute else STATE_FILE_DRYRUN
+    _save_state(result, final_state_file)
 
     sys.exit(exit_code)
 

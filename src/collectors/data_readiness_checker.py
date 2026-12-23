@@ -7,6 +7,22 @@ and optionally waits with retries until it does or a deadline is reached.
 
 The checker is intentionally lightweight: it fetches only the first data row
 to extract the api_date, without parsing the full response.
+
+Endpoint notes (verified 2026-12-23):
+  - TWSE_CHECK_URL uses www.twse.com.tw (website / "classic" endpoint),
+    the same primary source that backfill_daily_prices_guarded.py tries first.
+    The TWSE OpenAPI (openapi.twse.com.tw) may lag by 15–30 min — do NOT use
+    it for readiness checks.
+  - TPEx OpenAPI (tpex.org.tw) is the only public TPEx endpoint.
+  - verify=False: TWSE and TPEx TLS certificates are not always trusted by
+    Python's default CA bundle. This matches the production backfill policy.
+    Connections are made only to the two known government financial domains.
+
+Retry policy (16:30–18:30 CST window):
+  - Initial check immediately
+  - Up to READINESS_RETRY_MAX (12) retries, 10 min apart
+  - 13 total checks covers 16:30–18:30 (120 min / 10 min = 12 retries)
+  - Hard deadline 18:30 CST; each HTTP timeout (≤ 20 s) counts toward wait
 """
 
 from __future__ import annotations
@@ -19,7 +35,14 @@ from datetime import date, datetime, time
 from typing import Callable, Optional
 
 import requests
+import urllib3
 
+# Suppress InsecureRequestWarning: verify=False is intentional for TWSE/TPEx
+# (see module docstring). Suppress once here rather than on every request.
+urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
+
+# TWSE: website endpoint — same primary source used by backfill_daily_prices_guarded.py.
+# Do NOT use openapi.twse.com.tw here; it updates later than the website endpoint.
 TWSE_CHECK_URL = "https://www.twse.com.tw/exchangeReport/STOCK_DAY_ALL?response=json"
 TPEX_CHECK_URL = "https://www.tpex.org.tw/openapi/v1/tpex_mainboard_daily_close_quotes"
 _HTTP_TIMEOUT = 20  # seconds per request
@@ -28,8 +51,8 @@ _HTTP_HEADERS = {
     "Accept": "*/*",
 }
 
-# Default retry policy: check every 10 min, up to 3 retries, deadline 18:30 CST
-READINESS_RETRY_MAX = 3
+# 13 checks × 10 min = 120 min = 16:30–18:30 CST window
+READINESS_RETRY_MAX = 12
 READINESS_INTERVAL_SECONDS = 10 * 60
 READINESS_DEADLINE = time(18, 30)
 
@@ -51,7 +74,9 @@ class DataReadinessResult:
     both_ready: bool
     checked_at: datetime
     retry_attempt: int = 0
-    permanent_gaps: list[date] = field(default_factory=list)
+    # Dates where the live endpoint shows a newer date — historical recovery
+    # may be possible via TWSE MI_INDEX or other historical APIs.
+    historical_gaps_pending_recovery: list[date] = field(default_factory=list)
 
 
 def _parse_twse_api_date(text: str) -> Optional[date]:
@@ -138,7 +163,7 @@ def _check_one_endpoint(
         resp = requests.get(
             url,
             headers=_HTTP_HEADERS,
-            verify=False,
+            verify=False,  # intentional; see module docstring
             timeout=_HTTP_TIMEOUT,
         )
         resp.raise_for_status()
@@ -205,10 +230,12 @@ def wait_for_data_readiness(
     Returns (ready: bool, final_result: DataReadinessResult).
     When ready=False, the caller should skip backfill and pipeline for today.
 
-    Retry policy:
-      - Initial check at call time
-      - Up to max_retries additional checks, each spaced interval_seconds apart
-      - Hard deadline: if _now_fn() >= deadline (CST), stop waiting
+    Retry policy (defaults: 12 retries × 10 min, deadline 18:30 CST):
+      - Initial check immediately (attempt 0)
+      - Up to max_retries additional checks, spaced interval_seconds apart
+      - Deadline check runs BEFORE each sleep — if _now_fn() >= deadline,
+        stop without sleeping (HTTP timeout already consumed time)
+      - Total elapsed ≤ deadline; each 20 s HTTP timeout counts toward budget
     """
     result = check_data_readiness(target_date)
     result.retry_attempt = 0

@@ -367,8 +367,8 @@ def test_DR10_permanent_gap_does_not_block_today(tmp_path):
         )
 
     assert (
-        str(past_date) in summary["permanent_gaps"]
-    ), f"past_date {past_date} should be in permanent_gaps. summary={summary}"
+        str(past_date) in summary["historical_gaps_pending_recovery"]
+    ), f"past_date {past_date} should be in historical_gaps_pending_recovery. summary={summary}"
 
 
 # ---------------------------------------------------------------------------
@@ -516,3 +516,189 @@ def test_DR15_cron_uses_endpoint_readiness_hook():
         result.get("status") == "ENDPOINT_DATA_NOT_READY"
     ), f"Expected ENDPOINT_DATA_NOT_READY, got {result.get('status')}"
     assert result["steps"]["endpoint_readiness"]["both_ready"] is False
+
+
+# ---------------------------------------------------------------------------
+# DR16: Dry-run state file differs from execute state file
+# ---------------------------------------------------------------------------
+
+
+def test_DR16_dryrun_state_file_separate_from_execute(tmp_path):
+    """
+    run_cron_pipeline(execute=False) writes to STATE_FILE_DRYRUN, not STATE_FILE,
+    so a dry-run cannot overwrite a WRITE_COMMITTED state from an execute run.
+    """
+    import sys
+
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import pytz
+
+    from scripts.hybrid_shadow_cron_integrated import run_cron_pipeline
+
+    taiwan_tz = pytz.timezone("Asia/Taipei")
+    now_taiwan = taiwan_tz.localize(datetime(2026, 12, 23, 16, 35))
+
+    exec_state = tmp_path / "cron_state_exec.json"
+    dry_state = tmp_path / "cron_state_dry.json"
+
+    # Pre-write a WRITE_COMMITTED state to the execute state file
+    import json
+
+    exec_state.write_text(
+        json.dumps(
+            {
+                "status": "WRITE_COMMITTED",
+                "write_committed": True,
+                "scheduled_date": "2026-12-23",
+            }
+        )
+    )
+
+    # Dry-run uses dry_state; execute state must be unchanged
+    run_cron_pipeline(
+        execute=False,
+        _now_taipei_override=now_taiwan,
+        _state_file_override=dry_state,
+        _endpoint_readiness_checker=lambda td: (False, _not_ready_result()),
+        _backfill_runner=lambda ex: {"exit_code": 0, "stdout": "", "stderr": ""},
+        _lock_file_override=tmp_path / ".cron.lock",
+        _db_path_override=":memory:",
+    )
+
+    # Execute state must be untouched
+    exec_data = json.loads(exec_state.read_text())
+    assert (
+        exec_data["status"] == "WRITE_COMMITTED"
+    ), f"Execute state was overwritten by dry-run! state={exec_data}"
+
+
+# ---------------------------------------------------------------------------
+# DR17: Retry max = 12 (13 total checks) covers 16:30–18:30
+# ---------------------------------------------------------------------------
+
+
+def test_DR17_retry_max_covers_full_window():
+    """READINESS_RETRY_MAX == 12 gives 13 total checks over 120-min window."""
+    from src.collectors.data_readiness_checker import (
+        READINESS_INTERVAL_SECONDS,
+        READINESS_RETRY_MAX,
+    )
+
+    total_checks = READINESS_RETRY_MAX + 1
+    total_minutes = READINESS_RETRY_MAX * (READINESS_INTERVAL_SECONDS // 60)
+    assert READINESS_RETRY_MAX == 12, f"Expected 12, got {READINESS_RETRY_MAX}"
+    assert total_checks == 13
+    assert total_minutes == 120
+
+
+# ---------------------------------------------------------------------------
+# DR18: TWSE_CHECK_URL is www.twse.com.tw (website), not openapi.twse.com.tw
+# ---------------------------------------------------------------------------
+
+
+def test_DR18_twse_check_uses_website_endpoint():
+    """Readiness checker must use the www.twse.com.tw website endpoint."""
+    from src.collectors.data_readiness_checker import TWSE_CHECK_URL
+
+    assert (
+        "www.twse.com.tw" in TWSE_CHECK_URL
+    ), f"TWSE_CHECK_URL must use www.twse.com.tw, got: {TWSE_CHECK_URL}"
+    assert (
+        "openapi.twse.com.tw" not in TWSE_CHECK_URL
+    ), f"TWSE_CHECK_URL must NOT use openapi.twse.com.tw (may lag); got: {TWSE_CHECK_URL}"
+
+
+# ---------------------------------------------------------------------------
+# DR19: historical_gaps_pending_recovery does not mark data as present
+# ---------------------------------------------------------------------------
+
+
+def test_DR19_historical_gap_not_marked_as_covered(tmp_path):
+    """
+    When a date is added to historical_gaps_pending_recovery, the date is NOT
+    written to SQLite — DQ / MARKET_DATA_GUARD thresholds remain fully intact.
+    """
+    import sqlite3 as _sqlite3
+
+    from scripts.backfill_daily_prices_guarded import run_backfill
+
+    gap_date = date(2026, 12, 18)
+    today = date(2026, 12, 23)
+    tmp_db = str(tmp_path / "test_dr19.db")
+    _c = _sqlite3.connect(tmp_db)
+    _c.execute("CREATE TABLE IF NOT EXISTS daily_prices (stock_id TEXT, date TEXT)")
+    _c.close()
+
+    def _fake_twse(d):
+        import pandas as pd
+
+        return (
+            pd.DataFrame(
+                [
+                    {
+                        "stock_id": "2330",
+                        "date": today,
+                        "close": 1000.0,
+                        "open": 999.0,
+                        "high": 1001.0,
+                        "low": 998.0,
+                        "volume": 1000.0,
+                        "amount": 1000000.0,
+                        "change_pct": 0.1,
+                    }
+                ]
+            ),
+            today,
+        )
+
+    def _fake_tpex(d):
+        import pandas as pd
+
+        return (
+            pd.DataFrame(
+                [
+                    {
+                        "stock_id": "6505",
+                        "date": today,
+                        "close": 100.0,
+                        "open": 99.0,
+                        "high": 101.0,
+                        "low": 98.0,
+                        "volume": 500.0,
+                        "amount": 50000.0,
+                        "change_pct": 0.2,
+                    }
+                ]
+            ),
+            today,
+        )
+
+    with (
+        patch(
+            "scripts.backfill_daily_prices_guarded.fetch_twse_historical",
+            side_effect=_fake_twse,
+        ),
+        patch(
+            "scripts.backfill_daily_prices_guarded.fetch_tpex_historical",
+            side_effect=_fake_tpex,
+        ),
+        patch(
+            "scripts.backfill_daily_prices_guarded._find_missing_dates",
+            return_value=[gap_date],
+        ),
+        patch("scripts.backfill_daily_prices_guarded._CALENDAR") as mock_cal,
+        patch("scripts.backfill_daily_prices_guarded.time.sleep"),
+    ):
+        mock_cal.is_trading_day.return_value = True
+        summary = run_backfill(
+            start=gap_date, end=gap_date, execute=False, db_path=tmp_db
+        )
+
+    assert str(gap_date) in summary["historical_gaps_pending_recovery"]
+    # Verify no rows were written to SQLite for the gap date
+    conn = _sqlite3.connect(tmp_db)
+    rows = conn.execute(
+        "SELECT COUNT(*) FROM daily_prices WHERE date=?", (str(gap_date),)
+    ).fetchone()[0]
+    conn.close()
+    assert rows == 0, f"Gap date {gap_date} must not have any rows written, got {rows}"

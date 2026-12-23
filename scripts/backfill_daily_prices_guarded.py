@@ -680,7 +680,7 @@ def run_backfill(
         "total_skipped": 0,
         "errors": [],
         "qg_results": [],
-        "permanent_gaps": [],
+        "historical_gaps_pending_recovery": [],
     }
 
     for target_d in missing_dates:
@@ -702,18 +702,20 @@ def run_backfill(
             continue
 
         # If both endpoints returned a NEWER date, target_d is a past date that the
-        # endpoints can no longer serve.  Skip cleanly without running QG-5 (which
-        # would generate thousands of error lines for a known-unrecoverable date).
+        # live endpoints can no longer serve.  Skip cleanly without running QG-5.
+        # Recovery may be possible via historical APIs (TWSE MI_INDEX, etc.).
+        # DQ Guard and MARKET_DATA_GUARD are NOT relaxed — the date simply has no
+        # data written and is not marked as covered.
         twse_ahead = twse_api_date is not None and twse_api_date > target_d
         tpex_ahead = tpex_api_date is not None and tpex_api_date > target_d
         if twse_ahead and tpex_ahead:
             msg = (
-                f"{target_d}: PERMANENT_GAP — both endpoints returned newer dates "
-                f"(TWSE={twse_api_date}, TPEx={tpex_api_date}). "
-                "Past date unrecoverable from live endpoint."
+                f"{target_d}: HISTORICAL_GAP_PENDING_RECOVERY — live endpoint shows "
+                f"newer dates (TWSE={twse_api_date}, TPEx={tpex_api_date}). "
+                "Data not written. Manual recovery via historical API may be possible."
             )
-            print(f"  [PERMANENT_GAP] {msg}")
-            summary["permanent_gaps"].append(str(target_d))
+            print(f"  [HISTORICAL_GAP_PENDING_RECOVERY] {msg}")
+            summary["historical_gaps_pending_recovery"].append(str(target_d))
             continue
 
         if twse_api_date and twse_api_date != target_d:
@@ -793,9 +795,10 @@ def run_backfill(
     print(f"  errors          : {len(summary['errors'])}")
     for e in summary["errors"]:
         print(f"    • {e}")
-    if summary["permanent_gaps"]:
+    if summary["historical_gaps_pending_recovery"]:
         print(
-            f"  permanent_gaps  : {summary['permanent_gaps']} (past dates, unrecoverable)"
+            f"  historical_gaps : {summary['historical_gaps_pending_recovery']}"
+            " (live endpoint stale; manual recovery may be possible)"
         )
     print(f"{'='*60}\n")
 
