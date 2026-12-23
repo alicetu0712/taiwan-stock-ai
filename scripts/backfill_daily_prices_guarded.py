@@ -192,7 +192,9 @@ def _parse_twse_stock_day_all_csv(text: str) -> Tuple[pd.DataFrame, Optional[dat
         if len(roc_str) != 7 or not roc_str.isdigit():
             continue
         try:
-            parsed_date = date(int(roc_str[:3]) + 1911, int(roc_str[3:5]), int(roc_str[5:7]))
+            parsed_date = date(
+                int(roc_str[:3]) + 1911, int(roc_str[3:5]), int(roc_str[5:7])
+            )
         except (ValueError, OverflowError):
             continue
         if api_date is None:
@@ -221,18 +223,20 @@ def _parse_twse_stock_day_all_csv(text: str) -> Tuple[pd.DataFrame, Optional[dat
         if o is None and h is None and lo is None and c is None:
             continue
 
-        records.append({
-            "stock_id": raw_sid,
-            "name": name,
-            "date": api_date,
-            "open": o,
-            "high": h,
-            "low": lo,
-            "close": c,
-            "volume": (vol_raw / 1_000) if vol_raw is not None else None,
-            "amount": (amt_raw / 1_000_000) if amt_raw is not None else None,
-            "change_pct": None,
-        })
+        records.append(
+            {
+                "stock_id": raw_sid,
+                "name": name,
+                "date": api_date,
+                "open": o,
+                "high": h,
+                "low": lo,
+                "close": c,
+                "volume": (vol_raw / 1_000) if vol_raw is not None else None,
+                "amount": (amt_raw / 1_000_000) if amt_raw is not None else None,
+                "change_pct": None,
+            }
+        )
 
     return pd.DataFrame(records), api_date
 
@@ -318,9 +322,13 @@ def fetch_twse_historical(d: date) -> Tuple[pd.DataFrame, Optional[date]]:
                 return df, api_date
             # CSV also yielded nothing (error page, blank response, etc.) — fall through
             if api_date is None:
-                print("  TWSE: CSV parser found no valid source date — rejecting response")
+                print(
+                    "  TWSE: CSV parser found no valid source date — rejecting response"
+                )
             else:
-                print(f"  TWSE: CSV parser yielded empty DataFrame (api_date={api_date})")
+                print(
+                    f"  TWSE: CSV parser yielded empty DataFrame (api_date={api_date})"
+                )
 
     if data is None:
         # Fallback: try TWSE OpenAPI v1 (returns most recent day, date may differ from d)
@@ -672,6 +680,7 @@ def run_backfill(
         "total_skipped": 0,
         "errors": [],
         "qg_results": [],
+        "permanent_gaps": [],
     }
 
     for target_d in missing_dates:
@@ -690,6 +699,21 @@ def run_backfill(
             msg = f"{target_d}: both TWSE and TPEx returned empty — skipping"
             print(f"  [ERROR] {msg}")
             summary["errors"].append(msg)
+            continue
+
+        # If both endpoints returned a NEWER date, target_d is a past date that the
+        # endpoints can no longer serve.  Skip cleanly without running QG-5 (which
+        # would generate thousands of error lines for a known-unrecoverable date).
+        twse_ahead = twse_api_date is not None and twse_api_date > target_d
+        tpex_ahead = tpex_api_date is not None and tpex_api_date > target_d
+        if twse_ahead and tpex_ahead:
+            msg = (
+                f"{target_d}: PERMANENT_GAP — both endpoints returned newer dates "
+                f"(TWSE={twse_api_date}, TPEx={tpex_api_date}). "
+                "Past date unrecoverable from live endpoint."
+            )
+            print(f"  [PERMANENT_GAP] {msg}")
+            summary["permanent_gaps"].append(str(target_d))
             continue
 
         if twse_api_date and twse_api_date != target_d:
@@ -769,6 +793,10 @@ def run_backfill(
     print(f"  errors          : {len(summary['errors'])}")
     for e in summary["errors"]:
         print(f"    • {e}")
+    if summary["permanent_gaps"]:
+        print(
+            f"  permanent_gaps  : {summary['permanent_gaps']} (past dates, unrecoverable)"
+        )
     print(f"{'='*60}\n")
 
     return summary

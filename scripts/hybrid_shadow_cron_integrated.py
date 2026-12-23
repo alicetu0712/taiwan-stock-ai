@@ -59,6 +59,9 @@ from scripts.scheduler_safety_guards import (
     check_execution_window,
     make_run_id,
 )
+from src.collectors.data_readiness_checker import (
+    wait_for_data_readiness,
+)
 from src.core.trading_calendar import TaiwanTradingCalendar
 from src.research.alert_state import AlertStateManager
 from src.research.full_market_freshness_gate import (
@@ -193,7 +196,9 @@ def _start_caffeinate() -> Optional["subprocess.Popen[bytes]"]:
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
-        _log(f"[caffeinate] started PID={proc.pid} watching parent PID={my_pid} (PreventUserIdleSystemSleep)")
+        _log(
+            f"[caffeinate] started PID={proc.pid} watching parent PID={my_pid} (PreventUserIdleSystemSleep)"
+        )
         return proc
     except Exception as exc:
         _log(f"[caffeinate] failed to start: {exc}")
@@ -517,6 +522,9 @@ def run_cron_pipeline(
     ] = None,  # callable(conn, date, is_trading_day) -> report
     _neon_sync_runner: Optional[object] = None,  # callable(trade_date) -> dict
     _official_pipeline_runner: Optional[object] = None,  # callable(trade_date) -> dict
+    _endpoint_readiness_checker: Optional[
+        object
+    ] = None,  # callable(date) -> (bool, DataReadinessResult)
 ) -> dict:
     """
     Full daily cron pipeline with Scheduler Safety Guards.
@@ -638,7 +646,7 @@ def run_cron_pipeline(
         result["steps"]["calendar"] = "trading_day"
         _log(f"[cron] {today} is a trading day ✓")
 
-        # ── Step 3: Data readiness check ──────────────────────────────────────
+        # ── Step 3: Data readiness check (time guard) ─────────────────────────
         data_ready = _is_data_ready(now_taiwan)
         result["steps"]["data_ready"] = data_ready
         if not data_ready:
@@ -654,6 +662,48 @@ def run_cron_pipeline(
                 result["status"] = "DATA_NOT_READY"
                 _save_state(result, effective_state_file)
                 return result
+
+        # ── Step 3b: Endpoint readiness (TWSE + TPEx api_date == today) ───────
+        # Both endpoints ignore the date parameter and return the most recent
+        # trading day.  Wait until they publish today's data before backfilling.
+        if _endpoint_readiness_checker is not None:
+            ep_ready, ep_result = _endpoint_readiness_checker(today)
+        else:
+            ep_ready, ep_result = wait_for_data_readiness(
+                today,
+                _log_fn=_log,
+                _now_fn=lambda: datetime.now(TAIWAN_TZ).replace(tzinfo=None),
+            )
+        result["steps"]["endpoint_readiness"] = {
+            "twse_api_date": (
+                ep_result.twse.api_date.isoformat() if ep_result.twse.api_date else None
+            ),
+            "tpex_api_date": (
+                ep_result.tpex.api_date.isoformat() if ep_result.tpex.api_date else None
+            ),
+            "both_ready": ep_result.both_ready,
+            "retry_attempt": ep_result.retry_attempt,
+        }
+        if not ep_ready:
+            _log(
+                f"[cron] Endpoint data NOT ready by deadline — "
+                f"TWSE={ep_result.twse.api_date}, TPEx={ep_result.tpex.api_date}. "
+                "Skipping backfill and official pipeline."
+            )
+            result["status"] = "ENDPOINT_DATA_NOT_READY"
+            _alert(
+                today,
+                "STALE_DATA",
+                f"Endpoint data not ready by deadline on {today}: "
+                f"TWSE={ep_result.twse.api_date}, TPEx={ep_result.tpex.api_date}",
+            )
+            _save_state(result, effective_state_file)
+            return result
+
+        _log(
+            f"[cron] Endpoint readiness PASS — TWSE={ep_result.twse.api_date}, "
+            f"TPEx={ep_result.tpex.api_date} (attempt {ep_result.retry_attempt}) ✓"
+        )
 
         # ── Step 4: Backfill ──────────────────────────────────────────────────
         if _backfill_runner is not None:
@@ -794,7 +844,9 @@ def run_cron_pipeline(
         result["steps"]["shadow"] = {"exit_code": shadow_result["exit_code"]}
 
         if shadow_result["exit_code"] != 0:
-            _log("[shadow] Shadow runner FAILED — research output unavailable; official pipeline continues")
+            _log(
+                "[shadow] Shadow runner FAILED — research output unavailable; official pipeline continues"
+            )
             _alert(
                 today,
                 "SHADOW_FAILED",
@@ -811,12 +863,16 @@ def run_cron_pipeline(
         else:
             official_result = _run_official_pipeline(window.scheduled_date)
 
-        result["steps"]["official_pipeline"] = {"exit_code": official_result["exit_code"]}
+        result["steps"]["official_pipeline"] = {
+            "exit_code": official_result["exit_code"]
+        }
         last_date = _get_db_last_date(effective_db_path)
         result["last_data_date"] = str(last_date) if last_date else None
 
         if official_result["exit_code"] != 0:
-            _log("[official] Official pipeline FAILED — no ForwardSignals written for today")
+            _log(
+                "[official] Official pipeline FAILED — no ForwardSignals written for today"
+            )
             result["status"] = "OFFICIAL_PIPELINE_FAILED"
             _alert(
                 today,
