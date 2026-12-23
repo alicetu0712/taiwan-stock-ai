@@ -11,18 +11,21 @@ to extract the api_date, without parsing the full response.
 Endpoint notes (verified 2026-12-23):
   - TWSE_CHECK_URL uses www.twse.com.tw (website / "classic" endpoint),
     the same primary source that backfill_daily_prices_guarded.py tries first.
-    The TWSE OpenAPI (openapi.twse.com.tw) may lag by 15–30 min — do NOT use
-    it for readiness checks.
+    The TWSE OpenAPI (openapi.twse.com.tw) may lag — observed Dec 23 at ~20:00
+    CST still showing Dec 22 while website showed Dec 23. Do NOT use it here.
   - TPEx OpenAPI (tpex.org.tw) is the only public TPEx endpoint.
-  - verify=False: TWSE and TPEx TLS certificates are not always trusted by
-    Python's default CA bundle. This matches the production backfill policy.
-    Connections are made only to the two known government financial domains.
+  - TLS: verified 2026-12-23 that both endpoints accept certifi CA bundle
+    (verify=certifi.where() returns HTTP 200). Using proper TLS verification.
+    NOTE: backfill_daily_prices_guarded.py and price_collector still use
+    verify=False — TLS_VERIFICATION_DISABLED for those modules; tracked as a
+    separate follow-up task covering all collector modules.
 
 Retry policy (16:30–18:30 CST window):
   - Initial check immediately
   - Up to READINESS_RETRY_MAX (12) retries, 10 min apart
   - 13 total checks covers 16:30–18:30 (120 min / 10 min = 12 retries)
-  - Hard deadline 18:30 CST; each HTTP timeout (≤ 20 s) counts toward wait
+  - Hard deadline 18:30 CST; each HTTP request (≤ _HTTP_TIMEOUT s) counts
+    toward elapsed time; deadline is re-evaluated before every sleep
 """
 
 from __future__ import annotations
@@ -31,18 +34,14 @@ import csv
 import io
 import time as _time_module
 from dataclasses import dataclass, field
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from typing import Callable, Optional
 
+import certifi
 import requests
-import urllib3
-
-# Suppress InsecureRequestWarning: verify=False is intentional for TWSE/TPEx
-# (see module docstring). Suppress once here rather than on every request.
-urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 # TWSE: website endpoint — same primary source used by backfill_daily_prices_guarded.py.
-# Do NOT use openapi.twse.com.tw here; it updates later than the website endpoint.
+# Do NOT use openapi.twse.com.tw here; it may lag behind the website endpoint.
 TWSE_CHECK_URL = "https://www.twse.com.tw/exchangeReport/STOCK_DAY_ALL?response=json"
 TPEX_CHECK_URL = "https://www.tpex.org.tw/openapi/v1/tpex_mainboard_daily_close_quotes"
 _HTTP_TIMEOUT = 20  # seconds per request
@@ -50,6 +49,9 @@ _HTTP_HEADERS = {
     "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
     "Accept": "*/*",
 }
+# Use certifi CA bundle for TLS verification.
+# Verified 2026-12-23: both TWSE and TPEx return HTTP 200 with verify=certifi.where().
+_TLS_VERIFY = certifi.where()
 
 # 13 checks × 10 min = 120 min = 16:30–18:30 CST window
 READINESS_RETRY_MAX = 12
@@ -163,7 +165,7 @@ def _check_one_endpoint(
         resp = requests.get(
             url,
             headers=_HTTP_HEADERS,
-            verify=False,  # intentional; see module docstring
+            verify=_TLS_VERIFY,
             timeout=_HTTP_TIMEOUT,
         )
         resp.raise_for_status()
@@ -233,9 +235,11 @@ def wait_for_data_readiness(
     Retry policy (defaults: 12 retries × 10 min, deadline 18:30 CST):
       - Initial check immediately (attempt 0)
       - Up to max_retries additional checks, spaced interval_seconds apart
-      - Deadline check runs BEFORE each sleep — if _now_fn() >= deadline,
-        stop without sleeping (HTTP timeout already consumed time)
-      - Total elapsed ≤ deadline; each 20 s HTTP timeout counts toward budget
+      - Two deadline guards run BEFORE each sleep:
+        1. current time >= deadline → stop (HTTP latency already consumed time)
+        2. current time + interval >= deadline → stop (sleeping would overshoot)
+      - Both guards ensure the last check AND the total function end stay within
+        the deadline window (verified by DR20).
     """
     result = check_data_readiness(target_date)
     result.retry_attempt = 0
@@ -249,10 +253,20 @@ def wait_for_data_readiness(
 
     for attempt in range(1, max_retries + 1):
         now = _now_fn()
-        if now.time() >= deadline:
+        deadline_dt = datetime.combine(now.date(), deadline)
+
+        if now >= deadline_dt:
             _log_fn(
                 f"[readiness] DEADLINE {deadline.strftime('%H:%M')} reached at "
-                f"{now.strftime('%H:%M')} — giving up after attempt {attempt - 1}"
+                f"{now.strftime('%H:%M:%S')} — giving up after attempt {attempt - 1}"
+            )
+            result.retry_attempt = attempt - 1
+            return False, result
+
+        if now + timedelta(seconds=interval_seconds) >= deadline_dt:
+            _log_fn(
+                f"[readiness] Sleep of {interval_seconds}s would exceed deadline "
+                f"{deadline.strftime('%H:%M')} — stopping at {now.strftime('%H:%M:%S')}"
             )
             result.retry_attempt = attempt - 1
             return False, result

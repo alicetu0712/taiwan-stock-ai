@@ -1,14 +1,14 @@
 """
 Tests for src/collectors/data_readiness_checker.py
 
-DR01-DR15: data readiness check and wait logic.
+DR01-DR20: data readiness check and wait logic.
 All tests are fully isolated — no live network calls.
 """
 
 from __future__ import annotations
 
 import sys
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
@@ -702,3 +702,82 @@ def test_DR19_historical_gap_not_marked_as_covered(tmp_path):
     ).fetchone()[0]
     conn.close()
     assert rows == 0, f"Gap date {gap_date} must not have any rows written, got {rows}"
+
+
+# ---------------------------------------------------------------------------
+# DR20: Deadline actual behavior with simulated HTTP latency
+# ---------------------------------------------------------------------------
+
+
+def test_DR20_deadline_last_check_and_total_do_not_exceed_1830():
+    """
+    With simulated network latency (each check_data_readiness pair takes
+    2 * _HTTP_TIMEOUT = 40 s), the last check and the total function end
+    must both be strictly before the 18:30 deadline.
+
+    Constant == 12 alone is not sufficient: this test verifies the runtime
+    behavior of the sleep-boundary guard introduced alongside DR20.
+
+    Scenario A: start 17:50:00 (40 min before deadline)
+      Timeline (interval=600s, retries=5, deadline=18:30):
+        17:50:00 → check → 17:50:40  not ready
+        17:50:40 → 17:50:40+600=18:00:40 < 18:30 → sleep → 18:00:40 → check → 18:01:20
+        18:01:20 → 18:01:20+600=18:11:20 < 18:30 → sleep → 18:11:20 → check → 18:12:00
+        18:12:00 → 18:12:00+600=18:22:00 < 18:30 → sleep → 18:22:00 → check → 18:22:40
+        18:22:40 → 18:22:40+600=18:32:40 ≥ 18:30 → STOP (sleep-boundary guard)
+      Expected: returns False at 18:22:40 (< 18:30) ✓
+
+    Scenario B: start 18:25:00 (5 min before deadline)
+      18:25:00 → check → 18:25:40  not ready
+      18:25:40 → 18:25:40+600=18:35:40 ≥ 18:30 → STOP immediately
+      Expected: returns False at 18:25:40 (< 18:30) ✓
+    """
+    from src.collectors.data_readiness_checker import _HTTP_TIMEOUT
+
+    HTTP_LATENCY = 2 * _HTTP_TIMEOUT  # 40 s simulating two endpoint round-trips
+
+    def _run_scenario(start_hour: int, start_min: int) -> datetime:
+        """Returns the fake-clock time when wait_for_data_readiness returns."""
+        fake_now = [datetime(2026, 12, 23, start_hour, start_min, 0)]
+
+        def mock_now() -> datetime:
+            return fake_now[0]
+
+        def mock_sleep(secs: float) -> None:
+            fake_now[0] += timedelta(seconds=secs)
+
+        def mock_check(target_date):
+            fake_now[0] += timedelta(seconds=HTTP_LATENCY)
+            return _not_ready_result()
+
+        with patch(
+            "src.collectors.data_readiness_checker.check_data_readiness",
+            side_effect=mock_check,
+        ):
+            ready, _ = wait_for_data_readiness(
+                _TARGET,
+                max_retries=5,
+                interval_seconds=600,
+                deadline=time(18, 30),
+                _sleep_fn=mock_sleep,
+                _now_fn=mock_now,
+                _log_fn=lambda m: None,
+            )
+        assert ready is False
+        return fake_now[0]
+
+    deadline = time(18, 30)
+
+    # Scenario A: 40 minutes before deadline
+    end_a = _run_scenario(17, 50)
+    assert end_a.time() < deadline, (
+        f"Scenario A: function ended at {end_a.time()}, expected < {deadline}. "
+        "sleep-boundary guard missing: 'now + interval >= deadline' check required."
+    )
+
+    # Scenario B: 5 minutes before deadline (tighter margin)
+    end_b = _run_scenario(18, 25)
+    assert end_b.time() < deadline, (
+        f"Scenario B: function ended at {end_b.time()}, expected < {deadline}. "
+        "sleep-boundary guard missing: 'now + interval >= deadline' check required."
+    )
