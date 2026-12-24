@@ -92,9 +92,10 @@ CALENDAR = TaiwanTradingCalendar()
 
 RETRY_MAX = 3
 RETRY_INTERVAL_MINUTES = 30
-# Operational buffer: increased from 600 to 750 to handle yfinance fallback overhead
-# (~230s) when TWSE/TPEx APIs return stale data. Dec14 hit 600s limit at rev write phase.
-OFFICIAL_PIPELINE_TIMEOUT = 750
+# Operational buffer: increased from 750 to 1200 (temporary, P0-0).
+# Rationale: Dec 24 hit 750s due to Yahoo fallback (~224s) + margin/revenue collectors.
+# Baseline without sleep: 661-670s (Dec 15-17). Reviewed after P0-3 official source.
+OFFICIAL_PIPELINE_TIMEOUT = 1200
 _RETRYABLE_STATUSES = frozenset(
     {
         FreshnessStatus.BENCHMARK_ONLY_UPDATED,

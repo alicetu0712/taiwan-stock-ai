@@ -1135,22 +1135,22 @@ class TestOfficialPipelineIntegration:
             result["status"] == "SUCCESS"
         ), f"Pipeline must succeed via injected runner, not subprocess: {result}"
 
-    def test_IT55_official_pipeline_timeout_is_750(self):
-        """IT-55: OFFICIAL_PIPELINE_TIMEOUT must be 750s.
+    def test_IT55_official_pipeline_timeout_is_1200(self):
+        """IT-55: OFFICIAL_PIPELINE_TIMEOUT must be 1200s (P0-0 temporary increase).
 
-        Dec14 operational evidence: pipeline hit 600s limit during revenue
-        write phase with yfinance fallback active (+229s overhead). Buffer
-        was increased to 750 to handle TWSE/TPEx stale-data days.
-        This test guards against accidental regression to 600s.
+        Dec24 operational evidence: pipeline hit 750s due to Yahoo fallback (~219s)
+        when TWSE/TPEx returned stale Dec23 data, plus revenue/margin collectors.
+        Increased to 1200 as temporary measure; revisit after P0-3 official source.
+        This test guards against accidental regression below 1000s.
         """
         from scripts.hybrid_shadow_cron_integrated import OFFICIAL_PIPELINE_TIMEOUT
 
         assert (
-            OFFICIAL_PIPELINE_TIMEOUT == 750
-        ), f"Expected 750s timeout, got {OFFICIAL_PIPELINE_TIMEOUT}s"
+            OFFICIAL_PIPELINE_TIMEOUT == 1200
+        ), f"Expected 1200s timeout, got {OFFICIAL_PIPELINE_TIMEOUT}s"
         assert (
-            OFFICIAL_PIPELINE_TIMEOUT > 600
-        ), "Timeout must exceed the Dec14 failure threshold"
+            OFFICIAL_PIPELINE_TIMEOUT > 1000
+        ), "Timeout must exceed the Dec24 failure threshold + buffer"
 
     def test_IT56_timeout_log_message_uses_constant(self, tmp_path):
         """IT-56: TIMEOUT log message must reference OFFICIAL_PIPELINE_TIMEOUT value.
@@ -1160,7 +1160,7 @@ class TestOfficialPipelineIntegration:
         import subprocess
 
         def _simulate_timeout(*args, **kwargs):
-            raise subprocess.TimeoutExpired(cmd=args[0], timeout=750)
+            raise subprocess.TimeoutExpired(cmd=args[0], timeout=1200)
 
         from scripts.hybrid_shadow_cron_integrated import (
             OFFICIAL_PIPELINE_TIMEOUT,
