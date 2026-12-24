@@ -125,7 +125,10 @@ def _ep_ready():
     """
     from datetime import datetime as _dt
 
-    from src.collectors.data_readiness_checker import DataReadinessResult, EndpointReadiness
+    from src.collectors.data_readiness_checker import (
+        DataReadinessResult,
+        EndpointReadiness,
+    )
 
     def _checker(target_date):
         now = _dt.now()

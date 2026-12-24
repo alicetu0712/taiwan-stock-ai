@@ -99,7 +99,10 @@ def _ep_ready_runner():
     """Mock endpoint readiness — returns both endpoints ready immediately (no network)."""
     from datetime import datetime as _dt
 
-    from src.collectors.data_readiness_checker import DataReadinessResult, EndpointReadiness
+    from src.collectors.data_readiness_checker import (
+        DataReadinessResult,
+        EndpointReadiness,
+    )
 
     def _checker(target_date):
         now = _dt.now()
