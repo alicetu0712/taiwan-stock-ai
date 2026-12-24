@@ -116,6 +116,30 @@ def _official_fail():
     return lambda trade_date: {"exit_code": 1, "stdout": "", "stderr": "main.py error"}
 
 
+def _ep_ready():
+    """Mock endpoint readiness — returns both endpoints ready immediately (no network).
+
+    Required because run_cron_pipeline Step 3b calls wait_for_data_readiness which
+    makes live HTTP requests to TWSE/TPEx.  All offline tests must inject this mock
+    to prevent real network calls on CI.
+    """
+    from datetime import datetime as _dt
+
+    from src.collectors.data_readiness_checker import DataReadinessResult, EndpointReadiness
+
+    def _checker(target_date):
+        now = _dt.now()
+        return True, DataReadinessResult(
+            target_date=target_date,
+            twse=EndpointReadiness("TWSE", target_date, True, None, now),
+            tpex=EndpointReadiness("TPEX", target_date, True, None, now),
+            both_ready=True,
+            checked_at=now,
+        )
+
+    return _checker
+
+
 def _run_pipeline_at(
     tmp_path,
     hour,
@@ -152,6 +176,7 @@ def _run_pipeline_at(
             _official_pipeline_runner=(
                 official_pipeline if official_pipeline is not None else _official_ok()
             ),
+            _endpoint_readiness_checker=_ep_ready(),
         )
 
 
@@ -200,6 +225,7 @@ def _run_pipeline_at_today(
             _official_pipeline_runner=(
                 official_pipeline if official_pipeline is not None else _official_ok()
             ),
+            _endpoint_readiness_checker=_ep_ready(),
         )
 
 
@@ -398,6 +424,7 @@ class TestStateGuardIntegration:
                 _freshness_checker=_freshness_ok(),
                 _official_pipeline_runner=_official_ok(),
                 _neon_sync_runner=_neon_sync_ok(),
+                _endpoint_readiness_checker=_ep_ready(),
             )
         assert "RUNNING" in running_pid, "State must be RUNNING when backfill is called"
 
@@ -460,6 +487,7 @@ class TestFileLockIntegration:
                 _backfill_runner=raising_backfill,
                 _shadow_runner=_shadow_ok(),
                 _freshness_checker=_freshness_ok(),
+                _endpoint_readiness_checker=_ep_ready(),
             )
         # Lock must be released even after exception
         fl = FileLock(lock_path)
@@ -526,6 +554,7 @@ class TestWriteOutcomeMapping:
                 _backfill_runner=_backfill_ok(),
                 _shadow_runner=_shadow_ok(),
                 _freshness_checker=stale_checker,
+                _endpoint_readiness_checker=_ep_ready(),
             )
         assert result["status"] == "BLOCKED_STALE_DATA"
         assert (

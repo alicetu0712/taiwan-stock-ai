@@ -95,6 +95,25 @@ def _official_pipeline_ok_runner():
     return lambda trade_date: {"exit_code": 0, "stdout": "ok", "stderr": ""}
 
 
+def _ep_ready_runner():
+    """Mock endpoint readiness — returns both endpoints ready immediately (no network)."""
+    from datetime import datetime as _dt
+
+    from src.collectors.data_readiness_checker import DataReadinessResult, EndpointReadiness
+
+    def _checker(target_date):
+        now = _dt.now()
+        return True, DataReadinessResult(
+            target_date=target_date,
+            twse=EndpointReadiness("TWSE", target_date, True, None, now),
+            tpex=EndpointReadiness("TPEX", target_date, True, None, now),
+            both_ready=True,
+            checked_at=now,
+        )
+
+    return _checker
+
+
 def _run_pipeline(
     tmp_path,
     hour=17,
@@ -131,6 +150,7 @@ def _run_pipeline(
             _freshness_checker=fr,
             _neon_sync_runner=_neon_sync_ok_runner(),
             _official_pipeline_runner=_official_pipeline_ok_runner(),
+            _endpoint_readiness_checker=_ep_ready_runner(),
         )
 
 
@@ -182,6 +202,7 @@ def _run_pipeline_today(
             _freshness_checker=fr,
             _neon_sync_runner=_neon_sync_ok_runner(),
             _official_pipeline_runner=_official_pipeline_ok_runner(),
+            _endpoint_readiness_checker=_ep_ready_runner(),
         )
 
 

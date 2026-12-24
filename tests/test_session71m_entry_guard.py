@@ -181,6 +181,23 @@ class TestEntryAuthorization:
         def _neon_ok(trade_date):
             return {"success": True, "inserted": 0, "error": None}
 
+        def _ep_ready(target_date):
+            from datetime import datetime as _dt
+
+            from src.collectors.data_readiness_checker import (
+                DataReadinessResult,
+                EndpointReadiness,
+            )
+
+            now_dt = _dt.now()
+            return True, DataReadinessResult(
+                target_date=target_date,
+                twse=EndpointReadiness("TWSE", target_date, True, None, now_dt),
+                tpex=EndpointReadiness("TPEX", target_date, True, None, now_dt),
+                both_ready=True,
+                checked_at=now_dt,
+            )
+
         with patch(
             "scripts.hybrid_shadow_cron_integrated.CALENDAR.is_trading_day",
             return_value=True,
@@ -197,6 +214,7 @@ class TestEntryAuthorization:
                 _freshness_checker=fr,
                 _official_pipeline_runner=_official_ok,
                 _neon_sync_runner=_neon_ok,
+                _endpoint_readiness_checker=_ep_ready,
             )
         assert (
             result.get("write_committed") is True
