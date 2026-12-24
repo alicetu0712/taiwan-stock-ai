@@ -34,6 +34,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
 from typing import List, Optional, Tuple
 
+import certifi
 import pandas as pd
 import requests
 
@@ -43,6 +44,7 @@ from src.core.trading_calendar import TaiwanTradingCalendar
 logger = logging.getLogger(__name__)
 
 _CALENDAR = TaiwanTradingCalendar()
+_TLS_VERIFY = certifi.where()
 
 # TWSE website CSV endpoint (alternative CDN path; date param is ignored server-side)
 _TWSE_WEBSITE_URL = (
@@ -111,7 +113,7 @@ def _get_response(url: str, timeout: int = HTTP_TIMEOUT) -> Optional[requests.Re
     for attempt in range(HTTP_RETRY):
         try:
             resp = requests.get(
-                url, headers=HTTP_HEADERS, timeout=timeout, verify=False
+                url, headers=HTTP_HEADERS, timeout=timeout, verify=_TLS_VERIFY
             )
             resp.raise_for_status()
             return resp

@@ -41,6 +41,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import List, Optional, Tuple
 
+import certifi
 import pandas as pd
 import requests
 
@@ -68,6 +69,7 @@ HTTP_HEADERS = {
 HTTP_TIMEOUT = 30
 HTTP_RETRY = 3
 HTTP_PAUSE = 2.0  # seconds between requests (rate limiting)
+_TLS_VERIFY = certifi.where()
 
 EXCLUDE_KEYWORDS = [
     "ETF",
@@ -139,7 +141,7 @@ def _get(url: str) -> Optional[object]:
     for attempt in range(HTTP_RETRY):
         try:
             resp = requests.get(
-                url, headers=HTTP_HEADERS, timeout=HTTP_TIMEOUT, verify=False
+                url, headers=HTTP_HEADERS, timeout=HTTP_TIMEOUT, verify=_TLS_VERIFY
             )
             resp.raise_for_status()
             return resp.json()
@@ -155,7 +157,7 @@ def _get_response(url: str) -> "Optional[requests.Response]":
     for attempt in range(HTTP_RETRY):
         try:
             resp = requests.get(
-                url, headers=HTTP_HEADERS, timeout=HTTP_TIMEOUT, verify=False
+                url, headers=HTTP_HEADERS, timeout=HTTP_TIMEOUT, verify=_TLS_VERIFY
             )
             resp.raise_for_status()
             return resp
