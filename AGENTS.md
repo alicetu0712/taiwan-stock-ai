@@ -1,0 +1,63 @@
+# AGENTS.md — 開發規範
+
+## 1. Production WorkingDirectory 保護
+
+**Production WorkingDirectory** = `/Users/alicetu/Desktop/Antigravity/stock_platform`
+**launchd plist** = `~/Library/LaunchAgents/com.stock-platform.hybrid-cron.plist`
+（指向 `scripts/hybrid_shadow_cron_integrated.py`）
+
+### 規則
+
+- Production WorkingDirectory **只能停留在 `main`**。
+- 除合併部署外，**不得在此目錄執行 `git checkout` 切換分支**。
+- 每次工作結束前，確認：
+  ```
+  git branch --show-current   # 應為 main
+  git log --oneline -1        # 應為最新 main SHA
+  git status --porcelain      # 應無輸出（clean）
+  ```
+
+## 2. 所有開發在獨立 git worktree 進行
+
+**任何開發、測試、分支切換**，一律在獨立 worktree 或另一個 clone 執行：
+
+```bash
+# 建立 worktree（在 production 目錄外）
+git worktree add ../worktree_<branch_name> <branch_name>
+
+# 在 worktree 內工作
+cd ../worktree_<branch_name>
+# ... 開發、測試、commit、push ...
+
+# 完成後移除 worktree
+cd /Users/alicetu/Desktop/Antigravity/stock_platform
+git worktree remove ../worktree_<branch_name>
+```
+
+**禁止**：
+- 在 production 目錄以 `git checkout` 切換到 feature branch
+- 在 production 目錄做任何開發性 commit（只允許 merge/deploy）
+
+## 3. 合併部署流程
+
+只有以下情況才在 production 目錄操作：
+
+```bash
+# 1. 確認 CI 通過（在 feature branch）
+# 2. 在 production 目錄以 fast-forward merge 部署
+git merge --ff-only feature/<branch_name>
+git push origin main
+
+# 3. 部署後確認
+git branch --show-current   # main
+git log --oneline -1        # 新 SHA
+git status --porcelain      # clean
+```
+
+## 4. 為何此規範存在
+
+2026-12-25 排程事故：P0-3 feature branch 開發時在 production 目錄執行了
+`git checkout -b feature/p03-official-price-source`，導致 16:30 CST 自然排程
+在 `feature/p03-official-price-source`（d9374c1）而非 `main`（e490f32）執行。
+雖然此次因 `hybrid_shadow_cron_integrated.py` 在兩個分支無差異，實際執行結果不受影響，
+但這是不可接受的狀態——任何未審核的分支代碼都可能以 production 身份執行。
