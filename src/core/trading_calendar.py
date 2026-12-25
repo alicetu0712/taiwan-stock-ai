@@ -77,7 +77,9 @@ _TWSE_HOLIDAYS: frozenset = frozenset(
 )
 
 # Years for which we have confident holiday data
-_COVERED_YEARS: frozenset = frozenset([2025, 2026, 2027])  # 2027: PARTIAL (元旦確認，春節等待公告)
+_COVERED_YEARS: frozenset = frozenset(
+    [2025, 2026, 2027]
+)  # 2027: PARTIAL (元旦確認，春節等待公告)
 
 
 class TaiwanTradingCalendar:
