@@ -203,18 +203,18 @@ class TestEffectiveTradeDateEdgeCases:
         """ET-10: CALENDAR_UNKNOWN 年份 — effective_trade_date 回傳上一個已知交易日。"""
         from src.core.trading_calendar import effective_trade_date
 
-        # 2027 is not in _COVERED_YEARS; any 2027 weekday → CALENDAR_UNKNOWN → not trading.
-        # effective_trade_date should fall back to last known trading day in 2026.
-        jan2027 = date(
-            2027, 1, 6
+        # 2028 is not in _COVERED_YEARS; any 2028 weekday → CALENDAR_UNKNOWN → not trading.
+        # effective_trade_date should fall back to last known trading day (in 2027, partially covered).
+        jan2028 = date(
+            2028, 1, 5
         )  # Wednesday — would be trading if calendar was covered
-        now = _dt(jan2027, hour=15, minute=55)
+        now = _dt(jan2028, hour=15, minute=55)
         result = effective_trade_date(now_taipei=now)
 
-        # Should be a date in 2026 (last known calendar year)
+        # Should be a date in 2027 (last known calendar year — 2027 partially covered)
         assert (
-            result.year == 2026
-        ), f"2027 CALENDAR_UNKNOWN at 15:55: expected 2026 fallback, got {result}"
+            result.year == 2027
+        ), f"2028 CALENDAR_UNKNOWN at 15:55: expected 2027 fallback, got {result}"
         # Must be a known trading day
         from src.core.trading_calendar import is_trading_day
 

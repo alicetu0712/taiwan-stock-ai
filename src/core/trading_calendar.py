@@ -49,12 +49,16 @@ _TWSE_HOLIDAYS: frozenset = frozenset(
         date(2026, 2, 27),  # 和平紀念日補假（228 週六補前一日）
         date(2026, 4, 3),  # 兒童節（清明節前一天）
         date(2026, 4, 6),  # 清明節補假
+        date(2026, 5, 1),  # 勞動節（TWSE 歷年慣例休市）
         date(2026, 6, 19),  # 端午節
         date(2026, 9, 25),  # 中秋節
         date(2026, 9, 28),  # 中秋節後補假（TWSE 官方確認：FMTQIK 9月無 09-28）
         date(2026, 10, 9),  # 國慶日補假（10/10 週六，補休前一個週五）
         date(2026, 10, 23),  # 颱風閉市（TWSE FMTQIK 確認：10月無 10-23/10-24）
         date(2026, 10, 26),  # 颱風閉市橋接假（TWSE FMTQIK 確認：10月無 10-26）
+        date(2026, 12, 25),  # 行憲紀念日（TWSE 官方公告 115/12/25 休市）
+        # ── 2027 (PARTIAL — 完整年曆待 TWSE 官方公告) ─────────────
+        date(2027, 1, 1),  # 元旦（TWSE 官方確認 116/1/1 休市）
         # ── 2025 ──────────────────────────────────────────────────
         date(2025, 1, 1),  # 元旦
         date(2025, 1, 27),  # 除夕
@@ -73,7 +77,7 @@ _TWSE_HOLIDAYS: frozenset = frozenset(
 )
 
 # Years for which we have confident holiday data
-_COVERED_YEARS: frozenset = frozenset([2025, 2026])
+_COVERED_YEARS: frozenset = frozenset([2025, 2026, 2027])  # 2027: PARTIAL (元旦確認，春節等待公告)
 
 
 class TaiwanTradingCalendar:

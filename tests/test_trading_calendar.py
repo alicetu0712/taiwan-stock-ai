@@ -210,7 +210,7 @@ class TestDataValidatorWithCalendar:
 class TestCalendarUnknownFailClosed:
     """CALENDAR_UNKNOWN must block signal generation (fail-closed)."""
 
-    _UNCOVERED_WEEKDAY = date(2027, 3, 15)  # Monday, year not in _COVERED_YEARS
+    _UNCOVERED_WEEKDAY = date(2028, 3, 15)  # Monday, year not in _COVERED_YEARS
 
     def test_status_is_calendar_unknown(self):
         assert market_status(self._UNCOVERED_WEEKDAY) == MarketStatus.CALENDAR_UNKNOWN
@@ -236,3 +236,34 @@ class TestCalendarUnknownFailClosed:
         assert (
             status in blocked_statuses
         ), f"Expected CALENDAR_UNKNOWN to be in blocked set, got {status}"
+
+
+class TestNewHolidays2026And2027:
+    """Verify the three holidays added in the trading-calendar fix."""
+
+    def test_2026_12_25_is_holiday(self):
+        """行憲紀念日: TWSE 官方公告 115/12/25 休市。"""
+        assert market_status(date(2026, 12, 25)) == MarketStatus.HOLIDAY
+
+    def test_2026_12_25_not_trading(self):
+        assert is_trading_day(date(2026, 12, 25)) is False
+
+    def test_prev_trading_day_skips_dec25(self):
+        """Dec 28 (Mon) prev_trading_day should be Dec 24, not Dec 25."""
+        from src.core.trading_calendar import prev_trading_day
+
+        assert prev_trading_day(date(2026, 12, 28)) == date(2026, 12, 24)
+
+    def test_2026_05_01_is_holiday(self):
+        """勞動節: 2026-05-01 (Fri) added consistent with 2025 pattern."""
+        assert market_status(date(2026, 5, 1)) == MarketStatus.HOLIDAY
+
+    def test_2026_05_01_not_trading(self):
+        assert is_trading_day(date(2026, 5, 1)) is False
+
+    def test_2027_01_01_is_holiday(self):
+        """元旦: TWSE 官方確認 116/1/1 休市。"""
+        assert market_status(date(2027, 1, 1)) == MarketStatus.HOLIDAY
+
+    def test_2027_01_01_not_trading(self):
+        assert is_trading_day(date(2027, 1, 1)) is False

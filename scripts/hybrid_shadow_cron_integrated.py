@@ -562,8 +562,8 @@ def run_cron_pipeline(
     effective_lock_file = _lock_file_override or LOCK_FILE
     effective_db_path = _db_path_override or str(DB_PATH)
 
-    today = date.today()
     now_taiwan = _now_taipei_override or _now_taipei()
+    today = now_taiwan.date()
     LOG_DIR.mkdir(parents=True, exist_ok=True)
 
     result: dict = {
