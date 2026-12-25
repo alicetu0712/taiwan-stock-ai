@@ -181,10 +181,11 @@ class TestEffectiveTradeDateEdgeCases:
         """連續假期（春節）後第一個交易日前的早晨，應回傳假期前最後交易日。"""
         from src.core.trading_calendar import effective_trade_date
 
-        # 2026-02-17 to 2026-02-20 are CNY holidays; 2026-02-16 is also holiday.
-        # 2026-02-13 (Fri) is the last confirmed trading day before CNY block.
+        # 2026-02-16 to 2026-02-20 are CNY holidays.
+        # 2026-02-12 and 2026-02-13 are settlement-only (is_trading_day=False).
+        # 2026-02-11 (Wed) is the last confirmed TRADING day before the CNY block.
         cny_day = date(2026, 2, 18)  # 春節期間
-        expected = date(2026, 2, 13)  # last trading day before 2/16–2/20 block
+        expected = date(2026, 2, 11)  # last trading day before settlement+CNY block
 
         now = _dt(cny_day, hour=9, minute=0)
         result = effective_trade_date(now_taipei=now)

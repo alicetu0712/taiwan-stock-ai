@@ -238,15 +238,41 @@ class TestCalendarUnknownFailClosed:
         ), f"Expected CALENDAR_UNKNOWN to be in blocked set, got {status}"
 
 
-class TestNewHolidays2026And2027:
-    """Verify the three holidays added in the trading-calendar fix."""
+class TestCalendarCorrections2026:
+    """驗證 2026 日曆修正：移除誤標、加入遺漏、補充僅交割日。"""
+
+    def test_2026_01_02_is_trading_day(self):
+        """2026-01-02 (Fri) = 國曆新年開始交易日，不是休市。"""
+        assert market_status(date(2026, 1, 2)) == MarketStatus.TRADING_DAY
+
+    def test_2026_01_02_not_in_holidays(self):
+        assert is_trading_day(date(2026, 1, 2)) is True
+
+    def test_2026_02_12_not_trading(self):
+        """2026-02-12 (Thu) = 市場無交易，僅辦理結算交割。"""
+        assert is_trading_day(date(2026, 2, 12)) is False
+
+    def test_2026_02_12_is_holiday(self):
+        assert market_status(date(2026, 2, 12)) == MarketStatus.HOLIDAY
+
+    def test_2026_02_13_not_trading(self):
+        """2026-02-13 (Fri) = 市場無交易，僅辦理結算交割。"""
+        assert is_trading_day(date(2026, 2, 13)) is False
+
+    def test_2026_02_13_is_holiday(self):
+        assert market_status(date(2026, 2, 13)) == MarketStatus.HOLIDAY
+
+    def test_2026_09_28_is_holiday(self):
+        """2026-09-28 (Mon) = 孔子誕辰紀念日/教師節。"""
+        assert market_status(date(2026, 9, 28)) == MarketStatus.HOLIDAY
+
+    def test_2026_10_26_is_holiday(self):
+        """2026-10-26 (Mon) = 臺灣光復暨金門古寧頭大捷紀念日補假（10/25 週日）。"""
+        assert market_status(date(2026, 10, 26)) == MarketStatus.HOLIDAY
 
     def test_2026_12_25_is_holiday(self):
-        """行憲紀念日: TWSE 官方公告 115/12/25 休市。"""
+        """2026-12-25 (Fri) = 行憲紀念日（TWSE 官方公告）。"""
         assert market_status(date(2026, 12, 25)) == MarketStatus.HOLIDAY
-
-    def test_2026_12_25_not_trading(self):
-        assert is_trading_day(date(2026, 12, 25)) is False
 
     def test_prev_trading_day_skips_dec25(self):
         """Dec 28 (Mon) prev_trading_day should be Dec 24, not Dec 25."""
@@ -255,15 +281,67 @@ class TestNewHolidays2026And2027:
         assert prev_trading_day(date(2026, 12, 28)) == date(2026, 12, 24)
 
     def test_2026_05_01_is_holiday(self):
-        """勞動節: 2026-05-01 (Fri) added consistent with 2025 pattern."""
+        """2026-05-01 (Fri) = 勞動節。"""
         assert market_status(date(2026, 5, 1)) == MarketStatus.HOLIDAY
 
-    def test_2026_05_01_not_trading(self):
-        assert is_trading_day(date(2026, 5, 1)) is False
+
+class TestCalendar2027Full:
+    """驗證 2027 完整年曆（TWSE 116年官方 JSON 確認）。"""
 
     def test_2027_01_01_is_holiday(self):
-        """元旦: TWSE 官方確認 116/1/1 休市。"""
         assert market_status(date(2027, 1, 1)) == MarketStatus.HOLIDAY
 
-    def test_2027_01_01_not_trading(self):
-        assert is_trading_day(date(2027, 1, 1)) is False
+    def test_2027_01_04_is_trading(self):
+        """2027-01-04 (Mon) = 國曆新年開始交易日。"""
+        assert is_trading_day(date(2027, 1, 4)) is True
+
+    def test_2027_02_02_not_trading(self):
+        """2027-02-02 (Tue) = 市場無交易，僅辦理結算交割。"""
+        assert is_trading_day(date(2027, 2, 2)) is False
+
+    def test_2027_02_03_not_trading(self):
+        """2027-02-03 (Wed) = 市場無交易，僅辦理結算交割。"""
+        assert is_trading_day(date(2027, 2, 3)) is False
+
+    def test_2027_spring_festival_weekdays(self):
+        """2027-02-04/05/08/09/10 = 農曆春節假期平日（全為 HOLIDAY）。"""
+        for d in [
+            date(2027, 2, 4),
+            date(2027, 2, 5),
+            date(2027, 2, 8),
+            date(2027, 2, 9),
+            date(2027, 2, 10),
+        ]:
+            assert market_status(d) == MarketStatus.HOLIDAY, f"{d} should be HOLIDAY"
+
+    def test_2027_02_11_is_trading(self):
+        """2027-02-11 (Thu) = 農曆春節後開始交易日。"""
+        assert is_trading_day(date(2027, 2, 11)) is True
+
+    def test_2027_03_01_is_holiday(self):
+        """2027-03-01 (Mon) = 和平紀念日補假（2/28 週日）。"""
+        assert market_status(date(2027, 3, 1)) == MarketStatus.HOLIDAY
+
+    def test_2027_04_30_is_holiday(self):
+        """2027-04-30 (Fri) = 勞動節補假（5/1 週六）。"""
+        assert market_status(date(2027, 4, 30)) == MarketStatus.HOLIDAY
+
+    def test_2027_09_28_is_holiday(self):
+        """2027-09-28 (Tue) = 孔子誕辰紀念日/教師節。"""
+        assert market_status(date(2027, 9, 28)) == MarketStatus.HOLIDAY
+
+    def test_2027_10_25_is_holiday(self):
+        """2027-10-25 (Mon) = 臺灣光復暨金門古寧頭大捷紀念日。"""
+        assert market_status(date(2027, 10, 25)) == MarketStatus.HOLIDAY
+
+    def test_2027_12_24_is_holiday(self):
+        """2027-12-24 (Fri) = 行憲紀念日補假（12/25 週六）。"""
+        assert market_status(date(2027, 12, 24)) == MarketStatus.HOLIDAY
+
+    def test_2027_12_31_is_holiday(self):
+        """2027-12-31 (Fri) = 中華民國開國紀念日補假（117年 1/1 週六）。"""
+        assert market_status(date(2027, 12, 31)) == MarketStatus.HOLIDAY
+
+    def test_2028_is_calendar_unknown(self):
+        """2028 不在 _COVERED_YEARS → CALENDAR_UNKNOWN（fail-closed）。"""
+        assert market_status(date(2028, 3, 15)) == MarketStatus.CALENDAR_UNKNOWN
