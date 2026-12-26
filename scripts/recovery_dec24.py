@@ -250,10 +250,20 @@ def insert_neon(
                     ON CONFLICT (stock_id, date) DO NOTHING
                     RETURNING stock_id, date
                 """),
-                {k: row[k] for k in (
-                    "stock_id", "date", "open", "high", "low",
-                    "close", "volume", "amount", "change_pct",
-                )},
+                {
+                    k: row[k]
+                    for k in (
+                        "stock_id",
+                        "date",
+                        "open",
+                        "high",
+                        "low",
+                        "close",
+                        "volume",
+                        "amount",
+                        "change_pct",
+                    )
+                },
             )
             if result.fetchone():
                 actually_inserted.append(row)
@@ -332,16 +342,16 @@ def main(argv: list[str] | None = None) -> int:
     db_path = Path(args.db_path)
 
     # Universe and existing Neon state
-    print(f"[neon] Querying Dec 22 universe …")
+    print("[neon] Querying Dec 22 universe …")
     universe = _get_neon_dec22_universe(neon_url)
     print(f"[universe] Neon Dec 22: {len(universe)} stocks")
 
-    print(f"[neon] Querying Dec 24 existing …")
+    print("[neon] Querying Dec 24 existing …")
     neon_existing = _get_neon_dec24_existing(neon_url)
     print(f"[neon]   Dec 24 existing: {len(neon_existing)} stocks")
 
     # SQLite source
-    print(f"[sqlite] Loading Dec 24 rows …")
+    print("[sqlite] Loading Dec 24 rows …")
     sqlite_rows = _load_sqlite_rows(db_path)
     print(f"[sqlite]   Dec 24 rows: {len(sqlite_rows)}")
 
@@ -373,7 +383,9 @@ def main(argv: list[str] | None = None) -> int:
         for r in insert_rows
         if r["stock_id"] not in neon_actual_sids
     ]
-    manifest_path = write_manifest(neon_actual, skip_rows + conflict_skipped, dry_run=False)
+    manifest_path = write_manifest(
+        neon_actual, skip_rows + conflict_skipped, dry_run=False
+    )
     print(f"[manifest] Written: {manifest_path}")
 
     print(
