@@ -54,7 +54,30 @@ git log --oneline -1        # 新 SHA
 git status --porcelain      # clean
 ```
 
-## 4. 為何此規範存在
+## 4. Push 前本地 Lint 規定
+
+**Push 前必須執行以下全部四項，全部通過才可 push。**
+工具版本與範圍同 CI（`pyproject.toml` 設定）。
+
+```bash
+# 在 worktree 根目錄執行：
+isort --check-only src/ dashboard/ tests/ scripts/ config.py
+ruff check src/ dashboard/ tests/ scripts/ config.py
+black --check src/ dashboard/ tests/ scripts/ config.py
+flake8 src/ dashboard/ tests/ scripts/ config.py \
+  --max-line-length=88 --extend-ignore=E203,W503,E501 \
+  --per-file-ignores="tests/*:E402"
+```
+
+**常見 lint 錯誤：**
+- `F541`：`f"..."` 中無 `{}`，移除 `f` 前綴
+- `F401`：import 未使用，移除
+- `black`：執行 `black <file>` 自動修正（格式不改邏輯）
+- `isort`：執行 `isort <file>` 自動修正
+
+lint 失敗連續三次退件（2026-12-26 feature/recovery-dec24）。
+
+## 5. 為何此規範存在
 
 2026-12-25 排程事故：P0-3 feature branch 開發時在 production 目錄執行了
 `git checkout -b feature/p03-official-price-source`，導致 16:30 CST 自然排程
