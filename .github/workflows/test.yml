@@ -78,3 +78,6 @@ jobs:
             --max-line-length=88 \
             --extend-ignore=E203,W503,E501 \
             --per-file-ignores="tests/*:E402"
+
+      - name: Credential scan
+        run: python3 scripts/check_credentials.py
