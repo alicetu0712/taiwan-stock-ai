@@ -54,7 +54,45 @@ git log --oneline -1        # 新 SHA
 git status --porcelain      # clean
 ```
 
-## 4. 為何此規範存在
+## 4. Push 前本地 Lint 規定
+
+**Push 前必須執行以下全部四項，全部通過才可 push。**
+工具版本與範圍同 CI（`pyproject.toml` 設定）。
+
+```bash
+# 在 worktree 根目錄執行：
+isort --check-only src/ dashboard/ tests/ scripts/ config.py
+ruff check src/ dashboard/ tests/ scripts/ config.py
+black --check src/ dashboard/ tests/ scripts/ config.py
+flake8 src/ dashboard/ tests/ scripts/ config.py \
+  --max-line-length=88 --extend-ignore=E203,W503,E501 \
+  --per-file-ignores="tests/*:E402"
+```
+
+**常見 lint 錯誤：**
+- `F541`：`f"..."` 中無 `{}`，移除 `f` 前綴
+- `F401`：import 未使用，移除
+- `black`：執行 `black <file>` 自動修正（格式不改邏輯）
+- `isort`：執行 `isort <file>` 自動修正
+
+lint 失敗連續三次退件（2026-12-26 feature/recovery-dec24）。
+
+## 5. 回補驗收標準（量級比較）
+
+**任何回補（recovery / backfill）驗收必須包含：**
+
+1. **相鄰交易日量級比對**：所有欄位的修正後值需與 `±3 個相鄰交易日` 的量級一致，
+   計算中位數比值（`target_value / adjacent_median`），比值應落在 `[0.1, 10]` 之間。
+2. **全欄位比對**：必須逐欄檢查 `open / high / low / close / volume / amount / change_pct`，
+   不得只比對 `close` 或僅做兩個資料庫的互相比對。
+3. **量級不一致即報告**：若比值落在 `[0.1, 10]` 範圍外，必須停止寫入、報告問題，
+   等待分析確認。
+
+**根因**：2026-12-23 回補（recovery_dec23.py）只比對了 close 與兩資料庫互相比對，
+未進行量級比對，導致 volume（1,000×）與 amount（1,000,000×）單位錯誤寫入，
+直到 Dec 24/22 量級差異才被發現（2026-12-26）。
+
+## 6. 為何此規範存在
 
 2026-12-25 排程事故：P0-3 feature branch 開發時在 production 目錄執行了
 `git checkout -b feature/p03-official-price-source`，導致 16:30 CST 自然排程
