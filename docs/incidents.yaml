@@ -1,0 +1,102 @@
+# Data Incidents Registry
+# Append-only. Add new entries; never modify existing ones.
+# Schema version: 1.0
+
+schema_version: "1.0"
+
+incidents:
+  - id: INC-2026-12-28-01
+    run_date: "2026-12-28"
+    trade_date: "2026-12-28"
+
+    pipeline_metadata:
+      execution_log_id: 1303
+      strategy_version: "v6.0"       # execution_logs.strategy_version
+      model_version: "v8.0"          # forward_signals.model_version
+      production_sha: "2cdc0f3"      # git HEAD at time of run
+      run_start_utc: "2026-12-28T08:30:48Z"
+      run_end_utc:   "2026-12-28T08:41:34Z"
+      exit_code: 0
+
+    flags:
+      - DATA_CONTAMINATED
+      - EXCLUDE_FROM_PERFORMANCE
+
+    performance_exclusion_enforced: false
+    # ^ True only when performance calculation pipeline reads this file.
+    # Backlog: add incidents.yaml reader to performance/backtest pipeline.
+
+    contamination_source:
+      description: >
+        Dec 23 daily_prices volume/amount written with raw TWSE units
+        (volume in shares ~1000x, amount in NT$ ~1,000,000x) instead of
+        pipeline standard (volume in 千股, amount in 百萬元).
+      affected_date: "2026-12-23"
+      root_cause_file: "scripts/recovery_dec23.py"
+      root_cause_lines: "150-151"
+      mechanism: >
+        vol_ma20 (20-day window) included Dec 23 inflated volume (~1000x),
+        causing vol_ratio ≈ 0.01 for all stocks on Dec 28 instead of normal ~0.5–2.0.
+        Only 0050 passed through to analysis_results (qualified_stocks=1 vs typical 600+).
+
+    affected_records:
+      - table: daily_prices
+        db: [sqlite, neon]
+        count: 1980
+        id_range: null   # manifest-scoped, not sequential
+        date: "2026-12-23"
+        fix_applied: true
+        fix_commit: "355f924"
+        fix_timestamp_utc: "2026-12-28T12:57:14Z"
+
+      - table: analysis_results
+        db: [neon]
+        count: 1
+        id_range: [30599, 30599]
+        date: "2026-12-28"
+        stock_id: "0050"
+        vol_ratio_observed: 0.01
+        fix_applied: false   # records frozen; exclusion via this file only
+
+      - table: forward_signals
+        db: [neon]
+        count: 1
+        id_range: [8047, 8047]
+        date: "2026-12-28"
+        stock_id: "0050"
+        vol_ratio_observed: 0.01
+        model_version: "v8.0"
+        fix_applied: false   # records frozen; exclusion via this file only
+
+    not_contaminated:
+      - hybrid_forward_decision Dec 28 (158 rows, MA-based only)
+      - position_daily_snapshots Dec 28 2412 (price-based, data_quality_status=COMPLETE)
+      - daily_prices Dec 28 backfill (1960 rows, normal pipeline)
+
+    fix_evidence:
+      script: "scripts/fix_dec23_units.py"
+      branch: "fix/dec23-unit-normalization"
+      commit: "355f924"
+      snapshot_sqlite:
+        path: "artifacts/dec23_recovery/pre_fix_snapshot_sqlite_20261228T125714Z.csv"
+        sha256: "e496a6616fb6ffe8d6392ad55d5e8e263fd006dda1cdd800045db30b5695ff58"
+        rows: 1980
+      snapshot_neon:
+        path: "artifacts/dec23_recovery/pre_fix_snapshot_neon_20261228T125714Z.csv"
+        sha256: "ac0f272d5030ecd5474a6ea02cd42003fc8d989d7f504e6dde48cf06568450c9"
+        rows: 1980
+      idempotency_verified: true   # dry-run to_fix=0, already_correct=1980
+
+    authorization:
+      authorized_by: "user via chat 2026-12-28 21:11 CST"
+      authorized_actions:
+        - external_incident_record_only
+        - diagnostic_rerun_artifacts_only
+        - no_production_db_modification_of_analysis_records
+        - no_new_production_schema
+
+# ── Backlog ──────────────────────────────────────────────────────────
+# BL-INC-01: Integrate incidents.yaml into performance calculation pipeline.
+#   Required fields: id, trade_date, flags=[EXCLUDE_FROM_PERFORMANCE]
+#   Required support: run_id, model_version, historical date warnings, actual exclusion.
+#   Owner: pending assignment. Priority: P1 (affects outcome integrity).
