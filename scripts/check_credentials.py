@@ -36,7 +36,17 @@ PATTERNS: list[tuple[str, re.Pattern]] = [
     ("ANTHROPIC_KEY (sk-ant-api...)", re.compile(r"sk-ant-api[0-9A-Za-z\-]+")),
 ]
 
-SKIP_EXTENSIONS = {".pyc", ".png", ".jpg", ".jpeg", ".gif", ".ico", ".svg", ".db", ".sqlite"}
+SKIP_EXTENSIONS = {
+    ".pyc",
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".gif",
+    ".ico",
+    ".svg",
+    ".db",
+    ".sqlite",
+}
 
 
 def scan_file(path: Path) -> list[tuple[int, str, str]]:
