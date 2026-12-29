@@ -1,13 +1,11 @@
 name: Daily Pipeline
 
 # ── 觸發條件 ──────────────────────────────────────────────────
+# 2026-12-28: schedule 移除。正式日分析入口改為 Mac launchd（16:30 CST）。
+# 保留 workflow_dispatch 供手動測試與臨時補跑。
+# 原排程 '55 7 * * 1-5' (UTC 07:55 = 15:55 CST) 與 launchd 16:30 重疊，
+# 兩者皆寫入 Neon analysis_results / forward_signals，存在雙寫風險。
 on:
-  schedule:
-    # 台灣時間 15:55（UTC+8）= UTC 07:55，週一至週五
-    # 注意：GitHub Actions schedule 在高峰期可能延遲 15-30 分鐘。
-    # 台股收盤 13:30，執行視窗距收盤仍有 2+ 小時緩衝，可接受。
-    - cron: '55 7 * * 1-5'
-
   workflow_dispatch:
     inputs:
       trade_date:
