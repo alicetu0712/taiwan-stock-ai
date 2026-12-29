@@ -23,8 +23,8 @@ Dec 28 included one inflated row (~1,000×), suppressing vol_ratio to ~0.01 for 
 | `analysis_results` | Neon | 1 | id=30599 (stock=0050, vol_ratio=0.01) |
 | `forward_signals` | Neon | 1 | id=8047 (stock=0050, vol_ratio=0.01, model=v8.0) |
 
-**Note**: qualified_stocks=1 (only 0050 passed through) vs typical ~600+. All other stocks
-were excluded earlier in the pipeline before reaching analysis_results.
+**Note**: qualified_stocks=1 (only 0050 passed through). See Investigation Update below for
+corrected explanation of why qualified=1.
 
 ### Performance Statistics
 
@@ -56,3 +56,45 @@ Fixed in commit 355f924 (`fix/dec23-unit-normalization`).
 ### Authorization
 
 Authorized by: user via chat 2026-12-28 21:11 CST
+
+---
+
+### Investigation Update — 2026-12-29
+
+**Correction to qualified_stocks=1 explanation** (authorized by user via chat 2026-12-29)
+
+The original summary stated that vol_ratio contamination caused qualified_stocks=1.
+This was incorrect. Detailed investigation revealed two independent events:
+
+#### Actual cause of qualified=1
+
+**Step 6b DQ Guard (dq-R03 failure)** — not vol_ratio contamination.
+
+- DQ Guard `dq-R03` requires the last 20 price rows to match the last 20 calendar
+  trading days exactly (gap-free).
+- Neon `daily_prices` for **2026-12-18** contains only **644 stocks** (incomplete fetch,
+  Yahoo fallback). Most pipeline stocks (~1,370) are missing Dec 18 data.
+- For missing Dec 18: `dq-R03` finds `missing=1` → `TIER_MA20_ONLY` → excluded
+  (DQ Guard is TIER_FULL only, per design constraint F1).
+- **0050 passed** because it has Dec 18 data (confirmed: close=90.0, vol=153,367千股).
+- The qualified=1 pattern began **2026-12-17** (before Dec 23 contamination), caused by
+  Nov 19–20 coverage gap (~964 stocks/day vs normal ~2,000).
+
+This is a structural DQ Guard finding. DQ Guard is working correctly.
+Root cause to fix: `DEC18_COVERAGE_GAP` — see Dec 18 recovery plan (in progress).
+
+#### Actual impact of Dec 23 contamination
+
+Contamination **only affected 0050's analysis output** for Dec 28:
+- `vol_ratio` stored as **0.01** (corrected: **0.580**)
+- `vol_ma20` was inflated: (19 × 154k + 181.7M) / 20 ≈ 9,233,155千股 → vol_ratio = 89,369/9,233,155 ≈ 0.01
+- `analysis_results id=30599` and `forward_signals id=8047` carry incorrect `volume_ratio=0.01`
+- These records remain frozen and flagged EXCLUDE_FROM_PERFORMANCE
+
+`vol_ratio` is **not a Step 6 filter**. It is computed in Step 7 deep analysis
+(`technical.py:368–372`) and does not gate which stocks enter analysis_results.
+
+#### Diagnostic rerun (cancelled)
+
+The Dec 28 diagnostic rerun was cancelled 2026-12-29: even with corrected vol_ratio,
+qualified_stocks would remain 1 due to the structural DQ Guard issue. No rerun needed.

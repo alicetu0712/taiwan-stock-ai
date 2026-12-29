@@ -95,6 +95,45 @@ incidents:
         - no_production_db_modification_of_analysis_records
         - no_new_production_schema
 
+    investigation_update:
+      # Addendum 2026-12-29 — do NOT modify the original fields above.
+      date: "2026-12-29"
+      finding: >
+        The original contamination_source.mechanism statement contained an
+        inaccuracy: "Only 0050 passed through to analysis_results
+        (qualified_stocks=1 vs typical 600+)" implied that vol_ratio
+        contamination caused the low qualified count.
+      correction: >
+        qualified_stocks=1 on Dec 28 was caused by DQ Guard Step 6b
+        (data_quality_guard.py dq-R03), NOT by vol_ratio contamination.
+        Dec 18 2026 had only 644 stocks in Neon daily_prices (incomplete
+        Yahoo fallback fetch). Most pipeline stocks were missing Dec 18 data.
+        DQ Guard R03 requires the last 20 price rows to match the last 20
+        calendar trading days exactly; with Dec 18 absent, R03 fails →
+        TIER_MA20_ONLY → excluded (DQ Guard is TIER_FULL only).
+        0050 passed because it has Dec 18 data
+        (confirmed: close=90.0, vol=153,367千股).
+        The pattern of qualified=1 began 2026-12-17
+        (before the Dec 23 contamination event) for the same structural
+        reason (Nov 19–20 had ~964 stocks instead of ~2,000).
+      actual_contamination_impact: >
+        Dec 23 contamination only affected 0050's analysis OUTPUT quality:
+        vol_ratio stored as 0.01 (actual corrected value: 0.580);
+        vol_score lower than normal; analysis_results id=30599 and
+        forward_signals id=8047 carry incorrect volume_ratio.
+        These records remain frozen and flagged EXCLUDE_FROM_PERFORMANCE.
+      corrected_mechanism: >
+        vol_ratio = cur_vol / vol_ma20 (technical.py:372).
+        vol_ma20 = np.mean(volume[-20:]) (technical.py:368).
+        Dec 23 volume in hist_map was ~1000x inflated before fix.
+        vol_ma20 (contaminated) ≈ (19 × 154k + 181.7M) / 20 ≈ 9,233,155千股.
+        vol_ratio Dec 28 (contaminated) = 89,369 / 9,233,155 ≈ 0.0097.
+        vol_ratio Dec 28 (corrected) = 89,369 / 154,006 = 0.580.
+        vol_ratio is NOT a Step 6 filter; it is computed in Step 7 deep
+        analysis and stored in analysis_results/forward_signals only.
+      new_root_cause: "DEC18_COVERAGE_GAP: 644/~2000 stocks on 2026-12-18"
+      authorized_by: "user via chat 2026-12-29"
+
 # ── Backlog ──────────────────────────────────────────────────────────
 # BL-INC-01: Integrate incidents.yaml into performance calculation pipeline.
 #   Required fields: id, trade_date, flags=[EXCLUDE_FROM_PERFORMANCE]
