@@ -686,6 +686,53 @@ class TestRollback:
         with pytest.raises(ValueError):
             module.rollback(neon_url="postgresql://mock:mock@localhost/mock")
 
+    def test_rollback_manifest_path_override(self, tmp_path, monkeypatch):
+        """--manifest absolute path overrides MANIFEST_OUT default."""
+        import scripts.recovery_dec18 as module
+
+        alt_manifest = tmp_path / "alt_manifest.csv"
+        self._write_manifest(alt_manifest, ["2330"])
+
+        # MANIFEST_OUT points elsewhere — override must succeed using alt_manifest
+        monkeypatch.setattr(module, "MANIFEST_OUT", tmp_path / "nonexistent.csv")
+
+        mock_engine = MagicMock()
+        mock_conn = MagicMock()
+        mock_conn_begin = MagicMock()
+        mock_conn.__enter__ = MagicMock(return_value=mock_conn)
+        mock_conn.__exit__ = MagicMock(return_value=False)
+        mock_conn_begin.__enter__ = MagicMock(return_value=mock_conn_begin)
+        mock_conn_begin.__exit__ = MagicMock(return_value=False)
+        mock_engine.connect.return_value = mock_conn
+        mock_engine.begin.return_value = mock_conn_begin
+
+        mock_conn.execute.side_effect = [
+            MagicMock(scalar=lambda: 999999),
+            MagicMock(scalar=lambda: 1),
+            MagicMock(scalar=lambda: 999998),
+        ]
+        mock_conn_begin.execute.return_value = MagicMock(rowcount=1)
+
+        with patch("sqlalchemy.create_engine", return_value=mock_engine):
+            result = module.rollback(
+                neon_url="postgresql://mock:mock@localhost/mock",
+                manifest_path=alt_manifest,
+            )
+
+        assert result["manifest_stock_ids"] == 1
+        assert result["deleted"] == 1
+
+    def test_rollback_manifest_path_missing_raises(self, tmp_path, monkeypatch):
+        """--manifest pointing to nonexistent file must raise FileNotFoundError."""
+        import scripts.recovery_dec18 as module
+
+        monkeypatch.setattr(module, "MANIFEST_OUT", tmp_path / "default.csv")
+        with pytest.raises(FileNotFoundError):
+            module.rollback(
+                neon_url="postgresql://mock:mock@localhost/mock",
+                manifest_path=tmp_path / "does_not_exist.csv",
+            )
+
 
 # ── Universe filter ───────────────────────────────────────────────────────────
 

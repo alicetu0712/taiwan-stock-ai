@@ -12,12 +12,17 @@ Design constraints:
   - Dry-run by default; requires --execute flag for DB writes
 
 Rollback (--rollback mode):
-  Reads manifest_dec18_recovery.csv and deletes exactly the inserted rows:
+  Reads manifest_dec18_recovery.csv (or --manifest <path>) and deletes exactly the
+  inserted rows:
   DELETE FROM daily_prices
   WHERE date = '2026-12-18'
     AND stock_id = ANY(:manifest_stock_ids);
   Only manifest-listed stock_ids are deleted; the 644 existing Yahoo rows are preserved.
   id-range deletion is NOT used (precise, stock-level rollback only).
+
+  --manifest <path>  Override manifest file location (default: artifacts/dec18_official/
+                     manifest_dec18_recovery.csv).  Use absolute path, e.g.:
+                     --manifest /Users/.../artifacts/dec18_official/manifest_dec18_recovery.csv
 
 Sources:
   artifacts/dec18_official/twse_mi_index_20261218.json
@@ -29,8 +34,8 @@ Sources:
     table: tables[0]  (上櫃股票行情, common stocks only)
     fetched: 2026-12-30T05:40Z (re-fetched from Dec 29 source)
     sha256: a66e3bd724404a5f87083e41b4e521bbff7ee81f8fdf8b63c3e85b3bc97b928f
-    note: original Dec 29 fetch sha256=8c455a32de73050941edcc9c98cbe80b74886af27166453d41707201316e5446
-          diff caused by JSON encoding/metadata fields in TPEx response; 877 data rows identical
+    note: original Dec 29 fetch sha256=8c455a32...316e5446
+          diff caused by JSON encoding/metadata; 877 data rows identical
 
 Universe filter:
   Only stocks present in Neon daily_prices for 2026-12-17 are inserted.
@@ -531,19 +536,22 @@ def run(*, execute: bool = False, neon_url: str = "") -> dict:
     }
 
 
-def rollback(*, neon_url: str = "") -> dict:
+def rollback(*, neon_url: str = "", manifest_path: Optional[Path] = None) -> dict:
     """
     Precise manifest-based rollback.
     Deletes only rows whose stock_id appears in the manifest CSV for 2026-12-18.
     The 644 existing Yahoo rows (not in manifest) are preserved.
+
+    manifest_path: override default MANIFEST_OUT location (absolute path).
     """
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s"
     )
-    if not MANIFEST_OUT.exists():
-        raise FileNotFoundError(f"Manifest not found: {MANIFEST_OUT}")
+    resolved_manifest = Path(manifest_path) if manifest_path else MANIFEST_OUT
+    if not resolved_manifest.exists():
+        raise FileNotFoundError(f"Manifest not found: {resolved_manifest}")
 
-    with MANIFEST_OUT.open(encoding="utf-8") as f:
+    with resolved_manifest.open(encoding="utf-8") as f:
         manifest_ids = [row["stock_id"] for row in csv.DictReader(f)]
 
     if not manifest_ids:
@@ -610,11 +618,22 @@ def main() -> None:
         action="store_true",
         help="Rollback: delete manifest-listed rows from daily_prices for 2026-12-18",
     )
+    parser.add_argument(
+        "--manifest",
+        default="",
+        help=(
+            "Absolute path to manifest CSV (default: artifacts/dec18_official/"
+            "manifest_dec18_recovery.csv). Only used with --rollback."
+        ),
+    )
     parser.add_argument("--neon-url", default="", help="Override NEON_URL")
     args = parser.parse_args()
 
     if args.rollback:
-        result = rollback(neon_url=args.neon_url)
+        result = rollback(
+            neon_url=args.neon_url,
+            manifest_path=Path(args.manifest) if args.manifest else None,
+        )
     else:
         result = run(execute=args.execute, neon_url=args.neon_url)
     print(json.dumps(result, indent=2))
