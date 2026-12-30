@@ -77,6 +77,11 @@ flake8 src/ dashboard/ tests/ scripts/ config.py \
 
 lint 失敗連續三次退件（2026-12-26 feature/recovery-dec24）。
 
+**合併後 lint 規定（2026-12-29 新增）：**
+合併至 main 前，須在本地對合併後結果執行與 CI 相同的 lint；若失敗，建立 `style/xxx` branch
+修正並走 CI 全綠後再合併，不得直接 commit main。
+（根因：58b754d 在 feature/remove-hardcoded-credentials 合併後，因 black 格式不一致直接 commit main——屬規範違規。）
+
 ## 5. 回補驗收標準（量級比較）
 
 **任何回補（recovery / backfill）驗收必須包含：**
