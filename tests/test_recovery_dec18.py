@@ -575,3 +575,106 @@ class TestOnConflict:
 
         # 4106 is TWSE stock not in existing → 1 to insert
         assert result["to_insert"] == 1
+
+
+# ── Rollback (manifest-based) ─────────────────────────────────────────────────
+
+
+class TestRollback:
+    def _write_manifest(self, manifest_path, stock_ids):
+        import csv
+
+        with manifest_path.open("w", newline="", encoding="utf-8") as f:
+            w = csv.writer(f)
+            w.writerow(
+                [
+                    "stock_id",
+                    "date",
+                    "source",
+                    "open",
+                    "high",
+                    "low",
+                    "close",
+                    "volume_k",
+                    "amount_m",
+                    "change_pct",
+                    "max_id_before_insert",
+                ]
+            )
+            for sid in stock_ids:
+                w.writerow(
+                    [
+                        sid,
+                        "2026-12-18",
+                        "TWSE",
+                        90.0,
+                        91.0,
+                        89.0,
+                        90.0,
+                        100.0,
+                        9.0,
+                        0.5,
+                        999,
+                    ]
+                )
+
+    def test_rollback_uses_manifest_ids_not_id_range(self, tmp_path, monkeypatch):
+        """Rollback must DELETE by (stock_id, date), not by id range."""
+        import scripts.recovery_dec18 as module
+
+        manifest_path = tmp_path / "manifest.csv"
+        self._write_manifest(manifest_path, ["0050", "4106"])
+        monkeypatch.setattr(module, "MANIFEST_OUT", manifest_path)
+
+        mock_engine = MagicMock()
+        mock_conn = MagicMock()
+        mock_conn_begin = MagicMock()
+        mock_conn.__enter__ = MagicMock(return_value=mock_conn)
+        mock_conn.__exit__ = MagicMock(return_value=False)
+        mock_conn_begin.__enter__ = MagicMock(return_value=mock_conn_begin)
+        mock_conn_begin.__exit__ = MagicMock(return_value=False)
+        mock_engine.connect.return_value = mock_conn
+        mock_engine.begin.return_value = mock_conn_begin
+
+        # _get_max_id (before), pre_count query, _get_max_id (after)
+        mock_conn.execute.side_effect = [
+            MagicMock(scalar=lambda: 999999),  # _get_max_id before
+            MagicMock(scalar=lambda: 2),  # pre_count
+            MagicMock(scalar=lambda: 999997),  # _get_max_id after
+        ]
+        mock_conn_begin.execute.return_value = MagicMock(rowcount=2)
+
+        with patch("sqlalchemy.create_engine", return_value=mock_engine):
+            result = module.rollback(neon_url="postgresql://mock:mock@localhost/mock")
+
+        assert result["mode"] == "rollback"
+        assert result["deleted"] == 2
+        assert result["manifest_stock_ids"] == 2
+
+        # Verify DELETE SQL used stock_id filter, not id range
+        delete_call = mock_conn_begin.execute.call_args
+        delete_sql = str(delete_call[0][0])
+        assert "stock_id" in delete_sql.lower()
+        assert "id >" not in delete_sql.lower()
+
+    def test_rollback_missing_manifest_raises(self, tmp_path, monkeypatch):
+        """Missing manifest must raise FileNotFoundError, not silently proceed."""
+        import scripts.recovery_dec18 as module
+
+        monkeypatch.setattr(module, "MANIFEST_OUT", tmp_path / "nonexistent.csv")
+        with pytest.raises(FileNotFoundError):
+            module.rollback(neon_url="postgresql://mock:mock@localhost/mock")
+
+    def test_rollback_empty_manifest_raises(self, tmp_path, monkeypatch):
+        """Empty manifest (no rows) must raise ValueError."""
+        import scripts.recovery_dec18 as module
+
+        manifest_path = tmp_path / "manifest.csv"
+        # Write header only
+        import csv
+
+        with manifest_path.open("w", newline="", encoding="utf-8") as f:
+            csv.writer(f).writerow(["stock_id", "date", "source"])
+        monkeypatch.setattr(module, "MANIFEST_OUT", manifest_path)
+        with pytest.raises(ValueError):
+            module.rollback(neon_url="postgresql://mock:mock@localhost/mock")

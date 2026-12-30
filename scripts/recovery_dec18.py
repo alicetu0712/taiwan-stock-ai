@@ -11,12 +11,13 @@ Design constraints:
   - change_pct: computed from change_value and close (see _parse_change_pct)
   - Dry-run by default; requires --execute flag for DB writes
 
-Rollback:
+Rollback (--rollback mode):
+  Reads manifest_dec18_recovery.csv and deletes exactly the inserted rows:
   DELETE FROM daily_prices
   WHERE date = '2026-12-18'
-    AND stock_id = ANY(:manifest_ids)
-    AND id > :max_id_before_insert;
-  Exact pre-insert max id is captured in the manifest snapshot.
+    AND stock_id = ANY(:manifest_stock_ids);
+  Only manifest-listed stock_ids are deleted; the 644 existing Yahoo rows are preserved.
+  id-range deletion is NOT used (precise, stock-level rollback only).
 
 Sources:
   artifacts/dec18_official/twse_mi_index_20261218.json
@@ -453,12 +454,7 @@ def run(*, execute: bool = False, neon_url: str = "") -> dict:
         f"INSERT complete: inserted={inserted}, skipped={skipped}, "
         f"errors={errors}, max_id: {max_id_before} -> {max_id_after}"
     )
-
-    # Rollback instructions
-    logger.info(
-        f"ROLLBACK: DELETE FROM daily_prices WHERE date='2026-12-18' "
-        f"AND id > {max_id_before};"
-    )
+    logger.info(f"ROLLBACK: run with --rollback to undo using manifest {MANIFEST_OUT}")
 
     return {
         "mode": "execute",
@@ -473,6 +469,73 @@ def run(*, execute: bool = False, neon_url: str = "") -> dict:
     }
 
 
+def rollback(*, neon_url: str = "") -> dict:
+    """
+    Precise manifest-based rollback.
+    Deletes only rows whose stock_id appears in the manifest CSV for 2026-12-18.
+    The 644 existing Yahoo rows (not in manifest) are preserved.
+    """
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s"
+    )
+    if not MANIFEST_OUT.exists():
+        raise FileNotFoundError(f"Manifest not found: {MANIFEST_OUT}")
+
+    with MANIFEST_OUT.open(encoding="utf-8") as f:
+        manifest_ids = [row["stock_id"] for row in csv.DictReader(f)]
+
+    if not manifest_ids:
+        raise ValueError("Manifest is empty — nothing to rollback")
+
+    if not neon_url:
+        neon_url = os.environ.get("NEON_URL", "")
+    if not neon_url:
+        raise RuntimeError("NEON_URL not set")
+
+    from sqlalchemy import create_engine, text
+
+    url = neon_url.replace("postgres://", "postgresql://", 1)
+    engine = create_engine(url, connect_args={"sslmode": "require"})
+
+    before = _get_max_id(engine)
+    with engine.connect() as c:
+        pre_count = c.execute(
+            text(
+                "SELECT COUNT(*) FROM daily_prices "
+                "WHERE date = '2026-12-18' AND stock_id = ANY(:ids)"
+            ),
+            {"ids": manifest_ids},
+        ).scalar()
+
+    logger.info(
+        f"Rollback: will DELETE {pre_count} rows from daily_prices "
+        f"for date=2026-12-18 matching {len(manifest_ids)} manifest stock_ids"
+    )
+
+    with engine.begin() as c:
+        result = c.execute(
+            text(
+                "DELETE FROM daily_prices "
+                "WHERE date = '2026-12-18' AND stock_id = ANY(:ids)"
+            ),
+            {"ids": manifest_ids},
+        )
+        deleted = result.rowcount
+
+    after_count = _get_max_id(engine)
+    logger.info(
+        f"Rollback complete: deleted={deleted}, max_id: {before} -> {after_count}"
+    )
+
+    return {
+        "mode": "rollback",
+        "manifest_stock_ids": len(manifest_ids),
+        "pre_count": pre_count,
+        "deleted": deleted,
+        "max_id_after": after_count,
+    }
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Dec 18 coverage gap recovery")
     parser.add_argument(
@@ -480,10 +543,18 @@ def main() -> None:
         action="store_true",
         help="Write to Neon (default: dry-run only)",
     )
+    parser.add_argument(
+        "--rollback",
+        action="store_true",
+        help="Rollback: delete manifest-listed rows from daily_prices for 2026-12-18",
+    )
     parser.add_argument("--neon-url", default="", help="Override NEON_URL")
     args = parser.parse_args()
 
-    result = run(execute=args.execute, neon_url=args.neon_url)
+    if args.rollback:
+        result = rollback(neon_url=args.neon_url)
+    else:
+        result = run(execute=args.execute, neon_url=args.neon_url)
     print(json.dumps(result, indent=2))
 
 
