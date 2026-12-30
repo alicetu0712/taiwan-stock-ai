@@ -27,8 +27,15 @@ Sources:
 
   artifacts/dec18_official/tpex_daily_20261218.json
     table: tables[0]  (上櫃股票行情, common stocks only)
-    fetched: 2026-12-29T07:13:48Z
-    sha256: 8c455a32de73050941edcc9c98cbe80b74886af27166453d41707201316e5446
+    fetched: 2026-12-30T05:40Z (re-fetched from Dec 29 source)
+    sha256: a66e3bd724404a5f87083e41b4e521bbff7ee81f8fdf8b63c3e85b3bc97b928f
+    note: original Dec 29 fetch sha256=8c455a32de73050941edcc9c98cbe80b74886af27166453d41707201316e5446
+          diff caused by JSON encoding/metadata fields in TPEx response; 877 data rows identical
+
+Universe filter:
+  Only stocks present in Neon daily_prices for 2026-12-17 are inserted.
+  Stocks in TWSE/TPEx official data but absent from Dec 17 Neon (ETFs, special securities,
+  new listings not yet in pool) are excluded. See excluded_not_in_dec17 in return dict.
 """
 
 from __future__ import annotations
@@ -275,6 +282,30 @@ def _load_existing_dec18(engine) -> set:
     return {r[0] for r in rows}
 
 
+def _load_dec17_universe(engine) -> set:
+    """Return set of stock_ids present in Neon for 2026-12-17."""
+    from sqlalchemy import text
+
+    with engine.connect() as c:
+        rows = c.execute(
+            text(
+                "SELECT DISTINCT stock_id FROM daily_prices WHERE date = '2026-12-17'"
+            ),
+        ).fetchall()
+    return {r[0] for r in rows}
+
+
+def _classify_excluded_stock(sid: str) -> str:
+    """Classify a stock_id not found in Dec 17 Neon universe."""
+    if sid.startswith("00") and len(sid) >= 5:
+        return "ETF"
+    if sid and sid[-1].isalpha():
+        return "preferred/special"
+    if sid.startswith("0") and len(sid) == 6 and sid.isdigit():
+        return "warrant"
+    return "other"
+
+
 def _load_adjacent_prices(engine, stock_ids: list[str]) -> dict:
     """Load Dec 17 and Dec 21 volume/close for magnitude validation."""
     from sqlalchemy import text
@@ -382,11 +413,30 @@ def run(*, execute: bool = False, neon_url: str = "") -> dict:
 
     # 3. Find missing stocks
     existing = _load_existing_dec18(engine)
-    to_insert = {sid: row for sid, row in all_official.items() if sid not in existing}
+    candidates = {sid: row for sid, row in all_official.items() if sid not in existing}
+
+    # 3b. Universe filter: only insert stocks present in Neon on Dec 17
+    dec17_universe = _load_dec17_universe(engine)
+    excluded: dict[str, PriceRow] = {
+        sid: row for sid, row in candidates.items() if sid not in dec17_universe
+    }
+    to_insert = {sid: row for sid, row in candidates.items() if sid in dec17_universe}
+
+    excl_by_type: dict[str, int] = {}
+    for sid in excluded:
+        cat = _classify_excluded_stock(sid)
+        excl_by_type[cat] = excl_by_type.get(cat, 0) + 1
+
+    twse_insert = sum(1 for r in to_insert.values() if r.source == "TWSE")
+    tpex_insert = sum(1 for r in to_insert.values() if r.source == "TPEx")
+
     logger.info(
         f"Existing Dec 18 in Neon: {len(existing)}. "
         f"Official total: {len(all_official)}. "
-        f"To INSERT: {len(to_insert)}."
+        f"Candidates (not in Dec 18): {len(candidates)}. "
+        f"Dec 17 universe: {len(dec17_universe)}. "
+        f"Excluded (not in Dec 17): {len(excluded)} {excl_by_type}. "
+        f"To INSERT: {len(to_insert)} (TWSE={twse_insert}, TPEx={tpex_insert})."
     )
 
     # 4. Magnitude validation
@@ -407,7 +457,13 @@ def run(*, execute: bool = False, neon_url: str = "") -> dict:
             "mode": "dry_run",
             "existing_dec18": len(existing),
             "official_parsed": len(all_official),
+            "candidates_pre_filter": len(candidates),
+            "dec17_universe": len(dec17_universe),
+            "excluded_not_in_dec17": len(excluded),
+            "excluded_by_type": excl_by_type,
             "to_insert": len(to_insert),
+            "to_insert_twse": twse_insert,
+            "to_insert_tpex": tpex_insert,
             "magnitude_warnings": len(warnings),
             "max_id_before": max_id_before,
             "manifest": str(MANIFEST_OUT),
@@ -459,6 +515,12 @@ def run(*, execute: bool = False, neon_url: str = "") -> dict:
     return {
         "mode": "execute",
         "existing_dec18": len(existing),
+        "candidates_pre_filter": len(candidates),
+        "dec17_universe": len(dec17_universe),
+        "excluded_not_in_dec17": len(excluded),
+        "excluded_by_type": excl_by_type,
+        "to_insert_twse": twse_insert,
+        "to_insert_tpex": tpex_insert,
         "inserted": inserted,
         "skipped": skipped,
         "errors": errors,

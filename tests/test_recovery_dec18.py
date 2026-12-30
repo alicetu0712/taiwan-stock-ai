@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from scripts.recovery_dec18 import (  # noqa: E402
     TARGET_DATE,
     PriceRow,
+    _classify_excluded_stock,
     _parse_change_pct,
     _parse_sign,
     _parse_tpex,
@@ -481,6 +482,8 @@ class TestDryRun:
         mock_conn.execute.side_effect = [
             # _load_existing_dec18 query
             MagicMock(fetchall=lambda: [("0050",)]),
+            # _load_dec17_universe query — 4106 and 2330 both in Dec 17
+            MagicMock(fetchall=lambda: [("4106",), ("2330",)]),
             # _load_adjacent_prices query
             MagicMock(fetchall=lambda: []),
             # _get_max_id query
@@ -494,7 +497,7 @@ class TestDryRun:
             )
 
         assert result["mode"] == "dry_run"
-        # 0050 is in existing; 4106 (TWSE) and 2330 (TPEx) are not → to_insert=2
+        # 0050 is in existing; 4106 (TWSE) and 2330 (TPEx) are in Dec17 universe → to_insert=2
         assert result["to_insert"] == 2
         # Verify engine.begin() never called (no INSERT)
         mock_engine.begin.assert_not_called()
@@ -521,6 +524,9 @@ class TestDryRun:
 
         mock_conn.execute.side_effect = [
             MagicMock(fetchall=lambda: []),  # existing: empty
+            MagicMock(
+                fetchall=lambda: [("0050",), ("4106",), ("2330",)]
+            ),  # dec17 universe
             MagicMock(fetchall=lambda: []),  # adj prices: empty
             MagicMock(scalar=lambda: 100000),  # max_id
         ]
@@ -560,11 +566,12 @@ class TestOnConflict:
         mock_conn.__exit__ = MagicMock(return_value=False)
         mock_engine.connect.return_value = mock_conn
 
-        # Both 0050 and 2330 already in Dec 18
+        # Both 0050 and 2330 already in Dec 18; 4106 is in Dec 17 universe
         mock_conn.execute.side_effect = [
-            MagicMock(fetchall=lambda: [("0050",), ("2330",)]),
-            MagicMock(fetchall=lambda: []),
-            MagicMock(scalar=lambda: 999999),
+            MagicMock(fetchall=lambda: [("0050",), ("2330",)]),  # existing dec18
+            MagicMock(fetchall=lambda: [("4106",)]),  # dec17 universe
+            MagicMock(fetchall=lambda: []),  # adj prices
+            MagicMock(scalar=lambda: 999999),  # max_id
         ]
 
         with patch("sqlalchemy.create_engine", return_value=mock_engine):
@@ -573,7 +580,7 @@ class TestOnConflict:
                 neon_url="postgresql://mock:mock@localhost/mock",
             )
 
-        # 4106 is TWSE stock not in existing → 1 to insert
+        # 4106 is TWSE stock not in existing, in Dec 17 universe → 1 to insert
         assert result["to_insert"] == 1
 
 
@@ -678,3 +685,108 @@ class TestRollback:
         monkeypatch.setattr(module, "MANIFEST_OUT", manifest_path)
         with pytest.raises(ValueError):
             module.rollback(neon_url="postgresql://mock:mock@localhost/mock")
+
+
+# ── Universe filter ───────────────────────────────────────────────────────────
+
+
+class TestUniverseFilter:
+    """Tests for Dec 17 universe filter: only insert stocks present in Neon Dec 17."""
+
+    def _make_run_result(self, tmp_path, monkeypatch, existing_dec18, dec17_universe):
+        """Helper: run dry-run with given existing and dec17 universe sets."""
+        import scripts.recovery_dec18 as module
+
+        twse_path = tmp_path / "twse.json"
+        twse_path.write_text(json.dumps(TWSE_FIXTURE), encoding="utf-8")
+        tpex_path = tmp_path / "tpex.json"
+        tpex_path.write_text(json.dumps(TPEX_FIXTURE), encoding="utf-8")
+        monkeypatch.setattr(module, "TWSE_JSON", twse_path)
+        monkeypatch.setattr(module, "TPEX_JSON", tpex_path)
+        monkeypatch.setattr(module, "MANIFEST_OUT", tmp_path / "manifest.csv")
+
+        mock_engine = MagicMock()
+        mock_conn = MagicMock()
+        mock_conn.__enter__ = MagicMock(return_value=mock_conn)
+        mock_conn.__exit__ = MagicMock(return_value=False)
+        mock_engine.connect.return_value = mock_conn
+
+        mock_conn.execute.side_effect = [
+            MagicMock(fetchall=lambda: [(s,) for s in existing_dec18]),
+            MagicMock(fetchall=lambda: [(s,) for s in dec17_universe]),
+            MagicMock(fetchall=lambda: []),
+            MagicMock(scalar=lambda: 999999),
+        ]
+
+        with patch("sqlalchemy.create_engine", return_value=mock_engine):
+            return module.run(
+                execute=False, neon_url="postgresql://mock:mock@localhost/mock"
+            )
+
+    def test_stock_not_in_dec17_excluded(self, tmp_path, monkeypatch):
+        """Stock in official data but absent from Dec 17 Neon must be excluded."""
+        # Dec 17 universe has 0050 and 4106; 2330 (TPEx) not in Dec 17 → excluded
+        result = self._make_run_result(tmp_path, monkeypatch, set(), {"0050", "4106"})
+        assert result["excluded_not_in_dec17"] == 1  # only 2330 excluded
+        assert result["to_insert"] == 2
+        assert result["to_insert_twse"] == 2
+        assert result["to_insert_tpex"] == 0
+
+    def test_all_in_dec17_universe_all_inserted(self, tmp_path, monkeypatch):
+        """When all stocks are in Dec 17 universe, none excluded."""
+        result = self._make_run_result(
+            tmp_path, monkeypatch, set(), {"0050", "4106", "2330"}
+        )
+        assert result["excluded_not_in_dec17"] == 0
+        assert result["to_insert"] == 3
+
+    def test_empty_dec17_universe_inserts_nothing(self, tmp_path, monkeypatch):
+        """Empty Dec 17 universe → all candidates excluded → to_insert = 0."""
+        result = self._make_run_result(tmp_path, monkeypatch, set(), set())
+        assert result["to_insert"] == 0
+        assert result["candidates_pre_filter"] == 3  # 0050 + 4106 + 2330
+        assert result["excluded_not_in_dec17"] == 3
+
+    def test_return_dict_has_universe_fields(self, tmp_path, monkeypatch):
+        """Return dict must include universe filter fields."""
+        result = self._make_run_result(
+            tmp_path, monkeypatch, set(), {"0050", "4106", "2330"}
+        )
+        assert "dec17_universe" in result
+        assert "excluded_not_in_dec17" in result
+        assert "excluded_by_type" in result
+        assert "candidates_pre_filter" in result
+        assert "to_insert_twse" in result
+        assert "to_insert_tpex" in result
+
+    def test_twse_tpex_split_reported(self, tmp_path, monkeypatch):
+        """to_insert_twse + to_insert_tpex must sum to to_insert."""
+        result = self._make_run_result(
+            tmp_path, monkeypatch, {"0050"}, {"4106", "2330"}
+        )
+        assert (
+            result["to_insert_twse"] + result["to_insert_tpex"] == result["to_insert"]
+        )
+
+
+# ── _classify_excluded_stock ──────────────────────────────────────────────────
+
+
+class TestClassifyExcludedStock:
+    def test_etf_starts_with_00(self):
+        assert _classify_excluded_stock("00646") == "ETF"
+
+    def test_etf_with_letter_suffix(self):
+        assert _classify_excluded_stock("00631L") == "ETF"
+
+    def test_etf_bond_suffix(self):
+        assert _classify_excluded_stock("00679B") == "ETF"
+
+    def test_preferred_stock(self):
+        assert _classify_excluded_stock("2609A") == "preferred/special"
+
+    def test_warrant_six_digit_zero_prefix(self):
+        assert _classify_excluded_stock("020001") == "warrant"
+
+    def test_regular_stock_not_in_pool(self):
+        assert _classify_excluded_stock("2330") == "other"
