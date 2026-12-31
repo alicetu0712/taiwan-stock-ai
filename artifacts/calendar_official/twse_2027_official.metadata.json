@@ -1,0 +1,19 @@
+{
+  "filename": "twse_2027_official.json",
+  "source_url": "https://www.twse.com.tw/holidaySchedule/holidaySchedule?response=json",
+  "retrieved_at": "unknown, on or before 2026-12-25",
+  "retrieved_session": "S78-trading-calendar-fix (session 0ed6b121)",
+  "sha256": "5e534be7086049d6cfaa8ea949f32265cc8c58d4745571569d734059c7d038c8",
+  "size_bytes": 3463,
+  "query_year": 2027,
+  "total_entries": 29,
+  "title": "116 年市場開休市日期",
+  "note": "TWSE API endpoint 只提供最新年度（queryYear 參數無效）。2026年（115年）資料已無法透過此 API 取得。2027年（116年）資料於 2026-12-25 前取得，明年 2027 年後將由 2028 年資料取代。請勿依賴此 API 重新取得本檔案。",
+  "api_note": "queryYear parameter is ignored by TWSE API; always returns latest year. Retrieved on or before 2026-12-25.",
+  "trading_calendar_integration": {
+    "file": "src/core/trading_calendar.py",
+    "section": "_TWSE_HOLIDAYS (2027 block)",
+    "commit": "7882346",
+    "merged_to_main": "2cdc0f3"
+  }
+}

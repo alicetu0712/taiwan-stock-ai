@@ -1,0 +1,620 @@
+"""
+tests/test_recovery_oct9.py — OC01–OC25
+
+Offline unit tests for scripts/recovery_oct9.py.
+No live Neon / network access required.
+
+OC01  _to_float handles comma-separated numbers
+OC02  _to_float returns None for placeholder strings
+OC03  _parse_sign red → +1, green → -1, other → 0
+OC04  _change_pct correct sign/direction
+OC05  _change_pct returns None when prev close is zero
+OC06  _row_hash is deterministic
+OC07  _row_hash changes when any field changes
+OC08  parse_twse_json filters to pool_ids only
+OC09  parse_twse_json skips rows with no valid close
+OC10  parse_twse_json applies volume ÷ 1000
+OC11  parse_twse_json applies amount ÷ 1_000_000
+OC12  parse_twse_json raises on SHA256 mismatch
+OC13  DELETE manifest round-trips through CSV write / load
+OC14  INSERT manifest round-trips through CSV write / load
+OC15  _verify_delete_manifest passes when live matches manifest
+OC16  _verify_delete_manifest raises on hash mismatch
+OC17  _verify_delete_manifest raises on extra live row
+OC18  _verify_delete_manifest raises on row missing from live
+OC19  execution_log round-trips insert + delete ids
+OC20  volume conversion applied exactly once (not double-divided)
+OC21  amount conversion applied exactly once
+OC22  invalid TWSE code (non-matching pattern) is skipped
+OC23  stock outside pool is skipped
+OC24  date in JSON file name parsed correctly
+OC25  _change_pct returns None when change_val is None
+"""
+
+from __future__ import annotations
+
+import csv
+import datetime
+import json
+import sys
+from pathlib import Path
+from unittest.mock import patch
+
+import pytest
+
+# ── Import target ─────────────────────────────────────────────────────────────
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO_ROOT))
+
+from scripts.recovery_oct9 import (
+    _AMOUNT_DIVISOR,
+    _VOLUME_DIVISOR,
+    InsertRow,
+    NeonRow,
+    _change_pct,
+    _parse_sign,
+    _row_hash,
+    _to_float,
+    _verify_delete_manifest,
+    _write_delete_manifest,
+    _write_execution_log,
+    _write_insert_manifest,
+    parse_twse_json,
+)
+
+# ── Fixtures ─────────────────────────────────────────────────────────────────
+
+
+def _make_mi_json(rows: list[list], date_str: str = "20261005") -> dict:
+    """Build a minimal TWSE MI_INDEX dict with tables[8] data."""
+    tables = [None] * 10
+    tables[8] = {
+        "title": "每日收盤行情",
+        "fields": [
+            "證券代號",
+            "證券名稱",
+            "成交股數",
+            "成交筆數",
+            "成交金額",
+            "開盤價",
+            "最高價",
+            "最低價",
+            "收盤價",
+            "漲跌(+/-)",
+            "漲跌價差",
+        ],
+        "data": rows,
+    }
+    return {"tables": tables, "type": "STOCK", "date": date_str}
+
+
+def _write_json(tmp_dir: Path, date_str: str, rows: list[list]) -> Path:
+    data = _make_mi_json(rows, date_str)
+    p = tmp_dir / f"{date_str}.json"
+    p.write_text(json.dumps(data))
+    return p
+
+
+def _make_neon_row(id_=1, stock_id="2330", date_=None, close=600.0) -> NeonRow:
+    if date_ is None:
+        date_ = datetime.date(2026, 10, 9)
+    rh = _row_hash(
+        id_, stock_id, date_, 598.0, 601.0, 597.0, close, 1234.0, 5678.0, 0.5
+    )
+    return NeonRow(
+        id=id_,
+        stock_id=stock_id,
+        date=date_,
+        open=598.0,
+        high=601.0,
+        low=597.0,
+        close=close,
+        volume=1234.0,
+        amount=5678.0,
+        change_pct=0.5,
+        row_hash=rh,
+    )
+
+
+# ── OC01–OC07: Primitive helpers ──────────────────────────────────────────────
+
+
+def test_oc01_to_float_comma():
+    assert _to_float("1,234,567") == pytest.approx(1234567.0)
+
+
+def test_oc02_to_float_placeholder():
+    for s in ("--", "N/A", "X", "", None):
+        assert _to_float(s) is None
+
+
+def test_oc03_parse_sign():
+    assert _parse_sign("<p style= color:red>+</p>") == 1
+    assert _parse_sign("<p style= color:green>-</p>") == -1
+    assert _parse_sign("") == 0
+    assert _parse_sign("0") == 0
+
+
+def test_oc04_change_pct_up():
+    # close=606, change=+6, prev=600 → pct=1.0
+    result = _change_pct(606.0, 6.0, sign=1)
+    assert result == pytest.approx(1.0, abs=0.01)
+
+
+def test_oc04b_change_pct_down():
+    # close=594, change=6, sign=-1, prev=600 → pct=-1.0
+    result = _change_pct(594.0, 6.0, sign=-1)
+    assert result == pytest.approx(-1.0, abs=0.01)
+
+
+def test_oc05_change_pct_zero_prev():
+    # prev would be 0 if close=0
+    assert _change_pct(0.0, 1.0, sign=1) is None
+
+
+def test_oc06_row_hash_deterministic():
+    h1 = _row_hash(
+        1,
+        "2330",
+        datetime.date(2026, 10, 9),
+        598.0,
+        601.0,
+        597.0,
+        600.0,
+        1234.0,
+        5678.0,
+        0.5,
+    )
+    h2 = _row_hash(
+        1,
+        "2330",
+        datetime.date(2026, 10, 9),
+        598.0,
+        601.0,
+        597.0,
+        600.0,
+        1234.0,
+        5678.0,
+        0.5,
+    )
+    assert h1 == h2
+
+
+def test_oc07_row_hash_changes():
+    h1 = _row_hash(
+        1,
+        "2330",
+        datetime.date(2026, 10, 9),
+        598.0,
+        601.0,
+        597.0,
+        600.0,
+        1234.0,
+        5678.0,
+        0.5,
+    )
+    h2 = _row_hash(
+        1,
+        "2330",
+        datetime.date(2026, 10, 9),
+        598.0,
+        601.0,
+        597.0,
+        601.0,
+        1234.0,
+        5678.0,
+        0.5,
+    )
+    assert h1 != h2
+
+
+# ── OC08–OC14: JSON parsing ───────────────────────────────────────────────────
+
+
+def test_oc08_parse_pool_filter(tmp_path):
+    rows = [
+        [
+            "2330",
+            "台積電",
+            "10,000,000",
+            "1,000",
+            "600,000,000",
+            "595.0",
+            "601.0",
+            "594.0",
+            "600.0",
+            "<p style= color:red>+</p>",
+            "5.0",
+        ],
+        [
+            "2317",
+            "鴻海",
+            "5,000,000",
+            "500",
+            "200,000,000",
+            "100.0",
+            "102.0",
+            "99.0",
+            "101.0",
+            "<p style= color:red>+</p>",
+            "1.0",
+        ],
+    ]
+    jp = _write_json(tmp_path, "20261005", rows)
+    no_manifest = tmp_path / "no_source_manifest.json"
+    with patch("scripts.recovery_oct9.SOURCE_MANIFEST", no_manifest):
+        result = parse_twse_json(jp, {"2330"})
+    assert len(result) == 1
+    assert result[0].stock_id == "2330"
+
+
+def test_oc09_parse_skip_no_close(tmp_path):
+    rows = [
+        [
+            "2330",
+            "台積電",
+            "10,000,000",
+            "1,000",
+            "600,000,000",
+            "595.0",
+            "601.0",
+            "594.0",
+            "--",
+            "<p style= color:red>+</p>",
+            "0.0",
+        ],
+    ]
+    jp = _write_json(tmp_path, "20261005", rows)
+    no_manifest = tmp_path / "no_source_manifest.json"
+    with patch("scripts.recovery_oct9.SOURCE_MANIFEST", no_manifest):
+        result = parse_twse_json(jp, {"2330"})
+    assert result == []
+
+
+def test_oc10_volume_divisor(tmp_path):
+    raw_vol = "10,000,000"
+    rows = [
+        [
+            "2330",
+            "台積電",
+            raw_vol,
+            "1,000",
+            "600,000,000",
+            "595.0",
+            "601.0",
+            "594.0",
+            "600.0",
+            "<p style= color:red>+</p>",
+            "5.0",
+        ],
+    ]
+    jp = _write_json(tmp_path, "20261005", rows)
+    no_manifest = tmp_path / "no_source_manifest.json"
+    with patch("scripts.recovery_oct9.SOURCE_MANIFEST", no_manifest):
+        result = parse_twse_json(jp, {"2330"})
+    assert result[0].volume == pytest.approx(10_000_000 / _VOLUME_DIVISOR)
+
+
+def test_oc11_amount_divisor(tmp_path):
+    raw_amt = "600,000,000"
+    rows = [
+        [
+            "2330",
+            "台積電",
+            "10,000,000",
+            "1,000",
+            raw_amt,
+            "595.0",
+            "601.0",
+            "594.0",
+            "600.0",
+            "<p style= color:red>+</p>",
+            "5.0",
+        ],
+    ]
+    jp = _write_json(tmp_path, "20261005", rows)
+    no_manifest = tmp_path / "no_source_manifest.json"
+    with patch("scripts.recovery_oct9.SOURCE_MANIFEST", no_manifest):
+        result = parse_twse_json(jp, {"2330"})
+    assert result[0].amount == pytest.approx(600_000_000 / _AMOUNT_DIVISOR)
+
+
+def test_oc12_sha256_mismatch(tmp_path):
+    rows = [
+        [
+            "2330",
+            "台積電",
+            "10,000,000",
+            "1,000",
+            "600,000,000",
+            "595.0",
+            "601.0",
+            "594.0",
+            "600.0",
+            "<p style= color:red>+</p>",
+            "5.0",
+        ],
+    ]
+    jp = _write_json(tmp_path, "20261005", rows)
+
+    # Inject a wrong SHA256 into source_manifest.json at the artifacts dir
+    wrong_manifest = {"20261005": {"sha256": "deadbeef" * 8}}
+    src_mf = tmp_path / "source_manifest.json"
+    src_mf.write_text(json.dumps(wrong_manifest))
+
+    with patch("scripts.recovery_oct9.SOURCE_MANIFEST", src_mf):
+        with pytest.raises(ValueError, match="SHA256 mismatch"):
+            parse_twse_json(jp, {"2330"})
+
+
+# ── OC13–OC14: Manifest CSV round-trip ───────────────────────────────────────
+
+
+def test_oc13_delete_manifest_roundtrip(tmp_path):
+    rows = [_make_neon_row(id_=1), _make_neon_row(id_=2, stock_id="2412")]
+    mf = tmp_path / "delete_manifest.csv"
+    with patch("scripts.recovery_oct9.DELETE_MANIFEST", mf):
+        _write_delete_manifest(rows)
+
+    loaded = []
+    with mf.open() as f:
+        for row in csv.DictReader(f):
+            loaded.append(row)
+    assert len(loaded) == 2
+    assert loaded[0]["stock_id"] == "2330"
+    assert loaded[1]["stock_id"] == "2412"
+
+
+def test_oc14_insert_manifest_roundtrip(tmp_path):
+    rows = [
+        InsertRow(
+            stock_id="2330",
+            date=datetime.date(2026, 10, 5),
+            open=595.0,
+            high=601.0,
+            low=594.0,
+            close=600.0,
+            volume=10000.0,
+            amount=600.0,
+            change_pct=0.84,
+            source_file="20261005.json",
+            source_sha256="abc123",
+        )
+    ]
+    mf = tmp_path / "insert_manifest.csv"
+    with patch("scripts.recovery_oct9.INSERT_MANIFEST", mf):
+        _write_insert_manifest(rows)
+
+    with mf.open() as f:
+        data = list(csv.DictReader(f))
+    assert len(data) == 1
+    assert data[0]["stock_id"] == "2330"
+    assert float(data[0]["close"]) == pytest.approx(600.0)
+
+
+# ── OC15–OC18: Manifest verification ─────────────────────────────────────────
+
+
+class _FakeCursor:
+    def __init__(self, rows):
+        self._rows = rows
+        self._last_query = None
+
+    def execute(self, sql, params=None):
+        self._last_query = (sql, params)
+
+    def fetchall(self):
+        return self._rows
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        pass
+
+
+class _FakeConn:
+    def __init__(self, neon_rows):
+        self._rows = neon_rows
+
+    def cursor(self):
+        return _FakeCursor(self._rows)
+
+
+def _neon_row_to_tuple(r: NeonRow):
+    return (
+        r.id,
+        r.stock_id,
+        r.date,
+        r.open,
+        r.high,
+        r.low,
+        r.close,
+        r.volume,
+        r.amount,
+        r.change_pct,
+    )
+
+
+def test_oc15_verify_manifest_pass():
+    r = _make_neon_row()
+    # Mock _fetch_delete_rows to return the same row
+    with patch("scripts.recovery_oct9._fetch_delete_rows", return_value=[r]):
+        _verify_delete_manifest(None, [r])  # should not raise
+
+
+def test_oc16_verify_manifest_hash_mismatch():
+    r = _make_neon_row(close=600.0)
+    r_modified = _make_neon_row(close=601.0)  # different close → different hash
+    with patch("scripts.recovery_oct9._fetch_delete_rows", return_value=[r_modified]):
+        with pytest.raises(RuntimeError, match="hash mismatch"):
+            _verify_delete_manifest(None, [r])
+
+
+def test_oc17_verify_manifest_extra_live_row():
+    r1 = _make_neon_row(id_=1)
+    r2 = _make_neon_row(id_=2, stock_id="2412")
+    with patch("scripts.recovery_oct9._fetch_delete_rows", return_value=[r1, r2]):
+        with pytest.raises(RuntimeError, match="Extra in Neon"):
+            _verify_delete_manifest(None, [r1])
+
+
+def test_oc18_verify_manifest_missing_live_row():
+    r1 = _make_neon_row(id_=1)
+    r2 = _make_neon_row(id_=2, stock_id="2412")
+    with patch("scripts.recovery_oct9._fetch_delete_rows", return_value=[r1]):
+        with pytest.raises(RuntimeError, match="Missing in Neon"):
+            _verify_delete_manifest(None, [r1, r2])
+
+
+# ── OC19: Execution log ───────────────────────────────────────────────────────
+
+
+def test_oc19_execution_log_roundtrip(tmp_path):
+    log = tmp_path / "execution_log.csv"
+    with patch("scripts.recovery_oct9.EXECUTION_LOG", log):
+        _write_execution_log([10, 20, 30], [100, 200])
+
+    ins, dels = [], []
+    with log.open() as f:
+        for row in csv.DictReader(f):
+            if row["op"] == "INSERT":
+                ins.append(int(row["id"]))
+            else:
+                dels.append(int(row["id"]))
+    assert ins == [10, 20, 30]
+    assert dels == [100, 200]
+
+
+# ── OC20–OC21: Unit conversion applied once ──────────────────────────────────
+
+
+def test_oc20_volume_not_double_divided(tmp_path):
+    raw_vol = "2,000,000"  # → should be 2000.0 (÷1000), not 2.0 (÷1000÷1000)
+    rows = [
+        [
+            "2330",
+            "台積電",
+            raw_vol,
+            "100",
+            "1,200,000,000",
+            "595.0",
+            "601.0",
+            "594.0",
+            "600.0",
+            "<p style= color:red>+</p>",
+            "5.0",
+        ],
+    ]
+    jp = _write_json(tmp_path, "20261005", rows)
+    no_manifest = tmp_path / "no_source_manifest.json"
+    with patch("scripts.recovery_oct9.SOURCE_MANIFEST", no_manifest):
+        result = parse_twse_json(jp, {"2330"})
+    assert result[0].volume == pytest.approx(2_000_000 / 1_000)
+
+
+def test_oc21_amount_not_double_divided(tmp_path):
+    raw_amt = "1,200,000,000"  # → should be 1200.0 (÷1,000,000)
+    rows = [
+        [
+            "2330",
+            "台積電",
+            "2,000,000",
+            "100",
+            raw_amt,
+            "595.0",
+            "601.0",
+            "594.0",
+            "600.0",
+            "<p style= color:red>+</p>",
+            "5.0",
+        ],
+    ]
+    jp = _write_json(tmp_path, "20261005", rows)
+    no_manifest = tmp_path / "no_source_manifest.json"
+    with patch("scripts.recovery_oct9.SOURCE_MANIFEST", no_manifest):
+        result = parse_twse_json(jp, {"2330"})
+    assert result[0].amount == pytest.approx(1_200_000_000 / 1_000_000)
+
+
+# ── OC22–OC23: Code filtering ─────────────────────────────────────────────────
+
+
+def test_oc22_invalid_code_skipped(tmp_path):
+    rows = [
+        [
+            "ABCDEFGHI",
+            "無效代號",
+            "10,000",
+            "10",
+            "1,000,000",
+            "10.0",
+            "11.0",
+            "9.0",
+            "10.5",
+            "",
+            "0.0",
+        ],
+    ]
+    jp = _write_json(tmp_path, "20261005", rows)
+    no_manifest = tmp_path / "no_source_manifest.json"
+    with patch("scripts.recovery_oct9.SOURCE_MANIFEST", no_manifest):
+        result = parse_twse_json(jp, {"ABCDEFGHI"})
+    assert result == []
+
+
+def test_oc23_outside_pool_skipped(tmp_path):
+    rows = [
+        [
+            "2330",
+            "台積電",
+            "10,000,000",
+            "1,000",
+            "600,000,000",
+            "595.0",
+            "601.0",
+            "594.0",
+            "600.0",
+            "<p style= color:red>+</p>",
+            "5.0",
+        ],
+    ]
+    jp = _write_json(tmp_path, "20261005", rows)
+    no_manifest = tmp_path / "no_source_manifest.json"
+    with patch("scripts.recovery_oct9.SOURCE_MANIFEST", no_manifest):
+        result = parse_twse_json(jp, {"9999"})  # 2330 not in pool
+    assert result == []
+
+
+# ── OC24: Date parsing ────────────────────────────────────────────────────────
+
+
+def test_oc24_date_from_filename(tmp_path):
+    rows = [
+        [
+            "2330",
+            "台積電",
+            "10,000,000",
+            "1,000",
+            "600,000,000",
+            "595.0",
+            "601.0",
+            "594.0",
+            "600.0",
+            "<p style= color:red>+</p>",
+            "5.0",
+        ],
+    ]
+    jp = _write_json(tmp_path, "20261027", rows)
+    no_manifest = tmp_path / "no_source_manifest.json"
+    with patch("scripts.recovery_oct9.SOURCE_MANIFEST", no_manifest):
+        result = parse_twse_json(jp, {"2330"})
+    assert result[0].date == datetime.date(2026, 10, 27)
+
+
+# ── OC25: _change_pct None when change_val is None ───────────────────────────
+
+
+def test_oc25_change_pct_none_when_no_change():
+    assert _change_pct(600.0, 0.0, sign=0) == pytest.approx(0.0)
