@@ -14,7 +14,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from src.collectors.price_collector import (  # noqa: E402
+from src.collectors.price_collector import (
     _fetch_yahoo_one,
     _parse_roc_date,
 )
@@ -114,7 +114,9 @@ class TestFetchYahooOne:
 class TestFetchTwseDaily:
     """測試 TWSE 解析邏輯（mock HTTP response）"""
 
-    def _make_twse_row(self, code="2330", name="台積電", close="800.00", volume="50000"):
+    def _make_twse_row(
+        self, code="2330", name="台積電", close="800.00", volume="50000"
+    ):
         return {
             "Code": code,
             "Name": name,
@@ -175,7 +177,7 @@ class TestFetchTpexDaily:
         trading_shares="12345",
         transaction_amount="1050000",
     ):
-        # API field names as of Dec 2026 (after rename)
+        # Current API field names (TradingShares / TransactionAmount)
         return {
             "SecuritiesCompanyCode": code,
             "CompanyName": name,
