@@ -14,7 +14,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from src.collectors.price_collector import (
+from src.collectors.price_collector import (  # noqa: E402
     _fetch_yahoo_one,
     _parse_roc_date,
 )
@@ -114,9 +114,7 @@ class TestFetchYahooOne:
 class TestFetchTwseDaily:
     """測試 TWSE 解析邏輯（mock HTTP response）"""
 
-    def _make_twse_row(
-        self, code="2330", name="台積電", close="800.00", volume="50000"
-    ):
+    def _make_twse_row(self, code="2330", name="台積電", close="800.00", volume="50000"):
         return {
             "Code": code,
             "Name": name,
@@ -161,3 +159,99 @@ class TestFetchTwseDaily:
                 "9999" not in df["stock_id"].values
                 or df[df["stock_id"] == "9999"]["close"].isna().all()
             )
+
+
+# ── fetch_tpex_daily 欄位名稱合約 ────────────────────────────
+
+
+class TestFetchTpexDaily:
+    """TPEx 解析邏輯（mock _get，驗證欄位名稱合約）"""
+
+    def _make_tpex_row(
+        self,
+        code="6505",
+        name="台塑化",
+        close="85.00",
+        trading_shares="12345",
+        transaction_amount="1050000",
+    ):
+        # API field names as of Dec 2026 (after rename)
+        return {
+            "SecuritiesCompanyCode": code,
+            "CompanyName": name,
+            "Date": "1150101",  # 民國 115/01/01 = 2026-01-01
+            "Open": "84.50",
+            "High": "85.50",
+            "Low": "84.00",
+            "Close": close,
+            "Change": "0.50",
+            "TradingShares": trading_shares,
+            "TransactionAmount": transaction_amount,
+        }
+
+    @patch("src.collectors.price_collector._get")
+    def test_reads_new_field_names(self, mock_get):
+        """TradingShares / TransactionAmount → volume/amount 非 NULL"""
+        from src.collectors.price_collector import fetch_tpex_daily
+
+        mock_get.return_value = [self._make_tpex_row()]
+        df, _ = fetch_tpex_daily(date(2026, 1, 1))
+        assert not df.empty
+        assert df.iloc[0]["volume"] is not None
+        assert not pd.isna(df.iloc[0]["volume"])
+        assert df.iloc[0]["amount"] is not None
+        assert not pd.isna(df.iloc[0]["amount"])
+
+    @patch("src.collectors.price_collector._get")
+    def test_old_field_names_produce_null(self, mock_get):
+        """舊欄位名稱 TradeVolume / TradeValue 不再存在 → volume/amount=NULL（記錄 API 改版行為）"""
+        from src.collectors.price_collector import fetch_tpex_daily
+
+        old_row = {
+            "SecuritiesCompanyCode": "6505",
+            "CompanyName": "台塑化",
+            "Date": "1150101",
+            "Open": "84.50",
+            "High": "85.50",
+            "Low": "84.00",
+            "Close": "85.00",
+            "Change": "0.50",
+            "TradeVolume": "12345",  # old name — no longer mapped
+            "TradeValue": "1050000",  # old name — no longer mapped
+        }
+        mock_get.return_value = [old_row]
+        df, _ = fetch_tpex_daily(date(2026, 1, 1))
+        # Row is parsed but volume/amount come from missing keys → NULL after /1000
+        # The DataFrame may be empty or have NA values for volume/amount
+        if not df.empty:
+            assert pd.isna(df.iloc[0]["volume"]) or df.iloc[0]["volume"] == 0.0
+
+    @patch("src.collectors.price_collector._get")
+    def test_volume_converted_to_thousand_shares(self, mock_get):
+        """volume 除以 1000（千股）"""
+        from src.collectors.price_collector import fetch_tpex_daily
+
+        mock_get.return_value = [self._make_tpex_row(trading_shares="1000000")]
+        df, _ = fetch_tpex_daily(date(2026, 1, 1))
+        assert not df.empty
+        assert df.iloc[0]["volume"] == pytest.approx(1000.0)  # 1,000,000 / 1000
+
+    @patch("src.collectors.price_collector._get")
+    def test_amount_converted_to_million_twd(self, mock_get):
+        """amount 除以 1,000,000（百萬元）"""
+        from src.collectors.price_collector import fetch_tpex_daily
+
+        mock_get.return_value = [self._make_tpex_row(transaction_amount="5000000")]
+        df, _ = fetch_tpex_daily(date(2026, 1, 1))
+        assert not df.empty
+        assert df.iloc[0]["amount"] == pytest.approx(5.0)  # 5,000,000 / 1,000,000
+
+    @patch("src.collectors.price_collector._get")
+    def test_empty_on_api_failure(self, mock_get):
+        """API 回傳 None → 空 DataFrame"""
+        from src.collectors.price_collector import fetch_tpex_daily
+
+        mock_get.return_value = None
+        df, api_date = fetch_tpex_daily(date(2026, 1, 1))
+        assert df.empty
+        assert api_date is None

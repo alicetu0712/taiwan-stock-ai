@@ -141,8 +141,8 @@ def fetch_tpex_daily(trade_date: Optional[date] = None) -> tuple:
                     "low": _to_float(row.get("Low")),
                     "close": _to_float(row.get("Close")),
                     "change_pct": _to_float(row.get("Change")),
-                    "volume": _to_float(row.get("TradeVolume")),
-                    "amount": _to_float(row.get("TradeValue")),
+                    "volume": _to_float(row.get("TradingShares")),  # API renamed Dec 2026: TradeVolume→TradingShares
+                    "amount": _to_float(row.get("TransactionAmount")),  # TradeValue→TransactionAmount
                 }
             )
         except Exception as e:
