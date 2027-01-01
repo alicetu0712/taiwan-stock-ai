@@ -59,6 +59,88 @@ Authorized by: user via chat 2026-12-28 21:11 CST
 
 ---
 
+## INC-2026-10-08-01 — Oct 8 Contaminated Daily Prices (Trading Day Mislabel)
+
+**Status**: DATA_CONTAMINATED / FIX_AUTHORIZED / PENDING_EXECUTION
+**Detected**: 2027-01-01 (fix/oct9-data-recovery session)
+**Fix**: Delete 7,723 rows + insert 721 official rows via single Neon transaction (recovery_oct9.py)
+
+### Summary
+
+`daily_prices` rows for 2026-10-08 (7,723 rows) contain 2026-10-06 data (the last completed
+trading session before Oct 7–8). The cron labeled the rows with `trade_date=2026-10-08` even
+though the TWSE `STOCK_DAY_ALL` endpoint returned Oct 6 data. The 7,723 count (vs pool ~720)
+confirms the write used code without `_is_excluded()` filter, including warrants.
+
+### Affected Data
+
+- `daily_prices`: 7,723 rows labeled 2026-10-08, id range 12,342–20,064 (contain Oct 6 data)
+- True Oct 8 data (official TWSE): 721 pool-only rows, available in oct8_insert_manifest.csv
+- Oct 6 true data: also in Neon labeled as Oct 8 (will be re-inserted correctly as Oct 6 via gap backfill)
+
+### MA60 Impact on Forward Signals / Outcomes
+
+All `forward_signals` generated from 2026-10-29 onward include Oct 8 in their MA60 window
+(need ≥ 60 trading days; there are only 56 trading days between Oct 8 and Oct 29 in Neon).
+**All 8,050 `forward_signals` (Oct 29–Dec 31) have MA60 computed with wrong Oct 8 prices.**
+All 470 `forward_outcome_evaluations` are also affected.
+
+Error sample (Oct 8 DB vs official TWSE):
+
+| Stock | DB Oct 8 | Official Oct 8 | Diff |
+|-------|----------|----------------|------|
+| 0050  | 116.50   | 114.95         | -1.33% |
+| 2330  | 2585.00  | 2550.00        | -1.35% |
+| 2454  | 4920.00  | 4690.00        | -4.67% |
+| 1301  | 68.60    | 81.30          | +18.51% |
+| 6505  | 101.50   | 110.50         | +8.87%  |
+
+Frozen signals/outcomes are NOT modified by this fix; errors are logged here only.
+
+### Root Cause
+
+Same as INC-2026-10-09-01: `price_collector.py::fetch_twse_daily` labels rows with `trade_date`
+(caller-supplied date) instead of `_api_date` (actual date in API response). `STOCK_DAY_ALL`
+always returns the most recent completed session, ignoring the `date=` parameter.
+
+### Manifests
+
+- oct8_delete_manifest.csv: 7,723 rows, SHA256 `af03fe9883793441aac9ea4a765749ce5ff7bd2960f957e32fa35040b253e068`
+- oct8_insert_manifest.csv: 721 rows, SHA256 `3f0ccfed4d4ae3b60f8be5015f1180db43eaadd3d510058c13bb74d82a053a57`
+
+---
+
+## INC-2026-10-09-01 — Oct 9 Holiday Contamination + Spurious analysis_results
+
+**Status**: DATA_CONTAMINATED / FIX_AUTHORIZED / PENDING_EXECUTION
+**Detected**: 2027-01-01 (fix/oct9-data-recovery session)
+**Fix**: Delete 7,101 rows via single Neon transaction (recovery_oct9.py)
+
+### Summary
+
+2026-10-09 is a National Day holiday (國慶日補假). The cron ran on Oct 9 and wrote 7,101 rows
+to `daily_prices` labeled 2026-10-09, but the TWSE API returned 2026-10-07 data (the last
+completed trading session). The pipeline also produced 349 `analysis_results` rows for Oct 9.
+
+### Affected Data
+
+- `daily_prices`: 7,101 rows labeled 2026-10-09, id range 20,066–27,650 (contain Oct 7 data)
+- `analysis_results`: 349 rows for 2026-10-09 (holiday date, should not exist)
+- True Oct 7 data: also in Neon labeled as Oct 9 (will be re-inserted correctly as Oct 7 via gap backfill)
+- True Oct 9 data: permanently unavailable (holiday, no official TWSE data)
+
+### Frozen Data Note
+
+The 349 `analysis_results` rows for Oct 9 are NOT deleted by this fix (they are frozen).
+They represent a research artifact (holiday-date analysis) and should be excluded from
+any performance evaluation that uses Oct 9 as a trading date.
+
+### Manifests
+
+- delete_manifest.csv (Oct9): 7,101 rows, SHA256 `dfabbac8f0ebd89c6fd4f3981da2484c2e82d2818b332a4e4fd6541b2ca318d9`
+
+---
+
 ## INC-2026-09-11-01 — Sep 11 Mislabeled Trading Day Data (DEFERRED)
 
 **Status**: DATA_CONTAMINATED / RESEARCH_EXCLUSION_PENDING / NOT_FIXED_THIS_ROUND
