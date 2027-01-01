@@ -50,9 +50,11 @@ _AMOUNT_DIVISOR = 1_000_000
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 ARTIFACTS_DIR = REPO_ROOT / "artifacts" / "oct9_recovery"
-DELETE_MANIFEST = ARTIFACTS_DIR / "delete_manifest.csv"
-INSERT_MANIFEST = ARTIFACTS_DIR / "insert_manifest.csv"
-EXECUTION_LOG = ARTIFACTS_DIR / "execution_log.csv"
+# Manifests write to permanent location outside production
+MANIFEST_DIR = Path("/Users/alicetu/Desktop/Antigravity/artifacts/oct9_recovery")
+DELETE_MANIFEST = MANIFEST_DIR / "delete_manifest.csv"
+INSERT_MANIFEST = MANIFEST_DIR / "insert_manifest.csv"
+EXECUTION_LOG = MANIFEST_DIR / "execution_log.csv"
 SOURCE_MANIFEST = ARTIFACTS_DIR / "source_manifest.json"
 
 # 只補 60D 窗口內的缺口日期（Oct 5–Dec 24）
@@ -245,17 +247,16 @@ def _get_pool_ids(conn) -> set[str]:
 
 
 def _fetch_delete_rows(conn) -> list[NeonRow]:
-    """Neon から Oct 9 pool 行を取得。"""
+    """Neon から Oct 9 全部列（含非pool）を取得。"""
     with conn.cursor() as cur:
         cur.execute(
             """
-            SELECT dp.id, dp.stock_id, dp.date,
-                   dp.open, dp.high, dp.low, dp.close,
-                   dp.volume, dp.amount, dp.change_pct
-            FROM daily_prices dp
-            JOIN stocks s ON dp.stock_id = s.stock_id
-            WHERE dp.date = %s AND s.is_excluded = false
-            ORDER BY dp.id
+            SELECT id, stock_id, date,
+                   open, high, low, close,
+                   volume, amount, change_pct
+            FROM daily_prices
+            WHERE date = %s
+            ORDER BY id
             """,
             (str(TARGET_DELETE_DATE),),
         )
@@ -486,7 +487,7 @@ def cmd_dry_run() -> None:
 
         # 2. Fetch DELETE candidates
         del_rows = _fetch_delete_rows(conn)
-        logger.info("DELETE candidates (Oct 9 pool rows): %d", len(del_rows))
+        logger.info("DELETE candidates (Oct 9 ALL rows): %d", len(del_rows))
 
         # Write manifests
         _write_delete_manifest(del_rows)
@@ -502,7 +503,7 @@ def cmd_dry_run() -> None:
         print(f"\nTotal INSERT candidates: {len(all_insert)}")
         print(f"  Already exist (skip): {already}")
         print(f"  New rows:            {new_rows}")
-        print(f"\nDELETE (Oct 9) pool rows: {len(del_rows)}")
+        print(f"\nDELETE (Oct 9) ALL rows: {len(del_rows)}")
         print("\nManifests:")
         print(f"  DELETE: {DELETE_MANIFEST}")
         print(f"  INSERT: {INSERT_MANIFEST}")
