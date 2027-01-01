@@ -1,9 +1,12 @@
 """
-recovery_oct9.py — Oct 9 假日污染修復 + 缺口回補
+recovery_oct9.py — Oct 8 replace + Oct 9 delete + gap backfill
 
-在同一個 Neon transaction 中執行兩項操作：
+在同一個 Neon transaction 中執行三項操作（任一步失敗整體 rollback）：
   1. INSERT：官方 TWSE MI_INDEX 資料補缺口（23 個交易日 JSON 檔案）
-  2. DELETE：Oct 9（國慶日補假）的污染資料（固定 manifest）
+  2. DELETE：Oct 9（國慶日補假）的污染資料（固定 delete_manifest.csv）
+  3. REPLACE Oct 8（數值錯標）：
+       a. DELETE 現有 7,723 列（oct8_delete_manifest.csv）
+       b. INSERT 官方 TWSE Oct 8 正確資料 721 列（oct8_insert_manifest.csv）
 
 Modes:
   --dry-run    讀 Neon 生成 manifests，不寫入 DB（預設）
@@ -12,18 +15,21 @@ Modes:
 
 Sources:
   artifacts/oct9_recovery/*.json
-    TWSE MI_INDEX tables[8] 官方原始資料
+    TWSE MI_INDEX tables[8] 官方原始資料（gap 補缺）
     SHA256 見 artifacts/oct9_recovery/source_manifest.json
 
-DELETE target:
-  date = 2026-10-09（唯一允許刪除的日期）
-  刪除範圍 = 固定 delete_manifest.csv 中的 id 清單
+  /Users/alicetu/Desktop/Antigravity/artifacts/oct9_recovery/oct8_insert_manifest.csv
+    Oct 8 官方正確資料（721 pool 股票，來源 20261008_ALL.json table[8]）
+
+DELETE targets:
+  Oct 9: date = 2026-10-09，全部 7,101 列（delete_manifest.csv）
+  Oct 8: date = 2026-10-08，全部 7,723 列（oct8_delete_manifest.csv）
   禁止以動態 stocks 集合批次 DELETE
 
 Rollback:
   根據 execution_log.csv 的 PK 清單精確還原
   INSERT 段：DELETE by id
-  DELETE 段：INSERT 原始欄位值（來自 delete_manifest.csv）
+  DELETE 段：INSERT 原始欄位值（來自 delete_manifest / oct8_delete_manifest）
 """
 
 from __future__ import annotations
@@ -45,6 +51,7 @@ logger = logging.getLogger(__name__)
 # ── 常數 ─────────────────────────────────────────────────────────
 
 TARGET_DELETE_DATE = datetime.date(2026, 10, 9)
+TARGET_REPLACE_DATE = datetime.date(2026, 10, 8)
 _VOLUME_DIVISOR = 1_000
 _AMOUNT_DIVISOR = 1_000_000
 
@@ -54,6 +61,8 @@ ARTIFACTS_DIR = REPO_ROOT / "artifacts" / "oct9_recovery"
 MANIFEST_DIR = Path("/Users/alicetu/Desktop/Antigravity/artifacts/oct9_recovery")
 DELETE_MANIFEST = MANIFEST_DIR / "delete_manifest.csv"
 INSERT_MANIFEST = MANIFEST_DIR / "insert_manifest.csv"
+OCT8_DELETE_MANIFEST = MANIFEST_DIR / "oct8_delete_manifest.csv"
+OCT8_INSERT_MANIFEST = MANIFEST_DIR / "oct8_insert_manifest.csv"
 EXECUTION_LOG = MANIFEST_DIR / "execution_log.csv"
 SOURCE_MANIFEST = ARTIFACTS_DIR / "source_manifest.json"
 
@@ -102,6 +111,20 @@ class InsertRow:
     change_pct: Optional[float]
     source_file: str
     source_sha256: str
+
+
+@dataclass
+class Oct8InsertRow:
+    """Oct 8 official replacement row (from pre-built manifest)."""
+
+    stock_id: str
+    date: datetime.date
+    open: Optional[float]
+    high: Optional[float]
+    low: Optional[float]
+    close: float
+    volume: Optional[float]
+    amount: Optional[float]
 
 
 @dataclass
@@ -236,7 +259,10 @@ def parse_twse_json(json_path: Path, pool_ids: set[str]) -> list[InsertRow]:
 def _get_neon_url() -> str:
     url = os.environ.get("NEON_URL") or os.environ.get("DATABASE_URL")
     if not url:
-        raise RuntimeError("NEON_URL / DATABASE_URL not set")
+        raise RuntimeError(
+            "NEON_URL / DATABASE_URL not set — cannot connect to Neon. "
+            "Ensure .env is present and contains NEON_URL."
+        )
     return url.replace("postgres://", "postgresql://", 1)
 
 
@@ -246,8 +272,8 @@ def _get_pool_ids(conn) -> set[str]:
         return {r[0] for r in cur.fetchall()}
 
 
-def _fetch_delete_rows(conn) -> list[NeonRow]:
-    """Neon から Oct 9 全部列（含非pool）を取得。"""
+def _fetch_delete_rows(conn, target_date: datetime.date) -> list[NeonRow]:
+    """Neon から指定日の全部列（含非pool）を取得。"""
     with conn.cursor() as cur:
         cur.execute(
             """
@@ -258,7 +284,7 @@ def _fetch_delete_rows(conn) -> list[NeonRow]:
             WHERE date = %s
             ORDER BY id
             """,
-            (str(TARGET_DELETE_DATE),),
+            (str(target_date),),
         )
         rows = []
         for r in cur.fetchall():
@@ -310,11 +336,22 @@ _INSERT_FIELDS = [
     "source_file",
     "source_sha256",
 ]
-_EXEC_FIELDS = ["op", "id", "stock_id", "date"]
+_OCT8_INSERT_FIELDS = [
+    "stock_id",
+    "date",
+    "open",
+    "high",
+    "low",
+    "close",
+    "volume",
+    "amount",
+    "row_hash",
+]
+_EXEC_FIELDS = ["op", "id", "stock_id", "date", "op_group"]
 
 
-def _write_delete_manifest(rows: list[NeonRow]) -> None:
-    with DELETE_MANIFEST.open("w", newline="") as f:
+def _write_delete_manifest(rows: list[NeonRow], path: Path) -> None:
+    with path.open("w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=_DELETE_FIELDS)
         w.writeheader()
         for r in rows:
@@ -335,14 +372,18 @@ def _write_delete_manifest(rows: list[NeonRow]) -> None:
             )
 
 
-def _load_delete_manifest() -> list[NeonRow]:
-    if not DELETE_MANIFEST.exists():
-        raise FileNotFoundError(f"Delete manifest not found: {DELETE_MANIFEST}")
+def _load_delete_manifest(path: Path, expected_date: datetime.date) -> list[NeonRow]:
+    if not path.exists():
+        raise FileNotFoundError(f"Delete manifest not found: {path}")
     rows = []
-    with DELETE_MANIFEST.open() as f:
+    with path.open() as f:
         for row in csv.DictReader(f):
             d = row["date"]
             date_ = datetime.date.fromisoformat(str(d)) if isinstance(d, str) else d
+            if date_ != expected_date:
+                raise ValueError(
+                    f"Manifest date mismatch: got {date_}, expected {expected_date} in {path}"
+                )
             rows.append(
                 NeonRow(
                     id=int(row["id"]),
@@ -358,6 +399,35 @@ def _load_delete_manifest() -> list[NeonRow]:
                     row_hash=row["row_hash"],
                 )
             )
+    return rows
+
+
+def _load_oct8_insert_manifest() -> list[Oct8InsertRow]:
+    """Load the pre-built Oct 8 insert manifest (official TWSE data, pool only)."""
+    if not OCT8_INSERT_MANIFEST.exists():
+        raise FileNotFoundError(
+            f"Oct 8 insert manifest not found: {OCT8_INSERT_MANIFEST}"
+        )
+    rows = []
+    with OCT8_INSERT_MANIFEST.open() as f:
+        for row in csv.DictReader(f):
+            rows.append(
+                Oct8InsertRow(
+                    stock_id=row["stock_id"],
+                    date=datetime.date.fromisoformat(row["date"]),
+                    open=float(row["open"]) if row["open"] else None,
+                    high=float(row["high"]) if row["high"] else None,
+                    low=float(row["low"]) if row["low"] else None,
+                    close=float(row["close"]),
+                    volume=float(row["volume"]) if row["volume"] else None,
+                    amount=float(row["amount"]) if row["amount"] else None,
+                )
+            )
+    if rows and rows[0].date != TARGET_REPLACE_DATE:
+        raise ValueError(
+            f"Oct8 insert manifest date mismatch: "
+            f"got {rows[0].date}, expected {TARGET_REPLACE_DATE}"
+        )
     return rows
 
 
@@ -383,35 +453,85 @@ def _write_insert_manifest(rows: list[InsertRow]) -> None:
             )
 
 
-def _write_execution_log(insert_ids: list[int], delete_ids: list[int]) -> None:
+def _write_execution_log(
+    gap_insert_ids: list[int],
+    oct9_deleted_ids: list[int],
+    oct8_deleted_ids: list[int],
+    oct8_insert_ids: list[int],
+) -> None:
     with EXECUTION_LOG.open("w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=_EXEC_FIELDS)
         w.writeheader()
-        for id_ in insert_ids:
-            w.writerow({"op": "INSERT", "id": id_, "stock_id": "", "date": ""})
-        for id_ in delete_ids:
-            w.writerow({"op": "DELETE", "id": id_, "stock_id": "", "date": ""})
+        for id_ in gap_insert_ids:
+            w.writerow(
+                {
+                    "op": "INSERT",
+                    "id": id_,
+                    "stock_id": "",
+                    "date": "",
+                    "op_group": "gap",
+                }
+            )
+        for id_ in oct9_deleted_ids:
+            w.writerow(
+                {
+                    "op": "DELETE",
+                    "id": id_,
+                    "stock_id": "",
+                    "date": "",
+                    "op_group": "oct9",
+                }
+            )
+        for id_ in oct8_deleted_ids:
+            w.writerow(
+                {
+                    "op": "DELETE",
+                    "id": id_,
+                    "stock_id": "",
+                    "date": "",
+                    "op_group": "oct8",
+                }
+            )
+        for id_ in oct8_insert_ids:
+            w.writerow(
+                {
+                    "op": "INSERT",
+                    "id": id_,
+                    "stock_id": "",
+                    "date": "",
+                    "op_group": "oct8_replace",
+                }
+            )
 
 
-def _load_execution_log() -> tuple[list[int], list[int]]:
+def _load_execution_log() -> tuple[list[int], list[int], list[int], list[int]]:
     if not EXECUTION_LOG.exists():
         raise FileNotFoundError(f"Execution log not found: {EXECUTION_LOG}")
-    inserts, deletes = [], []
+    gap_inserts, oct9_deletes, oct8_deletes, oct8_inserts = [], [], [], []
     with EXECUTION_LOG.open() as f:
         for row in csv.DictReader(f):
-            if row["op"] == "INSERT":
-                inserts.append(int(row["id"]))
-            elif row["op"] == "DELETE":
-                deletes.append(int(row["id"]))
-    return inserts, deletes
+            op = row["op"]
+            group = row.get("op_group", "")
+            id_ = int(row["id"])
+            if op == "INSERT" and group == "gap":
+                gap_inserts.append(id_)
+            elif op == "DELETE" and group == "oct9":
+                oct9_deletes.append(id_)
+            elif op == "DELETE" and group == "oct8":
+                oct8_deletes.append(id_)
+            elif op == "INSERT" and group == "oct8_replace":
+                oct8_inserts.append(id_)
+    return gap_inserts, oct9_deletes, oct8_deletes, oct8_inserts
 
 
 # ── Manifest 驗證 ─────────────────────────────────────────────────
 
 
-def _verify_delete_manifest(conn, manifest_rows: list[NeonRow]) -> None:
+def _verify_delete_manifest(
+    conn, manifest_rows: list[NeonRow], target_date: datetime.date, label: str
+) -> None:
     """確認 Neon 現有資料與 manifest 完全一致；任何差異均 raise。"""
-    live = _fetch_delete_rows(conn)
+    live = _fetch_delete_rows(conn, target_date)
     live_by_id = {r.id: r for r in live}
     mf_by_id = {r.id: r for r in manifest_rows}
 
@@ -437,9 +557,11 @@ def _verify_delete_manifest(conn, manifest_rows: list[NeonRow]) -> None:
             f"Row hash mismatch (data changed since manifest?): {sorted(hash_mismatch)}"
         )
     if errors:
-        raise RuntimeError("Delete manifest verification FAILED:\n" + "\n".join(errors))
+        raise RuntimeError(
+            f"{label} manifest verification FAILED:\n" + "\n".join(errors)
+        )
 
-    logger.info("Delete manifest verified: %d rows match Neon", len(manifest_rows))
+    logger.info("%s manifest verified: %d rows match Neon", label, len(manifest_rows))
 
 
 # ── Dry-run ───────────────────────────────────────────────────────
@@ -454,7 +576,7 @@ def cmd_dry_run() -> None:
         pool_ids = _get_pool_ids(conn)
         logger.info("Analysis pool: %d stocks", len(pool_ids))
 
-        # 1. Parse INSERT candidates
+        # 1. Parse gap INSERT candidates
         all_insert: list[InsertRow] = []
         per_date: dict[str, int] = {}
         for ds in INSERT_DATE_FILES:
@@ -467,12 +589,12 @@ def cmd_dry_run() -> None:
             per_date[ds] = len(rows)
             logger.info("  %s: %d candidate rows", ds, len(rows))
 
-        logger.info("Total INSERT candidates: %d", len(all_insert))
+        logger.info("Total gap INSERT candidates: %d", len(all_insert))
 
-        # Check which INSERT candidates already exist
+        # Check which gap INSERT candidates already exist
         with conn.cursor() as cur:
             already = 0
-            new_rows = 0
+            new_gap = 0
             for r in all_insert:
                 cur.execute(
                     "SELECT 1 FROM daily_prices WHERE stock_id=%s AND date=%s LIMIT 1",
@@ -481,32 +603,45 @@ def cmd_dry_run() -> None:
                 if cur.fetchone():
                     already += 1
                 else:
-                    new_rows += 1
+                    new_gap += 1
         logger.info("  Already in Neon (will skip): %d", already)
-        logger.info("  New rows to INSERT: %d", new_rows)
+        logger.info("  New gap rows to INSERT: %d", new_gap)
 
-        # 2. Fetch DELETE candidates
-        del_rows = _fetch_delete_rows(conn)
-        logger.info("DELETE candidates (Oct 9 ALL rows): %d", len(del_rows))
+        # 2. Fetch DELETE candidates (Oct 9)
+        del_rows_oct9 = _fetch_delete_rows(conn, TARGET_DELETE_DATE)
+        logger.info("DELETE candidates (Oct 9 ALL rows): %d", len(del_rows_oct9))
+
+        # 3. Oct 8 replace candidates
+        del_rows_oct8 = _fetch_delete_rows(conn, TARGET_REPLACE_DATE)
+        logger.info("DELETE candidates (Oct 8 ALL rows): %d", len(del_rows_oct8))
+
+        oct8_insert_rows = _load_oct8_insert_manifest()
+        logger.info("Oct 8 official INSERT (pool only): %d rows", len(oct8_insert_rows))
 
         # Write manifests
-        _write_delete_manifest(del_rows)
+        _write_delete_manifest(del_rows_oct9, DELETE_MANIFEST)
         _write_insert_manifest(all_insert)
-        logger.info("Manifests written to %s", ARTIFACTS_DIR)
+        _write_delete_manifest(del_rows_oct8, OCT8_DELETE_MANIFEST)
+        logger.info("Manifests written to %s", MANIFEST_DIR)
 
-        # Summary per date
+        # Summary
         print("\n=== DRY-RUN SUMMARY ===")
         print(f"Pool: {len(pool_ids)} stocks")
-        print("\nINSERT candidates by date:")
+        print("\nGAP INSERT candidates by date:")
         for ds, cnt in sorted(per_date.items()):
             print(f"  {ds[:4]}-{ds[4:6]}-{ds[6:]}: {cnt} pool rows in JSON")
-        print(f"\nTotal INSERT candidates: {len(all_insert)}")
+        print(f"\nTotal gap INSERT candidates: {len(all_insert)}")
         print(f"  Already exist (skip): {already}")
-        print(f"  New rows:            {new_rows}")
-        print(f"\nDELETE (Oct 9) ALL rows: {len(del_rows)}")
+        print(f"  New rows:            {new_gap}")
+        print(f"\nDELETE (Oct 9) ALL rows:     {len(del_rows_oct9)}")
+        print("\nOct 8 REPLACE:")
+        print(f"  DELETE existing rows:        {len(del_rows_oct8)}")
+        print(f"  INSERT official rows:        {len(oct8_insert_rows)}")
         print("\nManifests:")
-        print(f"  DELETE: {DELETE_MANIFEST}")
-        print(f"  INSERT: {INSERT_MANIFEST}")
+        print(f"  DELETE (Oct9): {DELETE_MANIFEST}")
+        print(f"  INSERT (gap):  {INSERT_MANIFEST}")
+        print(f"  DELETE (Oct8): {OCT8_DELETE_MANIFEST}")
+        print(f"  INSERT (Oct8): {OCT8_INSERT_MANIFEST}")
         print("\nREADY FOR: --execute (requires explicit authorization)")
 
     finally:
@@ -519,22 +654,35 @@ def cmd_dry_run() -> None:
 def cmd_execute() -> None:
     import psycopg2
 
-    if not DELETE_MANIFEST.exists() or not INSERT_MANIFEST.exists():
-        raise RuntimeError("Run --dry-run first to generate manifests")
+    for mf in (
+        DELETE_MANIFEST,
+        INSERT_MANIFEST,
+        OCT8_DELETE_MANIFEST,
+        OCT8_INSERT_MANIFEST,
+    ):
+        if not mf.exists():
+            raise RuntimeError(f"Manifest not found: {mf} — run --dry-run first")
 
     logger.info("=== EXECUTE ===")
-    manifest_del = _load_delete_manifest()
-    logger.info("Loaded DELETE manifest: %d rows", len(manifest_del))
+    manifest_del_oct9 = _load_delete_manifest(DELETE_MANIFEST, TARGET_DELETE_DATE)
+    logger.info("Loaded DELETE manifest (Oct9): %d rows", len(manifest_del_oct9))
+
+    manifest_del_oct8 = _load_delete_manifest(OCT8_DELETE_MANIFEST, TARGET_REPLACE_DATE)
+    logger.info("Loaded DELETE manifest (Oct8): %d rows", len(manifest_del_oct8))
+
+    oct8_insert_rows = _load_oct8_insert_manifest()
+    logger.info("Loaded Oct8 INSERT manifest: %d rows", len(oct8_insert_rows))
 
     conn = psycopg2.connect(_get_neon_url())
     conn.autocommit = False
     try:
         pool_ids = _get_pool_ids(conn)
 
-        # Verify DELETE manifest against live Neon data
-        _verify_delete_manifest(conn, manifest_del)
+        # Verify both DELETE manifests against live Neon data
+        _verify_delete_manifest(conn, manifest_del_oct9, TARGET_DELETE_DATE, "Oct9")
+        _verify_delete_manifest(conn, manifest_del_oct8, TARGET_REPLACE_DATE, "Oct8")
 
-        # Re-parse INSERT rows
+        # Re-parse gap INSERT rows
         all_insert: list[InsertRow] = []
         for ds in INSERT_DATE_FILES:
             jp = ARTIFACTS_DIR / f"{ds}.json"
@@ -542,15 +690,22 @@ def cmd_execute() -> None:
                 continue
             all_insert.extend(parse_twse_json(jp, pool_ids))
 
-        logger.info("INSERT candidates: %d", len(all_insert))
-        logger.info("DELETE targets: %d (Oct 9)", len(manifest_del))
+        logger.info("Gap INSERT candidates: %d", len(all_insert))
+        logger.info(
+            "DELETE targets: %d (Oct 9) + %d (Oct 8)",
+            len(manifest_del_oct9),
+            len(manifest_del_oct8),
+        )
+        logger.info("Oct 8 official INSERT: %d", len(oct8_insert_rows))
 
         # === Single Neon transaction ===
-        inserted_ids: list[int] = []
-        deleted_ids: list[int] = []
+        gap_insert_ids: list[int] = []
+        oct9_deleted_ids: list[int] = []
+        oct8_deleted_ids: list[int] = []
+        oct8_insert_ids: list[int] = []
 
         with conn.cursor() as cur:
-            # 1. INSERT OR IGNORE with RETURNING
+            # 1. Gap INSERT OR IGNORE
             for r in all_insert:
                 cur.execute(
                     """
@@ -574,11 +729,10 @@ def cmd_execute() -> None:
                 )
                 row = cur.fetchone()
                 if row:
-                    inserted_ids.append(row[0])
+                    gap_insert_ids.append(row[0])
 
-            # 2. DELETE by fixed manifest id list (精確刪除)
-            for mrow in manifest_del:
-                # 逐筆確認欄位一致
+            # 2. DELETE Oct 9 by manifest id list
+            for mrow in manifest_del_oct9:
                 cur.execute(
                     """
                     SELECT id, open, high, low, close, volume, amount, change_pct
@@ -588,7 +742,9 @@ def cmd_execute() -> None:
                 )
                 live = cur.fetchone()
                 if live is None:
-                    raise RuntimeError(f"Row id={mrow.id} not found in Neon — aborting")
+                    raise RuntimeError(
+                        f"Oct9 row id={mrow.id} not found in Neon — aborting"
+                    )
                 live_hash = _row_hash(
                     live[0],
                     mrow.stock_id,
@@ -603,7 +759,7 @@ def cmd_execute() -> None:
                 )
                 if live_hash != mrow.row_hash:
                     raise RuntimeError(
-                        f"Hash mismatch for id={mrow.id}: "
+                        f"Oct9 hash mismatch id={mrow.id}: "
                         f"manifest={mrow.row_hash} live={live_hash} — aborting"
                     )
                 cur.execute(
@@ -612,20 +768,92 @@ def cmd_execute() -> None:
                 )
                 deleted = cur.fetchone()
                 if deleted:
-                    deleted_ids.append(deleted[0])
+                    oct9_deleted_ids.append(deleted[0])
+
+            # 3. DELETE Oct 8 by manifest id list
+            for mrow in manifest_del_oct8:
+                cur.execute(
+                    """
+                    SELECT id, open, high, low, close, volume, amount, change_pct
+                    FROM daily_prices WHERE id = %s AND date = %s
+                    """,
+                    (mrow.id, str(TARGET_REPLACE_DATE)),
+                )
+                live = cur.fetchone()
+                if live is None:
+                    raise RuntimeError(
+                        f"Oct8 row id={mrow.id} not found in Neon — aborting"
+                    )
+                live_hash = _row_hash(
+                    live[0],
+                    mrow.stock_id,
+                    TARGET_REPLACE_DATE,
+                    live[1],
+                    live[2],
+                    live[3],
+                    live[4],
+                    live[5],
+                    live[6],
+                    live[7],
+                )
+                if live_hash != mrow.row_hash:
+                    raise RuntimeError(
+                        f"Oct8 hash mismatch id={mrow.id}: "
+                        f"manifest={mrow.row_hash} live={live_hash} — aborting"
+                    )
+                cur.execute(
+                    "DELETE FROM daily_prices WHERE id = %s AND date = %s RETURNING id",
+                    (mrow.id, str(TARGET_REPLACE_DATE)),
+                )
+                deleted = cur.fetchone()
+                if deleted:
+                    oct8_deleted_ids.append(deleted[0])
+
+            # 4. INSERT official Oct 8 data (pool only)
+            for r in oct8_insert_rows:
+                cur.execute(
+                    """
+                    INSERT INTO daily_prices
+                        (stock_id, date, open, high, low, close, volume, amount)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                    ON CONFLICT (stock_id, date) DO NOTHING
+                    RETURNING id
+                    """,
+                    (
+                        r.stock_id,
+                        str(r.date),
+                        r.open,
+                        r.high,
+                        r.low,
+                        r.close,
+                        r.volume,
+                        r.amount,
+                    ),
+                )
+                row = cur.fetchone()
+                if row:
+                    oct8_insert_ids.append(row[0])
 
         conn.commit()
         logger.info("Transaction committed")
         logger.info(
-            "Inserted: %d rows, Deleted: %d rows", len(inserted_ids), len(deleted_ids)
+            "Gap inserted: %d | Oct9 deleted: %d | Oct8 deleted: %d | Oct8 re-inserted: %d",
+            len(gap_insert_ids),
+            len(oct9_deleted_ids),
+            len(oct8_deleted_ids),
+            len(oct8_insert_ids),
         )
 
-        _write_execution_log(inserted_ids, deleted_ids)
+        _write_execution_log(
+            gap_insert_ids, oct9_deleted_ids, oct8_deleted_ids, oct8_insert_ids
+        )
         logger.info("Execution log: %s", EXECUTION_LOG)
 
         print("\n=== EXECUTE COMPLETE ===")
-        print(f"Inserted: {len(inserted_ids)} rows")
-        print(f"Deleted:  {len(deleted_ids)} rows (Oct 9)")
+        print(f"Gap inserted:       {len(gap_insert_ids)} rows")
+        print(f"Oct 9 deleted:      {len(oct9_deleted_ids)} rows")
+        print(f"Oct 8 deleted:      {len(oct8_deleted_ids)} rows (contaminated)")
+        print(f"Oct 8 re-inserted:  {len(oct8_insert_ids)} rows (official)")
         print(f"Log: {EXECUTION_LOG}")
 
     except Exception as e:
@@ -642,28 +870,64 @@ def cmd_execute() -> None:
 def cmd_rollback() -> None:
     import psycopg2
 
-    inserted_ids, deleted_ids = _load_execution_log()
-    manifest_del = _load_delete_manifest()
-    del_by_id = {r.id: r for r in manifest_del}
+    gap_inserts, oct9_deletes, oct8_deletes, oct8_inserts = _load_execution_log()
+    manifest_del_oct9 = _load_delete_manifest(DELETE_MANIFEST, TARGET_DELETE_DATE)
+    manifest_del_oct8 = _load_delete_manifest(OCT8_DELETE_MANIFEST, TARGET_REPLACE_DATE)
+    del_by_id_oct9 = {r.id: r for r in manifest_del_oct9}
+    del_by_id_oct8 = {r.id: r for r in manifest_del_oct8}
 
     logger.info("=== ROLLBACK ===")
-    logger.info("Will DELETE inserted: %d rows", len(inserted_ids))
-    logger.info("Will INSERT back deleted: %d rows", len(deleted_ids))
+    logger.info("Will DELETE gap-inserted: %d rows", len(gap_inserts))
+    logger.info("Will INSERT back Oct9-deleted: %d rows", len(oct9_deletes))
+    logger.info("Will INSERT back Oct8-deleted: %d rows", len(oct8_deletes))
+    logger.info("Will DELETE Oct8-re-inserted: %d rows", len(oct8_inserts))
 
     conn = psycopg2.connect(_get_neon_url())
     conn.autocommit = False
     try:
         with conn.cursor() as cur:
-            # Delete the inserted rows
-            for id_ in inserted_ids:
+            # Delete the gap-inserted rows
+            for id_ in gap_inserts:
                 cur.execute("DELETE FROM daily_prices WHERE id = %s", (id_,))
 
-            # Re-insert the deleted rows using manifest
-            for id_ in deleted_ids:
-                r = del_by_id.get(id_)
+            # Re-insert the Oct9-deleted rows
+            for id_ in oct9_deletes:
+                r = del_by_id_oct9.get(id_)
                 if r is None:
                     raise RuntimeError(
-                        f"id={id_} not in delete manifest — cannot restore"
+                        f"id={id_} not in Oct9 delete manifest — cannot restore"
+                    )
+                cur.execute(
+                    """
+                    INSERT INTO daily_prices
+                        (id, stock_id, date, open, high, low, close, volume, amount, change_pct)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                    ON CONFLICT (id) DO NOTHING
+                    """,
+                    (
+                        r.id,
+                        r.stock_id,
+                        str(r.date),
+                        r.open,
+                        r.high,
+                        r.low,
+                        r.close,
+                        r.volume,
+                        r.amount,
+                        r.change_pct,
+                    ),
+                )
+
+            # Delete the Oct8-re-inserted rows
+            for id_ in oct8_inserts:
+                cur.execute("DELETE FROM daily_prices WHERE id = %s", (id_,))
+
+            # Re-insert the Oct8-deleted rows
+            for id_ in oct8_deletes:
+                r = del_by_id_oct8.get(id_)
+                if r is None:
+                    raise RuntimeError(
+                        f"id={id_} not in Oct8 delete manifest — cannot restore"
                     )
                 cur.execute(
                     """
@@ -689,8 +953,10 @@ def cmd_rollback() -> None:
         conn.commit()
         logger.info("Rollback committed")
         print("\n=== ROLLBACK COMPLETE ===")
-        print(f"Deleted (re-removed inserts): {len(inserted_ids)}")
-        print(f"Re-inserted (restored deletes): {len(deleted_ids)}")
+        print(f"Deleted (re-removed gap inserts): {len(gap_inserts)}")
+        print(f"Re-inserted (restored Oct9 deletes): {len(oct9_deletes)}")
+        print(f"Deleted (re-removed Oct8 re-inserts): {len(oct8_inserts)}")
+        print(f"Re-inserted (restored Oct8 contaminated): {len(oct8_deletes)}")
 
     except Exception as e:
         conn.rollback()
@@ -706,10 +972,13 @@ def cmd_rollback() -> None:
 def main() -> None:
     from dotenv import load_dotenv
 
-    # Load .env from stock_platform (sibling to worktree parent)
-    _env = REPO_ROOT.parent.parent / "stock_platform" / ".env"
+    # Load .env from production stock_platform directory (absolute path)
+    _env = Path("/Users/alicetu/Desktop/Antigravity/stock_platform/.env")
     if _env.exists():
         load_dotenv(_env)
+
+    # Fail-closed: verify NEON_URL is available before proceeding
+    _get_neon_url()
 
     logging.basicConfig(
         level=logging.INFO,
@@ -717,7 +986,9 @@ def main() -> None:
         datefmt="%H:%M:%S",
     )
 
-    parser = argparse.ArgumentParser(description="Oct 9 recovery script")
+    parser = argparse.ArgumentParser(
+        description="Oct 8 replace + Oct 9 delete + gap backfill recovery"
+    )
     group = parser.add_mutually_exclusive_group()
     group.add_argument(
         "--dry-run",

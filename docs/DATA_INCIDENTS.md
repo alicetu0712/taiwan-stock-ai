@@ -56,3 +56,50 @@ Fixed in commit 355f924 (`fix/dec23-unit-normalization`).
 ### Authorization
 
 Authorized by: user via chat 2026-12-28 21:11 CST
+
+---
+
+## INC-2026-09-11-01 — Sep 11 Mislabeled Trading Day Data (DEFERRED)
+
+**Status**: DATA_CONTAMINATED / RESEARCH_EXCLUSION_PENDING / NOT_FIXED_THIS_ROUND
+**Detected**: 2027-01-01 (fix/oct9-data-recovery session)
+**Scheduled fix**: Phase 2 (outside current 60D window)
+
+### Summary
+
+`daily_prices` rows for 2026-09-11 (6,214 rows) contain Sep 10, 2026 data (previous trading
+day). Sep 11 is a genuine trading day; this is a date-mislabel error, not a holiday contamination.
+The TWSE `STOCK_DAY_ALL` endpoint ignores the `date=` parameter and returns the latest available
+data; the cron labeled it as Sep 11 regardless.
+
+The root cause is the same as the Oct 8 and Oct 9 contaminations (see INC-2026-10-08-01).
+
+### Affected Data
+
+- `daily_prices`: 6,214 rows labeled 2026-09-11 (contain Sep 10 data, id range 499,327–505,540)
+- True Sep 11 data: **permanently missing** from production DB (cannot recover via STOCK_DAY_ALL)
+- 4,268 rows are warrant-like securities (not in analysis pool); 1,946 rows are 4-digit stocks
+
+### Research Exclusion
+
+**Sep 10 and Sep 11 data must NOT be used for research:**
+- Sep 11 in DB contains Sep 10 data (double-counted)
+- True Sep 11 data is missing
+- Any MA20/MA60 computed using Sep 11 prices carries this contamination
+- `forward_signals` start Oct 29 — Sep 11 falls in MA60 window (60 TD before ~Dec 10)
+  → 7,093 of 8,050 `forward_signals` have MA60 affected by Sep 11 contamination
+
+### Why Not Fixed This Round
+
+Sep 11 is outside the currently authorized 60-day fix window. True Sep 11 data cannot be
+recovered via the same TWSE source (STOCK_DAY_ALL only returns current day). Recovery requires
+per-stock historical API (TWSE STOCK_DAY endpoint), which is feasible but not authorized here.
+
+### Next Steps
+
+Phase 2: Use `TWSE STOCK_DAY` per-stock endpoint to recover true Sep 11 prices for pool stocks,
+and delete the 1,946 contaminated 4-digit rows. Estimated scope: ~720 pool stocks × 1 API call.
+
+### Recorded By
+
+fix/oct9-data-recovery session, 2027-01-01
