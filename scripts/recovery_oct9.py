@@ -704,6 +704,13 @@ def cmd_rollback() -> None:
 
 
 def main() -> None:
+    from dotenv import load_dotenv
+
+    # Load .env from stock_platform (sibling to worktree parent)
+    _env = REPO_ROOT.parent.parent / "stock_platform" / ".env"
+    if _env.exists():
+        load_dotenv(_env)
+
     logging.basicConfig(
         level=logging.INFO,
         format="%(asctime)s %(levelname)s %(message)s",
