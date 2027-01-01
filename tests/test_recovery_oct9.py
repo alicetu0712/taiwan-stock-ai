@@ -1,5 +1,5 @@
 """
-tests/test_recovery_oct9.py — OC01–OC25
+tests/test_recovery_oct9.py — OC01–OC30
 
 Offline unit tests for scripts/recovery_oct9.py.
 No live Neon / network access required.
@@ -16,19 +16,24 @@ OC09  parse_twse_json skips rows with no valid close
 OC10  parse_twse_json applies volume ÷ 1000
 OC11  parse_twse_json applies amount ÷ 1_000_000
 OC12  parse_twse_json raises on SHA256 mismatch
-OC13  DELETE manifest round-trips through CSV write / load
+OC13  DELETE manifest round-trips through CSV write / _load_delete_manifest
 OC14  INSERT manifest round-trips through CSV write / load
 OC15  _verify_delete_manifest passes when live matches manifest
 OC16  _verify_delete_manifest raises on hash mismatch
 OC17  _verify_delete_manifest raises on extra live row
 OC18  _verify_delete_manifest raises on row missing from live
-OC19  execution_log round-trips insert + delete ids
+OC19  execution_log round-trips all four op_groups (4-tuple return)
 OC20  volume conversion applied exactly once (not double-divided)
 OC21  amount conversion applied exactly once
 OC22  invalid TWSE code (non-matching pattern) is skipped
 OC23  stock outside pool is skipped
 OC24  date in JSON file name parsed correctly
 OC25  _change_pct returns None when change_val is None
+OC26  Oct8InsertRow dataclass round-trips through oct8_insert_manifest CSV
+OC27  _load_oct8_insert_manifest raises FileNotFoundError when file missing
+OC28  _load_oct8_insert_manifest raises ValueError on wrong date
+OC29  _load_delete_manifest raises FileNotFoundError when file missing
+OC30  _load_delete_manifest raises ValueError on date mismatch
 """
 
 from __future__ import annotations
@@ -52,7 +57,11 @@ from scripts.recovery_oct9 import (
     _VOLUME_DIVISOR,
     InsertRow,
     NeonRow,
+    Oct8InsertRow,
     _change_pct,
+    _load_delete_manifest,
+    _load_execution_log,
+    _load_oct8_insert_manifest,
     _parse_sign,
     _row_hash,
     _to_float,
@@ -354,16 +363,14 @@ def test_oc12_sha256_mismatch(tmp_path):
 def test_oc13_delete_manifest_roundtrip(tmp_path):
     rows = [_make_neon_row(id_=1), _make_neon_row(id_=2, stock_id="2412")]
     mf = tmp_path / "delete_manifest.csv"
-    with patch("scripts.recovery_oct9.DELETE_MANIFEST", mf):
-        _write_delete_manifest(rows)
+    _write_delete_manifest(rows, mf)
 
-    loaded = []
-    with mf.open() as f:
-        for row in csv.DictReader(f):
-            loaded.append(row)
+    loaded = _load_delete_manifest(mf, datetime.date(2026, 10, 9))
     assert len(loaded) == 2
-    assert loaded[0]["stock_id"] == "2330"
-    assert loaded[1]["stock_id"] == "2412"
+    assert loaded[0].stock_id == "2330"
+    assert loaded[1].stock_id == "2412"
+    assert loaded[0].id == 1
+    assert loaded[1].id == 2
 
 
 def test_oc14_insert_manifest_roundtrip(tmp_path):
@@ -439,9 +446,10 @@ def _neon_row_to_tuple(r: NeonRow):
 
 def test_oc15_verify_manifest_pass():
     r = _make_neon_row()
-    # Mock _fetch_delete_rows to return the same row
     with patch("scripts.recovery_oct9._fetch_delete_rows", return_value=[r]):
-        _verify_delete_manifest(None, [r])  # should not raise
+        _verify_delete_manifest(
+            None, [r], datetime.date(2026, 10, 9), "Oct9"
+        )  # should not raise
 
 
 def test_oc16_verify_manifest_hash_mismatch():
@@ -449,7 +457,7 @@ def test_oc16_verify_manifest_hash_mismatch():
     r_modified = _make_neon_row(close=601.0)  # different close → different hash
     with patch("scripts.recovery_oct9._fetch_delete_rows", return_value=[r_modified]):
         with pytest.raises(RuntimeError, match="hash mismatch"):
-            _verify_delete_manifest(None, [r])
+            _verify_delete_manifest(None, [r], datetime.date(2026, 10, 9), "Oct9")
 
 
 def test_oc17_verify_manifest_extra_live_row():
@@ -457,7 +465,7 @@ def test_oc17_verify_manifest_extra_live_row():
     r2 = _make_neon_row(id_=2, stock_id="2412")
     with patch("scripts.recovery_oct9._fetch_delete_rows", return_value=[r1, r2]):
         with pytest.raises(RuntimeError, match="Extra in Neon"):
-            _verify_delete_manifest(None, [r1])
+            _verify_delete_manifest(None, [r1], datetime.date(2026, 10, 9), "Oct9")
 
 
 def test_oc18_verify_manifest_missing_live_row():
@@ -465,7 +473,7 @@ def test_oc18_verify_manifest_missing_live_row():
     r2 = _make_neon_row(id_=2, stock_id="2412")
     with patch("scripts.recovery_oct9._fetch_delete_rows", return_value=[r1]):
         with pytest.raises(RuntimeError, match="Missing in Neon"):
-            _verify_delete_manifest(None, [r1, r2])
+            _verify_delete_manifest(None, [r1, r2], datetime.date(2026, 10, 9), "Oct9")
 
 
 # ── OC19: Execution log ───────────────────────────────────────────────────────
@@ -474,17 +482,18 @@ def test_oc18_verify_manifest_missing_live_row():
 def test_oc19_execution_log_roundtrip(tmp_path):
     log = tmp_path / "execution_log.csv"
     with patch("scripts.recovery_oct9.EXECUTION_LOG", log):
-        _write_execution_log([10, 20, 30], [100, 200])
+        _write_execution_log(
+            gap_insert_ids=[10, 20, 30],
+            oct9_deleted_ids=[100, 200],
+            oct8_deleted_ids=[300, 400],
+            oct8_insert_ids=[500],
+        )
+        gap, oct9, oct8_del, oct8_ins = _load_execution_log()
 
-    ins, dels = [], []
-    with log.open() as f:
-        for row in csv.DictReader(f):
-            if row["op"] == "INSERT":
-                ins.append(int(row["id"]))
-            else:
-                dels.append(int(row["id"]))
-    assert ins == [10, 20, 30]
-    assert dels == [100, 200]
+    assert gap == [10, 20, 30]
+    assert oct9 == [100, 200]
+    assert oct8_del == [300, 400]
+    assert oct8_ins == [500]
 
 
 # ── OC20–OC21: Unit conversion applied once ──────────────────────────────────
@@ -618,3 +627,111 @@ def test_oc24_date_from_filename(tmp_path):
 
 def test_oc25_change_pct_none_when_no_change():
     assert _change_pct(600.0, 0.0, sign=0) == pytest.approx(0.0)
+
+
+# ── OC26–OC30: Oct 8 replace helpers ─────────────────────────────────────────
+
+
+def _write_oct8_insert_csv(path: Path, rows: list[dict]) -> None:
+    fields = [
+        "stock_id",
+        "date",
+        "open",
+        "high",
+        "low",
+        "close",
+        "volume",
+        "amount",
+        "row_hash",
+    ]
+    with path.open("w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=fields)
+        w.writeheader()
+        for r in rows:
+            w.writerow(r)
+
+
+def test_oc26_oct8_insert_row_roundtrip(tmp_path):
+    raw = [
+        {
+            "stock_id": "2330",
+            "date": "2026-10-08",
+            "open": "550.0",
+            "high": "560.0",
+            "low": "548.0",
+            "close": "555.0",
+            "volume": "12000.0",
+            "amount": "6660.0",
+            "row_hash": "abc123",
+        },
+        {
+            "stock_id": "2412",
+            "date": "2026-10-08",
+            "open": "",
+            "high": "",
+            "low": "",
+            "close": "70.0",
+            "volume": "",
+            "amount": "",
+            "row_hash": "def456",
+        },
+    ]
+    csv_path = tmp_path / "oct8_insert_manifest.csv"
+    _write_oct8_insert_csv(csv_path, raw)
+
+    with patch("scripts.recovery_oct9.OCT8_INSERT_MANIFEST", csv_path):
+        rows = _load_oct8_insert_manifest()
+
+    assert len(rows) == 2
+    assert isinstance(rows[0], Oct8InsertRow)
+    assert rows[0].stock_id == "2330"
+    assert rows[0].close == pytest.approx(555.0)
+    assert rows[0].open == pytest.approx(550.0)
+    assert rows[1].stock_id == "2412"
+    assert rows[1].open is None
+    assert rows[1].volume is None
+    assert rows[0].date == datetime.date(2026, 10, 8)
+
+
+def test_oc27_load_oct8_insert_manifest_missing(tmp_path):
+    missing = tmp_path / "no_such_file.csv"
+    with patch("scripts.recovery_oct9.OCT8_INSERT_MANIFEST", missing):
+        with pytest.raises(FileNotFoundError):
+            _load_oct8_insert_manifest()
+
+
+def test_oc28_load_oct8_insert_manifest_wrong_date(tmp_path):
+    raw = [
+        {
+            "stock_id": "2330",
+            "date": "2026-10-07",  # wrong date
+            "open": "550.0",
+            "high": "560.0",
+            "low": "548.0",
+            "close": "555.0",
+            "volume": "12000.0",
+            "amount": "6660.0",
+            "row_hash": "abc123",
+        }
+    ]
+    csv_path = tmp_path / "oct8_insert_manifest.csv"
+    _write_oct8_insert_csv(csv_path, raw)
+
+    with patch("scripts.recovery_oct9.OCT8_INSERT_MANIFEST", csv_path):
+        with pytest.raises(ValueError, match="date mismatch"):
+            _load_oct8_insert_manifest()
+
+
+def test_oc29_load_delete_manifest_missing(tmp_path):
+    missing = tmp_path / "no_such_file.csv"
+    with pytest.raises(FileNotFoundError):
+        _load_delete_manifest(missing, datetime.date(2026, 10, 9))
+
+
+def test_oc30_load_delete_manifest_date_mismatch(tmp_path):
+    r = _make_neon_row(date_=datetime.date(2026, 10, 8))  # Oct 8 row
+    mf = tmp_path / "delete_manifest.csv"
+    _write_delete_manifest([r], mf)
+
+    with pytest.raises(ValueError, match="date mismatch"):
+        _load_delete_manifest(mf, datetime.date(2026, 10, 9))  # expect Oct 9
