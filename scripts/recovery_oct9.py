@@ -179,7 +179,13 @@ def _change_pct(close: float, change_val: float, sign: int) -> Optional[float]:
 def _row_hash(
     id_: int, stock_id: str, date_: datetime.date, o, h, low_, c, v, a, cp
 ) -> str:
-    s = f"{id_}|{stock_id}|{date_}|{o}|{h}|{low_}|{c}|{v}|{a}|{cp}"
+    # Normalize: None (psycopg2 NULL) and "" (CSV empty cell) both → "".
+    # This ensures manifest build (psycopg2 path) and verification (same path)
+    # produce identical hashes regardless of whether fields are NULL.
+    def _n(x):
+        return "" if x is None else x
+
+    s = f"{id_}|{stock_id}|{date_}|{_n(o)}|{_n(h)}|{_n(low_)}|{_n(c)}|{_n(v)}|{_n(a)}|{_n(cp)}"
     return hashlib.sha256(s.encode()).hexdigest()
 
 

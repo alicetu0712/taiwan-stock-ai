@@ -735,3 +735,137 @@ def test_oc30_load_delete_manifest_date_mismatch(tmp_path):
 
     with pytest.raises(ValueError, match="date mismatch"):
         _load_delete_manifest(mf, datetime.date(2026, 10, 9))  # expect Oct 9
+
+
+# ── OC31–OC33: NULL field hash consistency (regression: Oct8 manifest bug) ───
+
+
+def test_oc31_row_hash_none_equals_empty_string():
+    """_row_hash must treat None and '' identically for all nullable fields.
+
+    Regression: Oct8 manifest was built with hash(cp='') but verification
+    computed hash(cp=None) → mismatch. Fix: both normalize to ''.
+    """
+    h_none = _row_hash(
+        1,
+        "2330",
+        datetime.date(2026, 10, 8),
+        100.0,
+        101.0,
+        99.0,
+        100.0,
+        None,
+        None,
+        None,
+    )
+    h_empty = _row_hash(
+        1, "2330", datetime.date(2026, 10, 8), 100.0, 101.0, 99.0, 100.0, "", "", ""
+    )
+    assert h_none == h_empty
+
+
+def test_oc32_delete_manifest_roundtrip_null_volume_oct8_like(tmp_path):
+    """NeonRow with NULL volume/amount (Oct8 warrant row) roundtrips through CSV
+    with hash consistent between stored value and recomputed value."""
+    rh = _row_hash(
+        12350,
+        "006201",
+        datetime.date(2026, 10, 8),
+        48.8,
+        49.25,
+        48.48,
+        48.48,
+        None,
+        None,
+        -0.12,
+    )
+    row = NeonRow(
+        id=12350,
+        stock_id="006201",
+        date=datetime.date(2026, 10, 8),
+        open=48.8,
+        high=49.25,
+        low=48.48,
+        close=48.48,
+        volume=None,
+        amount=None,
+        change_pct=-0.12,
+        row_hash=rh,
+    )
+    mf = tmp_path / "del_oct8.csv"
+    _write_delete_manifest([row], mf)
+
+    loaded = _load_delete_manifest(mf, datetime.date(2026, 10, 8))
+    assert len(loaded) == 1
+    lr = loaded[0]
+    assert lr.volume is None
+    assert lr.amount is None
+    assert lr.change_pct == pytest.approx(-0.12)
+    assert lr.row_hash == rh
+
+    live_hash = _row_hash(
+        lr.id,
+        lr.stock_id,
+        lr.date,
+        lr.open,
+        lr.high,
+        lr.low,
+        lr.close,
+        lr.volume,
+        lr.amount,
+        lr.change_pct,
+    )
+    assert live_hash == rh
+
+
+def test_oc33_delete_manifest_roundtrip_null_change_pct_oct9_like(tmp_path):
+    """NeonRow with NULL change_pct (Oct9 case) roundtrips through CSV
+    with hash consistent between stored value and recomputed value."""
+    rh = _row_hash(
+        20066,
+        "0050",
+        datetime.date(2026, 10, 9),
+        114.0,
+        115.0,
+        113.5,
+        114.5,
+        1234.5,
+        567.89,
+        None,
+    )
+    row = NeonRow(
+        id=20066,
+        stock_id="0050",
+        date=datetime.date(2026, 10, 9),
+        open=114.0,
+        high=115.0,
+        low=113.5,
+        close=114.5,
+        volume=1234.5,
+        amount=567.89,
+        change_pct=None,
+        row_hash=rh,
+    )
+    mf = tmp_path / "del_oct9.csv"
+    _write_delete_manifest([row], mf)
+
+    loaded = _load_delete_manifest(mf, datetime.date(2026, 10, 9))
+    assert len(loaded) == 1
+    lr = loaded[0]
+    assert lr.volume == pytest.approx(1234.5)
+    assert lr.change_pct is None
+    assert lr.row_hash == rh
+
+    live_hash = _row_hash(
+        lr.id,
+        lr.stock_id,
+        lr.date,
+        lr.open,
+        lr.high,
+        lr.low,
+        lr.close,
+        lr.volume,
+        lr.amount,
+        lr.change_pct,
+    )
+    assert live_hash == rh
