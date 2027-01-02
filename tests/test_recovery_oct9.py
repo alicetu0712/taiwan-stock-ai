@@ -59,6 +59,8 @@ from scripts.recovery_oct9 import (
     NeonRow,
     Oct8InsertRow,
     _change_pct,
+    _check_clean_worktree,
+    _check_manifest_meta,
     _load_delete_manifest,
     _load_execution_log,
     _load_oct8_insert_manifest,
@@ -69,6 +71,7 @@ from scripts.recovery_oct9 import (
     _write_delete_manifest,
     _write_execution_log,
     _write_insert_manifest,
+    _write_manifest_meta,
     parse_twse_json,
 )
 
@@ -869,3 +872,80 @@ def test_oc33_delete_manifest_roundtrip_null_change_pct_oct9_like(tmp_path):
         lr.change_pct,
     )
     assert live_hash == rh
+
+
+# ── OC34–OC39: Manifest metadata + clean-worktree guard ──────────
+
+
+def test_oc34_clean_worktree_check_dirty():
+    """_check_clean_worktree raises RuntimeError when worktree is dirty."""
+    from unittest.mock import MagicMock
+
+    dirty_result = MagicMock()
+    dirty_result.stdout = " M scripts/recovery_oct9.py\n"
+    dirty_result.returncode = 0
+
+    with patch("subprocess.run", return_value=dirty_result):
+        with pytest.raises(RuntimeError, match="clean worktree"):
+            _check_clean_worktree()
+
+
+def test_oc35_clean_worktree_check_clean():
+    """_check_clean_worktree passes when worktree is clean."""
+    from unittest.mock import MagicMock
+
+    clean_result = MagicMock()
+    clean_result.stdout = ""
+    clean_result.returncode = 0
+
+    with patch("subprocess.run", return_value=clean_result):
+        _check_clean_worktree()  # must not raise
+
+
+def test_oc36_manifest_meta_commit_mismatch(tmp_path):
+    """_check_manifest_meta raises RuntimeError on commit mismatch."""
+    mf = tmp_path / "test_manifest.csv"
+    mf.write_text("dummy")
+    _write_manifest_meta(
+        mf, commit="abcdef1234567890", source_db="testhost", row_count=10
+    )
+
+    with pytest.raises(RuntimeError, match="commit mismatch"):
+        _check_manifest_meta(mf, "different_commit_sha")
+
+
+def test_oc37_manifest_meta_missing(tmp_path):
+    """_check_manifest_meta raises RuntimeError when .meta.json is absent."""
+    mf = tmp_path / "no_meta.csv"
+    mf.write_text("dummy")  # no companion .meta.json
+
+    with pytest.raises(RuntimeError, match="metadata missing"):
+        _check_manifest_meta(mf, "any_commit")
+
+
+def test_oc38_manifest_meta_match(tmp_path):
+    """_check_manifest_meta passes silently when commits match."""
+    mf = tmp_path / "test_manifest.csv"
+    mf.write_text("dummy")
+    commit = "aabbccddeeff00112233445566778899aabbccdd"
+    _write_manifest_meta(mf, commit=commit, source_db="testhost", row_count=99)
+
+    _check_manifest_meta(mf, commit)  # must not raise
+
+
+def test_oc39_write_manifest_meta_roundtrip(tmp_path):
+    """_write_manifest_meta stores all required fields in companion .meta.json."""
+    mf = tmp_path / "test_manifest.csv"
+    mf.write_text("dummy")
+    _write_manifest_meta(
+        mf, commit="deadbeef", source_db="neon-host.example.com", row_count=42
+    )
+
+    meta_path = tmp_path / "test_manifest.csv.meta.json"
+    assert meta_path.exists()
+    meta = json.loads(meta_path.read_text())
+    assert meta["generated_commit"] == "deadbeef"
+    assert meta["source_db"] == "neon-host.example.com"
+    assert meta["row_count"] == 42
+    assert "generated_at" in meta
+    assert meta["generated_at"].endswith("Z")

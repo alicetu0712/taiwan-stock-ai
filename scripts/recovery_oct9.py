@@ -42,9 +42,11 @@ import json
 import logging
 import os
 import re
+import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
+from urllib.parse import urlparse
 
 logger = logging.getLogger(__name__)
 
@@ -570,14 +572,90 @@ def _verify_delete_manifest(
     logger.info("%s manifest verified: %d rows match Neon", label, len(manifest_rows))
 
 
+# ── Manifest metadata ─────────────────────────────────────────────
+
+_META_SUFFIX = ".meta.json"
+
+
+def _db_host(neon_url: str) -> str:
+    try:
+        return urlparse(neon_url).hostname or "unknown"
+    except Exception:
+        return "unknown"
+
+
+def _get_head_commit() -> str:
+    result = subprocess.run(
+        ["git", "rev-parse", "HEAD"],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return result.stdout.strip()
+
+
+def _check_clean_worktree() -> None:
+    result = subprocess.run(
+        ["git", "status", "--porcelain"],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    if result.stdout.strip():
+        raise RuntimeError(
+            "--dry-run requires a clean worktree (no uncommitted changes):\n"
+            + result.stdout.rstrip()
+        )
+
+
+def _write_manifest_meta(
+    manifest_path: Path, *, commit: str, source_db: str, row_count: int
+) -> None:
+    meta = {
+        "generated_commit": commit,
+        "generated_at": datetime.datetime.now(datetime.timezone.utc).strftime(
+            "%Y-%m-%dT%H:%M:%SZ"
+        ),
+        "source_db": source_db,
+        "row_count": row_count,
+    }
+    Path(str(manifest_path) + _META_SUFFIX).write_text(
+        json.dumps(meta, indent=2) + "\n"
+    )
+
+
+def _check_manifest_meta(manifest_path: Path, current_commit: str) -> None:
+    meta_path = Path(str(manifest_path) + _META_SUFFIX)
+    if not meta_path.exists():
+        raise RuntimeError(
+            f"Manifest metadata missing: {meta_path.name} — re-run --dry-run first."
+        )
+    meta = json.loads(meta_path.read_text())
+    gen_commit = meta.get("generated_commit", "")
+    if gen_commit != current_commit:
+        raise RuntimeError(
+            f"Manifest commit mismatch ({manifest_path.name}): "
+            f"generated at {gen_commit[:12]}, current HEAD {current_commit[:12]}. "
+            "Re-run --dry-run to regenerate manifests."
+        )
+
+
 # ── Dry-run ───────────────────────────────────────────────────────
 
 
 def cmd_dry_run() -> None:
     import psycopg2
 
+    _check_clean_worktree()
+    commit = _get_head_commit()
+
     logger.info("=== DRY-RUN ===")
-    conn = psycopg2.connect(_get_neon_url())
+    logger.info("Commit: %s", commit[:12])
+    neon_url = _get_neon_url()
+    db_host = _db_host(neon_url)
+    conn = psycopg2.connect(neon_url)
     try:
         pool_ids = _get_pool_ids(conn)
         logger.info("Analysis pool: %d stocks", len(pool_ids))
@@ -624,14 +702,36 @@ def cmd_dry_run() -> None:
         oct8_insert_rows = _load_oct8_insert_manifest()
         logger.info("Oct 8 official INSERT (pool only): %d rows", len(oct8_insert_rows))
 
-        # Write manifests
+        # Write manifests + metadata
         _write_delete_manifest(del_rows_oct9, DELETE_MANIFEST)
         _write_insert_manifest(all_insert)
         _write_delete_manifest(del_rows_oct8, OCT8_DELETE_MANIFEST)
+        _write_manifest_meta(
+            DELETE_MANIFEST,
+            commit=commit,
+            source_db=db_host,
+            row_count=len(del_rows_oct9),
+        )
+        _write_manifest_meta(
+            INSERT_MANIFEST, commit=commit, source_db=db_host, row_count=len(all_insert)
+        )
+        _write_manifest_meta(
+            OCT8_DELETE_MANIFEST,
+            commit=commit,
+            source_db=db_host,
+            row_count=len(del_rows_oct8),
+        )
+        _write_manifest_meta(
+            OCT8_INSERT_MANIFEST,
+            commit=commit,
+            source_db=db_host,
+            row_count=len(oct8_insert_rows),
+        )
         logger.info("Manifests written to %s", MANIFEST_DIR)
 
         # Summary
         print("\n=== DRY-RUN SUMMARY ===")
+        print(f"Commit: {commit}")
         print(f"Pool: {len(pool_ids)} stocks")
         print("\nGAP INSERT candidates by date:")
         for ds, cnt in sorted(per_date.items()):
@@ -668,6 +768,15 @@ def cmd_execute() -> None:
     ):
         if not mf.exists():
             raise RuntimeError(f"Manifest not found: {mf} — run --dry-run first")
+
+    current_commit = _get_head_commit()
+    for mf in (
+        DELETE_MANIFEST,
+        INSERT_MANIFEST,
+        OCT8_DELETE_MANIFEST,
+        OCT8_INSERT_MANIFEST,
+    ):
+        _check_manifest_meta(mf, current_commit)
 
     logger.info("=== EXECUTE ===")
     manifest_del_oct9 = _load_delete_manifest(DELETE_MANIFEST, TARGET_DELETE_DATE)
