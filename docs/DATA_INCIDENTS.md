@@ -105,7 +105,7 @@ always returns the most recent completed session, ignoring the `date=` parameter
 
 ### Manifests
 
-- oct8_delete_manifest.csv: 7,723 rows, SHA256 `af03fe9883793441aac9ea4a765749ce5ff7bd2960f957e32fa35040b253e068`
+- oct8_delete_manifest.csv: 7,723 rows, SHA256 `3c3355482484b8b06fb44727614e7a64704a10765f0896225734a1df0d03e031`
 - oct8_insert_manifest.csv: 721 rows, SHA256 `3f0ccfed4d4ae3b60f8be5015f1180db43eaadd3d510058c13bb74d82a053a57`
 
 ---
